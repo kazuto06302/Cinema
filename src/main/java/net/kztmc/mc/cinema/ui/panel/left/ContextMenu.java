@@ -5,6 +5,7 @@ import java.util.List;
 
 import net.kztmc.mc.cinema.ui.core.Layout;
 import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -68,6 +69,7 @@ public final class ContextMenu {
             if (i >= 0 && i < entries.size()) {
                 Runnable action = entries.get(i).action();
                 close();
+                UiSounds.tab();
                 action.run();
             }
         }

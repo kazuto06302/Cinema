@@ -78,7 +78,7 @@ public final class ModelPartTree {
 
     // 画面に出す名前(言語ファイルに cinema.part.<名前> があれば、それ。なければ、元の名前)
     public static String label(String name) {
-        String key = "cinema.part." + name;
+        String key = "cinema.ui.part." + name;
         return Language.getInstance().has(key) ? I18n.get(key) : name;
     }
 

@@ -87,12 +87,12 @@ public final class LeftPanel {
         // --- タブ行: [NPC一覧] [+](+ を押すと、追加のメニューが開く) ---
         int plusW = lay.btnH() + Theme.u(8);
         int listW = w - plusW - lay.gap();
-        host.add(new ModernButton(x, y, listW, lay.btnH(), "NPC一覧", ModernButton.Style.GHOST,
-                () -> select(Tab.NPCS)).setSelected(tab == Tab.NPCS).setSilent(true));
+        host.add(new ModernButton(x, y, listW, lay.btnH(), Tr.get("cinema.ui.left.npclist"), ModernButton.Style.GHOST,
+                () -> select(Tab.NPCS)).setSelected(tab == Tab.NPCS));
         int plusX = x + listW + lay.gap();
         int plusY = y + lay.btnH();
         host.add(new ModernButton(plusX, y, plusW, lay.btnH(), "+", ModernButton.Style.GHOST,
-                () -> openAddMenu(plusX + plusW - Theme.u(80), plusY)).setSelected(tab != Tab.NPCS).setSilent(true));
+                () -> openAddMenu(plusX + plusW - Theme.u(80), plusY)).setSelected(tab != Tab.NPCS));
         y += lay.btnH() + lay.gap();
 
         switch (tab) {
@@ -158,13 +158,13 @@ public final class LeftPanel {
             } else {
                 UUID groupId = group.id();
                 npcTree.setEditingGroup(groupId);
-                int fx = r[0] + Theme.u(8) + Theme.u(3) * 2 + Theme.u(5) - Theme.u(2);   // 矢印のあと
+                int fx = npcTree.groupNameX();   // アイコンのあと(矢印とアイコンの分を、一覧と揃える)
                 ModernTextField box = new ModernTextField(fx, r[1], r[0] + r[2] - fx, r[3]);
                 box.setMaxLength(32);
                 box.setValue(group.name());
                 box.setOnChange(s -> NpcGroups.rename(groupId, s));
                 box.setOnEnter(s -> {
-                    if (s.isBlank()) NpcGroups.rename(groupId, "グループ");
+                    if (s.isBlank()) NpcGroups.rename(groupId, Tr.get("cinema.ui.npc.group"));
                     renamingGroup = null;
                     host.refresh();
                 });
@@ -299,11 +299,6 @@ public final class LeftPanel {
     }
 
     /**
-     * NPCリストの上の右クリック。クリックされた項目を選択して、メニュー(複製・削除)を開く。
-     * 項目の特定は、リスト自身のクリックの判定にまかせる(右クリックを、一瞬だけ「クリック」として扱う)。
-     * @return リストの上の右クリックなら true(画面は、それ以上処理しない)
-     */
-    /**
      * NPC一覧の上の右クリック。NPCなら、選択して、メニュー(複製・グループから出す・削除)を開く。
      * グループなら、メニュー(名前を変更・グループを削除)を開く。
      * @return 一覧の上の右クリックなら true(画面は、それ以上処理しない)
@@ -343,6 +338,7 @@ public final class LeftPanel {
                 host.refresh();
             }, true));
         }
+        UiSounds.tab();
         host.openContextMenu((int) event.x(), (int) event.y(), entries);
         return true;
     }
@@ -350,9 +346,9 @@ public final class LeftPanel {
     /** + のメニュー(モブ・プレイヤー・グループ)。右クリックのメニューと、同じ見た目 */
     private void openAddMenu(int mx, int my) {
         host.openContextMenu(mx, my, List.of(
-                new ContextMenu.Entry("モブ", () -> select(Tab.MOBS), false),
-                new ContextMenu.Entry("プレイヤー", () -> select(Tab.PLAYERS), false),
-                new ContextMenu.Entry("グループ", this::addGroup, false)));
+                new ContextMenu.Entry(Tr.get("cinema.ui.npc.mob"), () -> select(Tab.MOBS), false),
+                new ContextMenu.Entry(Tr.get("cinema.ui.npc.player"), () -> select(Tab.PLAYERS), false),
+                new ContextMenu.Entry(Tr.get("cinema.ui.npc.group"), this::addGroup, false)));
     }
 
     /** グループを足して、すぐ名前を編集できるようにする */

@@ -8,6 +8,7 @@ import net.kztmc.mc.cinema.ui.core.Layout;
 import net.kztmc.mc.cinema.ui.core.PanelHost;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.panel.left.GroupIcon;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.kztmc.mc.cinema.ui.widget.ModernTextField;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -73,17 +74,17 @@ public final class GroupPanel {
 
         // --- 基本: 名前 ---
         int top = y;
-        labels.add(new Label("基本", x, y, Theme.SECTION));
+        labels.add(new Label(Tr.get("cinema.ui.right.basic"), x, y, Theme.SECTION));
         y += lay.th() + Theme.u(3);
 
         ModernTextField nameBox = new ModernTextField(cx, y, cw, lay.btnH());
-        nameBox.setHint("グループ名");
+        nameBox.setHint(Tr.get("cinema.ui.npc.group.name"));
         nameBox.setMaxLength(32);
         nameBox.setValue(group.name());
         nameBox.setOnChange(s -> NpcGroups.rename(groupId, s));   // 左の一覧は、名前を直接読むので、すぐ変わる
         nameBox.setOnEnter(s -> {
             if (s.isBlank()) {
-                NpcGroups.rename(groupId, "グループ");
+                NpcGroups.rename(groupId, Tr.get("cinema.ui.npc.group"));
                 host.refresh();
             }
         });
@@ -117,8 +118,8 @@ public final class GroupPanel {
         Theme.panel(g, lay.rightX(), lay.panelY(), lay.panelW(), lay.panelH());
         Theme.panel(g, backX, backY, backW, backH);   // 戻るボタンの背景
 
-        drawFolder(g, iconX, iconY, iconSize, Theme.SECTION);
         NpcGroups.Group group = NpcGroups.find(id);
+        GroupIcon.paint(g, iconX, iconY, iconSize, Theme.SECTION, group == null || group.isOpen());
         if (group != null) {   // 入力中の名前が、すぐ変わるように、毎回読む
             Theme.text(g, host.font(), Theme.fit(host.font(), group.displayName(), nameMaxW), nameX, nameY, Theme.TEXT);
         }
@@ -131,14 +132,5 @@ public final class GroupPanel {
         for (Label l : labels) {
             Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
         }
-    }
-
-    /** 小さなフォルダ */
-    private static void drawFolder(GuiGraphicsExtractor g, int x, int y, int s, int color) {
-        int tabW = s * 2 / 5;
-        int tabH = Math.max(2, s / 6);
-        int bodyY = y + s / 4;
-        g.fill(x + s / 8, bodyY - tabH, x + s / 8 + tabW, bodyY, color);
-        g.fill(x + s / 8, bodyY, x + s - s / 8, y + s - s / 6, color);
     }
 }

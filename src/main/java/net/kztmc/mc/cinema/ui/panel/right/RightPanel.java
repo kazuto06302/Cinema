@@ -542,36 +542,36 @@ public final class RightPanel implements ScrollPanel{
                 || mainItem.is(Items.CROSSBOW) || offItem.is(Items.CROSSBOW);
         if (anyMotion) {
             // 同じセクションの中の2つ目の見出し(畳める部品にはならない)
-            label("手の動作", x, y, Theme.SECTION);
+            label(Tr.get("cinema.ui.right.handmovements"), x, y, Theme.SECTION);
             y += lh;
         }
 
         if (EntityMotion.isSpear(mainItem)) {
             // 槍: 突き(ジャブ)と突進(チャージ)は、別の動作。どちらの進み具合も、同じスライダーで決める
-            add(new ModernDropdown(x, y, w, sh, "槍の攻撃", List.of(EntityMotion.SPEAR_NAMES),
+            add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.spear.attack"), List.of(EntityMotion.SPEAR_NAMES),
                     d.option(EntityMotion.SPEAR, 0),
                     i -> edit(id, cur -> cur.withOption(EntityMotion.SPEAR, i)), host::onDropdownOpen));
                     //.setDefault(0));
             y += sh;
-            add(new ModernSlider(x, y, w, sh, "槍の進み具合", "%", 0, 100, d.option(EntityMotion.SPEAR_AMOUNT, 50),
+            add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.spear.motion"), "%", 0, 100, d.option(EntityMotion.SPEAR_AMOUNT, 50),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.SPEAR_AMOUNT, (int) v))).setDefault(50));
             y += sh;
         } else if (hasUseMotion(mainItem)) {
-            add(new ModernSlider(x, y, w, sh, "メイン 使用モーション", "%", 0, 100,
+            add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.mainhand.motion"), "%", 0, 100,
                     d.option(EntityMotion.USE_MAIN, EntityMotion.defaultUse(mainItem)),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.USE_MAIN, (int) v)))
                     .setDefault(EntityMotion.defaultUse(mainItem)));
             y += sh;
         }
         if (hasUseMotion(offItem)) {
-            add(new ModernSlider(x, y, w, sh, "オフ 使用モーション", "%", 0, 100,
+            add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.offhand.motion"), "%", 0, 100,
                     d.option(EntityMotion.USE_OFF, EntityMotion.defaultUse(offItem)),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.USE_OFF, (int) v)))
                     .setDefault(EntityMotion.defaultUse(offItem)));
             y += sh;
         }
         if (mainItem.is(Items.CROSSBOW) || offItem.is(Items.CROSSBOW)) {
-            add(new ModernCheckbox(x, y, w, sh, "装填済み(矢をつがえて構える)", d.option(EntityMotion.LOADED, 0) == 1,
+            add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.right.handmovement.charged"), d.option(EntityMotion.LOADED, 0) == 1,
                     on -> edit(id, cur -> cur.withOption(EntityMotion.LOADED, on ? 1 : 0))));//.setDefault(false));
             y += sh;
         }
@@ -582,10 +582,6 @@ public final class RightPanel implements ScrollPanel{
 
     // 持ち物がそのまま内容物のエンティティ(落下ブロック・額縁): メインハンドのスロットだけ(中央に置く)
     private int sectionHeldItem(NpcData d, int y, String heldLabel) {
-        // 見出しは、すでに上にあるので、ここは説明文にする
-        note(Theme.fit(host.font(), heldLabel + "(左:開く Shift:外す)", w), x, y);
-        y += lay.th() + Theme.u(3);
-
         int cgap = Math.max(1, Theme.u(3));
         int cw = (w - cgap * 3) / 4;   // 通常の装備の1マスと同じ大きさ
         int ch = Math.max(Theme.u(26), 26);
@@ -605,8 +601,8 @@ public final class RightPanel implements ScrollPanel{
             if (b == 0) openInventory();
             else say("このエンティティに装飾はありません");
         });
-        slot.tip(stack.isEmpty() ? heldLabel + "(左クリック: インベントリ)"
-                : heldLabel + ": " + stack.getHoverName().getString() + "(Shift: 外す)");
+        slot.tip(stack.isEmpty() ? heldLabel + Tr.get("cinema.ui.right.equipment.click.held.none")
+                : heldLabel + ": " + stack.getHoverName().getString() + Tr.get("cinema.ui.right.equipment.click.held.item"));
         add(slot);
         y += ch + lay.gap();
 
@@ -644,14 +640,17 @@ public final class RightPanel implements ScrollPanel{
             if (b == 0) {   // 左クリック: インベントリを開く
                 openInventory();
             } else if (current.isEmpty()) {   // 右クリック: 装飾(空のときは、できない)
-                say(slotName + "は空です(左クリックでインベントリを開けます)");
+                say(slotName + "is none");
             } else {
                 Minecraft.getInstance().gui.setScreen(new EquipmentMenuScreen(host.screen(), slotName,
                         () -> currentStack(npcId, slot),
                         s -> EquipmentEdit.set(npcId, slot, s)));
             }
         });
-        button.tip(stack.isEmpty() ? slotName + "(左クリック: インベントリ)" : slotName + ": " + stack.getHoverName().getString() + "(右: 装飾 / Shift: 外す)");
+        button.tip(stack.isEmpty() ?
+                slotName + Tr.get("cinema.ui.right.equipment.click.none") :
+                slotName + ": " + stack.getHoverName().getString() + Tr.get("cinema.ui.right.equipment.click.equip.item")
+        );
         add(button);
     }
 
@@ -693,7 +692,7 @@ public final class RightPanel implements ScrollPanel{
         add(belowField);
         y += lay.btnH() + lay.gap();
 
-// ケープ: 画像と名前から選ぶ画面を開く
+        // ケープ: 画像と名前から選ぶ画面を開く
         String capeName = NpcTexts.get(id, NpcTexts.CAPE_FILE);
         add(new ModernButton(x, y, w, lay.btnH(), "ケープ: " + CapeLibrary.labelOf(capeName),
                 ModernButton.Style.DEFAULT, () -> Minecraft.getInstance().gui.setScreen(

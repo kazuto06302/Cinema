@@ -8,6 +8,9 @@
   "cinema.ui.confirm.delete": "'%s'を削除しますか?",
   "cinema.ui.confirm.delete.group": "グループ'%s'を削除しますか?(中のNPCは残ります)",
 
+  "cinema.ui.left.npclist": "NPC一覧",
+
+
   "cinema.ui.right.basic": "基本",
   "cinema.ui.right.parts": "パーツ",
   "cinema.ui.right.transform": "外観",
@@ -37,6 +40,16 @@
   "cinema.ui.right.movement.swing": "腕を振る",
 
   "cinema.ui.right.equipment": "装備",
+  "cinema.ui.right.equipment.click.none": "(左: 編集)",
+  "cinema.ui.right.equipment.click.held.item": "(左: 編集 / シフトクリック: 外す)",
+  "cinema.ui.right.equipment.click.equip.item": "(左: 編集 / 右: 装飾 / シフトクリック: 外す)",
+
+  "cinema.ui.right.handmovements": "手の動作",
+  "cinema.ui.right.handmovements.mainhand.motion": "メインハンドのモーション",
+  "cinema.ui.right.handmovements.offhand.motion": "オフハンドのモーション",
+  "cinema.ui.right.handmovements.spear.attack": "槍の攻撃",
+  "cinema.ui.right.handmovements.spear.motion": "槍のモーション",
+  "cinema.ui.right.handmovement.charged": "チャージ済み",
 
   "cinema.ui.parts.rotation": "全体の回転",
   "cinema.ui.parts.list": "パーツ",
@@ -48,26 +61,35 @@
   "cinema.ui.parts.reset": "このパーツをリセット",
   "cinema.ui.parts.reset_all": "すべてのパーツをリセット",
   "cinema.ui.parts.empty": "このエンティティには、編集できるパーツがありません",
-  "cinema.part.head": "頭",
-  "cinema.part.hat": "帽子(頭の外側)",
-  "cinema.part.body": "体",
-  "cinema.part.jacket": "上着",
-  "cinema.part.right_arm": "右腕",
-  "cinema.part.left_arm": "左腕",
-  "cinema.part.right_sleeve": "右袖",
-  "cinema.part.left_sleeve": "左袖",
-  "cinema.part.right_leg": "右脚",
-  "cinema.part.left_leg": "左脚",
-  "cinema.part.right_pants": "右ズボン",
-  "cinema.part.left_pants": "左ズボン",
-  "cinema.part.cloak": "マント",
-  "cinema.part.@item_main": "持っているアイテム(メイン)",
-  "cinema.part.@item_off": "持っているアイテム(オフ)",
+  "cinema.ui.part.head": "頭",
+  "cinema.ui.part.hat": "帽子(頭の外側)",
+  "cinema.ui.part.body": "体",
+  "cinema.ui.part.jacket": "上着",
+  "cinema.ui.part.right_arm": "右腕",
+  "cinema.ui.part.left_arm": "左腕",
+  "cinema.ui.part.right_sleeve": "右袖",
+  "cinema.ui.part.left_sleeve": "左袖",
+  "cinema.ui.part.right_leg": "右脚",
+  "cinema.ui.part.left_leg": "左脚",
+  "cinema.ui.part.right_pants": "右ズボン",
+  "cinema.ui.part.left_pants": "左ズボン",
+  "cinema.ui.part.cloak": "マント",
+  "cinema.ui.part.@item_main": "持っているアイテム(メイン)",
+  "cinema.ui.part.@item_off": "持っているアイテム(オフ)",
+
+  "cinema.ui.parts.mode.move": "移動",
+  "cinema.ui.parts.mode.rotate": "回転",
+  "cinema.ui.parts.mode.scale": "大きさ",
 
   "cinema.dock.menu": "メニューを開く",
   "cinema.dock.parts": "パーツ一覧を開く",
   "cinema.dock.settings": "設定",
   "cinema.dock.minimize": "小さくする",
   "cinema.ui.parts.editor": "パーツの調整",
-  "cinema.ui.parts.select_hint": "左のパーツ一覧から、パーツを選んでください(一覧は、左のボタンで開けます)"
+  "cinema.ui.parts.select_hint": "左のパーツ一覧から、パーツを選んでください(一覧は、左のボタンで開けます)",
+
+  "cinema.ui.npc.mob": "モブ",
+  "cinema.ui.npc.player": "プレイヤー",
+  "cinema.ui.npc.group": "グループ",
+  "cinema.ui.npc.group.name": "グループ名"
 }

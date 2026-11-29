@@ -201,7 +201,13 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
 
         int s = Math.max(3, Theme.u(3));
         triangle(g, x + padL + s, ry + rowH / 2, s, gr.group().isOpen(), Theme.SECTION);
-        int tx = x + padL + s * 2 + Theme.u(5);
+
+        // アイコン。入れられる状態(ドラッグ中に、この行の上)のときは、開いた形にする
+        int ix = x + padL + s * 2 + Theme.u(4);
+        int iconSize = rowH - Theme.u(4);
+        GroupIcon.paint(g, ix, ry + (rowH - iconSize) / 2, iconSize, sel ? 0xFFFFFFFF : Theme.SECTION,
+                gr.group().isOpen() || drop);
+        int tx = ix + iconSize + Theme.u(3);
         int ty = ry + (rowH - th) / 2;
 
         String count = String.valueOf(gr.count());
@@ -348,4 +354,10 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
 
     @Override
     protected void updateWidgetNarration(NarrationElementOutput output) {}
+
+    /** グループの名前の左端のx(描画と同じ式。名前の入力欄を重ねる位置) */
+    public int groupNameX() {
+        int s = Math.max(3, Theme.u(3));
+        return getX() + Theme.u(8) + s * 2 + Theme.u(4) + (rowH() - Theme.u(4)) + Theme.u(3);
+    }
 }
