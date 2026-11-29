@@ -96,7 +96,7 @@ public class ModernDropdown extends AbstractWidget {
         return below + popupHeight() > screenH ? getY() - popupHeight() - 1 : below;
     }
 
-    private boolean popupContains(double mx, double my) {
+    public boolean popupContains(double mx, double my) {
         int py = popupY();
         return mx >= getX() && mx < getX() + getWidth() && my >= py && my < py + popupHeight();
     }

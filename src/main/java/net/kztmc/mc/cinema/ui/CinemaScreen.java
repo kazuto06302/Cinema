@@ -577,8 +577,15 @@ public class CinemaScreen extends Screen implements PanelHost {
         }
 
         boolean modal = confirm.isOpen();
-        int mx = modal ? -1 : mouseX;
-        int my = modal ? -1 : mouseY;
+        // メニュー・ドロップダウンの選択肢の上にカーソルがあるときは、下の部品に、ホバーを出さない
+        boolean covered = modal
+                || (menu.isOpen() && menu.contains(mouseX, mouseY))
+                || (openDropdown != null && openDropdown.isOpen() && openDropdown.popupContains(mouseX, mouseY));
+        int mx = covered ? -1 : mouseX;   // 下の部品に渡す座標
+        int my = covered ? -1 : mouseY;
+        int popupX = modal ? -1 : mouseX;   // メニュー・選択肢自身の強調には、本当の座標を使う
+        int popupY = modal ? -1 : mouseY;
+
         if (hasWorld) world.tick();
         updateLeftPanel();
 
@@ -602,12 +609,12 @@ public class CinemaScreen extends Screen implements PanelHost {
         super.extractRenderState(g, mx, my, delta);
 
         if (openDropdown != null && openDropdown.isOpen()) {
-            openDropdown.extractPopup(g, mx, my);
+            openDropdown.extractPopup(g, popupX, popupY);
         }
-        menu.extract(g, this.font, mx, my);
+        menu.extract(g, this.font, popupX, popupY);
         confirm.extract(g, this.width, this.height, mouseX, mouseY, delta);
         if (hasRight) {
-            right.gizmoHover(mouseX, mouseY, overWorld(mouseX, mouseY));
+            right.gizmoHover(mouseX, mouseY, !covered && overWorld(mouseX, mouseY));
             right.gizmoOverlay(g, mouseX, mouseY);
         }
         Tooltips.draw(g, this.font, mouseX, mouseY, this.width, this.height);

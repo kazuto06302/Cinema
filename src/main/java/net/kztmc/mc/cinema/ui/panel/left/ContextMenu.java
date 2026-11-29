@@ -39,7 +39,7 @@ public final class ContextMenu {
         open = true;
     }
 
-    private boolean contains(double mx, double my) {
+    public boolean contains(double mx, double my) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 

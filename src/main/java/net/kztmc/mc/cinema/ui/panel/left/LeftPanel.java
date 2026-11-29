@@ -87,12 +87,16 @@ public final class LeftPanel {
         // --- タブ行: [NPC一覧] [+](+ を押すと、追加のメニューが開く) ---
         int plusW = lay.btnH() + Theme.u(8);
         int listW = w - plusW - lay.gap();
-        host.add(new ModernButton(x, y, listW, lay.btnH(), Tr.get("cinema.ui.left.npclist"), ModernButton.Style.GHOST,
-                () -> select(Tab.NPCS)).setSelected(tab == Tab.NPCS));
+        host.add(new ModernButton(x, y, listW, lay.btnH(), Tr.get("cinema.ui.left.npclist"), ModernButton.Style.GHOST, () -> {
+            UiSounds.tab();
+            select(Tab.NPCS);
+        }).setSelected(tab == Tab.NPCS).setSilent(true));
         int plusX = x + listW + lay.gap();
         int plusY = y + lay.btnH();
-        host.add(new ModernButton(plusX, y, plusW, lay.btnH(), "+", ModernButton.Style.GHOST,
-                () -> openAddMenu(plusX + plusW - Theme.u(80), plusY)).setSelected(tab != Tab.NPCS));
+        host.add(new ModernButton(plusX, y, plusW, lay.btnH(), "+", ModernButton.Style.GHOST, () -> {
+            UiSounds.tab();
+            openAddMenu(plusX + plusW - Theme.u(80), plusY);
+        }).setSelected(tab != Tab.NPCS).setSilent(true));
         y += lay.btnH() + lay.gap();
 
         switch (tab) {
