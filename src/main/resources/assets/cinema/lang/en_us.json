@@ -8,6 +8,9 @@
   "cinema.ui.confirm.delete": "Do you want to delete '%s?'",
   "cinema.ui.confirm.delete.group": "Delete group '%s'? (NPCs inside are kept)",
 
+  "cinema.ui.left.npclist": "NPC List",
+
+
   "cinema.ui.right.basic": "Basic",
   "cinema.ui.right.parts": "Parts",
   "cinema.ui.right.transform": "Transform",
@@ -37,6 +40,16 @@
   "cinema.ui.right.movement.swing": "Swing arms",
 
   "cinema.ui.right.equipment": "Equipment",
+  "cinema.ui.right.equipment.click.none": "(Left: Edit)",
+  "cinema.ui.right.equipment.click.held.item": "(Left: Edit / ShiftClick: Remove)",
+  "cinema.ui.right.equipment.click.equip.item": "(Left: Edit / Right: Style / ShiftClick: Remove)",
+
+  "cinema.ui.right.handmovements": "Hand movements",
+  "cinema.ui.right.handmovements.mainhand.motion": "MainHand motion",
+  "cinema.ui.right.handmovements.offhand.motion": "OffHand motion",
+  "cinema.ui.right.handmovements.spear.attack": "Spear attack",
+  "cinema.ui.right.handmovements.spear.motion": "Spear motion",
+  "cinema.ui.right.handmovement.charged": "Charged",
 
   "cinema.ui.parts.rotation": "Whole-body rotation",
   "cinema.ui.parts.list": "Parts",
@@ -48,21 +61,21 @@
   "cinema.ui.parts.reset": "Reset this part",
   "cinema.ui.parts.reset_all": "Reset all parts",
   "cinema.ui.parts.empty": "This entity has no editable parts",
-  "cinema.part.head": "Head",
-  "cinema.part.hat": "Hat (outer head)",
-  "cinema.part.body": "Body",
-  "cinema.part.jacket": "Jacket",
-  "cinema.part.right_arm": "Right arm",
-  "cinema.part.left_arm": "Left arm",
-  "cinema.part.right_sleeve": "Right sleeve",
-  "cinema.part.left_sleeve": "Left sleeve",
-  "cinema.part.right_leg": "Right leg",
-  "cinema.part.left_leg": "Left leg",
-  "cinema.part.right_pants": "Right pants",
-  "cinema.part.left_pants": "Left pants",
-  "cinema.part.cloak": "Cape",
-  "cinema.part.@item_main": "Held item (main hand)",
-  "cinema.part.@item_off": "Held item (off hand)",
+  "cinema.ui.part.head": "Head",
+  "cinema.ui.part.hat": "Hat (outer head)",
+  "cinema.ui.part.body": "Body",
+  "cinema.ui.part.jacket": "Jacket",
+  "cinema.ui.part.right_arm": "Right arm",
+  "cinema.ui.part.left_arm": "Left arm",
+  "cinema.ui.part.right_sleeve": "Right sleeve",
+  "cinema.ui.part.left_sleeve": "Left sleeve",
+  "cinema.ui.part.right_leg": "Right leg",
+  "cinema.ui.part.left_leg": "Left leg",
+  "cinema.ui.part.right_pants": "Right pants",
+  "cinema.ui.part.left_pants": "Left pants",
+  "cinema.ui.part.cloak": "Cape",
+  "cinema.ui.part.@item_main": "Held item (main hand)",
+  "cinema.ui.part.@item_off": "Held item (off hand)",
 
   "cinema.ui.parts.mode.move": "Move",
   "cinema.ui.parts.mode.rotate": "Rotate",
@@ -73,5 +86,10 @@
   "cinema.dock.settings": "Settings",
   "cinema.dock.minimize": "Minimize",
   "cinema.ui.parts.editor": "Part settings",
-  "cinema.ui.parts.select_hint": "Pick a part from the list on the left (open it with the left button)"
+  "cinema.ui.parts.select_hint": "Pick a part from the list on the left (open it with the left button)",
+
+  "cinema.ui.npc.mob": "Mob",
+  "cinema.ui.npc.player": "Player",
+  "cinema.ui.npc.group": "Group",
+  "cinema.ui.npc.group.name": "Group name"
 }

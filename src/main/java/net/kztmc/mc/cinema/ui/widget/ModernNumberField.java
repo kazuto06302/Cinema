@@ -37,6 +37,14 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     /** 入力できる文字 */
     private static final String ALLOWED = "0123456789.,-";
 
+    private boolean dirty;            // 入力中に、文字を変えたか(変えていなければ、確定しても何も書き込まない)
+    private boolean externalChanged;  // 文字を変えている間に、外から値が変わったか
+    /**
+     * 文字を変えている間に、外から値が変わった欄を確定するときの扱い。
+     * true: 入力した値を書き込む(入力が、最後の操作だから) / false: 入力を捨てて、外の値を残す
+     */
+    private static final boolean TYPED_VALUE_WINS = true;
+
     // SDL のキーコード(ModernTextField と同じ。KeyEvent#shortcutKey() で取る)
     private static final int K_BACKSPACE = 8;
     private static final int K_RETURN = 13;
@@ -130,6 +138,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         text = text.substring(0, start) + text.substring(selEnd());
         cursor = start;
         anchor = start;
+        dirty = true;
     }
 
     /** 選択範囲を、入力した文字で置き換える(選択がなければ、カーソル位置に挿入) */
@@ -149,6 +158,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         text = text.substring(0, start) + add + text.substring(end);
         cursor = start + add.length();
         anchor = cursor;
+        dirty = true;
     }
 
     // ================= 描画 =================
@@ -217,7 +227,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         if (!pressing) return;
         moved += Math.abs(dx);
         if (moved <= CLICK_SLOP) return;
-        editing = false;   // ドラッグを始めたら、入力は取り消す
+        cancelEditing();
         double oldValue = value;
         change(value + dx * dragPerPixel * Modifiers.factor());
 
@@ -264,7 +274,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (!active || !visible || !isMouseOver(mouseX, mouseY) || scrollY == 0) return false;
-        editing = false;
+        cancelEditing();
         double oldValue = value;
         change(value + Math.signum(scrollY) * wheelStep * Modifiers.factor());
 
@@ -282,8 +292,10 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         Screen screen = Minecraft.getInstance().gui.screen();
         if (screen != null && !isFocused()) screen.setFocused(this);
         editing = true;
+        dirty = false;
+        externalChanged = false;
         text = format(value);
-        anchor = 0;                // 全体を選択した状態から始める(最初の入力で置き換わる)
+        anchor = 0;
         cursor = text.length();
         pendingKeyChar = -1;
     }
@@ -291,14 +303,17 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     private void commit() {
         if (!editing) return;
         editing = false;
-        double oldValue = value;
+        boolean write = dirty && (!externalChanged || TYPED_VALUE_WINS);
+        dirty = false;
+        externalChanged = false;
+        if (!write) return;   // 文字を変えていない(または、外の値を優先する): 何も書き込まない
 
+        double oldValue = value;
         try {
             change(Double.parseDouble(text.replace(',', '.')));
         } catch (NumberFormatException ignored) {
             // 数字として読めなければ、元の値のまま
         }
-
         if (value != oldValue) {
             UiSounds.click();
         }
@@ -335,9 +350,21 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         }
     }
 
-    /** 外から値を合わせる(コールバックは呼ばない) */
+    /** 外から値を合わせる(コールバックは呼ばない)。文字を変えている最中の欄は、入力した文字を保つ */
     public void setValueSilently(double v) {
-        this.value = Math.round(v * 10000.0) / 10000.0;
+        double rounded = Math.round(v * 10000.0) / 10000.0;
+        if (rounded == value) return;
+        value = rounded;
+        if (!editing) return;
+
+        if (!dirty) {
+            // 文字を変えていない: 表示の文字も、新しい値に合わせる(全選択の状態は保つ)
+            text = format(value);
+            anchor = 0;
+            cursor = text.length();
+        } else {
+            externalChanged = true;   // 入力中の文字は、そのまま保つ。確定するときの扱いは、TYPED_VALUE_WINS
+        }
     }
 
     @Override
@@ -371,7 +398,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
 
         switch (key) {
             case K_RETURN, K_KP_ENTER -> commit();
-            case K_ESCAPE -> editing = false;
+            case K_ESCAPE -> cancelEditing();
             case K_BACKSPACE -> {
                 if (hasSelection()) {
                     deleteSelection();
@@ -379,6 +406,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
                     text = text.substring(0, cursor - 1) + text.substring(cursor);
                     cursor--;
                     anchor = cursor;
+                    dirty = true;   // 追加
                 }
             }
             case K_DELETE -> {
@@ -387,6 +415,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
                 } else if (cursor < text.length()) {
                     text = text.substring(0, cursor) + text.substring(cursor + 1);
                     anchor = cursor;
+                    dirty = true;   // 追加
                 }
             }
             case K_LEFT -> {
@@ -400,13 +429,14 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
             case K_HOME -> setCursor(0, shift);
             case K_END -> setCursor(text.length(), shift);
             case K_UP, K_DOWN -> {
-                // ↑↓: 値を増減する(Shift で×10、Ctrl で×100)
                 double factor = event.hasControlDown() ? 100.0 : shift ? 10.0 : 1.0;
                 double next = currentValue() + (key == K_UP ? 1 : -1) * wheelStep * factor;
                 change(next);
                 text = format(value);
                 cursor = text.length();
                 anchor = cursor;
+                dirty = false;           // 追加: 文字と値が、揃っている
+                externalChanged = false;
             }
             default -> {
                 // 文字イベントが届く環境では、そちらで入れる。届かない環境だけ、キーから入れる
@@ -437,4 +467,10 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
 
     @Override
     protected void updateWidgetNarration(NarrationElementOutput output) {}
+
+    private void cancelEditing() {
+        editing = false;
+        dirty = false;
+        externalChanged = false;
+    }
 }
