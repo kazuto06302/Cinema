@@ -551,7 +551,7 @@ public final class RightPanel implements ScrollPanel{
             add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.spear.attack"), List.of(EntityMotion.SPEAR_NAMES),
                     d.option(EntityMotion.SPEAR, 0),
                     i -> edit(id, cur -> cur.withOption(EntityMotion.SPEAR, i)), host::onDropdownOpen));
-                    //.setDefault(0));
+            //.setDefault(0));
             y += sh;
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.spear.motion"), "%", 0, 100, d.option(EntityMotion.SPEAR_AMOUNT, 50),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.SPEAR_AMOUNT, (int) v))).setDefault(50));
