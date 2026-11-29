@@ -17,8 +17,10 @@ public final class PartGizmo {
     // 値を読み書きする相手(右パネルが実装する)
     public interface Target {
         double get(Channel channel);
-
         void set(Channel channel, double value);
+
+        /** 大きさの変更。リンクなら、3軸の割合を保つ(数値入力と同じ計算) */
+        void setScale(int axis, double value, boolean linked);
     }
 
     public static Mode mode = Mode.MOVE;
@@ -104,21 +106,9 @@ public final class PartGizmo {
                 label = AXES[axis] + "  " + format(v) + " °";
             }
             case SCALE -> {
-                double delta = along * SCALE_PER_PIXEL;
-                if (scaleLinked != Modifiers.shift()) {   // リンクがオンなら3軸を一緒に(Shiftで逆)
-                    double v = 0;
-                    for (int a = 0; a < 3; a++) {
-                        Channel c = Channel.scale(a);
-                        v = target.get(c) + delta;
-                        target.set(c, v);
-                    }
-                    label = "XYZ  " + format(v) + " %";
-                } else {
-                    Channel c = Channel.scale(axis);
-                    double v = target.get(c) + delta;
-                    target.set(c, v);
-                    label = AXES[axis] + "  " + format(v) + " %";
-                }
+                double v = target.get(Channel.scale(axis)) + along * SCALE_PER_PIXEL;
+                target.setScale(axis, v, scaleLinked != Modifiers.shift());   // Shift で、リンクを逆にする
+                label = AXES[axis] + "  " + format(target.get(Channel.scale(axis))) + " %";
             }
         }
     }

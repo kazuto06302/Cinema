@@ -74,6 +74,7 @@ public final class RightPanel implements ScrollPanel{
     private final List<Label> scrollLabels = new ArrayList<>();   // スクロールする
     private final List<Item> items = new ArrayList<>();           // スクロールするウィジェット
     private final List<int[]> sectionSpans = new ArrayList<>();   // 各セクションの上と下(スクロール前の座標)
+    private final ModernNumberField[] scaleFields = new ModernNumberField[3];
 
     private Layout lay;
     private PanelHost host;
@@ -795,16 +796,15 @@ public final class RightPanel implements ScrollPanel{
                 1.0, 1.0, (axis, v) -> setChannel(path, PartEdits.Channel.rotation(axis), v));
         y += lay.gap();
 
-        // 大きさ(%)
-// 大きさ(%): 位置・回転と同じ XYZ。右上のリンクがオンなら、1つ変えると、3軸が割合を保ったまま変わる
+        // 大きさ(%): 位置・回転と同じ XYZ。右上のリンクがオンなら、1つ変えると、3軸が割合を保ったまま変わる
         int linkSize = lay.th() + Theme.u(6);
         note(Tr.get("cinema.ui.parts.scale"), x, y + (linkSize - lay.th()) / 2);
         add(new LinkButton(x + w - linkSize, y, linkSize, linkSize,
                 () -> PartGizmo.scaleLinked, on -> PartGizmo.scaleLinked = on));
         y += linkSize + Theme.u(2);
-        ModernNumberField[] scaleFields = new ModernNumberField[3];
+        java.util.Arrays.fill(scaleFields, null);   // 作り直したので、前の欄は忘れる(フィールドの配列)
         y = numberRow(y, channelValues(d, path, PartEdits.Channel.SX, PartEdits.Channel.SY, PartEdits.Channel.SZ),
-                1.0, 5.0, (axis, v) -> setScale(path, axis, v, scaleFields), scaleFields);
+                1.0, 5.0, (axis, v) -> changeScale(path, axis, v, PartGizmo.scaleLinked), scaleFields);
         y += lay.gap();
 
         // [DEV] つながりの確認(描画のフック・軸・選択・光る対象)
@@ -817,19 +817,37 @@ public final class RightPanel implements ScrollPanel{
     }
 
     // 大きさの入力。リンクがオンなら、変えた軸の変化の割合を、ほかの軸にもかける(3軸の割合を保つ)
-    private void setScale(String path, int axis, double value, ModernNumberField[] fields) {
+    /**
+     * 大きさの変更。数値の入力と、ギズモのドラッグで、共通。
+     * linked なら、変えた軸の変化の割合を、ほかの軸にもかける(3軸の割合を保つ)。
+     * ただし、0%になる・0%から変える・0%をまたぐときは、割合が決まらないので、
+     * リンクを解除して、その軸だけを変える(ほかの軸は、変えない)。
+     */
+    private void changeScale(String path, int axis, double value, boolean linked) {
         NpcData data = NpcManager.get(id).orElse(null);
-        if (!PartGizmo.scaleLinked || data == null) {
-            setChannel(path, PartEdits.Channel.scale(axis), value);
+        if (!linked || data == null) {
+            putScale(path, axis, value);
             return;
         }
+
         double old = PartEdits.get(data, path, PartEdits.Channel.scale(axis));
-        for (int a = 0; a < 3; a++) {
-            double next = a == axis ? value
-                    : old == 0 ? value : PartEdits.get(data, path, PartEdits.Channel.scale(a)) * value / old;
-            setChannel(path, PartEdits.Channel.scale(a), next);
-            if (a != axis && fields[a] != null) fields[a].setValueSilently(next);   // 表示だけ合わせる
+        if (old == 0 || value == 0 || (old < 0) != (value < 0)) {
+            PartGizmo.scaleLinked = false;
+            putScale(path, axis, value);
+            return;
         }
+
+        double ratio = value / old;
+        for (int a = 0; a < 3; a++) {
+            double next = a == axis ? value : PartEdits.get(data, path, PartEdits.Channel.scale(a)) * ratio;
+            putScale(path, a, next);
+        }
+    }
+
+    /** 1軸ぶんを保存して、欄の表示も合わせる(欄の作り直しは、ドラッグを切ってしまうので、しない) */
+    private void putScale(String path, int axis, double value) {
+        setChannel(path, PartEdits.Channel.scale(axis), value);
+        if (scaleFields[axis] != null) scaleFields[axis].setValueSilently(value);
     }
 
     // 畳んでいるか(基本タブのセクションだけ)
@@ -1106,6 +1124,11 @@ public final class RightPanel implements ScrollPanel{
         @Override
         public void set(PartEdits.Channel channel, double value) {
             setChannel(PartSelection.selected(), channel, value);
+        }
+
+        @Override
+        public void setScale(int axis, double value, boolean linked) {
+            RightPanel.this.changeScale(PartSelection.selected(), axis, value, linked);
         }
     };
     public boolean gizmoReady() {
