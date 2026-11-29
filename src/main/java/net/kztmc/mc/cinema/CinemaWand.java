@@ -10,6 +10,7 @@ import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.kztmc.mc.cinema.ui.core.Tr;
+import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
@@ -61,7 +62,7 @@ public final class CinemaWand {
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         stack.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("cinema", "wand"));
         stack.set(DataComponents.CUSTOM_NAME, Component.translatable("cinema.item.wand")
-                .withStyle(s -> s.withItalic(false).withColor(0x4C9AFF)));
+                .withStyle(s -> s.withItalic(false)));
         return stack;
     }
 

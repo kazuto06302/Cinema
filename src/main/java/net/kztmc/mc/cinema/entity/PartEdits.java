@@ -1,13 +1,11 @@
 package net.kztmc.mc.cinema.entity;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.WeakHashMap;
+import java.util.*;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.kztmc.mc.cinema.npc.NpcData;
+import net.kztmc.mc.cinema.npc.NpcManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
@@ -294,8 +292,15 @@ public final class PartEdits {
         }
         Vec3 cam = Minecraft.getInstance().gameRenderer.mainCamera().position();   // 姿勢は、カメラからの相対なので、足す
         Vector3f o = m.transformPosition(0, 0, 0, new Vector3f());
+
+        UUID id = NpcManager.selectedId();
+        Entity e = id == null ? null : NpcManager.entityOf(id);
+        if (e == null) return;
+        double distance = Minecraft.getInstance().gameRenderer.mainCamera().position().distanceTo(e.getBoundingBox().getCenter());
+        double size = Math.clamp(0.1 * distance, 0.3, 0.8);
+
         PartAxes.store(path, new Vec3(o.x + cam.x, o.y + cam.y, o.z + cam.z),
-                axis(m, 1, 0, 0), axis(m, 0, 1, 0), axis(m, 0, 0, 1));
+                axis(m, 1, 0, 0), axis(m, 0, 1, 0), axis(m, 0, 0, 1), size);
     }
 
     // パーツの姿勢を掛ける(withChildren が true なら、子に効く、回転と大きさも)
@@ -344,7 +349,14 @@ public final class PartEdits {
         Matrix4f m = pose.last().pose();
         Vec3 cam = Minecraft.getInstance().gameRenderer.mainCamera().position();
         Vector3f o = m.transformPosition(0, 0, 0, new Vector3f());
+
+        UUID id = NpcManager.selectedId();
+        Entity e = id == null ? null : NpcManager.entityOf(id);
+        if (e == null) return;
+        double distance = Minecraft.getInstance().gameRenderer.mainCamera().position().distanceTo(e.getBoundingBox().getCenter());
+        double size = Math.clamp(0.2 * distance, 0.4, 1);
+
         PartAxes.store(path, new Vec3(o.x + cam.x, o.y + cam.y, o.z + cam.z),
-                axis(m, 1, 0, 0), axis(m, 0, 1, 0), axis(m, 0, 0, 1));
+                axis(m, 1, 0, 0), axis(m, 0, 1, 0), axis(m, 0, 0, 1), size);
     }
 }

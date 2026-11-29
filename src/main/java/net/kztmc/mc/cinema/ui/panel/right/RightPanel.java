@@ -115,6 +115,7 @@ public final class RightPanel implements ScrollPanel{
             PartSelection.select(null);
         }
         PartGlow.setActive(tab == RightTab.POSE);
+        PartGlow.setBodyActive(tab == RightTab.MAIN);
 
         x = lay.rightX() + lay.pad();
         w = lay.panelW() - lay.pad() * 2;
@@ -296,13 +297,8 @@ public final class RightPanel implements ScrollPanel{
         // 位置(X・Y・Z)
         note(Tr.get("cinema.ui.right.transform.position"), x, y);
         y += lay.th() + Theme.u(2);
-        pos[0] = d.x();
-        pos[1] = d.y();
-        pos[2] = d.z();
-        y = numberRow(y, pos, 0.05, 0.1, (axis, v) -> {
-            pos[axis] = v;
-            edit(id, cur -> cur.withTransform(pos[0], pos[1], pos[2], cur.yRot(), cur.xRot(), cur.headYRot(), cur.bodyYRot()));
-        });
+        double[] position = {d.x(), d.y(), d.z()};
+        y = numberRow(y, position, 0.05, 0.1, (axis, v) -> changePosition(axis, v));
         y += lay.gap();
 
         // 回転
@@ -334,19 +330,7 @@ public final class RightPanel implements ScrollPanel{
         y += lay.th() + Theme.u(2);
         double[] rotation = {d.option(EntityRotation.X, 0) / 100.0, Mth.wrapDegrees(d.bodyYRot()),
                 d.option(EntityRotation.Z, 0) / 100.0};
-        y = numberRow(y, rotation, 1.0, 1.0, (axis, v) -> {
-            switch (axis) {
-                case 0 -> edit(id, cur -> cur.withOption(EntityRotation.X, Math.round((float) (v * 100))));
-                case 1 -> edit(id, cur -> {
-                    // 体の向きを変えても、頭の左右のずれは、保つ
-                    float body = (float) v;
-                    float offset = Mth.clamp(Mth.wrapDegrees(cur.headYRot() - cur.bodyYRot()), -75f, 75f);
-                    float head = body + offset;
-                    return cur.withTransform(cur.x(), cur.y(), cur.z(), head, cur.xRot(), head, body);
-                });
-                default -> edit(id, cur -> cur.withOption(EntityRotation.Z, Math.round((float) (v * 100))));
-            }
-        });
+        y = numberRow(y, rotation, 1.0, 1.0, (axis, v) -> changeRotation(axis, v));
         return y + lay.gap();
     }
 
@@ -798,21 +782,14 @@ public final class RightPanel implements ScrollPanel{
 
         // 大きさ(%): 位置・回転と同じ XYZ。右上のリンクがオンなら、1つ変えると、3軸が割合を保ったまま変わる
         int linkSize = lay.th() + Theme.u(6);
-        note(Tr.get("cinema.ui.parts.scale"), x, y + (linkSize - lay.th()) / 2);
-        add(new LinkButton(x + w - linkSize, y, linkSize, linkSize,
-                () -> PartGizmo.scaleLinked, on -> PartGizmo.scaleLinked = on));
-        y += linkSize + Theme.u(2);
-        java.util.Arrays.fill(scaleFields, null);   // 作り直したので、前の欄は忘れる(フィールドの配列)
+        note(Tr.get("cinema.ui.parts.scale"), x, y);
+        add(new LinkButton(x + w - linkSize, y, linkSize, linkSize, () -> PartGizmo.scaleLinked, on -> PartGizmo.scaleLinked = on));
+        y += lay.th() + Theme.u(1); // 2 → 1
+        java.util.Arrays.fill(scaleFields, null);
         y = numberRow(y, channelValues(d, path, PartEdits.Channel.SX, PartEdits.Channel.SY, PartEdits.Channel.SZ),
                 1.0, 5.0, (axis, v) -> changeScale(path, axis, v, PartGizmo.scaleLinked), scaleFields);
         y += lay.gap();
 
-        // [DEV] つながりの確認(描画のフック・軸・選択・光る対象)
-        if (CinemaState.devMode) {
-            note(Theme.fit(host.font(), "hook=" + PartEdits.applied + " axes=" + PartAxes.hasData(path)
-                    + " glow=" + PartGlow.current(), w), x, y);
-            y += lay.th() + Theme.u(3);
-        }
         return y;
     }
 
@@ -1131,24 +1108,63 @@ public final class RightPanel implements ScrollPanel{
             RightPanel.this.changeScale(PartSelection.selected(), axis, value, linked);
         }
     };
+    private final PartGizmo.BodyTarget bodyTarget = new PartGizmo.BodyTarget() {
+        @Override
+        public double position(int axis) {
+            return NpcManager.get(id).map(d -> axis == 0 ? d.x() : axis == 1 ? d.y() : d.z()).orElse(0.0);
+        }
+
+        @Override
+        public void setPosition(int axis, double blocks) {
+            changePosition(axis, blocks);
+        }
+
+        @Override
+        public double rotation(int axis) {
+            return NpcManager.get(id).map(d -> {
+                if (axis == 0) return d.option(EntityRotation.X, 0) / 100.0;
+                if (axis == 1) return (double) Mth.wrapDegrees(d.bodyYRot());
+                return d.option(EntityRotation.Z, 0) / 100.0;
+            }).orElse(0.0);
+        }
+
+        @Override
+        public void setRotation(int axis, double degrees) {
+            changeRotation(axis, degrees);
+        }
+    };
+
+    private boolean bodyMode() {
+        return tab == RightTab.MAIN;
+    }
+    // 軸を出す対象のパス(基本タブは全体、パーツのタブは選んだパーツ)
+    private String gizmoPath() {
+        return bodyMode() ? PartGlow.BODY : PartSelection.selected();
+    }
     public boolean gizmoReady() {
+        if (bodyMode()) return true;
         return tab == RightTab.POSE && PartSelection.selected() != null;
+    }
+    // モード切り替えに、拡大を出すか(全体には、軸ごとの拡大がない)
+    public boolean gizmoHasScale() {
+        return tab == RightTab.POSE;
     }
     public void gizmoHover(double mx, double my, boolean overWorld) {
         if (!gizmoReady()) {
             PartAxes.hovered = -1;
             return;
         }
-        PartGizmo.hover(PartSelection.selected(), mx, my, overWorld);
+        PartGizmo.hover(gizmoPath(), mx, my, overWorld);
     }
     public boolean gizmoPress(double mx, double my) {
-        return gizmoReady() && PartGizmo.press(PartSelection.selected(), mx, my);
+        return gizmoReady() && PartGizmo.press(gizmoPath(), mx, my);
+    }
+    public void gizmoDrag(double dx, double dy) {
+        if (bodyMode()) PartGizmo.dragBody(dx, dy, bodyTarget);
+        else PartGizmo.drag(dx, dy, gizmoTarget);
     }
     public boolean gizmoDragging() {
         return PartGizmo.dragging();
-    }
-    public void gizmoDrag(double dx, double dy) {
-        PartGizmo.drag(dx, dy, gizmoTarget);
     }
     public void gizmoRelease() {
         PartGizmo.release();
@@ -1156,5 +1172,28 @@ public final class RightPanel implements ScrollPanel{
     }
     public void gizmoOverlay(GuiGraphicsExtractor g, int mx, int my) {
         PartGizmo.drawOverlay(g, host.font(), mx, my);
+    }
+    // 位置の変更(軸: 0=X, 1=Y, 2=Z)。数値入力と、ギズモで共通
+    private void changePosition(int axis, double v) {
+        edit(id, cur -> {
+            double[] p = {cur.x(), cur.y(), cur.z()};
+            p[axis] = v;
+            return cur.withTransform(p[0], p[1], p[2], cur.yRot(), cur.xRot(), cur.headYRot(), cur.bodyYRot());
+        });
+    }
+
+    // 全体の回転の変更(0=X: 前後に倒す / 1=Y: 体の向き / 2=Z: 左右に倒す)。数値入力と、ギズモで共通
+    private void changeRotation(int axis, double v) {
+        switch (axis) {
+            case 0 -> edit(id, cur -> cur.withOption(EntityRotation.X, Math.round((float) (v * 100))));
+            case 1 -> edit(id, cur -> {
+                // 体の向きを変えても、頭の左右のずれは、保つ
+                float body = (float) v;
+                float offset = Mth.clamp(Mth.wrapDegrees(cur.headYRot() - cur.bodyYRot()), -75f, 75f);
+                float head = body + offset;
+                return cur.withTransform(cur.x(), cur.y(), cur.z(), head, cur.xRot(), head, body);
+            });
+            default -> edit(id, cur -> cur.withOption(EntityRotation.Z, Math.round((float) (v * 100))));
+        }
     }
 }

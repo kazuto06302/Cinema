@@ -7,6 +7,7 @@
     "entity.DragonPickMixin",
     "entity.EntityCollisionMixin",
     "entity.TickRateManagerMixin",
+    "wand.ItemStackMixin",
     "wand.WandMenuGuardMixin",
     "wand.WandTooltipMixin"
   ],

@@ -215,6 +215,7 @@ public class CinemaScreen extends Screen implements PanelHost {
             right.build(layout, this, d);
         }, () -> {
             PartGlow.setActive(false);   // 光らせる・軸を出すのを、止める
+            PartGlow.setBodyActive(false);
             PartGizmo.release();
             if (group.isPresent()) {
                 hasGroup = true;
@@ -225,7 +226,7 @@ public class CinemaScreen extends Screen implements PanelHost {
             }
         });
         scrollPanel = hasRight ? right : hasWorld ? world.scroll() : null;
-        modeBar.build(layout, this, hasRight && right.gizmoReady());
+        modeBar.build(layout, this, hasRight && right.gizmoReady(), hasRight && right.gizmoHasScale());
         if (CinemaState.devMode && left.isMobsTab()) {
             hasTuner = true;
             tuner.build(layout, this);

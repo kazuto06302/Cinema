@@ -22,6 +22,7 @@ import net.kztmc.mc.cinema.entity.PartAxes;
 import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
+import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -85,7 +86,7 @@ public abstract class LevelRendererSelectionMixin {
                 if (fresh != null) {
                     fresh.setData(PartEdits.GLOW_KEY, glow);
                     outline = fresh;
-                    color = PartGlow.COLOR;
+                    color = Theme.CHANGED;
                 }
             }
 

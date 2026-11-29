@@ -29,11 +29,20 @@ public final class PartGizmo {
     private static final String[] AXES = {"X", "Y", "Z"};
     private static final double ROTATE_PER_PIXEL = 0.6;   // 回転: 1ドットあたりの度
     private static final double SCALE_PER_PIXEL = 0.5;    // 拡大: 1ドットあたりの%
+    // 全体の回転の向き(矢印と直角にドラッグしたときの、回る向き)。逆に回るときは、その軸を -1 にする
+    private static final double[] BODY_ROTATE_SIGN = {1, 1, 1};
 
     private static int axis = -1;          // ドラッグ中の軸
     private static double dirX, dirY;      // その軸の、画面上の向き(単位ベクトル)
     private static double pxPerUnit = 1;   // モデルの1ピクセルあたり、画面の何ドットか
     private static String label = "";
+
+    public interface BodyTarget {
+        double position(int axis);                    // ブロック
+        void setPosition(int axis, double blocks);
+        double rotation(int axis);                    // 度(X・Zは全体の回転、Yは体の向き)
+        void setRotation(int axis, double degrees);
+    }
 
     public static boolean dragging() {
         return axis >= 0;
@@ -142,5 +151,26 @@ public final class PartGizmo {
         double dy = by - ay;
         double t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
         return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+    }
+
+    public static void dragBody(double dx, double dy, BodyTarget target) {
+        if (axis < 0) return;
+        double along = dx * dirX + dy * dirY;       // 軸の向きに動いたぶん
+        double across = -dx * dirY + dy * dirX;     // 軸に垂直に動いたぶん
+
+        switch (mode) {
+            case MOVE -> {
+                // pxPerUnit は、モデルの1ピクセル(1/16ブロック)あたりのドット数
+                double v = target.position(axis) + along / (pxPerUnit * 16.0);
+                target.setPosition(axis, v);
+                label = AXES[axis] + "  " + format(v) + " m";
+            }
+            case ROTATE -> {
+                double v = target.rotation(axis) + across * ROTATE_PER_PIXEL * BODY_ROTATE_SIGN[axis];
+                target.setRotation(axis, v);
+                label = AXES[axis] + "  " + format(v) + " °";
+            }
+            default -> { }   // 全体には、軸ごとの拡大がない
+        }
     }
 }

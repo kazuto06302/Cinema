@@ -12,23 +12,27 @@ public final class GizmoModeBar {
     private boolean shown;
     private int x, y, w, h;
 
-    public void build(Layout lay, PanelHost host, boolean show) {
+    public void build(Layout lay, PanelHost host, boolean show, boolean withScale) {
         shown = show;
         if (!show) return;
 
+        // 拡大が出ない所では、拡大のまま残らないように、移動へ戻す
+        if (!withScale && PartGizmo.mode == PartGizmo.Mode.SCALE) PartGizmo.mode = PartGizmo.Mode.MOVE;
+
         String[] names = {Tr.get("cinema.ui.parts.mode.move"), Tr.get("cinema.ui.parts.mode.rotate"),
                 Tr.get("cinema.ui.parts.mode.scale")};
+        int count = withScale ? 3 : 2;
         int pad = lay.pad();
         int gap = lay.gap();
         int bw = Theme.u(56);
         int bh = lay.btnH();
 
-        w = pad * 2 + bw * 3 + gap * 2;
+        w = pad * 2 + bw * count + gap * (count - 1);
         h = pad * 2 + bh;
         x = (host.screen().width - w) / 2;
         y = host.screen().height - lay.m() - h;
 
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < count; i++) {
             PartGizmo.Mode mode = PartGizmo.Mode.values()[i];
             host.add(new ModernButton(x + pad + i * (bw + gap), y + pad, bw, bh, names[i],
                     ModernButton.Style.DEFAULT, () -> {
