@@ -345,4 +345,32 @@ public final class NpcManager {
     public static void clearStates() {
         NPC_STATES.clear();
     }
+
+    /** NPCを、自分(プレイヤー)の位置へ移す。向きは自分と向かい合う向き。ディメンションも、自分に合わせる */
+    public static void moveToPlayer(UUID id) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) return;
+        float faceYaw = p.getYRot() + 180f;
+        String dimension = mc.level.dimension().identifier().toString();
+        get(id).ifPresent(cur -> replace(cur.withDimension(dimension)
+                .withTransform(p.getX(), p.getY(), p.getZ(), faceYaw, cur.xRot(), faceYaw, faceYaw)));
+    }
+
+    /**
+     * 自分を、NPCの位置へ移す。クライアントだけでは動かせないので、/tp のコマンドを送る(権限が要る)。
+     * ディメンションが違うときは、/execute in で、そのディメンションを指定する。
+     */
+    public static void teleportPlayerTo(UUID id) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) return;
+        get(id).ifPresent(d -> {
+            String pos = String.format(Locale.ROOT, "%.3f %.3f %.3f", d.x(), d.y(), d.z());
+            String current = mc.level.dimension().identifier().toString();
+            p.connection.sendCommand(d.dimension().equals(current)
+                    ? "tp @s " + pos
+                    : "execute in " + d.dimension() + " run tp @s " + pos);
+        });
+    }
 }

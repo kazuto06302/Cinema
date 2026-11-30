@@ -5,6 +5,7 @@ import java.util.function.Predicate;
 
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcPose;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
@@ -156,7 +157,7 @@ public class EntityProfile {
         return this;
     }
     public EntityProfile toggle(String key, String label, boolean def) {
-        options.add(new EntityOption(key, label, 0, 1, def ? 1 : 0, List.of("オフ", "オン"), EntityOption.Kind.CHECKBOX));
+        options.add(new EntityOption(key, label, 0, 1, def ? 1 : 0, List.of(Tr.get("cinema.ui.off"), Tr.get("cinema.ui.on")), EntityOption.Kind.CHECKBOX));
         return this;
     }
     public EntityProfile choice(String key, String label, int def, String... names) {
@@ -282,6 +283,6 @@ public class EntityProfile {
     }
 
     public String heldItemLabelOrDefault() {
-        return heldItemLabel != null ? heldItemLabel : "持ち物";
+        return heldItemLabel != null ? heldItemLabel : Tr.get("cinema.ui.item");
     }
 }

@@ -226,7 +226,7 @@ public class CinemaScreen extends Screen implements PanelHost {
             }
         });
         scrollPanel = hasRight ? right : hasWorld ? world.scroll() : null;
-        modeBar.build(layout, this, hasRight && right.gizmoReady(), hasRight && right.gizmoHasScale());
+        modeBar.build(layout, this, hasRight && right.gizmo().ready(), hasRight && right.gizmo().hasScale());
         if (CinemaState.devMode && left.isMobsTab()) {
             hasTuner = true;
             tuner.build(layout, this);
@@ -456,7 +456,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
             // 3軸
             if (!handled && hasRight && Theme.isClick(event.button())
-                    && overWorld(event.x(), event.y()) && right.gizmoPress(event.x(), event.y())) return true;
+                    && overWorld(event.x(), event.y()) && right.gizmo().press(event.x(), event.y())) return true;
             if (handled && Theme.isClick(event.button())) {
                 getChildAt(event.x(), event.y()).ifPresent(child -> {
                     if (child instanceof Draggable draggable) pressed = draggable;
@@ -475,8 +475,8 @@ public class CinemaScreen extends Screen implements PanelHost {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (confirm.isOpen()) return true;
-        if (hasRight && right.gizmoDragging()) {
-            right.gizmoDrag(dx, dy);
+        if (hasRight && right.gizmo().dragging()) {
+            right.gizmo().drag(dx, dy);
             return true;
         }
         if (scrollPanel != null && scrollPanel.isDragScrolling()) {
@@ -493,8 +493,8 @@ public class CinemaScreen extends Screen implements PanelHost {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         if (confirm.isOpen()) return true;
-        if (hasRight && right.gizmoDragging()) {
-            right.gizmoRelease();
+        if (hasRight && right.gizmo().dragging()) {
+            right.gizmo().release();
             return true;
         }
         if (scrollPanel != null && scrollPanel.isDragScrolling()) {
@@ -614,8 +614,8 @@ public class CinemaScreen extends Screen implements PanelHost {
         menu.extract(g, this.font, popupX, popupY);
         confirm.extract(g, this.width, this.height, mouseX, mouseY, delta);
         if (hasRight) {
-            right.gizmoHover(mouseX, mouseY, !covered && overWorld(mouseX, mouseY));
-            right.gizmoOverlay(g, mouseX, mouseY);
+            right.gizmo().hover(mouseX, mouseY, !covered && overWorld(mouseX, mouseY));
+            right.gizmo().overlay(g, mouseX, mouseY);
         }
         Tooltips.draw(g, this.font, mouseX, mouseY, this.width, this.height);
     }

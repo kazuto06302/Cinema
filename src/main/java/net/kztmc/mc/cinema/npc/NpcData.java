@@ -121,7 +121,10 @@ public record NpcData(
     }
 
     public NpcData withId(java.util.UUID newId) {
-        return new NpcData(newId, kind, entityType, skin, dimension, x, y, z, yRot, xRot, headYRot, bodyYRot,
-                equipment, style);
+        return new NpcData(newId, kind, entityType, skin, dimension, x, y, z, yRot, xRot, headYRot, bodyYRot, equipment, style);
+    }
+
+    public NpcData withDimension(String dim) {
+        return new NpcData(id, kind, entityType, skin, dim, x, y, z, yRot, xRot, headYRot, bodyYRot, equipment, style);
     }
 }

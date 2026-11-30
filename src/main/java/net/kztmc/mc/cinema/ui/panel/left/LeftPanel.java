@@ -122,7 +122,7 @@ public final class LeftPanel {
     // ---- NPC一覧 ----
 
     private void buildNpcs(int x, int y, int w, int bottom) {
-        npcTree = new NpcTreeList(x, y, w, bottom - y, "NPCはまだいません",
+        npcTree = new NpcTreeList(x, y, w, bottom - y, Tr.get("cinema.ui.left.nonpc"),
                 d -> d.id().equals(NpcManager.selectedId()),
                 d -> {   // NPCの選択(トグル)。グループの選択は、NpcManager.select が外す
                     renamingGroup = null;
@@ -318,12 +318,20 @@ public final class LeftPanel {
             UUID id = nr.data().id();
             NpcManager.select(id);
             host.refresh();
-            entries.add(new ContextMenu.Entry("複製", () -> {
+            int mx = (int) event.x();
+            int my = (int) event.y();
+            entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.duplication"), () -> {
                 NpcManager.duplicate(id);
                 host.refresh();
             }, false));
+            entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.right.movetomyself"), () -> {
+                NpcManager.moveToPlayer(id);
+                host.refresh();
+            }, false));
+            entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.tptonpc"), () -> NpcManager.teleportPlayerTo(id), false));
+            entries.add(new ContextMenu.Entry(Tr.get("cinama.ui.left.addtogroup"), () -> openGroupMenu(id, mx, my), false));
             if (NpcGroups.groupOf(id) != null) {
-                entries.add(new ContextMenu.Entry("グループから出す", () -> {
+                entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.removefromgroup"), () -> {
                     NpcGroups.assign(id, null);
                     host.refresh();
                 }, false));
@@ -331,12 +339,12 @@ public final class LeftPanel {
             entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.delete"), () -> host.confirmDelete(id), true));
         } else if (row instanceof NpcTreeList.GroupRow gr) {
             UUID groupId = gr.group().id();
-            entries.add(new ContextMenu.Entry("名前を変更", () -> {
+            entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.rename"), () -> {
                 renamingGroup = groupId;
                 revealGroup = groupId;
                 host.refresh();
             }, false));
-            entries.add(new ContextMenu.Entry("グループを削除(中のNPCは残す)", () -> {
+            entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.removegroup"), () -> {
                 NpcGroups.remove(groupId);
                 renamingGroup = null;
                 host.refresh();
@@ -362,5 +370,27 @@ public final class LeftPanel {
         renamingGroup = group.id();
         revealGroup = group.id();
         host.refresh();
+    }
+
+    /** 「グループに追加」で開く、グループの一覧のメニュー */
+    private void openGroupMenu(UUID npc, int mx, int my) {
+        NpcGroups.Group current = NpcGroups.groupOf(npc);
+        List<ContextMenu.Entry> list = new ArrayList<>();
+        for (NpcGroups.Group group : NpcGroups.groups()) {
+            if (current != null && current.id().equals(group.id())) continue;   // いまのグループは、出さない
+            UUID groupId = group.id();
+            list.add(new ContextMenu.Entry(group.displayName(), () -> {
+                NpcGroups.assign(npc, groupId);
+                host.refresh();
+            }, false));
+        }
+        list.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.newgroup"), () -> {
+            NpcGroups.Group created = NpcGroups.add(NpcGroups.nextDefaultName());
+            NpcGroups.assign(npc, created.id());
+            renamingGroup = created.id();   // すぐ、名前を編集できる
+            revealGroup = created.id();
+            host.refresh();
+        }, false));
+        host.openContextMenu(mx, my, list);
     }
 }

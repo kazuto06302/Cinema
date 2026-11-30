@@ -2,13 +2,25 @@
   "cinema.title.installed": "Cinema導入済み",
   "cinema.pause.open": "Cinemaを開く",
   "cinema.item.wand": "Cinemaワンド",
+
+  "cinema.ui.on": "オン",
+  "cinema.ui.off": "オフ",
+  "cinema.ui.rename": "名前を変更",
   "cinema.ui.delete": "削除",
   "cinema.ui.cancel": "キャンセル",
+  "cinema.ui.item": "アイテム",
 
   "cinema.ui.confirm.delete": "'%s'を削除しますか?",
   "cinema.ui.confirm.delete.group": "グループ'%s'を削除しますか?(中のNPCは残ります)",
 
   "cinema.ui.left.npclist": "NPC一覧",
+  "cinema.ui.left.nonpc": "NPCはまだいません",
+  "cinema.ui.left.duplication": "複製",
+  "cinema.ui.left.tptonpc": "NPCの位置にテレポート",
+  "cinama.ui.left.addtogroup": "グループに追加",
+  "cinema.ui.left.removefromgroup": "グループから出す",
+  "cinema.ui.left.removegroup": "グループを削除(中のNPCは残ります)",
+  "cinema.ui.left.newgroup": "+ 新しいグループ",
 
 
   "cinema.ui.right.basic": "基本",

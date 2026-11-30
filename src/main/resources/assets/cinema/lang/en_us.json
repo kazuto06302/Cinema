@@ -2,14 +2,25 @@
   "cinema.title.installed": "Cinema installed",
   "cinema.pause.open": "Open Cinema",
   "cinema.item.wand": "Cinema Wand",
+
+  "cinema.ui.on": "On",
+  "cinema.ui.off": "Off",
+  "cinema.ui.rename": "Change name",
   "cinema.ui.delete": "Delete",
   "cinema.ui.cancel": "Cancel",
+  "cinema.ui.item": "Item",
 
   "cinema.ui.confirm.delete": "Do you want to delete '%s?'",
   "cinema.ui.confirm.delete.group": "Delete group '%s'? (NPCs inside are kept)",
 
   "cinema.ui.left.npclist": "NPC List",
-
+  "cinema.ui.left.nonpc": "There are no NPCs yet",
+  "cinema.ui.left.duplication": "Duplication",
+  "cinema.ui.left.tptonpc": "Teleport to the NPC's location",
+  "cinama.ui.left.addtogroup": "Add to group",
+  "cinema.ui.left.removefromgroup": "Remove from the group",
+  "cinema.ui.left.removegroup": "Delete group (NPCs inside are kept)",
+  "cinema.ui.left.newgroup": "+ New group",
 
   "cinema.ui.right.basic": "Basic",
   "cinema.ui.right.parts": "Parts",

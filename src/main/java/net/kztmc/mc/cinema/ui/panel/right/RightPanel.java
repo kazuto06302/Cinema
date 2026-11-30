@@ -184,8 +184,7 @@ public final class RightPanel implements ScrollPanel{
             CinemaState.leftRequest = CinemaState.LeftView.PARTS;
         } else if (t == RightTab.MAIN && CinemaState.leftView == CinemaState.LeftView.PARTS) {
             // パーツ一覧を閉じて、開いていたパネルを元に戻す
-            CinemaState.leftRequest = CinemaState.mainWasOpen
-                    ? CinemaState.LeftView.MAIN : CinemaState.LeftView.NONE;
+            CinemaState.leftRequest = CinemaState.mainWasOpen ? CinemaState.LeftView.MAIN : CinemaState.LeftView.NONE;
         }
         tab = t;
         scroll = 0;
@@ -315,10 +314,7 @@ public final class RightPanel implements ScrollPanel{
         }
 
         add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.right.movetomyself"), ModernButton.Style.DEFAULT, () -> {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.player == null) return;
-            float faceYaw = mc.player.getYRot() + 180f;
-            edit(id, cur -> cur.withTransform(mc.player.getX(), mc.player.getY(), mc.player.getZ(), faceYaw, cur.xRot(), faceYaw, faceYaw));
+            NpcManager.moveToPlayer(id);
             host.refresh();   // 位置欄の表示も、新しい値にする
         }));
         return y + lay.btnH() + lay.gap();
@@ -409,7 +405,7 @@ public final class RightPanel implements ScrollPanel{
                 slider.setDefault(spec.def());
                 if (!spec.names().isEmpty()) {
                     slider.setValueFormatter(v -> {
-                        int i = Math.max(0, Math.min(spec.names().size() - 1, (int) Math.round(v)));
+                        int i = Math.clamp(Math.round(v), 0, spec.names().size() - 1);
                         return spec.names().get(i);
                     });
                 }
@@ -1090,88 +1086,34 @@ public final class RightPanel implements ScrollPanel{
         return NpcManager.get(npcId).map(cur -> EquipmentEdit.stackOf(cur, slot)).orElse(ItemStack.EMPTY);
     }
 
-    // ---- 本体のパーツを、画面のドラッグで動かす ----
-    private final PartGizmo.Target gizmoTarget = new PartGizmo.Target() {
-        @Override
-        public double get(PartEdits.Channel channel) {
-            return NpcManager.get(id).map(d -> PartEdits.get(d, PartSelection.selected(), channel)).orElse(channel.def);
-        }
 
-        @Override
-        public void set(PartEdits.Channel channel, double value) {
-            setChannel(PartSelection.selected(), channel, value);
-        }
 
-        @Override
-        public void setScale(int axis, double value, boolean linked) {
-            RightPanel.this.changeScale(PartSelection.selected(), axis, value, linked);
-        }
-    };
-    private final PartGizmo.BodyTarget bodyTarget = new PartGizmo.BodyTarget() {
-        @Override
-        public double position(int axis) {
-            return NpcManager.get(id).map(d -> axis == 0 ? d.x() : axis == 1 ? d.y() : d.z()).orElse(0.0);
-        }
 
-        @Override
-        public void setPosition(int axis, double blocks) {
-            changePosition(axis, blocks);
-        }
 
+    // ---- ギズモ(中身は RightGizmo。値を書き換える処理だけ、ここに残して、貸す) ----
+    private final RightGizmo gizmo = new RightGizmo(new RightGizmo.Host() {
+        // 注意: この匿名クラスの中では、同じ名前のメソッドを呼ぶと、自分自身を呼んでしまう。RightPanel.this を付ける
         @Override
-        public double rotation(int axis) {
-            return NpcManager.get(id).map(d -> {
-                if (axis == 0) return d.option(EntityRotation.X, 0) / 100.0;
-                if (axis == 1) return (double) Mth.wrapDegrees(d.bodyYRot());
-                return d.option(EntityRotation.Z, 0) / 100.0;
-            }).orElse(0.0);
-        }
-
+        public UUID npcId() {return id;}
         @Override
-        public void setRotation(int axis, double degrees) {
-            changeRotation(axis, degrees);
-        }
-    };
+        public boolean isBodyTab() {return tab == RightTab.MAIN;}
+        @Override
+        public boolean isPartsTab() {return tab == RightTab.POSE;}
+        @Override
+        public void setChannel(String path, PartEdits.Channel channel, double value) {RightPanel.this.setChannel(path, channel, value);}
+        @Override
+        public void changeScale(String path, int axis, double value, boolean linked) {RightPanel.this.changeScale(path, axis, value, linked);}
+        @Override
+        public void changePosition(int axis, double blocks) {RightPanel.this.changePosition(axis, blocks);}
+        @Override
+        public void changeRotation(int axis, double degrees) {RightPanel.this.changeRotation(axis, degrees);}
+        @Override
+        public void refresh() {RightPanel.this.host.refresh();}
+        @Override
+        public Font font() {return RightPanel.this.host.font();}
+    });
+    public RightGizmo gizmo() {return gizmo;}
 
-    private boolean bodyMode() {
-        return tab == RightTab.MAIN;
-    }
-    // 軸を出す対象のパス(基本タブは全体、パーツのタブは選んだパーツ)
-    private String gizmoPath() {
-        return bodyMode() ? PartGlow.BODY : PartSelection.selected();
-    }
-    public boolean gizmoReady() {
-        if (bodyMode()) return true;
-        return tab == RightTab.POSE && PartSelection.selected() != null;
-    }
-    // モード切り替えに、拡大を出すか(全体には、軸ごとの拡大がない)
-    public boolean gizmoHasScale() {
-        return tab == RightTab.POSE;
-    }
-    public void gizmoHover(double mx, double my, boolean overWorld) {
-        if (!gizmoReady()) {
-            PartAxes.hovered = -1;
-            return;
-        }
-        PartGizmo.hover(gizmoPath(), mx, my, overWorld);
-    }
-    public boolean gizmoPress(double mx, double my) {
-        return gizmoReady() && PartGizmo.press(gizmoPath(), mx, my);
-    }
-    public void gizmoDrag(double dx, double dy) {
-        if (bodyMode()) PartGizmo.dragBody(dx, dy, bodyTarget);
-        else PartGizmo.drag(dx, dy, gizmoTarget);
-    }
-    public boolean gizmoDragging() {
-        return PartGizmo.dragging();
-    }
-    public void gizmoRelease() {
-        PartGizmo.release();
-        host.refresh();
-    }
-    public void gizmoOverlay(GuiGraphicsExtractor g, int mx, int my) {
-        PartGizmo.drawOverlay(g, host.font(), mx, my);
-    }
     // 位置の変更(軸: 0=X, 1=Y, 2=Z)。数値入力と、ギズモで共通
     private void changePosition(int axis, double v) {
         edit(id, cur -> {
