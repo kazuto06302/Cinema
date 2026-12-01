@@ -23,10 +23,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
-/**
- * 左パネル: タブ行[NPC一覧 / +モブ追加 / +プレイヤー追加]と、その下のリスト。
- * 画面を開き直しても保持する状態(タブ・検索語・入力中の名前)は static。
- */
 public final class LeftPanel {
     public enum Tab { NPCS, MOBS, PLAYERS }
 
@@ -49,9 +45,6 @@ public final class LeftPanel {
 
     private Layout lay;
     private PanelHost host;
-
-    private boolean probing;
-    private NpcData probed;
 
     private NpcTreeList npcTree;
     private UUID renamingGroup;   // 名前を編集中のグループ
@@ -199,7 +192,7 @@ public final class LeftPanel {
     private void buildMobs(int x, int y, int w, int bottom) {
         // EditBox は標準部品で文字が8px固定のため、検索欄だけ他より少し大きくなる
         ModernTextField box = new ModernTextField(x, y, w, lay.btnH());
-        box.setHint("モブを検索...");
+        box.setHint(Tr.get("cinema.ui.left.search"));
         box.setMaxLength(60);
         box.setValue(search);
         host.add(box);
@@ -209,7 +202,7 @@ public final class LeftPanel {
         }
         y += lay.btnH() + lay.gap();
 
-        mobGrid = new ModernCardGrid<>(x, y, w, bottom - y, MOB_COLS, "該当するモブがありません",
+        mobGrid = new ModernCardGrid<>(x, y, w, bottom - y, MOB_COLS, Tr.get("cinema.ui.left.nohit"),
                 MobCatalog.Entry::name,
                 (g, e, ix, iy, size) -> MobIcons.paint(g, host.font(), e.id(), e.name(), ix, iy, size),
                 e -> {
@@ -259,7 +252,7 @@ public final class LeftPanel {
         int fieldW = w - addW - lay.gap();
 
         ModernTextField box = new ModernTextField(x, y, fieldW, lay.btnH());
-        box.setHint("ユーザー名(空欄は既定スキン)");
+        box.setHint(Tr.get("cinema.ui.left.username"));
         box.setMaxLength(16);
         box.setCharFilter(cp -> cp < 128 && (Character.isLetterOrDigit(cp) || cp == '_'));
         box.setValue(playerInput);
@@ -268,14 +261,14 @@ public final class LeftPanel {
         host.add(box);
         host.focus(box);
 
-        host.add(new ModernButton(x + fieldW + lay.gap(), y, addW, lay.btnH(), "追加",
+        host.add(new ModernButton(x + fieldW + lay.gap(), y, addW, lay.btnH(), Tr.get("cinema.ui.add"),
                 ModernButton.Style.PRIMARY, () -> addPlayer(playerInput)));
         y += lay.btnH() + lay.gap();
 
-        labels.add(new Label("履歴(クリックで追加)", x, y, Theme.TEXT_DIM));
+        labels.add(new Label(Tr.get("cinema.ui.left.history"), x, y, Theme.TEXT_DIM));
         y += lay.th() + Theme.u(3);
 
-        playerGrid = new ModernCardGrid<String>(x, y, w, bottom - y, MOB_COLS, "履歴はまだありません",
+        playerGrid = new ModernCardGrid<String>(x, y, w, bottom - y, MOB_COLS, Tr.get("cinema.ui.left.nohistory"),
                 name -> name,
                 (g, name, ix, iy, size) -> MobIcons.paintPlayer(g, host.font(), name, ix, iy, size),
                 this::addPlayer);
@@ -289,7 +282,7 @@ public final class LeftPanel {
         if (!name.isEmpty() && !name.matches("[A-Za-z0-9_]{1,16}")) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) {
-                mc.player.sendOverlayMessage(Component.literal("[Cinema] ユーザー名は半角英数字とアンダースコアで16文字までです"));}
+                mc.player.sendOverlayMessage(Component.literal(Tr.get("cinema.ui.left.missname")));}
             return;
         }
         NpcManager.spawnAtPlayer(NpcData.PLAYER, "minecraft:player", name.isEmpty() ? null : name);

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * NPCのグループ(一覧で、まとめて開閉できる入れ物)。
@@ -48,7 +49,7 @@ public final class NpcGroups {
         public Mode mode() { return mode; }
 
         /** 一覧・パネルに出す名前(空なら「グループ」) */
-        public String displayName() { return name.isBlank() ? "グループ" : name; }
+        public String displayName() { return name.isBlank() ? Tr.get("cinema.ui.npc.group") : name; }
     }
 
     private static class GroupData {
@@ -87,7 +88,7 @@ public final class NpcGroups {
     }
 
     public static String nextDefaultName() {
-        return "グループ " + (GROUPS.size() + 1);
+        return Tr.get("cinema.ui.npc.group") + " " + (GROUPS.size() + 1);
     }
 
     // ---- 変更(どれも、保存の対象にする) ----

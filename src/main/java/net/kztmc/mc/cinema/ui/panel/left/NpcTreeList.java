@@ -218,9 +218,13 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         String count = String.valueOf(gr.count());
         int countW = Theme.textWidth(font, count) + Theme.u(6);
         boolean ghosted = dragging && pressRow == gr;
-        Theme.text(g, font, Theme.fit(font, gr.group().displayName(), textRight - tx - countW), tx, ty,
-                ghosted ? Theme.TEXT_DIM : (sel ? 0xFFFFFFFF : Theme.SECTION));
-        Theme.textRight(g, font, count, textRight, ty, Theme.TEXT_DIM);
+        boolean editing = gr.group().id().equals(editingGroup);
+        if (!editing) {
+            Theme.text(g, font, Theme.fit(font, gr.group().displayName(), textRight - tx - countW), tx, ty,
+                    ghosted ? Theme.TEXT_DIM : (sel ? 0xFFFFFFFF : Theme.SECTION)
+            );
+            Theme.textRight(g, font, count, textRight, ty, Theme.TEXT_DIM);
+        }
     }
 
     private void drawNpc(GuiGraphicsExtractor g, Font font, NpcRow nr, int ry, int padL, int textRight,
