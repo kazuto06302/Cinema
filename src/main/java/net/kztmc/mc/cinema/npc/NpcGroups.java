@@ -233,4 +233,22 @@ public final class NpcGroups {
         g.mode = mode;
         NpcManager.markDirty();
     }
+
+    /** グループの並び順を変える。target の前(before = true)または後ろへ。target が null なら、いちばん後ろ */
+    public static void move(UUID id, UUID target, boolean before) {
+        Group moving = find(id);
+        if (moving == null) return;
+        GROUPS.remove(moving);
+        int index = GROUPS.size();
+        if (target != null) {
+            for (int i = 0; i < GROUPS.size(); i++) {
+                if (GROUPS.get(i).id.equals(target)) {
+                    index = before ? i : i + 1;
+                    break;
+                }
+            }
+        }
+        GROUPS.add(index, moving);
+        NpcManager.markDirty();
+    }
 }

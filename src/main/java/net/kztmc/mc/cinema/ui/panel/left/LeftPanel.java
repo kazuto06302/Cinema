@@ -140,11 +140,7 @@ public final class LeftPanel {
                     NpcGroups.setOpen(group.id(), !group.isOpen());
                     host.refresh();
                 },
-                (d, group) -> {   // ドラッグで、グループへ入れる(null なら、外へ出す)
-                    renamingGroup = null;
-                    NpcGroups.assign(d.id(), group == null ? null : group.id());
-                    host.refresh();
-                });
+                this::handleDrop);
         npcTree.setRows(treeRows());
         npcTree.setScroll(npcScroll);
         if (revealGroup != null) {
@@ -392,5 +388,48 @@ public final class LeftPanel {
             host.refresh();
         }, false));
         host.openContextMenu(mx, my, list);
+    }
+
+    /** 一覧でのドラッグの結果(グループへ入れる・順番を変える)。NPCの順番は NpcManager、グループの順番は NpcGroups が持つ */
+    private void handleDrop(NpcTreeList.Row dragged, NpcTreeList.Drop drop) {
+        renamingGroup = null;
+        NpcTreeList.Row target = drop.target();
+
+        if (dragged instanceof NpcTreeList.NpcRow nr) {
+            UUID id = nr.data().id();
+            switch (drop.kind()) {
+                case INTO_GROUP -> {
+                    NpcGroups.Group group = ((NpcTreeList.GroupRow) target).group();
+                    NpcGroups.assign(id, group.id());
+                    UUID last = lastMemberOf(group.id(), id);
+                    if (last != null) NpcManager.move(id, last, false);   // グループの中の、いちばん後ろへ
+                }
+                case BEFORE, AFTER -> {
+                    UUID targetId = ((NpcTreeList.NpcRow) target).data().id();
+                    NpcGroups.Group group = NpcGroups.groupOf(targetId);
+                    NpcGroups.assign(id, group == null ? null : group.id());   // 相手と同じグループへ
+                    NpcManager.move(id, targetId, drop.kind() == NpcTreeList.DropKind.BEFORE);
+                }
+                case END -> {
+                    NpcGroups.assign(id, null);
+                    NpcManager.move(id, null, false);
+                }
+            }
+        } else if (dragged instanceof NpcTreeList.GroupRow gr) {
+            UUID targetId = target == null ? null : ((NpcTreeList.GroupRow) target).group().id();
+            NpcGroups.move(gr.group().id(), targetId, drop.kind() == NpcTreeList.DropKind.BEFORE);
+        }
+        host.refresh();
+    }
+
+    /** グループの中の、いちばん後ろのNPC(exclude は除く)。いなければ null */
+    private static UUID lastMemberOf(UUID groupId, UUID exclude) {
+        UUID last = null;
+        for (NpcData d : NpcManager.defs()) {
+            if (d.id().equals(exclude)) continue;
+            NpcGroups.Group group = NpcGroups.groupOf(d.id());
+            if (group != null && group.id().equals(groupId)) last = d.id();
+        }
+        return last;
     }
 }

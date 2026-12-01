@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
@@ -66,20 +67,46 @@ public final class CinemaWand {
         return stack;
     }
 
-    /** /cinema wand: クリエイティブで、手に持っているスロットに入れる */
+    /**
+     * /cinema wand
+     *   クリエイティブ: 手に持っているスロットに入れる。
+     *   クリエイティブでなくても、OPなら: /give で渡す(サーバーが、持ち物へ入れる)。
+     */
     public static void give() {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null || mc.gameMode == null) return;
-        if (!player.getAbilities().instabuild) {
-            player.sendOverlayMessage(Component.literal("[Cinema] ワンドは、クリエイティブモードで出せます"));
+
+        if (player.getAbilities().instabuild) {
+            int slot = player.getInventory().getSelectedSlot();
+            ItemStack stack = create();
+            player.getInventory().setItem(slot, stack);
+            mc.gameMode.handleCreativeModeItemAdd(stack, 36 + slot);
+            player.sendOverlayMessage(Component.literal("[Cinema] ワンドを入れました"));
             return;
         }
-        int slot = player.getInventory().getSelectedSlot();
-        ItemStack stack = create();
-        player.getInventory().setItem(slot, stack);
-        mc.gameMode.handleCreativeModeItemAdd(stack, 36 + slot);
-        player.sendOverlayMessage(Component.literal("[Cinema] ワンドを入れました"));
+
+        if (!hasOp(player)) {
+            player.sendOverlayMessage(Component.literal("[Cinema] ワンドは、クリエイティブモードか、OPの権限で出せます"));
+            return;
+        }
+        player.connection.sendCommand(giveCommand());
+        player.sendOverlayMessage(Component.literal("[Cinema] ワンドを /give で渡します"));
+    }
+
+    /**
+     * OPの権限(レベル2以上)を持っているか。
+     * 権限の調べ方が分からない版では、true にして、コマンドが通るかを、サーバーに決めさせる。
+     */
+    private static boolean hasOp(LocalPlayer player) {
+        return !(EntityReflect.call(player, "hasPermissions", 2) instanceof Boolean b) || b;
+    }
+
+    /** create() と同じ内容のワンドを渡す /give。create() の中身を変えたら、ここも合わせる */
+    private static String giveCommand() {
+        return "give @s minecraft:breeze_rod[minecraft:custom_data={" + TAG + ":true},"
+                + "minecraft:item_model=\"cinema:wand\","
+                + "minecraft:custom_name={translate:\"cinema.item.wand\",italic:false}]";
     }
 
     private static InteractionResult handle(Player player, Level level, InteractionHand hand) {

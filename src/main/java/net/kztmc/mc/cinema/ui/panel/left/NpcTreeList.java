@@ -39,7 +39,6 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     private final Predicate<NpcData> isSelected;
     private final Consumer<NpcData> onSelectNpc;
     private final Consumer<NpcGroups.Group> onToggleGroup;
-    private final BiConsumer<NpcData, NpcGroups.Group> onMove;   // group が null なら、グループの外へ
     private final Predicate<NpcGroups.Group> isGroupSelected;
     private final Consumer<NpcGroups.Group> onSelectGroup;
     private double pressX;
@@ -55,10 +54,15 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     private UUID editingGroup;   // 名前を編集中のグループ(その行は、名前を描かない。入力欄が重なる)
     private boolean scrollLocked;
 
+    /** 離したときの動き。INTO_GROUP: グループの中へ / BEFORE・AFTER: target の前・後ろへ / END: いちばん後ろへ */
+    public enum DropKind { INTO_GROUP, BEFORE, AFTER, END }
+    public record Drop(DropKind kind, Row target) {}
+    private final BiConsumer<Row, Drop> onDrop;   // ドラッグした行と、離した場所
+
     public NpcTreeList(int x, int y, int w, int h, String emptyText, Predicate<NpcData> isSelected,
                        Consumer<NpcData> onSelectNpc, Predicate<NpcGroups.Group> isGroupSelected,
                        Consumer<NpcGroups.Group> onSelectGroup, Consumer<NpcGroups.Group> onToggleGroup,
-                       BiConsumer<NpcData, NpcGroups.Group> onMove) {
+                       BiConsumer<Row, Drop> onDrop) {
         super(x, y, w, h, Component.empty());
         this.emptyText = emptyText;
         this.isSelected = isSelected;
@@ -66,7 +70,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         this.isGroupSelected = isGroupSelected;
         this.onSelectGroup = onSelectGroup;
         this.onToggleGroup = onToggleGroup;
-        this.onMove = onMove;
+        this.onDrop = onDrop;
     }
 
     // ---- 寸法 ----
@@ -156,7 +160,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         int padL = Theme.u(8);
         int textRight = x + w - (overflow ? bar + Theme.u(6) : Theme.u(6));
         boolean inside = mx >= x && mx < x + w && my >= y && my < y + h;
-        NpcGroups.Group dropGroup = dragging && inside ? dropGroupAt(my) : null;
+        Drop dropTarget = dragging && inside && pressRow != null ? dropAt(pressRow, my) : null;
 
         g.enableScissor(x, y + 1, x + w, y + h - 1);
         for (int i = 0; i < rows.size(); i++) {
@@ -165,12 +169,13 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             Row row = rows.get(i);
             boolean hov = inside && !dragging && my >= ry && my < ry + rowH;
             if (row instanceof GroupRow gr) {
-                boolean drop = dropGroup != null && dropGroup.id().equals(gr.group().id());
-                drawGroup(g, font, gr, ry, padL, textRight, hov, drop);
+                boolean into = dropTarget != null && dropTarget.kind() == DropKind.INTO_GROUP && dropTarget.target() == row;
+                drawGroup(g, font, gr, ry, padL, textRight, hov, into);
             } else if (row instanceof NpcRow nr) {
                 drawNpc(g, font, nr, ry, padL, textRight, hov, bar);
             }
         }
+        if (dropTarget != null && dropTarget.kind() != DropKind.INTO_GROUP) drawInsertLine(g, dropTarget);
         g.disableScissor();
 
         if (overflow) {
@@ -181,7 +186,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             g.fill(trackX, thumbY, trackX + bar, thumbY + thumbH, Theme.ACCENT);
         }
 
-        if (dragging && pressRow instanceof NpcRow nr) drawGhost(g, font, nr.data(), mx, my);
+        if (dragging && pressRow != null) drawGhost(g, font, ghostName(pressRow), mx, my);
     }
 
     private void drawGroup(GuiGraphicsExtractor g, Font font, GroupRow gr, int ry, int padL, int textRight,
@@ -212,10 +217,9 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
 
         String count = String.valueOf(gr.count());
         int countW = Theme.textWidth(font, count) + Theme.u(6);
-        if (!gr.group().id().equals(editingGroup)) {
-            Theme.text(g, font, Theme.fit(font, gr.group().displayName(), textRight - tx - countW), tx, ty,
-                    sel ? 0xFFFFFFFF : Theme.SECTION);
-        }
+        boolean ghosted = dragging && pressRow == gr;
+        Theme.text(g, font, Theme.fit(font, gr.group().displayName(), textRight - tx - countW), tx, ty,
+                ghosted ? Theme.TEXT_DIM : (sel ? 0xFFFFFFFF : Theme.SECTION));
         Theme.textRight(g, font, count, textRight, ty, Theme.TEXT_DIM);
     }
 
@@ -251,9 +255,12 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         Theme.textRight(g, font, sub, textRight, ty, Theme.TEXT_DIM);
     }
 
+    private static String ghostName(Row row) {
+        return row instanceof NpcRow nr ? NpcNames.of(nr.data()) : ((GroupRow) row).group().displayName();
+    }
+
     /** ドラッグ中、カーソルについてくる名前 */
-    private void drawGhost(GuiGraphicsExtractor g, Font font, NpcData d, int mx, int my) {
-        String name = NpcNames.of(d);
+    private void drawGhost(GuiGraphicsExtractor g, Font font, String name, int mx, int my) {
         int pad = Theme.u(5);
         int gw = Theme.textWidth(font, name) + pad * 2;
         int gh = Theme.textH() + pad * 2;
@@ -263,6 +270,29 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         g.fill(gx, gy, gx + gw, gy + gh, Theme.POPUP);
         g.outline(gx, gy, gw, gh, Theme.ACCENT);
         Theme.text(g, font, name, gx + pad, gy + pad, Theme.TEXT);
+    }
+
+    /** 入る位置を示す線(行と行の間) */
+    private void drawInsertLine(GuiGraphicsExtractor g, Drop drop) {
+        int lineIndex;   // この番号の行の「上」に、線を引く(行の数なら、最後の行の下)
+        switch (drop.kind()) {
+            case BEFORE -> lineIndex = indexOf(drop.target());
+            case AFTER -> lineIndex = blockEnd(indexOf(drop.target())) + 1;   // グループなら、中のNPCの下
+            default -> {   // END
+                if (pressRow instanceof GroupRow) {
+                    // グループは、グループの並びの、いちばん後ろ(グループに入っていないNPCの上)
+                    int last = -1;
+                    for (int i = 0; i < rows.size(); i++) {
+                        if (rows.get(i) instanceof GroupRow) last = blockEnd(i);
+                    }
+                    lineIndex = last + 1;
+                } else {
+                    lineIndex = rows.size();
+                }
+            }
+        }
+        int ly = getY() + lineIndex * rowH() - (int) scroll;
+        g.fill(getX() + 2, ly - 1, getX() + getWidth() - 2, ly + 1, Theme.ACCENT);
     }
 
     /** 小さな三角(open が true なら▼、false なら▶) */
@@ -285,12 +315,62 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     }
 
     // ---- 入力 ----
+    /** y の位置の行の番号。なければ -1 */
+    private int indexAt(double my) {
+        if (my < getY() || my >= getY() + getHeight()) return -1;
+        int index = (int) ((my - getY() + scroll) / rowH());
+        return index >= 0 && index < rows.size() ? index : -1;
+    }
 
-    /** その位置で離したときに、入るグループ。グループの行・その中のNPCなら、そのグループ。それ以外は null(外へ出す) */
-    private NpcGroups.Group dropGroupAt(double my) {
-        Row row = rowAt(my);
-        if (row instanceof GroupRow gr) return gr.group();
-        if (row instanceof NpcRow nr) return NpcGroups.groupOf(nr.data().id());
+    private int indexOf(Row row) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i) == row) return i;
+        }
+        return -1;
+    }
+
+    /** グループの行から、その中のNPCの行まで(開いているときだけ並んでいる)の、最後の番号 */
+    private int blockEnd(int index) {
+        if (!(rows.get(index) instanceof GroupRow)) return index;
+        int i = index;
+        while (i + 1 < rows.size() && rows.get(i + 1) instanceof NpcRow nr && nr.member()) i++;
+        return i;
+    }
+
+    private GroupRow groupRowOf(NpcRow npc) {
+        NpcGroups.Group group = NpcGroups.groupOf(npc.data().id());
+        if (group == null) return null;
+        for (Row r : rows) {
+            if (r instanceof GroupRow gr && gr.group().id().equals(group.id())) return gr;
+        }
+        return null;
+    }
+
+    /** dragged をドラッグして、y の位置で離したときの動き。何も起きない所は null */
+    private Drop dropAt(Row dragged, double my) {
+        int index = indexAt(my);
+        Row over = index < 0 ? null : rows.get(index);
+        double rowTop = getY() + index * rowH() - scroll;
+        boolean upper = over != null && my < rowTop + rowH() / 2.0;   // 行の上半分か
+
+        if (dragged instanceof NpcRow) {
+            if (over instanceof GroupRow) return new Drop(DropKind.INTO_GROUP, over);
+            if (over instanceof NpcRow) {
+                if (over == dragged) return null;   // 自分の上: 何もしない
+                return new Drop(upper ? DropKind.BEFORE : DropKind.AFTER, over);
+            }
+            return new Drop(DropKind.END, null);
+        }
+
+        if (dragged instanceof GroupRow dg) {
+            GroupRow target = null;
+            if (over instanceof GroupRow gr) target = gr;
+            else if (over instanceof NpcRow nr && nr.member()) target = groupRowOf(nr);   // 中のNPCの上: そのグループの後ろ
+            if (target == null) return new Drop(DropKind.END, null);
+            if (target.group().id().equals(dg.group().id())) return null;
+            boolean before = over instanceof GroupRow && upper;
+            return new Drop(before ? DropKind.BEFORE : DropKind.AFTER, target);
+        }
         return null;
     }
 
@@ -315,7 +395,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     public void dragBy(double dx, double dy) {
         if (!pressing) return;
         moved += Math.abs(dx) + Math.abs(dy);
-        if (moved > CLICK_SLOP && pressRow instanceof NpcRow) dragging = true;   // ドラッグできるのは、NPCの行だけ
+        if (moved > CLICK_SLOP && pressRow != null) dragging = true;   // NPCの行もグループの行も、ドラッグできる
     }
 
     @Override
@@ -329,8 +409,9 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
 
         if (wasDragging) {
             // 一覧の外で離したときは、何もしない
-            if (row instanceof NpcRow nr && isMouseOver(mouseX, mouseY)) {
-                onMove.accept(nr.data(), dropGroupAt(mouseY));
+            if (row != null && isMouseOver(mouseX, mouseY)) {
+                Drop drop = dropAt(row, mouseY);
+                if (drop != null) onDrop.accept(row, drop);
             }
             return;
         }

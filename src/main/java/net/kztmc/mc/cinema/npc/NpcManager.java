@@ -358,19 +358,40 @@ public final class NpcManager {
     }
 
     /**
-     * 自分を、NPCの位置へ移す。クライアントだけでは動かせないので、/tp のコマンドを送る(権限が要る)。
-     * ディメンションが違うときは、/execute in で、そのディメンションを指定する。
+     * 自分を、NPCの位置へ移す。クライアントの位置を直接書き換えて、
+     * サーバーには、ふだんの位置の送信(毎tick)で伝わる。別のディメンションのNPCへは、移動できない。
      */
     public static void teleportPlayerTo(UUID id) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null) return;
         get(id).ifPresent(d -> {
-            String pos = String.format(Locale.ROOT, "%.3f %.3f %.3f", d.x(), d.y(), d.z());
-            String current = mc.level.dimension().identifier().toString();
-            p.connection.sendCommand(d.dimension().equals(current)
-                    ? "tp @s " + pos
-                    : "execute in " + d.dimension() + " run tp @s " + pos);
+            if (!d.dimension().equals(mc.level.dimension().identifier().toString())) {
+                p.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
+                        "[Cinema] 別のディメンションにいるNPCの所へは、移動できません"));
+                return;
+            }
+            p.setPos(d.x(), d.y(), d.z());
+            p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);   // 落下の勢いなどを、止める
+            p.setOldPosAndRot();   // 前回の位置も揃える(画面が、間をすべるように動かないように)
         });
+    }
+
+    /** NPCの並び順を変える。target の前(before = true)または後ろへ。target が null なら、いちばん後ろ */
+    public static void move(UUID id, UUID target, boolean before) {
+        NpcData moving = get(id).orElse(null);
+        if (moving == null) return;
+        DEFS.remove(moving);
+        int index = DEFS.size();
+        if (target != null) {
+            for (int i = 0; i < DEFS.size(); i++) {
+                if (DEFS.get(i).id().equals(target)) {
+                    index = before ? i : i + 1;
+                    break;
+                }
+            }
+        }
+        DEFS.add(index, moving);
+        dirty = true;
     }
 }
