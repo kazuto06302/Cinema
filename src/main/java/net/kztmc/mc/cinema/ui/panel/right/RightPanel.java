@@ -80,6 +80,7 @@ public final class RightPanel implements ScrollPanel{
     private final List<int[]> sectionSpans = new ArrayList<>();   // 各セクションの上と下(スクロール前の座標)
     private final ModernNumberField[] scaleFields = new ModernNumberField[3];
 
+    private ScrollPane pane;
     private Layout lay;
     private PanelHost host;
     private UUID id;
@@ -87,7 +88,6 @@ public final class RightPanel implements ScrollPanel{
     private int baseX, baseW;          // 見出しとカードの位置(インデントなし)
     private String currentKey = "";    // 組み立て中のセクション
     private boolean headerMade;        // そのセクションの、最初の見出しを作ったか
-    private final double[] pos = new double[3];
     private int backX, backY, backW, backH;   // 戻るボタンの位置(後ろに、小さなパネルを敷く)
 
     private String status = "";
@@ -98,7 +98,7 @@ public final class RightPanel implements ScrollPanel{
     private long wheelLockUntil;
 
     private int iconX, iconY, iconSize;
-    private static final float NOTE_SCALE = 0.85f;
+    private static final float NOTE_SCALE = 0.9f;
 
     private UUID partsNpc;                // 編集中のパーツが、どの NPC のものか(NPC が変わったら、一覧に戻す)
     private int editorTop;                // パーツのタブの、下半分(値の設定)の上端
@@ -170,15 +170,20 @@ public final class RightPanel implements ScrollPanel{
         baseX = x;
         baseW = w;
 
+        // スクロールする部分は、ScrollPane が切り取りも入力も受け持つ(左パネルのリストと同じ作り)
+        pane = new ScrollPane(lay.rightX(), contentTop, lay.panelW(), contentBottom - contentTop);
+        pane.setScrollbar(x + fullW - barW, barW);
+        pane.setBackground(this::paintScrollBackground);
+        host.add(pane);
+
         int contentStart = y + Theme.u(4);   // 内容の始まりを、少し下げる
         int end = tab == RightTab.MAIN ? buildMain(d, contentStart) : buildParts(d, contentStart);
 
-        maxScroll = Math.max(0, end - contentBottom);
-        scroll = Mth.clamp(scroll, 0, maxScroll);
-
-        host.add(new ScrollBar(x + fullW - barW, contentTop, barW, contentBottom - contentTop));
+        pane.setContentEnd(end);
+        pane.setScroll(scroll);              // 作り直しても、位置を保つ
+        scroll = pane.scroll();
+        pane.setOnScroll(v -> scroll = v);
         w = fullW;
-        applyScroll();
     }
 
     private void selectTab(RightTab t) {
@@ -219,7 +224,7 @@ public final class RightPanel implements ScrollPanel{
     //   中身は、インデントして組み立てる
     //   畳んでいるときは、見出し以外を隠して、そのぶん詰める
     private int run(String key, IntUnaryOperator section, int y) {
-        int itemsBefore = items.size();
+        int itemsBefore = pane.count();
         int labelsBefore = scrollLabels.size();
 
         currentKey = key;
@@ -231,27 +236,24 @@ public final class RightPanel implements ScrollPanel{
         w = baseW;
         currentKey = "";
 
-        // 何も出さなかったセクションは、余白も足さない
         if (next <= y) return next;
 
-        boolean hasHeader = items.size() > itemsBefore && items.get(itemsBefore).widget instanceof SectionHeader;
+        boolean hasHeader = pane.count() > itemsBefore && pane.widget(itemsBefore) instanceof SectionHeader;
         if (hasHeader && isCollapsed(key)) {
-            for (int i = itemsBefore + 1; i < items.size(); i++) items.get(i).hidden = true;
+            for (int i = itemsBefore + 1; i < pane.count(); i++) pane.setHidden(i, true);
             scrollLabels.subList(labelsBefore, scrollLabels.size()).clear();
-            next = y + headerH();   // 見出しの高さだけ残す
+            next = y + headerH();
         }
         sectionSpans.add(new int[] {y, next});
         return next + sectionGap();
     }
+
     private List<Label> labels() {
         return fixedMode ? fixedLabels : scrollLabels;
     }
 
-    // スクロールする部品として登録して、追加する(描画は、extractScrollItems が、切り取りながら行う)
     private <T extends AbstractWidget> T add(T widget) {
-        host.addChild(widget);
-        items.add(new Item(widget, widget.getY()));
-        return widget;
+        return pane.add(widget);
     }
 
     private void label(String text, int lx, int ly, int color) {
@@ -1043,12 +1045,11 @@ public final class RightPanel implements ScrollPanel{
         Theme.panel(g, lay.rightX(), lay.panelY(), lay.panelW(), lay.panelH());
         Theme.panel(g, backX, backY, backW, backH);   // 戻るボタンの背景
         NpcManager.get(id).ifPresent(d -> NpcFaces.paint(g, d, iconX, iconY, iconSize));
-        // 固定のラベル
         for (Label l : fixedLabels) {
-            Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
+            if (l.heading()) Theme.heading(g, host.font(), l.text(), l.x(), l.y(), l.color());
+            else Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
         }
 
-        // パーツのタブ: 下半分(値の設定)の区切り線と背景
         if (tab == RightTab.POSE) {
             int lineY = editorTop - Theme.u(2);
             g.fill(lay.rightX() + lay.pad(), lineY, lay.rightX() + lay.panelW() - lay.pad(), lineY + 1, Theme.SECTION_LINE);
@@ -1067,20 +1068,27 @@ public final class RightPanel implements ScrollPanel{
 
         // スクロールするラベル(表示範囲で切り取る)
         g.enableScissor(lay.rightX(), contentTop, lay.rightX() + lay.panelW(), contentBottom);
+
         for (Label l : scrollLabels) {
             int ly = l.y() - scroll;
             if (ly + lay.th() * 2 < contentTop || ly > contentBottom) continue;
-            // すべてのラベルを描画
-            Theme.text(g, host.font(), l.text(), l.x(), ly, l.color());
-            // 見出しの場合だけ、右側に区切り線を描画
-            if (l.heading()) {
-                // 畳めない見出し(同じセクションの2つ目以降): そのまま(省略)
-            } else if (l.scale() != 1f) {
-                // 小さい文字は、1行の高さの中で、縦の中央に置く
+
+            if (l.scale() != 1f) {
                 int dy = (lay.th() - Math.round(lay.th() * l.scale())) / 2;
+                dy += Theme.u(1);
                 Theme.text(g, host.font(), l.text(), l.x(), ly + dy, l.color(), Theme.fontScale() * l.scale());
             } else {
                 Theme.text(g, host.font(), l.text(), l.x(), ly, l.color());
+            }
+
+            // 見出しの場合だけ、右側に区切り線を描画
+            if (l.heading()) {
+                int lineX = l.x() + Theme.textWidth(host.font(), l.text()) + Theme.u(6);
+                int lineEnd = baseX + baseW;
+                if (lineEnd - lineX > Theme.u(12)) {
+                    int lineY = ly + lay.th() / 2;
+                    g.fill(lineX, lineY, lineEnd, lineY + 1, Theme.SECTION_LINE);
+                }
             }
         }
         if (tab == RightTab.MAIN && System.currentTimeMillis() < statusUntil) {
@@ -1092,6 +1100,36 @@ public final class RightPanel implements ScrollPanel{
     // 最新の装備を取得する(クリックの時点で、データが変わっていても、安全なように)
     private static ItemStack currentStack(UUID npcId, EquipmentSlot slot) {
         return NpcManager.get(npcId).map(cur -> EquipmentEdit.stackOf(cur, slot)).orElse(ItemStack.EMPTY);
+    }
+
+    // ScrollPane の切り取りの中で、部品より先に呼ばれる(スクロールに合わせて動く背景・ラベル)
+    private void paintScrollBackground(GuiGraphicsExtractor g, int scroll) {
+        int padV = Theme.u(2);
+        int padH = Theme.u(3);
+        for (int[] span : sectionSpans) {
+            int top = span[0] - scroll - padV;
+            int bottom = span[1] - scroll;
+            Theme.roundRect(g, baseX - padH, top, baseW + padH * 2, bottom - top, Theme.SECTION_CARD);
+        }
+
+        for (Label l : scrollLabels) {
+            int ly = l.y() - scroll;
+            if (ly + lay.th() * 2 < contentTop || ly > contentBottom) continue;
+            if (l.heading()) {
+                Theme.heading(g, host.font(), l.text(), l.x(), ly, l.color());
+                int lineX = l.x() + Theme.headingWidth(host.font(), l.text()) + Theme.u(6);
+                int lineEnd = baseX + baseW;
+                if (lineEnd - lineX > Theme.u(12)) {
+                    int lineY = ly + Math.round(lay.th() * Theme.HEADING_SCALE) / 2;
+                    g.fill(lineX, lineY, lineEnd, lineY + 1, Theme.SECTION_LINE);
+                }
+            } else {
+                Theme.text(g, host.font(), l.text(), l.x(), ly, l.color());
+            }
+        }
+        if (tab == RightTab.MAIN && System.currentTimeMillis() < statusUntil) {
+            Theme.text(g, host.font(), Theme.fit(host.font(), status, w), x, statusY - scroll, 0xFFE5A04B);
+        }
     }
 
 

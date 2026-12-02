@@ -410,13 +410,19 @@ public class CinemaScreen extends Screen implements PanelHost {
     private ModernNumberField editingField() {
         for (GuiEventListener child : children()) {
             if (child instanceof ModernNumberField field && field.isEditing()) return field;
+            if (child instanceof ScrollPane pane) {
+                ModernNumberField inner = pane.editingField();
+                if (inner != null) return inner;
+            }
         }
         return null;
     }
 
     /** 検索欄・ユーザー名欄に、フォーカスがあるか(あれば、Del/Backspace は文字の削除に使う) */
     private boolean textFieldFocused() {
-        return getFocused() instanceof ModernTextField field && field.isFocused();
+        GuiEventListener focused = getFocused();
+        if (focused instanceof ScrollPane pane) focused = pane.focusedChild();
+        return focused instanceof ModernTextField field && field.isFocused();
     }
 
     @Override
@@ -424,51 +430,35 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (isSliding()) return true;
         if (confirm.isOpen()) return confirm.mouseClicked(event);
 
-        boolean blocked = blockScrollItems(event.x(), event.y());
-        try{
-            // 右クリックのメニュー(中のクリックは、ここで受ける。外のクリックは、閉じて、そのまま下へ通す)
-            if (menu.isOpen() && menu.mouseClicked(event)) return true;
+        if (menu.isOpen() && menu.mouseClicked(event)) return true;
+        if (Theme.isRightClick(event.button()) && left.rightClick(event)) return true;
 
-            // NPCリストの上の右クリック: メニューを開く
-            if (Theme.isRightClick(event.button()) && left.rightClick(event)) return true;
-
-            // 入力中の数値欄の外をクリックしたら、確定する
-            ModernNumberField editing = editingField();
-            if (editing != null && !editing.isMouseOver(event.x(), event.y())) {
-                editing.commitEditing();
-            }
-
-            // 開いているドロップダウンの選択肢が、他のウィジェットより先にクリックを受ける
-            if (openDropdown != null && openDropdown.isOpen()) {
-                if (openDropdown.popupClicked(event)) {
-                    openDropdown = null;
-                    return true;
-                }
-                if (!openDropdown.isMouseOver(event.x(), event.y())) {
-                    openDropdown.close();   // 外をクリックしたら閉じる(ボタン自身のクリックは、ボタンが開閉する)
-                    openDropdown = null;
-                }
-            }
-
-            // 通常。ドラッグできるウィジェット(数値欄・スクロールバー)を押したら、覚えておく
-            boolean handled = super.mouseClicked(event, doubleClick);
-            pressed = null;
-
-            // 3軸
-            if (!handled && hasRight && Theme.isClick(event.button())
-                    && overWorld(event.x(), event.y()) && right.gizmo().press(event.x(), event.y())) return true;
-            if (handled && Theme.isClick(event.button())) {
-                getChildAt(event.x(), event.y()).ifPresent(child -> {
-                    if (child instanceof Draggable draggable) pressed = draggable;
-                });
-            }
-            // 右パネルの、項目のない所を押した: そこからのドラッグで、パネルをスクロールする
-            if (!handled && Theme.isClick(event.button()) && scrollPanel != null
-                    && scrollPanel.beginDragScroll(event.x(), event.y())) return true;
-            return handled;
-        } finally {
-            if (blocked && scrollPanel != null) scrollPanel.setScrollItemsActive(true);
+        ModernNumberField editing = editingField();
+        if (editing != null && !editing.isMouseOver(event.x(), event.y())) {
+            editing.commitEditing();
         }
+
+        if (openDropdown != null && openDropdown.isOpen()) {
+            if (openDropdown.popupClicked(event)) {
+                openDropdown = null;
+                return true;
+            }
+            if (!openDropdown.isMouseOver(event.x(), event.y())) {
+                openDropdown.close();
+                openDropdown = null;
+            }
+        }
+
+        boolean handled = super.mouseClicked(event, doubleClick);
+        pressed = null;
+
+        if (hasRight && event.button() == 0 && overWorld(event.x(), event.y()) && right.gizmoPress(event.x(), event.y())) return true;
+        if (handled && Theme.isClick(event.button())) {
+            getChildAt(event.x(), event.y()).ifPresent(child -> {
+                if (child instanceof Draggable draggable) pressed = draggable;
+            });
+        }
+        return handled;
     }
 
     /** この環境では、ドラッグの標準処理にボタン番号が合わないことがあるので、押したウィジェットへ直接届ける */
@@ -477,10 +467,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (confirm.isOpen()) return true;
         if (hasRight && right.gizmo().dragging()) {
             right.gizmo().drag(dx, dy);
-            return true;
-        }
-        if (scrollPanel != null && scrollPanel.isDragScrolling()) {
-            scrollPanel.dragScrollBy(dy);
             return true;
         }
         if (pressed != null) {
@@ -495,10 +481,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (confirm.isOpen()) return true;
         if (hasRight && right.gizmo().dragging()) {
             right.gizmo().release();
-            return true;
-        }
-        if (scrollPanel != null && scrollPanel.isDragScrolling()) {
-            scrollPanel.endDragScroll();
             return true;
         }
         if (pressed != null) {
@@ -518,11 +500,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (openDropdown != null && openDropdown.isOpen() && openDropdown.popupScrolled(mouseX, mouseY, scrollY)) {
             return true;
         }
-        if (scrollPanel != null && scrollPanel.wheelLocked(mouseX, mouseY)) {
-            return scrollPanel.mouseScrolled(mouseX, mouseY, scrollY);
-        }
-        if (super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
-        return scrollPanel != null && scrollPanel.mouseScrolled(mouseX, mouseY, scrollY);
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     @Override
@@ -603,7 +581,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (hasRight) right.extractBackground(g);
         if (hasWorld) world.extractBackground(g);
         if (hasGroup) groupPanel.extractBackground(g);
-        if (scrollPanel != null) scrollPanel.extractScrollItems(g, mx, my, delta);
         modeBar.extractBackground(g);
         if (hasTuner) tuner.extractBackground(g);
         super.extractRenderState(g, mx, my, delta);
@@ -631,7 +608,6 @@ public class CinemaScreen extends Screen implements PanelHost {
             if (hasRight) right.extractBackground(g);
             if (hasWorld) world.extractBackground(g);
             if (hasGroup) groupPanel.extractBackground(g);
-            if (scrollPanel != null) scrollPanel.extractScrollItems(g, -1, -1, delta);
         }
         super.extractRenderState(g, -1, -1, delta);   // 動いている間は、ホバーの表示を止める
         g.pose().popMatrix();
@@ -666,14 +642,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (t >= 1f) return 1f;
         float inv = 1f - Math.max(0f, t);
         return 1f - inv * inv * inv;
-    }
-
-    // スクロールの表示範囲の外(上のタブの行・下の余白)を押したときは、スクロールする部品を、押せなくする。
-    // 戻り値が true なら、呼び出し側が、終わったあとに、元に戻す
-    private boolean blockScrollItems(double mx, double my) {
-        if (scrollPanel == null || !scrollPanel.outsideScrollBand(mx, my)) return false;
-        scrollPanel.setScrollItemsActive(false);
-        return true;
     }
 
     private boolean isSliding() {
