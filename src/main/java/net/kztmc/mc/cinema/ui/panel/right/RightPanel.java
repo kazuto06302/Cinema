@@ -45,10 +45,14 @@ public final class RightPanel implements ScrollPanel{
         }
     }
 
-    // ラベル。heading が true なら、見出し(右に線を引く)
-    private record Label(String text, int x, int y, int color, boolean heading) {
+    // ラベル。heading が true なら、見出し(右に線を引く)。scale は、文字の倍率(1 が標準)
+    private record Label(String text, int x, int y, int color, boolean heading, float scale) {
         Label(String text, int x, int y, int color) {
-            this(text, x, y, color, false);
+            this(text, x, y, color, false, 1f);
+        }
+
+        Label(String text, int x, int y, int color, boolean heading) {
+            this(text, x, y, color, heading, 1f);
         }
     }
 
@@ -94,6 +98,7 @@ public final class RightPanel implements ScrollPanel{
     private long wheelLockUntil;
 
     private int iconX, iconY, iconSize;
+    private static final float NOTE_SCALE = 0.85f;
 
     private UUID partsNpc;                // 編集中のパーツが、どの NPC のものか(NPC が変わったら、一覧に戻す)
     private int editorTop;                // パーツのタブの、下半分(値の設定)の上端
@@ -260,7 +265,9 @@ public final class RightPanel implements ScrollPanel{
     }
 
     private void note(String text, int lx, int ly) {
-        scrollLabels.add(new Label(text, lx, ly, Theme.TEXT_NOTE));
+        float scale = Theme.fontScale() * NOTE_SCALE;
+        String shown = Theme.fit(host.font(), text, Math.max(0, x + w - lx), scale);
+        scrollLabels.add(new Label(shown, lx, ly, Theme.TEXT_NOTE, false, NOTE_SCALE));
     }
 
     private static void edit(UUID id, UnaryOperator<NpcData> fn) {
@@ -1067,12 +1074,13 @@ public final class RightPanel implements ScrollPanel{
             Theme.text(g, host.font(), l.text(), l.x(), ly, l.color());
             // 見出しの場合だけ、右側に区切り線を描画
             if (l.heading()) {
-                int lineX = l.x() + Theme.textWidth(host.font(), l.text()) + Theme.u(6);
-                int lineEnd = baseX + baseW;
-                if (lineEnd - lineX > Theme.u(12)) {
-                    int lineY = ly + lay.th() / 2;
-                    g.fill(lineX, lineY, lineEnd, lineY + 1, Theme.SECTION_LINE);
-                }
+                // 畳めない見出し(同じセクションの2つ目以降): そのまま(省略)
+            } else if (l.scale() != 1f) {
+                // 小さい文字は、1行の高さの中で、縦の中央に置く
+                int dy = (lay.th() - Math.round(lay.th() * l.scale())) / 2;
+                Theme.text(g, host.font(), l.text(), l.x(), ly + dy, l.color(), Theme.fontScale() * l.scale());
+            } else {
+                Theme.text(g, host.font(), l.text(), l.x(), ly, l.color());
             }
         }
         if (tab == RightTab.MAIN && System.currentTimeMillis() < statusUntil) {
