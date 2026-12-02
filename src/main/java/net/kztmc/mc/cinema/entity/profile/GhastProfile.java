@@ -6,6 +6,7 @@ import net.kztmc.mc.cinema.entity.EntityMotion;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * ガストとハッピーガスト。触手は ageInTicks で動くので、描画状態の ageInTicks を歩行スライダーの値で置き換える。
@@ -21,7 +22,7 @@ public final class GhastProfile extends EntityProfile {
         super(id);
         this.hasAttack = hasAttack;
         if (hasAttack) {
-            toggle("attack", "攻撃モード", false);
+            toggle("attack", Tr.get("cinema.entity.ghast.attack.label"), false);
         }
     }
 

@@ -4,6 +4,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * アイアンゴーレム。攻撃は、残り tick(10→0)で腕を振り上げて振り下ろす(時間0〜10で進む)。
@@ -15,8 +16,8 @@ public final class IronGolemProfile extends EntityProfile {
 
     public IronGolemProfile() {
         super("minecraft:iron_golem");
-        toggle("attack", "攻撃", false);
-        toggle("flower", "花を差し出す",false);
+        toggle("attack", Tr.get("cinema.entity.iron_golem.attack.label"), false);
+        toggle("flower", Tr.get("cinema.entity.iron_golem.flower.label"),false);
     }
 
     @Override

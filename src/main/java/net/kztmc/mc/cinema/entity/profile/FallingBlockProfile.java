@@ -10,13 +10,14 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /** 落下ブロック。メインハンドに入れたブロックのアイテムが、そのブロックの既定の BlockState になる(何もなければ砂)。 */
 public final class FallingBlockProfile extends EntityProfile {
     public FallingBlockProfile() {
         super("minecraft:falling_block");
         noWalk();
-        heldItem("ブロック", stack -> stack.getItem() instanceof BlockItem);
+        heldItem(Tr.get("cinema.entity.falling_block.setting.label"), stack -> stack.getItem() instanceof BlockItem);
     }
 
     @Override

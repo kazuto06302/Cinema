@@ -5,6 +5,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * キツネ。姿勢(立つ・座る・寝る・しゃがむ・飛びかかり・顔を突っ込む)、首をかしげる、色(赤・雪)。
@@ -15,9 +16,9 @@ public final class FoxProfile extends EntityProfile {
 
     public FoxProfile() {
         super("minecraft:fox");
-        choice("state", "姿勢", 0, "立つ", "座る", "寝る", "しゃがむ", "飛びかかり", "顔を突っ込む");
-        toggle("interested", "首をかしげる", false);
-        toggle("snow", "雪", false);
+        choice("state", Tr.get("cinema.entity.fox.state.label"), 0, Tr.get("cinema.entity.fox.state.value_0"), Tr.get("cinema.entity.fox.state.value_1"), Tr.get("cinema.entity.fox.state.value_2"), Tr.get("cinema.entity.fox.state.value_3"), Tr.get("cinema.entity.fox.state.value_4"), Tr.get("cinema.entity.fox.state.value_5"));
+        toggle("interested", Tr.get("cinema.entity.fox.interested.label"), false);
+        toggle("snow", Tr.get("cinema.entity.fox.snow.label"), false);
     }
 
     @Override

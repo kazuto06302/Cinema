@@ -9,6 +9,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.DyeColor;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /** ネコ。種類(11種)と、飼い猫(首輪の色つき)。 */
 public final class CatProfile extends EntityProfile {
@@ -17,10 +18,10 @@ public final class CatProfile extends EntityProfile {
 
     public CatProfile() {
         super("minecraft:cat");
-        choice("variant", "種類", 0, "タビー", "タキシード", "レッド", "シャム", "ブリティッシュ", "三毛",
-                "ペルシャ", "ラグドール", "白", "ジェリー", "黒");
-        toggle("tame", "飼い猫", false);
-        option("collar", "首輪の色", 0, 15, 14);
+        choice("variant", Tr.get("cinema.entity.cat.variant.label"), 0, Tr.get("cinema.entity.cat.variant.value_0"), Tr.get("cinema.entity.cat.variant.value_1"), Tr.get("cinema.entity.cat.variant.value_2"), Tr.get("cinema.entity.cat.variant.value_3"), Tr.get("cinema.entity.cat.variant.value_4"), Tr.get("cinema.entity.cat.variant.value_5"),
+                Tr.get("cinema.entity.cat.variant.value_6"), Tr.get("cinema.entity.cat.variant.value_7"), Tr.get("cinema.entity.cat.variant.value_8"), Tr.get("cinema.entity.cat.variant.value_9"), Tr.get("cinema.entity.cat.variant.value_10"));
+        toggle("tame", Tr.get("cinema.entity.cat.tame.label"), false);
+        option("collar", Tr.get("cinema.entity.cat.collar.label"), 0, 15, 14);
     }
 
     @Override

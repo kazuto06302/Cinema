@@ -8,6 +8,7 @@ import net.kztmc.mc.cinema.npc.NpcPlayer;
 import net.kztmc.mc.cinema.npc.NpcTexts;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * プレイヤーのNPC。ネームタグの表示・ケープの表示は、チェックボックス(固有オプション)。
@@ -20,10 +21,10 @@ public final class PlayerProfile extends EntityProfile {
     public PlayerProfile() {
         super("minecraft:player");
         humanoid();
-        toggle(NAME_TAG, "ネームタグを表示", false);   // 以前の動作(非表示)を、初期値にする
-        toggle(CAPE, "ケープを表示", true);
-        option("cape_open", "ケープを開く", 0, 90, 0);
-        option("cape_side", "ケープの左右", -60, 60, 0);
+        toggle(NAME_TAG, Tr.get("cinema.entity.player.setting.label"), false);   // 以前の動作(非表示)を、初期値にする
+        toggle(CAPE, Tr.get("cinema.entity.player.setting.label"), true);
+        option("cape_open", Tr.get("cinema.entity.player.cape_open.label"), 0, 90, 0);
+        option("cape_side", Tr.get("cinema.entity.player.cape_side.label"), -60, 60, 0);
     }
 
     @Override

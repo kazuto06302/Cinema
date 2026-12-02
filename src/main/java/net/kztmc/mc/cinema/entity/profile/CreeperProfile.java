@@ -4,6 +4,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * クリーパー。爆発前の膨らみは swell(0〜30)で決まる。点火中は1tickごとに1増える。
@@ -16,7 +17,7 @@ public final class CreeperProfile extends EntityProfile {
 
     public CreeperProfile() {
         super("minecraft:creeper");
-        toggle("charged", "帯電", false);
+        toggle("charged", Tr.get("cinema.entity.creeper.charged.label"), false);
     }
 
     @Override

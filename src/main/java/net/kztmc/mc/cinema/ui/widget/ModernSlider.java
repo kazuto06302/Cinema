@@ -3,6 +3,7 @@ package net.kztmc.mc.cinema.ui.widget;
 import java.util.Locale;
 import java.util.function.DoubleConsumer;
 
+import net.kztmc.mc.cinema.ui.core.Draggable;
 import net.kztmc.mc.cinema.ui.core.Modifiers;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
@@ -16,7 +17,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /** 自前スライダー。ラベル+値を上段、トラックを下段に描く。刻み幅を指定できる(既定は1)。 */
-public class ModernSlider extends AbstractWidget {
+public class ModernSlider extends AbstractWidget implements Draggable {
     private final String label;
     private final String unit;
     private final double min;
@@ -28,6 +29,7 @@ public class ModernSlider extends AbstractWidget {
     private boolean dragging;
     private java.util.function.DoubleFunction<String> formatter;
     private Double defaultValue;
+    private double dragMouseX;
 
     // 整数
     public ModernSlider(int x, int y, int w, int h, String label, String unit,
@@ -106,6 +108,7 @@ public class ModernSlider extends AbstractWidget {
             return true;
         }
         dragging = true;
+        dragMouseX = event.x();
         UiSounds.click();
         setFromMouse(event.x());
 
@@ -138,6 +141,19 @@ public class ModernSlider extends AbstractWidget {
             UiSounds.drag();
         }
         return true;
+    }
+
+    @Override
+    public void dragBy(double dx, double dy) {
+        if (!dragging) return;
+
+        dragMouseX += dx;
+        setFromMouse(dragMouseX);
+    }
+
+    @Override
+    public void dragEnd(double mouseX, double mouseY) {
+        dragging = false;
     }
 
     @Override

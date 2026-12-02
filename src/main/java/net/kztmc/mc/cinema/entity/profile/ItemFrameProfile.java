@@ -7,6 +7,7 @@ import net.kztmc.mc.cinema.ui.panel.right.EquipmentEdit;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * 額縁・光る額縁。メインハンドに入れたアイテムが、中身になる。中身の回転は、8段階。
@@ -17,8 +18,8 @@ public final class ItemFrameProfile extends HangingProfile {
 
     public ItemFrameProfile() {
         super("minecraft:item_frame", "minecraft:glow_item_frame");
-        heldItem("中身", stack -> true);
-        dropdownChoice(ROTATION, "中身の回転", 0, "0°", "45°", "90°", "135°", "180°", "225°", "270°", "315°");
+        heldItem(Tr.get("cinema.entity.item_frame.setting.label"), stack -> true);
+        dropdownChoice(ROTATION, Tr.get("cinema.entity.item_frame.setting.label"), 0, "0°", "45°", "90°", "135°", "180°", "225°", "270°", "315°");
     }
 
     @Override

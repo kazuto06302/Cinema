@@ -6,6 +6,7 @@ import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * ウィザー。青い(召喚直後の無敵状態のテクスチャ)と、装甲(体力が半分以下になると出る、渦巻く膜)。
@@ -16,8 +17,8 @@ public final class WitherProfile extends EntityProfile {
 
     public WitherProfile() {
         super("minecraft:wither");
-        toggle("blue", "青い(無敵状態)", false);
-        toggle("armor", "装甲(体力が半分以下)", false);
+        toggle("blue", Tr.get("cinema.entity.wither.blue.label"), false);
+        toggle("armor", Tr.get("cinema.entity.wither.armor.label"), false);
     }
 
     @Override

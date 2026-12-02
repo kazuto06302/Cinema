@@ -6,6 +6,7 @@ import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.kztmc.mc.cinema.entity.profile.animation.AnimationStates;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * アルマジロ。状態(ArmadilloState)と、丸まる・開く・覗くのアニメーションで決まる。
@@ -19,7 +20,7 @@ public final class ArmadilloProfile extends EntityProfile {
 
     public ArmadilloProfile() {
         super("minecraft:armadillo");
-        choice("state", "状態", 0, "通常", "丸まる", "開く", "覗く");
+        choice("state", Tr.get("cinema.entity.armadillo.state.label"), 0, Tr.get("cinema.entity.armadillo.state.value_0"), Tr.get("cinema.entity.armadillo.state.value_1"), Tr.get("cinema.entity.armadillo.state.value_2"), Tr.get("cinema.entity.armadillo.state.value_3"));
     }
 
     @Override

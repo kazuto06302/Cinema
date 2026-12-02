@@ -5,6 +5,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * エンドクリスタル。揺れと回転は、tickCount ではなく専用の time で決まる(描画は time + 補間値)。
@@ -14,7 +15,7 @@ import net.minecraft.world.entity.Entity;
 public final class EndCrystalProfile extends EntityProfile {
     public EndCrystalProfile() {
         super("minecraft:end_crystal");
-        toggle("bottom", "台座", true);
+        toggle("bottom", Tr.get("cinema.entity.end_crystal.bottom.label"), true);
     }
 
     @Override

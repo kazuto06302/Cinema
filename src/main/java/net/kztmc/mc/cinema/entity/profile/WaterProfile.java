@@ -4,6 +4,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * 水中かどうかで見た目が変わるモブの共通部分。
@@ -24,7 +25,7 @@ public abstract class WaterProfile extends EntityProfile {
         this.waterDefault = waterDefault ? 1 : 0;
         this.selectable = selectable;
         if (selectable) {
-            toggle(WATER, "水中", waterDefault);
+            toggle(WATER, Tr.get("cinema.entity.water.setting.label"), waterDefault);
         }
     }
 

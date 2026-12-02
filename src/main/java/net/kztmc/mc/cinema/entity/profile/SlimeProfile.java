@@ -5,6 +5,7 @@ import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
 
 import java.util.Map;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * スライムとマグマキューブ。潰れ・伸びは squish で決まる。
@@ -44,7 +45,7 @@ public final class SlimeProfile extends EntityProfile {
     public SlimeProfile() {
         super("minecraft:slime", "minecraft:magma_cube", "minecraft:sulfur_cube");
         defaultAnim(0);
-        option("size", "サイズ", 1, 8, 1);   // バニラは 1(小)・2(中)・4(大)。それ以外も指定できる
+        option("size", Tr.get("cinema.entity.slime.size.label"), 1, 8, 1);   // バニラは 1(小)・2(中)・4(大)。それ以外も指定できる
     }
 
     @Override

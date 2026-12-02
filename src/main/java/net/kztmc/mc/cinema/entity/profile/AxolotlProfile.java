@@ -6,6 +6,7 @@ import net.kztmc.mc.cinema.entity.EntityMotion;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * ウーパールーパー。姿勢は、BinaryAnimator(0〜1の切り替え。ticks / ticksOld が進み具合)の組み合わせで決まる。
@@ -17,8 +18,8 @@ public final class AxolotlProfile extends EntityProfile {
 
     public AxolotlProfile() {
         super("minecraft:axolotl");
-        choice("mode", "状態", 0, "水中", "地上", "死んだふり");
-        dropdownChoice("color", "色", 0, "ピンク", "茶", "金", "シアン", "青");
+        choice("mode", Tr.get("cinema.entity.axolotl.mode.label"), 0, Tr.get("cinema.entity.axolotl.mode.value_0"), Tr.get("cinema.entity.axolotl.mode.value_1"), Tr.get("cinema.entity.axolotl.mode.value_2"));
+        dropdownChoice("color", Tr.get("cinema.entity.axolotl.color.label"), 0, Tr.get("cinema.entity.axolotl.color.value_0"), Tr.get("cinema.entity.axolotl.color.value_1"), Tr.get("cinema.entity.axolotl.color.value_2"), Tr.get("cinema.entity.axolotl.color.value_3"), Tr.get("cinema.entity.axolotl.color.value_4"));
     }
 
     @Override

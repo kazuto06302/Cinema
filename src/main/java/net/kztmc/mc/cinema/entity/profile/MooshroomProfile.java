@@ -4,6 +4,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /** ムーシュルーム。赤と茶色(雷に打たれると茶色になる)。 */
 public final class MooshroomProfile extends EntityProfile {
@@ -11,7 +12,7 @@ public final class MooshroomProfile extends EntityProfile {
 
     public MooshroomProfile() {
         super("minecraft:mooshroom");
-        toggle("lightingbolt", "雷", false);
+        toggle("lightingbolt", Tr.get("cinema.entity.mooshroom.lightingbolt.label"), false);
     }
 
     @Override

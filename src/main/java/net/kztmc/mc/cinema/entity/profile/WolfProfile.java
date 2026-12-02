@@ -10,6 +10,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.DyeColor;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /** オオカミ。種類(9種)、飼い犬(首輪の色つき)、攻撃モード(怒っている)。 */
 public final class WolfProfile extends EntityProfile {
@@ -18,11 +19,11 @@ public final class WolfProfile extends EntityProfile {
 
     public WolfProfile() {
         super("minecraft:wolf");
-        choice("variant", "種類", 0,
-                "ペール", "スポット", "スノー", "ブラック", "アッシュ", "ラスティ", "ウッズ", "チェスナット", "ストライプ");
-        toggle("tame", "飼い犬", false);
-        option("collar", "首輪の色", 0, 15, 14);   // 14 = 赤
-        toggle("attack", "攻撃モード", false);
+        choice("variant", Tr.get("cinema.entity.wolf.variant.label"), 0,
+                Tr.get("cinema.entity.wolf.variant.value_0"), Tr.get("cinema.entity.wolf.variant.value_1"), Tr.get("cinema.entity.wolf.variant.value_2"), Tr.get("cinema.entity.wolf.variant.value_3"), Tr.get("cinema.entity.wolf.variant.value_4"), Tr.get("cinema.entity.wolf.variant.value_5"), Tr.get("cinema.entity.wolf.variant.value_6"), Tr.get("cinema.entity.wolf.variant.value_7"), Tr.get("cinema.entity.wolf.variant.value_8"));
+        toggle("tame", Tr.get("cinema.entity.wolf.tame.label"), false);
+        option("collar", Tr.get("cinema.entity.wolf.collar.label"), 0, 15, 14);   // 14 = 赤
+        toggle("attack", Tr.get("cinema.entity.wolf.attack.label"), false);
     }
 
     @Override

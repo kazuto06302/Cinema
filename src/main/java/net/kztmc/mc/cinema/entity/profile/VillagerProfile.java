@@ -8,6 +8,7 @@ import net.kztmc.mc.cinema.entity.RegistryHolders;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * 村人・ゾンビ村人。職業・種類(バイオーム)・レベルを選べる。
@@ -22,10 +23,10 @@ public final class VillagerProfile extends EntityProfile {
 
     public VillagerProfile() {
         super("minecraft:villager", "minecraft:zombie_villager");
-        dropdownChoice("profession", "職業", 0, "無職", "武具鍛冶", "肉屋", "製図家", "聖職者", "農民", "漁師", "矢師",
-                "革細工師", "司書", "石工", "ニットウィット(緑の服)", "羊飼い", "道具鍛冶", "武器鍛冶");
-        dropdownChoice("biome", "種類", 2, "砂漠", "ジャングル", "平原", "サバンナ", "雪原", "沼地", "タイガ");
-        choice("level", "レベル", 0, "見習い", "下働き", "熟練", "エキスパート", "マスター");
+        dropdownChoice("profession", Tr.get("cinema.entity.villager.profession.label"), 0, Tr.get("cinema.entity.villager.profession.value_0"), Tr.get("cinema.entity.villager.profession.value_1"), Tr.get("cinema.entity.villager.profession.value_2"), Tr.get("cinema.entity.villager.profession.value_3"), Tr.get("cinema.entity.villager.profession.value_4"), Tr.get("cinema.entity.villager.profession.value_5"), Tr.get("cinema.entity.villager.profession.value_6"), Tr.get("cinema.entity.villager.profession.value_7"),
+                Tr.get("cinema.entity.villager.profession.value_8"), Tr.get("cinema.entity.villager.profession.value_9"), Tr.get("cinema.entity.villager.profession.value_10"), Tr.get("cinema.entity.villager.profession.value_11"), Tr.get("cinema.entity.villager.profession.value_12"), Tr.get("cinema.entity.villager.profession.value_13"), Tr.get("cinema.entity.villager.profession.value_14"));
+        dropdownChoice("biome", Tr.get("cinema.entity.villager.biome.label"), 2, Tr.get("cinema.entity.villager.biome.value_0"), Tr.get("cinema.entity.villager.biome.value_1"), Tr.get("cinema.entity.villager.biome.value_2"), Tr.get("cinema.entity.villager.biome.value_3"), Tr.get("cinema.entity.villager.biome.value_4"), Tr.get("cinema.entity.villager.biome.value_5"), Tr.get("cinema.entity.villager.biome.value_6"));
+        choice("level", Tr.get("cinema.entity.villager.level.label"), 0, Tr.get("cinema.entity.villager.level.value_0"), Tr.get("cinema.entity.villager.level.value_1"), Tr.get("cinema.entity.villager.level.value_2"), Tr.get("cinema.entity.villager.level.value_3"), Tr.get("cinema.entity.villager.level.value_4"));
     }
 
     @Override

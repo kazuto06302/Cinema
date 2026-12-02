@@ -5,6 +5,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * パンダ。
@@ -20,8 +21,8 @@ public final class PandaProfile extends EntityProfile {
 
     public PandaProfile() {
         super("minecraft:panda");
-        choice("pose", "ポーズ", 0, "立つ", "座る", "仰向け", "転がる", "くしゃみ", "食べる");
-        dropdownChoice("gene", "種類", 0, "通常", "のんびり", "心配性", "遊び好き", "茶色", "弱虫", "攻撃的");
+        choice("pose", Tr.get("cinema.entity.panda.pose.label"), 0, Tr.get("cinema.entity.panda.pose.value_0"), Tr.get("cinema.entity.panda.pose.value_1"), Tr.get("cinema.entity.panda.pose.value_2"), Tr.get("cinema.entity.panda.pose.value_3"), Tr.get("cinema.entity.panda.pose.value_4"), Tr.get("cinema.entity.panda.pose.value_5"));
+        dropdownChoice("gene", Tr.get("cinema.entity.panda.gene.label"), 0, Tr.get("cinema.entity.panda.gene.value_0"), Tr.get("cinema.entity.panda.gene.value_1"), Tr.get("cinema.entity.panda.gene.value_2"), Tr.get("cinema.entity.panda.gene.value_3"), Tr.get("cinema.entity.panda.gene.value_4"), Tr.get("cinema.entity.panda.gene.value_5"), Tr.get("cinema.entity.panda.gene.value_6"));
     }
 
     @Override

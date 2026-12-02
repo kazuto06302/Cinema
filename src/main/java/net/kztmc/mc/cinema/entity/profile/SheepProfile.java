@@ -6,6 +6,7 @@ import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.DyeColor;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
  * ヒツジ。草を食べる動きは、残り tick(40→0)で決まる(時間0〜40で進む)。
@@ -16,9 +17,9 @@ public final class SheepProfile extends EntityProfile {
 
     public SheepProfile() {
         super("minecraft:sheep");
-        toggle("eat", "草を食べる", false);
-        option("color", "毛の色", 0, 15, 0);
-        toggle("sheared", "毛刈り", false);
+        toggle("eat", Tr.get("cinema.entity.sheep.eat.label"), false);
+        option("color", Tr.get("cinema.entity.sheep.color.label"), 0, 15, 0);
+        toggle("sheared", Tr.get("cinema.entity.sheep.sheared.label"), false);
     }
 
     @Override

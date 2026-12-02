@@ -5,6 +5,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
+import net.kztmc.mc.cinema.ui.core.Tr;
 
 /** シロクマ。四つ足・立ち上がる(時間0〜6で進む)・立っている。立ち上がりの進み具合は 0〜6。 */
 public final class PolarBearProfile extends EntityProfile {
@@ -12,7 +13,7 @@ public final class PolarBearProfile extends EntityProfile {
 
     public PolarBearProfile() {
         super("minecraft:polar_bear");
-        choice("state", "姿勢", 0, "四つ足", "立ち上がる", "立っている");
+        choice("state", Tr.get("cinema.entity.polar_bear.state.label"), 0, Tr.get("cinema.entity.polar_bear.state.value_0"), Tr.get("cinema.entity.polar_bear.state.value_1"), Tr.get("cinema.entity.polar_bear.state.value_2"));
     }
 
     @Override
