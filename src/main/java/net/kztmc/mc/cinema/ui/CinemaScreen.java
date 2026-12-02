@@ -527,7 +527,7 @@ public class CinemaScreen extends Screen implements PanelHost {
                 return true;
             }
             NpcGroups.Group group = NpcGroups.selected();
-            if (group != null) {   // 追加
+            if (group != null) {
                 confirmDeleteGroup(group.id());
                 return true;
             }
@@ -583,6 +583,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         modeBar.extractBackground(g);
         if (hasTuner) tuner.extractBackground(g);
         super.extractRenderState(g, mx, my, delta);
+        if (hasWorld) world.scroll().extractScrollItems(g, mx, my, delta);
 
         if (openDropdown != null && openDropdown.isOpen()) {
             openDropdown.extractPopup(g, popupX, popupY);
@@ -609,6 +610,7 @@ public class CinemaScreen extends Screen implements PanelHost {
             if (hasGroup) groupPanel.extractBackground(g);
         }
         super.extractRenderState(g, -1, -1, delta);   // 動いている間は、ホバーの表示を止める
+        if (hasWorld) world.scroll().extractScrollItems(g, -1, -1, delta);
         g.pose().popMatrix();
         g.disableScissor();
     }

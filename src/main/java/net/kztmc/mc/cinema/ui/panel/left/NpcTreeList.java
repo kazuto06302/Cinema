@@ -33,7 +33,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     public record NpcRow(NpcData data, boolean member) implements Row {}
 
     /** この距離(ドット)以内なら、ドラッグではなくクリックとして扱う */
-    private static final double CLICK_SLOP = 4.0;
+    private static final double CLICK_SLOP = 6.0;
 
     private final String emptyText;
     private final Predicate<NpcData> isSelected;

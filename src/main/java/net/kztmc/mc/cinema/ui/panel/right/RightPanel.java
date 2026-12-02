@@ -90,10 +90,6 @@ public final class RightPanel implements ScrollPanel{
     private boolean headerMade;        // そのセクションの、最初の見出しを作ったか
     private int backX, backY, backW, backH;   // 戻るボタンの位置(後ろに、小さなパネルを敷く)
 
-    private String status = "";
-    private long statusUntil;
-    private int statusY;
-
     private boolean dragScrolling;
     private long wheelLockUntil;
 
@@ -335,7 +331,7 @@ public final class RightPanel implements ScrollPanel{
         y += lay.th() + Theme.u(2);
         double[] rotation = {d.option(EntityRotation.X, 0) / 100.0, Mth.wrapDegrees(d.bodyYRot()),
                 d.option(EntityRotation.Z, 0) / 100.0};
-        y = numberRow(y, rotation, 1.0, 1.0, (axis, v) -> changeRotation(axis, v));
+        y = numberRow(y, rotation, 1.0, 1.0, this::changeRotation);
         return y + lay.gap();
     }
 
@@ -580,8 +576,6 @@ public final class RightPanel implements ScrollPanel{
                     on -> edit(id, cur -> cur.withOption(EntityMotion.LOADED, on ? 1 : 0))));//.setDefault(false));
             y += sh;
         }
-
-        statusY = y + Theme.u(2);   // メッセージの行
         return y + lay.th() + Theme.u(6);
     }
 
@@ -604,14 +598,13 @@ public final class RightPanel implements ScrollPanel{
                 return;
             }
             if (b == 0) openInventory();
-            else say("このエンティティに装飾はありません");
+            else UiSounds.deny();
         });
         slot.tip(stack.isEmpty() ? heldLabel + Tr.get("cinema.ui.right.equipment.click.none")
                 : heldLabel + ": " + stack.getHoverName().getString() + Tr.get("cinema.ui.right.equipment.click.held.item"));
         add(slot);
         y += ch + lay.gap();
 
-        statusY = y + Theme.u(2);
         return y + lay.th() + Theme.u(6);
     }
 
@@ -657,12 +650,6 @@ public final class RightPanel implements ScrollPanel{
                 slotName + ": " + stack.getHoverName().getString() + Tr.get("cinema.ui.right.equipment.click.equip.item")
         );
         add(button);
-    }
-
-    private void say(String text) {
-        status = text;
-        statusUntil = System.currentTimeMillis() + 3000;
-        UiSounds.deny();
     }
 
     // ---- プレイヤーのネームタグ・ケープの文字(プレイヤーだけ) ----
@@ -912,47 +899,6 @@ public final class RightPanel implements ScrollPanel{
     }
 
     // ==描画==
-    // 右端のスクロールバー(つまみをドラッグできる)
-    private final class ScrollBar extends AbstractWidget implements Draggable {
-        ScrollBar(int bx, int by, int bw, int bh) {
-            super(bx, by, bw, bh, Component.empty());
-        }
-
-        private int thumbH() {
-            int view = contentBottom - contentTop;
-            int total = view + maxScroll;
-            return Math.max(Theme.u(16), getHeight() * view / Math.max(1, total));
-        }
-
-        private int thumbY() {
-            int free = getHeight() - thumbH();
-            return getY() + (maxScroll == 0 ? 0 : free * scroll / maxScroll);
-        }
-
-        @Override
-        protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-            if (maxScroll <= 0) return;
-            g.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0x22FFFFFF);
-            g.fill(getX(), thumbY(), getX() + getWidth(), thumbY() + thumbH(), 0x88FFFFFF);
-        }
-
-        @Override
-        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            return maxScroll > 0 && Theme.isClick(event.button()) && isMouseOver(event.x(), event.y());
-        }
-
-        @Override
-        public void dragBy(double dx, double dy) {
-            int free = getHeight() - thumbH();
-            if (free > 0) setScroll(scroll + (int) Math.round(dy * maxScroll / free));
-        }
-
-        @Override
-        public void dragEnd(double mouseX, double mouseY) {}
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput output) {}
-    }
 
     // クリックで畳める見出し(▼ 開いている / ▶ 畳んでいる)。右に、線を引く。edited なら、黄色
     private final class SectionHeader extends AbstractWidget {
@@ -1055,46 +1001,6 @@ public final class RightPanel implements ScrollPanel{
             g.fill(lay.rightX() + lay.pad(), lineY, lay.rightX() + lay.panelW() - lay.pad(), lineY + 1, Theme.SECTION_LINE);
             Theme.roundRect(g, baseX - Theme.u(3), editorTop, baseW + Theme.u(6), panelBottom - editorTop, Theme.SECTION_CARD);
         }
-
-        int padV = Theme.u(2);
-        int padH = Theme.u(3);
-        g.enableScissor(lay.rightX(), contentTop, lay.rightX() + lay.panelW(), contentBottom);
-        for (int[] span : sectionSpans) {
-            int top = span[0] - scroll - padV;
-            int bottom = span[1] - scroll;
-            Theme.roundRect(g, baseX - padH, top, baseW + padH * 2, bottom - top, Theme.SECTION_CARD);
-        }
-        g.disableScissor();
-
-        // スクロールするラベル(表示範囲で切り取る)
-        g.enableScissor(lay.rightX(), contentTop, lay.rightX() + lay.panelW(), contentBottom);
-
-        for (Label l : scrollLabels) {
-            int ly = l.y() - scroll;
-            if (ly + lay.th() * 2 < contentTop || ly > contentBottom) continue;
-
-            if (l.scale() != 1f) {
-                int dy = (lay.th() - Math.round(lay.th() * l.scale())) / 2;
-                dy += Theme.u(1);
-                Theme.text(g, host.font(), l.text(), l.x(), ly + dy, l.color(), Theme.fontScale() * l.scale());
-            } else {
-                Theme.text(g, host.font(), l.text(), l.x(), ly, l.color());
-            }
-
-            // 見出しの場合だけ、右側に区切り線を描画
-            if (l.heading()) {
-                int lineX = l.x() + Theme.textWidth(host.font(), l.text()) + Theme.u(6);
-                int lineEnd = baseX + baseW;
-                if (lineEnd - lineX > Theme.u(12)) {
-                    int lineY = ly + lay.th() / 2;
-                    g.fill(lineX, lineY, lineEnd, lineY + 1, Theme.SECTION_LINE);
-                }
-            }
-        }
-        if (tab == RightTab.MAIN && System.currentTimeMillis() < statusUntil) {
-            Theme.text(g, host.font(), Theme.fit(host.font(), status, w), x, statusY - scroll, 0xFFE5A04B);
-        }
-        g.disableScissor();
     }
 
     // 最新の装備を取得する(クリックの時点で、データが変わっていても、安全なように)
@@ -1115,20 +1021,23 @@ public final class RightPanel implements ScrollPanel{
         for (Label l : scrollLabels) {
             int ly = l.y() - scroll;
             if (ly + lay.th() * 2 < contentTop || ly > contentBottom) continue;
-            if (l.heading()) {
+
+            if (l.scale() != 1f) {
+                int dy = (lay.th() - Math.round(lay.th() * l.scale())) / 2;
+                dy += Theme.u(1);
+                Theme.text(g, host.font(), l.text(), l.x(), ly + dy, l.color(), Theme.fontScale() * l.scale());
+            } else {
                 Theme.text(g, host.font(), l.text(), l.x(), ly, l.color());
+            }
+
+            if (l.heading()) {
                 int lineX = l.x() + Theme.textWidth(host.font(), l.text()) + Theme.u(6);
                 int lineEnd = baseX + baseW;
                 if (lineEnd - lineX > Theme.u(12)) {
                     int lineY = ly + lay.th() / 2;
                     g.fill(lineX, lineY, lineEnd, lineY + 1, Theme.SECTION_LINE);
                 }
-            } else {
-                Theme.text(g, host.font(), l.text(), l.x(), ly, l.color());
             }
-        }
-        if (tab == RightTab.MAIN && System.currentTimeMillis() < statusUntil) {
-            Theme.text(g, host.font(), Theme.fit(host.font(), status, w), x, statusY - scroll, 0xFFE5A04B);
         }
     }
 
