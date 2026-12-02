@@ -451,8 +451,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         boolean handled = super.mouseClicked(event, doubleClick);
         pressed = null;
-
-        if (hasRight && event.button() == 0 && overWorld(event.x(), event.y()) && right.gizmoPress(event.x(), event.y())) return true;
+        if (hasRight && event.button() == 0 && overWorld(event.x(), event.y()) && right.gizmo().press(event.x(), event.y())) return true;
         if (handled && Theme.isClick(event.button())) {
             getChildAt(event.x(), event.y()).ifPresent(child -> {
                 if (child instanceof Draggable draggable) pressed = draggable;

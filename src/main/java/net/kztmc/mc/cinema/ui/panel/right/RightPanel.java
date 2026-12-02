@@ -1046,7 +1046,7 @@ public final class RightPanel implements ScrollPanel{
         Theme.panel(g, backX, backY, backW, backH);   // 戻るボタンの背景
         NpcManager.get(id).ifPresent(d -> NpcFaces.paint(g, d, iconX, iconY, iconSize));
         for (Label l : fixedLabels) {
-            if (l.heading()) Theme.heading(g, host.font(), l.text(), l.x(), l.y(), l.color());
+            if (l.heading()) Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
             else Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
         }
 
@@ -1116,11 +1116,11 @@ public final class RightPanel implements ScrollPanel{
             int ly = l.y() - scroll;
             if (ly + lay.th() * 2 < contentTop || ly > contentBottom) continue;
             if (l.heading()) {
-                Theme.heading(g, host.font(), l.text(), l.x(), ly, l.color());
-                int lineX = l.x() + Theme.headingWidth(host.font(), l.text()) + Theme.u(6);
+                Theme.text(g, host.font(), l.text(), l.x(), ly, l.color());
+                int lineX = l.x() + Theme.textWidth(host.font(), l.text()) + Theme.u(6);
                 int lineEnd = baseX + baseW;
                 if (lineEnd - lineX > Theme.u(12)) {
-                    int lineY = ly + Math.round(lay.th() * Theme.HEADING_SCALE) / 2;
+                    int lineY = ly + lay.th() / 2;
                     g.fill(lineX, lineY, lineEnd, lineY + 1, Theme.SECTION_LINE);
                 }
             } else {
