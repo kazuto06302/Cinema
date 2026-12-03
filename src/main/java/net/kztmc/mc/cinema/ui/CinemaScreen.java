@@ -65,6 +65,13 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     private final WorldPanel world = new WorldPanel();
     private boolean hasWorld;
+    private boolean sidePanelAnimating;
+    private boolean sidePanelOpening;
+    private boolean sidePanelFinishing;
+    private boolean closeWorldAfterAnimation;
+    private boolean closeRightAfterAnimation;
+    private long sidePanelAnimStart;
+    private float sidePanelProgress = 1f;
 
     private static boolean animateNext = false;   // 次に開く画面を、スライドで開くか
     private static final long SLIDE_MS = 75;
@@ -76,6 +83,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     private static final long PANEL_MS = 80;
 
     private final List<AbstractWidget> leftWidgets = new ArrayList<>();   // 左パネルの中身(広がっていないときは隠す)
+    private final List<AbstractWidget> modeBarWidgets = new ArrayList<>();
     private final List<DockButton> dock = new ArrayList<>();              // 左側の四角のボタン(広がっていないときだけ出す)
     private DockButton minimize;                                          // 広がっているとき、右上に出す、小さくするボタン
 
@@ -91,8 +99,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     private DockButton partsDock;// 左側のパーツのボタン
 
     private DockButton settingsDock;
-
-    private ScrollPanel scrollPanel;   // いまのスクロールするパネル(右パネル または ワールド設定)
+    private DockButton worldDock;
 
 
     public CinemaScreen() {
@@ -133,6 +140,20 @@ public class CinemaScreen extends Screen implements PanelHost {
     @Override
     public void refresh() {
         pendingRefresh = true;
+    }
+
+    @Override
+    public void closeRightPanel() {
+        if (!hasRight || sidePanelAnimating) return;
+        beginSidePanelAnimation(false);
+        closeRightAfterAnimation = true;
+    }
+
+    @Override
+    public void closeWorldPanel() {
+        if (!hasWorld || sidePanelAnimating) return;
+        beginSidePanelAnimation(false);
+        closeWorldAfterAnimation = true;
     }
 
     @Override
@@ -208,25 +229,27 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (selected.isEmpty()) dropPartsView();
 
         buildDock();
-
         Optional<NpcGroups.Group> group = selected.isEmpty() ? Optional.ofNullable(NpcGroups.selected()) : Optional.empty();
+        if (selected.isPresent() || group.isPresent()) CinemaState.worldOpen = false;   // NPC・グループを選んだら、ワールドは閉じる
         selected.ifPresentOrElse(d -> {
             hasRight = true;
             right.build(layout, this, d);
         }, () -> {
-            PartGlow.setActive(false);   // 光らせる・軸を出すのを、止める
+            PartGlow.setActive(false);
             PartGlow.setBodyActive(false);
             PartGizmo.release();
             if (group.isPresent()) {
                 hasGroup = true;
                 groupPanel.build(layout, this, group.get());
-            } else {
+            } else if (CinemaState.worldOpen) {   // 何も選んでいなくて、開いているときだけ
                 hasWorld = true;
                 world.build(layout, this);
             }
         });
-        scrollPanel = hasRight ? right : hasWorld ? world.scroll() : null;
+        modeBarWidgets.clear();
+        int modeBarStart = children().size();
         modeBar.build(layout, this, hasRight && right.gizmo().ready(), hasRight && right.gizmo().hasScale());
+        captureWidgets(modeBarStart, modeBarWidgets);
         if (CinemaState.devMode && left.isMobsTab()) {
             hasTuner = true;
             tuner.build(layout, this);
@@ -260,11 +283,19 @@ public class CinemaScreen extends Screen implements PanelHost {
         return new int[] {layout.leftX(), y, s, s};
     }
 
-    // 設定のボタンの位置(パーツのボタンの下。NPC を選んでいないときは、メインの下)
-    private int[] settingsRect() {
+    private int[] slotRect(int slot) {
         int s = dockSize();
-        int slot = NpcManager.selectedData().isPresent() ? 2 : 1;
         return new int[] {layout.leftX(), layout.panelY() + slot * (s + layout.gap()), s, s};
+    }
+
+    // ワールド: メイン(0)、パーツ(1。NPC選択時のみ)の次
+    private int[] worldDockRect() {
+        return slotRect(NpcManager.selectedData().isPresent() ? 2 : 1);
+    }
+
+    // 設定: ワールドの次
+    private int[] settingsRect() {
+        return slotRect(NpcManager.selectedData().isPresent() ? 3 : 2);
     }
 
     // 左側の四角のボタン。今後、エクスポート・設定などを、ここに足す
@@ -276,8 +307,13 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         int[] p = dockRect(CinemaState.LeftView.PARTS);
         partsDock = add(new DockButton(p[0], p[1], p[2], DockButton.PARTS, Tr.get("cinema.dock.parts"),
-                () -> right.showPartsTab()));   // 右のタブが「パーツ」になり、その要求で、左のパネルが開く
+                right::showPartsTab));   // 右のタブが「パーツ」になり、その要求で、左のパネルが開く
         dock.add(partsDock);
+
+        int[] wd = worldDockRect();
+        worldDock = add(new DockButton(wd[0], wd[1], wd[2], DockButton.WORLD, Tr.get("cinema.dock.world"),
+                this::toggleWorld));
+        dock.add(worldDock);
 
         int[] st = settingsRect();
         settingsDock = add(new DockButton(st[0], st[1], st[2], DockButton.SETTINGS, Tr.get("cinema.dock.settings"),
@@ -378,6 +414,18 @@ public class CinemaScreen extends Screen implements PanelHost {
                 Math.round(Mth.lerp(panelAnim, from[3], layout.panelH()))};
     }
 
+    private void toggleWorld() {
+        if (CinemaState.worldOpen) {
+            closeWorldPanel();
+        } else {
+            NpcManager.select(null);
+            NpcGroups.select(null);
+            CinemaState.worldOpen = true;
+            beginSidePanelAnimation(true);
+            refresh();
+        }
+    }
+
     // 左パネルの背景。広がりきっていないときは、四角から広がる途中の大きさで描く
     private void drawLeftBackground(GuiGraphicsExtractor g) {
         if (panelAnim >= 0.999f) {
@@ -392,6 +440,8 @@ public class CinemaScreen extends Screen implements PanelHost {
                 int[] p = dockRect(CinemaState.LeftView.PARTS);
                 Theme.panel(g, p[0], p[1], p[2], p[3]);
             }
+            int[] wd = worldDockRect();
+            Theme.panel(g, wd[0], wd[1], wd[2], wd[3]);
             int[] st = settingsRect();   // 追加
             Theme.panel(g, st[0], st[1], st[2], st[3]);
             return;
@@ -427,6 +477,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (sidePanelAnimating) return true;
         if (isSliding()) return true;
         if (confirm.isOpen()) return confirm.mouseClicked(event);
 
@@ -463,6 +514,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     /** この環境では、ドラッグの標準処理にボタン番号が合わないことがあるので、押したウィジェットへ直接届ける */
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (sidePanelAnimating) return true;
         if (confirm.isOpen()) return true;
         if (hasRight && right.gizmo().dragging()) {
             right.gizmo().drag(dx, dy);
@@ -477,6 +529,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (sidePanelAnimating) return true;
         if (confirm.isOpen()) return true;
         if (hasRight && right.gizmo().dragging()) {
             right.gizmo().release();
@@ -494,6 +547,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     /** ホイール: パネルをスクロールしはじめたら、短い間は、項目(スライダー・数値欄)より先にパネルが受ける */
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (sidePanelAnimating) return true;
         if (isSliding()) return true;
         if (confirm.isOpen()) return true;
         if (openDropdown != null && openDropdown.isOpen() && openDropdown.popupScrolled(mouseX, mouseY, scrollY)) {
@@ -551,6 +605,10 @@ public class CinemaScreen extends Screen implements PanelHost {
             left.saveScroll();
             parts.saveScroll();
             rebuildWidgets();
+            if (sidePanelFinishing) {
+                sidePanelFinishing = false;
+                sidePanelAnimating = false;
+            }
         }
 
         boolean modal = confirm.isOpen();
@@ -565,6 +623,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         if (hasWorld) world.tick();
         updateLeftPanel();
+        updateSidePanelAnimation();
 
         float slide = hasTuner ? 1f : slideProgress();   // 下のパネル(dev)があるときは、アニメーションしない
         if (slide < 1f) {
@@ -573,6 +632,28 @@ public class CinemaScreen extends Screen implements PanelHost {
             int fromRight = this.width - layout.rightX();
             extractSide(g, 0, mid, Math.round(fromLeft * (1f - slide)), true, delta);
             extractSide(g, mid, this.width, Math.round(fromRight * (1f - slide)), false, delta);
+            return;
+        }
+
+        if (sidePanelAnimating) {
+            // Keep the left panel in the stationary pass. Include the right panel's back button,
+            // which sits just to the left of rightX, in the moving pass.
+            int sideStartX = Math.max(layout.leftX() + layout.leftW(), layout.rightX() - Theme.u(32));
+            int dx = Math.round((1f - sidePanelProgress) * (this.width - layout.rightX()));
+            List<Boolean> modeBarVisibility = new ArrayList<>(modeBarWidgets.size());
+            for (AbstractWidget widget : modeBarWidgets) {
+                modeBarVisibility.add(widget.visible);
+                widget.visible = false;
+            }
+            extractSide(g, 0, sideStartX, 0, true, delta);
+            extractSide(g, sideStartX, this.width, dx, false, delta);
+            modeBar.extractBackground(g);
+            for (int i = 0; i < modeBarWidgets.size(); i++) {
+                AbstractWidget widget = modeBarWidgets.get(i);
+                widget.visible = modeBarVisibility.get(i);
+                if (widget.visible) widget.extractRenderState(g, mouseX, mouseY, delta);
+            }
+            drawOverlays(g, mouseX, mouseY, popupX, popupY, covered, delta);
             return;
         }
 
@@ -595,6 +676,58 @@ public class CinemaScreen extends Screen implements PanelHost {
             right.gizmo().overlay(g, mouseX, mouseY);
         }
         Tooltips.draw(g, this.font, mouseX, mouseY, this.width, this.height);
+    }
+
+    private void drawOverlays(GuiGraphicsExtractor g, int mouseX, int mouseY,
+                              int popupX, int popupY, boolean covered, float delta) {
+        if (openDropdown != null && openDropdown.isOpen()) openDropdown.extractPopup(g, popupX, popupY);
+        menu.extract(g, this.font, popupX, popupY);
+        confirm.extract(g, this.width, this.height, mouseX, mouseY, delta);
+        if (hasRight) {
+            right.gizmo().hover(mouseX, mouseY, !covered && overWorld(mouseX, mouseY));
+            right.gizmo().overlay(g, mouseX, mouseY);
+        }
+        Tooltips.draw(g, this.font, mouseX, mouseY, this.width, this.height);
+    }
+
+    private void beginSidePanelAnimation(boolean opening) {
+        sidePanelAnimating = true;
+        sidePanelOpening = opening;
+        sidePanelFinishing = false;
+        sidePanelProgress = opening ? 0f : 1f;
+        sidePanelAnimStart = System.currentTimeMillis();
+        if (!opening) {
+            menu.close();
+            if (openDropdown != null) openDropdown.close();
+            openDropdown = null;
+            setFocused(null);
+        }
+    }
+
+    private void updateSidePanelAnimation() {
+        if (!sidePanelAnimating) return;
+        float t = (System.currentTimeMillis() - sidePanelAnimStart) / (float) PANEL_MS;
+        float inv = 1f - Math.clamp(t, 0f, 1f);
+        float eased = 1f - inv * inv * inv;
+        sidePanelProgress = sidePanelOpening ? eased : 1f - eased;
+        if (t < 1f) return;
+
+        sidePanelProgress = sidePanelOpening ? 1f : 0f;
+        if (sidePanelOpening) {
+            sidePanelAnimating = false;
+            return;
+        }
+
+        if (closeWorldAfterAnimation) {
+            closeWorldAfterAnimation = false;
+            CinemaState.worldOpen = false;
+        }
+        if (closeRightAfterAnimation) {
+            closeRightAfterAnimation = false;
+            NpcManager.select(null);
+        }
+        sidePanelFinishing = true;
+        refresh();
     }
 
     /** スライド中の描画: 画面の半分だけを、dx ずらして描く(はみ出しは切り取る) */
@@ -655,6 +788,7 @@ public class CinemaScreen extends Screen implements PanelHost {
             int[] m = dockRect(CinemaState.LeftView.MAIN);
             if (inside(mx, my, m)) return true;
             if (inside(mx, my, settingsRect())) return true;
+            if (inside(mx, my, worldDockRect())) return true;
             return hasRight && inside(mx, my, dockRect(CinemaState.LeftView.PARTS));
         }
         return inside(mx, my, leftRect());

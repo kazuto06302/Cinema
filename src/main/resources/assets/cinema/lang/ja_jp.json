@@ -68,6 +68,8 @@
   "cinema.ui.right.handmovements.spear.motion": "槍のモーション",
   "cinema.ui.right.handmovement.charged": "チャージ済み",
 
+  "cinema.dock.world": "ワールド設定を開く",
+
   "cinema.ui.parts.rotation": "全体の回転",
   "cinema.ui.parts.list": "パーツ",
   "cinema.ui.parts.back": "パーツ一覧へ",

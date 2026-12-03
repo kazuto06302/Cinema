@@ -6,15 +6,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
 
-import net.kztmc.mc.cinema.ui.core.Layout;
-import net.kztmc.mc.cinema.ui.core.PanelHost;
-import net.kztmc.mc.cinema.ui.core.ScrollArea;
-import net.kztmc.mc.cinema.ui.core.ScrollPanel;
+import net.kztmc.mc.cinema.ui.core.*;
 import net.kztmc.mc.cinema.ui.panel.Theme;
-import net.kztmc.mc.cinema.ui.widget.ModernButton;
-import net.kztmc.mc.cinema.ui.widget.ModernCheckbox;
-import net.kztmc.mc.cinema.ui.widget.ModernSlider;
-import net.kztmc.mc.cinema.ui.widget.SectionHeaderButton;
+import net.kztmc.mc.cinema.ui.widget.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -80,6 +74,11 @@ public final class WorldPanel {
         y += lay.th() + Theme.u(3);
         labels.add(new Label(Theme.fit(host.font(), "時間・天候は、自分の画面だけの上書きです", fullW), fullX, y, Theme.TEXT_DIM));
         y += lay.th() + Theme.u(8);
+
+        // 右上: 閉じる(ドックのボタンでも閉じられる)
+        int ms = Theme.u(16);
+        host.add(new DockButton(lay.rightX() + lay.panelW() - ms - Theme.u(4), lay.panelY() + Theme.u(4), ms,
+                DockButton.MINIMIZE, Tr.get("cinema.dock.minimize"), host::closeWorldPanel));
 
         // ここから下が、スクロールする部分
         int bandTop = y;
@@ -211,7 +210,7 @@ public final class WorldPanel {
             if (building) return;
             ClientOverrides.moonPhase = (int) v;   // チェックに関係なく、設定値を変える
             WorldSettings.markDirty();
-        }).setValueFormatter(v -> MOON_NAMES[Math.max(0, Math.min(7, (int) Math.round(v)))]).setDefault(0));
+        }).setValueFormatter(v -> MOON_NAMES[Math.clamp(Math.round(v), 0, 7)]).setDefault(0));
         return y + sh;
     }
 

@@ -110,6 +110,8 @@
   "cinema.ui.npc.group": "Group",
   "cinema.ui.npc.group.name": "Group name",
 
+  "cinema.dock.world": "Open world settings",
+
   "cinema.entity.armadillo.state.label": "State",
   "cinema.entity.armadillo.state.value_0": "Normal",
   "cinema.entity.armadillo.state.value_1": "Curl up",

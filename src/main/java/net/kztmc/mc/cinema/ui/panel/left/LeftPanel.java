@@ -36,7 +36,6 @@ public final class LeftPanel {
     private record Label(String text, int x, int y, int color) {}
 
     private final List<Label> labels = new ArrayList<>();
-    private ModernList<NpcData> npcList;
     private ModernCardGrid<MobCatalog.Entry> mobGrid;
     private ModernCardGrid<String> playerGrid;
     private double npcScroll;
@@ -65,7 +64,6 @@ public final class LeftPanel {
         this.lay = lay;
         this.host = host;
         labels.clear();
-        npcList = null;
         mobGrid = null;
         playerGrid = null;
 

@@ -10,6 +10,7 @@ import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
+import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.minecraft.client.Minecraft;
@@ -118,6 +119,7 @@ public final class CinemaWand {
 
         UUID target = pick(player);
         NpcManager.select(target);   // リーチ外・何もない所は null: 選択を外す(=ワールド設定)
+        CinemaState.worldOpen = target == null;
         mc.gui.setScreen(new CinemaScreen());
         return InteractionResult.SUCCESS;
     }

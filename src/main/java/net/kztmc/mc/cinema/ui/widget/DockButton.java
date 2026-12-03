@@ -99,6 +99,25 @@ public class DockButton extends AbstractWidget {
         this.tooltip = tooltip;
     }
 
+    /** 地球(ワールド設定): 丸い輪郭と、赤道・子午線 */
+    public static final Icon WORLD = (g, x, y, s, c) -> {
+        int r = Math.max(3, s / 4);
+        int t = Math.max(1, s / 14);
+        int cx = x + s / 2;
+        int cy = y + s / 2;
+        for (int dy = -r; dy <= r; dy++) {
+            int half = (int) Math.round(Math.sqrt((double) r * r - (double) dy * dy));
+            if (Math.abs(dy) >= r - t + 1) {
+                g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, c);   // 上下の端は、全幅
+            } else {
+                g.fill(cx - half, cy + dy, cx - half + t, cy + dy + 1, c);
+                g.fill(cx + half - t + 1, cy + dy, cx + half + 1, cy + dy + 1, c);
+            }
+        }
+        g.fill(cx - r, cy, cx + r + 1, cy + t, c);   // 赤道
+        g.fill(cx, cy - r, cx + t, cy + r + 1, c);   // 子午線
+    };
+
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         boolean hov = active && isMouseOver(mx, my);

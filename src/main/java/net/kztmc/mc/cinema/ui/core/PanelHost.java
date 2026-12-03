@@ -18,6 +18,10 @@ public interface PanelHost {
     /** ウィジェットのクリック処理中に作り直すと危ないので、次の描画の頭で、画面を作り直す */
     void refresh();
 
+    void closeRightPanel();
+
+    void closeWorldPanel();
+
     Font font();
 
     /** ドロップダウンが開いた(ほかのものは閉じて、描画とクリックを先に受けられるようにする) */

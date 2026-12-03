@@ -3,7 +3,6 @@ package net.kztmc.mc.cinema.ui.panel.right;
 import java.util.*;
 import java.util.function.IntUnaryOperator;
 import java.util.function.UnaryOperator;
-import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.entity.*;
 import net.kztmc.mc.cinema.npc.*;
 import net.kztmc.mc.cinema.ui.core.*;
@@ -36,7 +35,7 @@ import net.minecraft.world.item.Items;
 //   調整  : パーツごとのポーズ(準備中)
 // 基本の中身は長いので、ホイールと右端のスクロールバーで、上下にスクロールできる
 // 各セクションは、見出しをクリックで、畳める
-public final class RightPanel implements ScrollPanel{
+public final class RightPanel{
     private enum RightTab {
         MAIN("cinema.ui.right.basic"), POSE("cinema.ui.right.parts");
         final String label;
@@ -50,21 +49,8 @@ public final class RightPanel implements ScrollPanel{
         Label(String text, int x, int y, int color) {
             this(text, x, y, color, false, 1f);
         }
-
         Label(String text, int x, int y, int color, boolean heading) {
             this(text, x, y, color, heading, 1f);
-        }
-    }
-
-    // スクロールする部品。hidden は、畳んだセクションの中身
-    private static final class Item {
-        final AbstractWidget widget;
-        final int baseY;
-        boolean hidden;
-
-        Item(AbstractWidget widget, int baseY) {
-            this.widget = widget;
-            this.baseY = baseY;
         }
     }
 
@@ -76,7 +62,6 @@ public final class RightPanel implements ScrollPanel{
 
     private final List<Label> fixedLabels = new ArrayList<>();    // スクロールしない(名前)
     private final List<Label> scrollLabels = new ArrayList<>();   // スクロールする
-    private final List<Item> items = new ArrayList<>();           // スクロールするウィジェット
     private final List<int[]> sectionSpans = new ArrayList<>();   // 各セクションの上と下(スクロール前の座標)
     private final ModernNumberField[] scaleFields = new ModernNumberField[3];
 
@@ -90,16 +75,12 @@ public final class RightPanel implements ScrollPanel{
     private boolean headerMade;        // そのセクションの、最初の見出しを作ったか
     private int backX, backY, backW, backH;   // 戻るボタンの位置(後ろに、小さなパネルを敷く)
 
-    private boolean dragScrolling;
-    private long wheelLockUntil;
-
     private int iconX, iconY, iconSize;
     private static final float NOTE_SCALE = 0.9f;
 
     private UUID partsNpc;                // 編集中のパーツが、どの NPC のものか(NPC が変わったら、一覧に戻す)
     private int editorTop;                // パーツのタブの、下半分(値の設定)の上端
     private int panelBottom;              // 右パネルの中身の下端
-    private boolean fixedMode;            // true の間は、固定の欄(スクロールしない)に追加する
 
     // ================= 組み立て =================
 
@@ -110,7 +91,6 @@ public final class RightPanel implements ScrollPanel{
         fixedLabels.clear();
         scrollLabels.clear();
         sectionSpans.clear();
-        items.clear();
         if (!d.id().equals(partsNpc)) {
             partsNpc = d.id();
             PartSelection.select(null);
@@ -143,10 +123,7 @@ public final class RightPanel implements ScrollPanel{
         backH = lay.btnH() + Theme.u(4);
         backX = lay.rightX() - backW - lay.gap();
         backY = lay.panelY();
-        host.add(new ModernButton(backX, backY, backW, backH, "←", ModernButton.Style.DEFAULT, () -> {
-            NpcManager.select(null);
-            host.refresh();
-        }));
+        host.add(new ModernButton(backX, backY, backW, backH, "←", ModernButton.Style.DEFAULT, host::closeRightPanel));
 
         y += lay.btnH() + Theme.u(5);
 
@@ -244,10 +221,6 @@ public final class RightPanel implements ScrollPanel{
         return next + sectionGap();
     }
 
-    private List<Label> labels() {
-        return fixedMode ? fixedLabels : scrollLabels;
-    }
-
     private <T extends AbstractWidget> T add(T widget) {
         return pane.add(widget);
     }
@@ -302,7 +275,7 @@ public final class RightPanel implements ScrollPanel{
         note(Tr.get("cinema.ui.right.transform.position"), x, y);
         y += lay.th() + Theme.u(2);
         double[] position = {d.x(), d.y(), d.z()};
-        y = numberRow(y, position, 0.05, 0.1, (axis, v) -> changePosition(axis, v));
+        y = numberRow(y, position, 0.05, 0.1, this::changePosition);
         y += lay.gap();
 
         // 回転
@@ -349,7 +322,7 @@ public final class RightPanel implements ScrollPanel{
         for (int i = 0; i < 3; i++) {
             final int axis = i;
             int cx = x + i * (colW + colGap);
-            labels().add(new Label(AXES[i], cx, y, AXIS_COLORS[i]));   // 固定の欄のときは、固定のラベルへ
+            scrollLabels.add(new Label(AXES[i], cx, y, AXIS_COLORS[i]));   // 固定の欄のときは、固定のラベルへ
             ModernNumberField field = add(new ModernNumberField(cx, y + labelH, colW, lay.sliderH(), "", AXIS_COLORS[i],
                     values[i], v -> onChange.accept(axis, v)).framed().dragSpeed(dragPerPixel, wheelStep));
             if (out != null) out[i] = field;
@@ -829,73 +802,9 @@ public final class RightPanel implements ScrollPanel{
         return lay.th() + Theme.u(3);
     }
 
-    // スクロール
-    private void applyScroll() {
-        for (Item it : items) {
-            AbstractWidget widget = it.widget;
-            widget.setY(it.baseY - scroll);
-            // 表示範囲に、少しでも掛かっていれば表示する(はみ出した部分は、描くときに切り取る)。畳んだ中身は、常に隠す
-            boolean overlaps = widget.getY() + widget.getHeight() > contentTop && widget.getY() < contentBottom;
-            boolean show = !it.hidden && overlaps;
-            widget.visible = show;
-            widget.active = show;
-        }
-    }
-    private void setScroll(int value) {
-        scroll = Mth.clamp(value, 0, maxScroll);
-        applyScroll();
-    }
     public boolean contains(double mx, double my) {
         return mx >= lay.rightX() && mx < lay.rightX() + lay.panelW()
                 && my >= lay.panelY() && my < lay.panelY() + lay.panelH();
-    }
-
-    // ホイール
-    public boolean mouseScrolled(double mx, double my, double scrollY) {
-        if (!contains(mx, my) || maxScroll <= 0) return false;
-        setScroll(scroll - (int) Math.round(scrollY * Theme.u(24)));
-        wheelLockUntil = System.currentTimeMillis() + 400;
-        return true;
-    }
-    public boolean wheelLocked(double mx, double my) {
-        return System.currentTimeMillis() < wheelLockUntil && contains(mx, my);
-    }
-    public boolean beginDragScroll(double mx, double my) {
-        if (maxScroll <= 0 || mx < lay.rightX() || mx >= lay.rightX() + lay.panelW()
-                || my < contentTop || my >= contentBottom) {
-            return false;
-        }
-        dragScrolling = true;
-        return true;
-    }
-    public boolean isDragScrolling() {
-        return dragScrolling;
-    }
-    public void dragScrollBy(double dy) {
-        setScroll(scroll - (int) Math.round(dy));
-        wheelLockUntil = System.currentTimeMillis() + 400;
-    }
-    public void endDragScroll() {
-        dragScrolling = false;
-    }
-
-    // スクロールする部品を、表示範囲で切り取って描く(範囲の外にはみ出した部分は、見えない)
-    public void extractScrollItems(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        // 範囲の外に、カーソルがあるときは、ホバーの表示を出さない
-        int hoverY = my >= contentTop && my < contentBottom ? my : -10000;
-        g.enableScissor(lay.rightX(), contentTop, lay.rightX() + lay.panelW(), contentBottom);
-        for (Item it : items) {
-            if (it.widget.visible) it.widget.extractRenderState(g, mx, hoverY, delta);
-        }
-        g.disableScissor();
-    }
-    // スクロールの表示範囲の外(上のタブの行・下の余白)か(パネルの中で)
-    public boolean outsideScrollBand(double mx, double my) {
-        return contains(mx, my) && (my < contentTop || my >= contentBottom);
-    }
-    // スクロールする部品の、押せる・押せないを、まとめて切り替える
-    public void setScrollItemsActive(boolean on) {
-        for (Item it : items) it.widget.active = on && it.widget.visible;
     }
 
     // ==描画==
@@ -1040,9 +949,6 @@ public final class RightPanel implements ScrollPanel{
             }
         }
     }
-
-
-
 
 
     // ---- ギズモ(中身は RightGizmo。値を書き換える処理だけ、ここに残して、貸す) ----

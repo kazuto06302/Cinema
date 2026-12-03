@@ -28,4 +28,7 @@ public final class CinemaState {
 
     // 右パネルからの、左パネルの切り替えの要求(画面が、次のフレームで受け取る)
     public static LeftView leftRequest;
+
+    /** ワールドパネル(右側)を開いているか。NPC を選ぶと閉じる。画面を開き直しても保持する */
+    public static boolean worldOpen;
 }
