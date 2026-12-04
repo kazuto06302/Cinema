@@ -53,6 +53,7 @@ final class ProfileCatalog {
         reg(new ShulkerProfile());
         reg(new SlimeProfile());
         reg(new EnderDragonProfile());
+        reg(new EndermanProfile());
         reg(new PhantomProfile());
         reg(new EvokerProfile());
         reg(new EvokerFangsProfile());

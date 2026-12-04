@@ -498,9 +498,22 @@ public class CinemaScreen extends Screen implements PanelHost {
             }
         }
 
+        // gizmo mode bar
+        if (modeBar.contains(event.x(), event.y())) {
+            pressed = null;
+            for (AbstractWidget w : modeBarWidgets) {
+                if (w.mouseClicked(event, doubleClick)) {
+                    setFocused(w);
+                    break;
+                }
+            }
+            return true;
+        }
+
         boolean handled = super.mouseClicked(event, doubleClick);
         pressed = null;
-        if (hasRight && event.button() == 0 && overWorld(event.x(), event.y()) && right.gizmo().press(event.x(), event.y())) return true;
+        if (!handled && hasRight && Theme.isClick(event.button())
+                && overWorld(event.x(), event.y()) && right.gizmo().press(event.x(), event.y())) return true;
         if (handled && Theme.isClick(event.button())) {
             getChildAt(event.x(), event.y()).ifPresent(child -> {
                 if (child instanceof Draggable draggable) pressed = draggable;
@@ -548,9 +561,9 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (sidePanelAnimating) return true;
         if (isSliding()) return true;
         if (confirm.isOpen()) return true;
-        if (openDropdown != null && openDropdown.isOpen() && openDropdown.popupScrolled(mouseX, mouseY, scrollY)) {
-            return true;
-        }
+        if (modeBar.contains(mouseX, mouseY)) return true;
+        if (openDropdown != null && openDropdown.isOpen() && openDropdown.popupScrolled(mouseX, mouseY, scrollY)) return true;
+
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 

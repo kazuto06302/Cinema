@@ -13,6 +13,7 @@ import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.locale.Language;
+import net.minecraft.world.entity.EntityType;
 
 /** モブ選択リスト用のカタログ。MOD追加のモブも自動で含まれる。 */
 public final class MobCatalog {
@@ -29,7 +30,7 @@ public final class MobCatalog {
         if (all != null && builtFor == now) return;   // 言語が変わっていなければ、そのまま
         builtFor = now;
         all = BuiltInRegistries.ENTITY_TYPE.stream()
-                .filter(t -> t.canSummon())
+                .filter(EntityType::canSummon)
                 .map(t -> new Entry(BuiltInRegistries.ENTITY_TYPE.getKey(t).toString(),
                         t.getDescription().getString()))
                 .filter(e -> !e.id().equals("minecraft:player"))

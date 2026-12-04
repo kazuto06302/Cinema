@@ -45,7 +45,7 @@ minecraft:elder_guardian,y,y,n,n,y,y,none,,,エルダーガーディアン,MONST
 minecraft:end_crystal,y,y,y,n,y,y,none,,,エンドクリスタル,MISC,y,EndCrystalProfile,台座(CHECKBOX)
 minecraft:ender_dragon,y,y,n,n,n,n,none,,,エンダードラゴン,MONSTER,y,EnderDragonProfile,
 minecraft:ender_pearl,y,y,y,n,y,y,none,,,投げられたエンダーパール,MISC,y,EntityProfile,
-minecraft:enderman,y,y,y,n,y,y,none,,,エンダーマン,MONSTER,y,EntityProfile,
+minecraft:enderman,y,y,y,n,y,y,main,,,エンダーマン,MONSTER,y,EndermanProfile,
 minecraft:endermite,y,y,y,n,y,y,none,,,エンダーマイト,MONSTER,y,EntityProfile,
 minecraft:evoker,y,y,y,n,y,y,none,,,エヴォーカー,MONSTER,y,EvokerProfile,詠唱(CHECKBOX)
 minecraft:evoker_fangs,y,y,y,n,y,y,none,,,エヴォーカーの牙,MISC,y,EvokerFangsProfile,
