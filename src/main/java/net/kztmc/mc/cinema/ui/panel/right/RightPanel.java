@@ -79,8 +79,6 @@ public final class RightPanel{
     private static final float NOTE_SCALE = 0.9f;
 
     private UUID partsNpc;                // 編集中のパーツが、どの NPC のものか(NPC が変わったら、一覧に戻す)
-    private int editorTop;                // パーツのタブの、下半分(値の設定)の上端
-    private int panelBottom;              // 右パネルの中身の下端
 
     // ================= 組み立て =================
 
@@ -901,14 +899,7 @@ public final class RightPanel{
         Theme.panel(g, backX, backY, backW, backH);   // 戻るボタンの背景
         NpcManager.get(id).ifPresent(d -> NpcFaces.paint(g, d, iconX, iconY, iconSize));
         for (Label l : fixedLabels) {
-            if (l.heading()) Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
-            else Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
-        }
-
-        if (tab == RightTab.POSE) {
-            int lineY = editorTop - Theme.u(2);
-            g.fill(lay.rightX() + lay.pad(), lineY, lay.rightX() + lay.panelW() - lay.pad(), lineY + 1, Theme.SECTION_LINE);
-            Theme.roundRect(g, baseX - Theme.u(3), editorTop, baseW + Theme.u(6), panelBottom - editorTop, Theme.SECTION_CARD);
+            Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
         }
     }
 

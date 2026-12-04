@@ -14,11 +14,22 @@ public record Layout(int m, int pad, int gap, int btnH, int sliderH, int th,
         int m = Theme.u(6);
         int pad = Theme.u(6);
         int gap = Theme.u(4);
-        int panelW = Math.min(Theme.u(280), screenW / 2 - m);
-        int leftW = Theme.u(210);
         int btnH = Math.max(th + 3, Theme.u(14));
         int sliderH = th + Theme.u(11);
-        return new Layout(m, pad, gap, btnH, sliderH, th, panelW, leftW,
-                m, screenW - panelW - m, m, screenH - m * 2);
+
+        // 左右パネルの間には、右パネルの「←」ボタン(幅 u(26) + 隙間)と、左パネルとの余白 m を空ける
+        int backReserve = Theme.u(26) + gap;
+        int avail = screenW - m * 3 - backReserve;
+
+        int leftW = Theme.u(210);
+        int panelW = Theme.u(280);
+        if (leftW + panelW > avail) {
+            // 収まらないときは、同じ割合で縮める
+            float k = Math.max(0.1f, (float) avail / (leftW + panelW));
+            leftW = Math.max(1, Math.round(leftW * k));
+            panelW = Math.max(1, avail - leftW);
+        }
+
+        return new Layout(m, pad, gap, btnH, sliderH, th, panelW, leftW, m, screenW - panelW - m, m, screenH - m * 2);
     }
 }

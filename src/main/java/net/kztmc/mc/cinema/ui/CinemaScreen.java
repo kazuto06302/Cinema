@@ -47,59 +47,59 @@ import net.minecraft.util.Mth;
 public class CinemaScreen extends Screen implements PanelHost {
     private static boolean openRequested;
 
+    // panel
     private final LeftPanel left = new LeftPanel();
     private final RightPanel right = new RightPanel();
     private final TunerPanel tuner = new TunerPanel();
     private final ContextMenu menu = new ContextMenu();
     private final ConfirmDialog confirm = new ConfirmDialog();
     private final GizmoModeBar modeBar = new GizmoModeBar();
+    private final WorldPanel world = new WorldPanel();
     private final GroupPanel groupPanel = new GroupPanel();
-    private boolean hasGroup;
+    private final PartsPanel parts = new PartsPanel();
 
     private Layout layout;
     private boolean hasRight;
     private boolean hasTuner;
+    private boolean hasWorld;
+    private boolean hasGroup;
+
     private boolean pendingRefresh;
     private ModernDropdown openDropdown;
     private Draggable pressed;   // 押されているウィジェット(ドラッグの届け先)
 
-    private final WorldPanel world = new WorldPanel();
-    private boolean hasWorld;
+    // anim
     private boolean sidePanelAnimating;
     private boolean sidePanelOpening;
     private boolean sidePanelFinishing;
     private boolean closeWorldAfterAnimation;
     private boolean closeRightAfterAnimation;
+    private boolean closeGroupAfterAnimation;
     private long sidePanelAnimStart;
     private float sidePanelProgress = 1f;
-
-    private static boolean animateNext = false;   // 次に開く画面を、スライドで開くか
-    private static final long SLIDE_MS = 75;
-
-    private final boolean animate;
-    private boolean opened;     // 子画面(装飾・インベントリ)から戻ったときに、やり直さないための印
+    private boolean opened;
     private long openedAt;
 
-    private static final long PANEL_MS = 80;
-
-    private final List<AbstractWidget> leftWidgets = new ArrayList<>();   // 左パネルの中身(広がっていないときは隠す)
-    private final List<AbstractWidget> modeBarWidgets = new ArrayList<>();
-    private final List<DockButton> dock = new ArrayList<>();              // 左側の四角のボタン(広がっていないときだけ出す)
-    private DockButton minimize;                                          // 広がっているとき、右上に出す、小さくするボタン
-
-    // いま描いている左パネル(閉じる動きの間も、これを描く)
-    private CinemaState.LeftView shownView = CinemaState.leftView == CinemaState.LeftView.NONE
-            ? CinemaState.LeftView.MAIN : CinemaState.leftView;
+    private final boolean animate;
+    private static boolean animateNext = false;   // 次に開く画面を、スライドで開くか
     private float panelAnim = CinemaState.leftView == CinemaState.LeftView.NONE ? 0f : 1f;   // 0 = 四角、1 = 広がった状態
+    private CinemaState.LeftView shownView = CinemaState.leftView == CinemaState.LeftView.NONE ? CinemaState.LeftView.MAIN : CinemaState.leftView;
     private float animFrom, animTo = panelAnim;
     private long animStart;
+    private static final long SLIDE_MS = 75;
 
-    private final PartsPanel parts = new PartsPanel();
-    private final List<AbstractWidget> partsWidgets = new ArrayList<>();   // パーツ一覧の中身
-    private DockButton partsDock;// 左側のパーツのボタン
+    // widgets
+    private final List<AbstractWidget> leftWidgets = new ArrayList<>();
+    private final List<AbstractWidget> modeBarWidgets = new ArrayList<>();
+    private final List<AbstractWidget> partsWidgets = new ArrayList<>();
+    private final List<DockButton> dock = new ArrayList<>();
 
-    private DockButton settingsDock;
-    private DockButton worldDock;
+    // dock
+    private DockButton minimize;
+    private DockButton partsDock;
+
+    private enum SideKind { NONE, RIGHT, GROUP, WORLD }
+    private SideKind sideKind;   // null: まだ一度も作っていない(最初の表示は、画面全体のスライドに任せる)
 
 
     public CinemaScreen() {
@@ -145,6 +145,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     @Override
     public void closeRightPanel() {
         if (!hasRight || sidePanelAnimating) return;
+        modeBar.hide();
         beginSidePanelAnimation(false);
         closeRightAfterAnimation = true;
     }
@@ -154,6 +155,13 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (!hasWorld || sidePanelAnimating) return;
         beginSidePanelAnimation(false);
         closeWorldAfterAnimation = true;
+    }
+
+    @Override
+    public void closeGroupPanel() {
+        if (!hasGroup || sidePanelAnimating) return;
+        beginSidePanelAnimation(false);
+        closeGroupAfterAnimation = true;
     }
 
     @Override
@@ -254,6 +262,11 @@ public class CinemaScreen extends Screen implements PanelHost {
             hasTuner = true;
             tuner.build(layout, this);
         }
+        SideKind now = hasRight ? SideKind.RIGHT : hasGroup ? SideKind.GROUP : hasWorld ? SideKind.WORLD : SideKind.NONE;
+        if (sideKind == SideKind.NONE && now != SideKind.NONE && !sidePanelAnimating) {
+            beginSidePanelAnimation(true);
+        }
+        sideKind = now;
         updateLeftPanel();
     }
 
@@ -311,12 +324,12 @@ public class CinemaScreen extends Screen implements PanelHost {
         dock.add(partsDock);
 
         int[] wd = worldDockRect();
-        worldDock = add(new DockButton(wd[0], wd[1], wd[2], DockButton.WORLD, Tr.get("cinema.dock.world"),
+        DockButton worldDock = add(new DockButton(wd[0], wd[1], wd[2], DockButton.WORLD, Tr.get("cinema.dock.world"),
                 this::toggleWorld));
         dock.add(worldDock);
 
         int[] st = settingsRect();
-        settingsDock = add(new DockButton(st[0], st[1], st[2], DockButton.SETTINGS, Tr.get("cinema.dock.settings"),
+        DockButton settingsDock = add(new DockButton(st[0], st[1], st[2], DockButton.SETTINGS, Tr.get("cinema.dock.settings"),
                 () -> Minecraft.getInstance().gui.setScreen(new SettingsScreen(this))));
         dock.add(settingsDock);
 
@@ -349,20 +362,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         animStart = System.currentTimeMillis();
     }
 
-    /** 広げる/まとめる。アニメーションを始める */
-    private void setLeftOpen(boolean open) {
-        if (CinemaState.leftOpen == open) return;
-        CinemaState.leftOpen = open;
-        animFrom = panelAnim;
-        animTo = open ? 1f : 0f;
-        animStart = System.currentTimeMillis();
-        menu.close();
-        if (openDropdown != null) openDropdown.close();
-        openDropdown = null;
-        setFocused(null);
-        if (open) UiSounds.open();
-        else UiSounds.tab();
-    }
     // アニメーションを進めて、広がり具合に合わせて、ウィジェットの表示を切り替える
     private void updateLeftPanel() {
         // 右パネルからの切り替えの要求(パーツのタブを開いた・閉じた)
@@ -373,7 +372,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         }
 
         if (panelAnim != animTo) {
-            float t = (System.currentTimeMillis() - animStart) / (float) PANEL_MS;
+            float t = (System.currentTimeMillis() - animStart) / (float) SLIDE_MS;
             if (t >= 1f) {
                 panelAnim = animTo;
             } else {
@@ -421,7 +420,6 @@ public class CinemaScreen extends Screen implements PanelHost {
             NpcManager.select(null);
             NpcGroups.select(null);
             CinemaState.worldOpen = true;
-            beginSidePanelAnimation(true);
             refresh();
         }
     }
@@ -558,6 +556,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (sidePanelAnimating) return true;
         if (confirm.isOpen()) return confirm.keyPressed(event);
 
         int key = event.shortcutKey();
@@ -624,6 +623,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (hasWorld) world.tick();
         updateLeftPanel();
         updateSidePanelAnimation();
+        modeBar.tick();
 
         float slide = hasTuner ? 1f : slideProgress();   // 下のパネル(dev)があるときは、アニメーションしない
         if (slide < 1f) {
@@ -636,8 +636,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         }
 
         if (sidePanelAnimating) {
-            // Keep the left panel in the stationary pass. Include the right panel's back button,
-            // which sits just to the left of rightX, in the moving pass.
             int sideStartX = Math.max(layout.leftX() + layout.leftW(), layout.rightX() - Theme.u(32));
             int dx = Math.round((1f - sidePanelProgress) * (this.width - layout.rightX()));
             List<Boolean> modeBarVisibility = new ArrayList<>(modeBarWidgets.size());
@@ -706,22 +704,28 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     private void updateSidePanelAnimation() {
         if (!sidePanelAnimating) return;
-        float t = (System.currentTimeMillis() - sidePanelAnimStart) / (float) PANEL_MS;
+        float t = (System.currentTimeMillis() - sidePanelAnimStart) / (float) SLIDE_MS;
         float inv = 1f - Math.clamp(t, 0f, 1f);
         float eased = 1f - inv * inv * inv;
         sidePanelProgress = sidePanelOpening ? eased : 1f - eased;
         if (t < 1f) return;
-
+        // panel
         sidePanelProgress = sidePanelOpening ? 1f : 0f;
         if (sidePanelOpening) {
             sidePanelAnimating = false;
             return;
         }
-
+        // world close
         if (closeWorldAfterAnimation) {
             closeWorldAfterAnimation = false;
             CinemaState.worldOpen = false;
         }
+        // group close
+        if (closeGroupAfterAnimation) {
+            closeGroupAfterAnimation = false;
+            NpcGroups.select(null);
+        }
+        // right close
         if (closeRightAfterAnimation) {
             closeRightAfterAnimation = false;
             NpcManager.select(null);

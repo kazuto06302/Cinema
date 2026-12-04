@@ -19,28 +19,19 @@ public interface PanelHost {
     void refresh();
 
     void closeRightPanel();
-
     void closeWorldPanel();
+    void closeGroupPanel();
 
-    Font font();
-
-    /** ドロップダウンが開いた(ほかのものは閉じて、描画とクリックを先に受けられるようにする) */
-    void onDropdownOpen(ModernDropdown dropdown);
-
-    /** キー入力を、このウィジェットへ向ける */
-    void focus(GuiEventListener widget);
-
-    /** 親の画面(装飾の画面から戻るため) */
-    Screen screen();
-
-    /** NPCを削除する(確認のダイアログを、画面の中央に出して、「削除」を押したときだけ削除する) */
     void confirmDelete(UUID id);
-
-    /** グループを削除する(確認のダイアログを出して、「削除」を押したときだけ削除する。中のNPCは残る) */
     void confirmDeleteGroup(UUID id);
 
-    /** 右クリックのメニューを、その位置に開く */
+    Font font();
+    Screen screen();
+
+    void onDropdownOpen(ModernDropdown dropdown);
     void openContextMenu(int x, int y, List<ContextMenu.Entry> entries);
+
+    void focus(GuiEventListener widget);
 
     // 描画は、呼び出し側がする部品を追加する(入力だけ、画面が受け持つ)
     <T extends AbstractWidget> T addChild(T widget);

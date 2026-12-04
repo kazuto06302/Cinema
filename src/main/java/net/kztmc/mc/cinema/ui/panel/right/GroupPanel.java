@@ -59,10 +59,7 @@ public final class GroupPanel {
         backH = lay.btnH() + Theme.u(4);
         backX = lay.rightX() - backW - lay.gap();
         backY = lay.panelY();
-        host.add(new ModernButton(backX, backY, backW, backH, "←", ModernButton.Style.DEFAULT, () -> {
-            NpcGroups.select(null);
-            host.refresh();
-        }));
+        host.add(new ModernButton(backX, backY, backW, backH, "←", ModernButton.Style.DEFAULT, host::closeGroupPanel));
 
         y += lay.btnH() + Theme.u(5);
 
