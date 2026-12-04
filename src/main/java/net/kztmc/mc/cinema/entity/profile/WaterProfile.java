@@ -25,7 +25,7 @@ public abstract class WaterProfile extends EntityProfile {
         this.waterDefault = waterDefault ? 1 : 0;
         this.selectable = selectable;
         if (selectable) {
-            toggle(WATER, Tr.get("cinema.entity.water.setting.label"), waterDefault);
+            toggle(WATER, "cinema.entity.water.setting.label", waterDefault);
         }
     }
 

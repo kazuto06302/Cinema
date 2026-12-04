@@ -17,8 +17,8 @@ public final class WitherProfile extends EntityProfile {
 
     public WitherProfile() {
         super("minecraft:wither");
-        toggle("blue", Tr.get("cinema.entity.wither.blue.label"), false);
-        toggle("armor", Tr.get("cinema.entity.wither.armor.label"), false);
+        toggle("blue", "cinema.entity.wither.blue.label", false);
+        toggle("armor", "cinema.entity.wither.armor.label", false);
     }
 
     @Override

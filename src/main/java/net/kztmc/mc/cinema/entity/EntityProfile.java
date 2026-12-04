@@ -157,7 +157,7 @@ public class EntityProfile {
         return this;
     }
     public EntityProfile toggle(String key, String label, boolean def) {
-        options.add(new EntityOption(key, label, 0, 1, def ? 1 : 0, List.of(Tr.get("cinema.ui.off"), Tr.get("cinema.ui.on")), EntityOption.Kind.CHECKBOX));
+        options.add(new EntityOption(key, label, 0, 1, def ? 1 : 0, List.of("cinema.ui.off", "cinema.ui.on"), EntityOption.Kind.CHECKBOX));
         return this;
     }
     public EntityProfile choice(String key, String label, int def, String... names) {
@@ -283,6 +283,6 @@ public class EntityProfile {
     }
 
     public String heldItemLabelOrDefault() {
-        return heldItemLabel != null ? heldItemLabel : Tr.get("cinema.ui.item");
+        return heldItemLabel != null ? Tr.maybe(heldItemLabel) : Tr.get("cinema.ui.item");
     }
 }

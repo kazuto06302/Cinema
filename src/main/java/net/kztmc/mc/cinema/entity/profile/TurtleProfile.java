@@ -10,7 +10,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 public final class TurtleProfile extends WaterProfile {
     public TurtleProfile() {
         super(false, true, "minecraft:turtle");
-        toggle("egg", Tr.get("cinema.entity.turtle.egg.label"), false);
+        toggle("egg", "cinema.entity.turtle.egg.label", false);
     }
 
     @Override

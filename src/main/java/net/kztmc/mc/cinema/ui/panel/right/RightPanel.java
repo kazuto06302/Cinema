@@ -366,23 +366,25 @@ public final class RightPanel{
             y += lay.th();
         }
         for (EntityOption spec : specs) {
+            String optionLabel = Tr.maybe(spec.label());
+            List<String> optionNames = spec.names().stream().map(Tr::maybe).toList();
             if (spec.kind() == EntityOption.Kind.CHECKBOX) {
-                add(new ModernCheckbox(x, y, w, sh, spec.label(), d.option(spec.key(), spec.def()) == 1,
+                add(new ModernCheckbox(x, y, w, sh, optionLabel, d.option(spec.key(), spec.def()) == 1,
                         on -> edit(id, cur -> cur.withOption(spec.key(), on ? 1 : 0)))
                 );//.setDefault(spec.def() == 1));
             } else if (spec.kind() == EntityOption.Kind.DROPDOWN) {
-                add(new ModernDropdown(x, y, w, sh, spec.label(), spec.names(), d.option(spec.key(), spec.def()),
+                add(new ModernDropdown(x, y, w, sh, optionLabel, optionNames, d.option(spec.key(), spec.def()),
                         i -> edit(id, cur -> cur.withOption(spec.key(), i)), host::onDropdownOpen)
                 );//.setDefault(spec.def()));
             } else {
-                ModernSlider slider = new ModernSlider(x, y, w, sh, spec.label(), "",
+                ModernSlider slider = new ModernSlider(x, y, w, sh, optionLabel, "",
                         spec.min(), spec.max(), d.option(spec.key(), spec.def()),
                         v -> edit(id, cur -> cur.withOption(spec.key(), (int) v)));
                 slider.setDefault(spec.def());
-                if (!spec.names().isEmpty()) {
+                if (!optionNames.isEmpty()) {
                     slider.setValueFormatter(v -> {
-                        int i = Math.clamp(Math.round(v), 0, spec.names().size() - 1);
-                        return spec.names().get(i);
+                        int i = Math.clamp(Math.round(v), 0, optionNames.size() - 1);
+                        return optionNames.get(i);
                     });
                 }
                 add(slider);

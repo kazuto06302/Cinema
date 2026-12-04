@@ -12,7 +12,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 public final class CushionProfile extends EntityProfile {
     public CushionProfile() {
         super("minecraft:cushion");
-        option("color", Tr.get("cinema.entity.cushion.color.label"), 0, 15, 0);
+        option("color", "cinema.entity.cushion.color.label", 0, 15, 0);
     }
 
     @Override

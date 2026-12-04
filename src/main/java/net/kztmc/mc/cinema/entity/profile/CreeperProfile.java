@@ -17,7 +17,7 @@ public final class CreeperProfile extends EntityProfile {
 
     public CreeperProfile() {
         super("minecraft:creeper");
-        toggle("charged", Tr.get("cinema.entity.creeper.charged.label"), false);
+        toggle("charged", "cinema.entity.creeper.charged.label", false);
     }
 
     @Override

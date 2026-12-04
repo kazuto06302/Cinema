@@ -16,9 +16,9 @@ public final class FoxProfile extends EntityProfile {
 
     public FoxProfile() {
         super("minecraft:fox");
-        choice("state", Tr.get("cinema.entity.fox.state.label"), 0, Tr.get("cinema.entity.fox.state.value_0"), Tr.get("cinema.entity.fox.state.value_1"), Tr.get("cinema.entity.fox.state.value_2"), Tr.get("cinema.entity.fox.state.value_3"), Tr.get("cinema.entity.fox.state.value_4"), Tr.get("cinema.entity.fox.state.value_5"));
-        toggle("interested", Tr.get("cinema.entity.fox.interested.label"), false);
-        toggle("snow", Tr.get("cinema.entity.fox.snow.label"), false);
+        choice("state", "cinema.entity.fox.state.label", 0, "cinema.entity.fox.state.value_0", "cinema.entity.fox.state.value_1", "cinema.entity.fox.state.value_2", "cinema.entity.fox.state.value_3", "cinema.entity.fox.state.value_4", "cinema.entity.fox.state.value_5");
+        toggle("interested", "cinema.entity.fox.interested.label", false);
+        toggle("snow", "cinema.entity.fox.snow.label", false);
     }
 
     @Override

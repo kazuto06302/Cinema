@@ -12,7 +12,7 @@ public final class MooshroomProfile extends EntityProfile {
 
     public MooshroomProfile() {
         super("minecraft:mooshroom");
-        toggle("lightingbolt", Tr.get("cinema.entity.mooshroom.lightingbolt.label"), false);
+        toggle("lightingbolt", "cinema.entity.mooshroom.lightingbolt.label", false);
     }
 
     @Override

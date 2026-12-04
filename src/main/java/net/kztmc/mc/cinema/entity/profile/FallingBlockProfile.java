@@ -17,7 +17,7 @@ public final class FallingBlockProfile extends EntityProfile {
     public FallingBlockProfile() {
         super("minecraft:falling_block");
         noWalk();
-        heldItem(Tr.get("cinema.entity.falling_block.setting.label"), stack -> stack.getItem() instanceof BlockItem);
+        heldItem("cinema.entity.falling_block.setting.label", stack -> stack.getItem() instanceof BlockItem);
     }
 
     @Override

@@ -18,8 +18,8 @@ public final class AxolotlProfile extends EntityProfile {
 
     public AxolotlProfile() {
         super("minecraft:axolotl");
-        choice("mode", Tr.get("cinema.entity.axolotl.mode.label"), 0, Tr.get("cinema.entity.axolotl.mode.value_0"), Tr.get("cinema.entity.axolotl.mode.value_1"), Tr.get("cinema.entity.axolotl.mode.value_2"));
-        dropdownChoice("color", Tr.get("cinema.entity.axolotl.color.label"), 0, Tr.get("cinema.entity.axolotl.color.value_0"), Tr.get("cinema.entity.axolotl.color.value_1"), Tr.get("cinema.entity.axolotl.color.value_2"), Tr.get("cinema.entity.axolotl.color.value_3"), Tr.get("cinema.entity.axolotl.color.value_4"));
+        choice("mode", "cinema.entity.axolotl.mode.label", 0, "cinema.entity.axolotl.mode.value_0", "cinema.entity.axolotl.mode.value_1", "cinema.entity.axolotl.mode.value_2");
+        dropdownChoice("color", "cinema.entity.axolotl.color.label", 0, "cinema.entity.axolotl.color.value_0", "cinema.entity.axolotl.color.value_1", "cinema.entity.axolotl.color.value_2", "cinema.entity.axolotl.color.value_3", "cinema.entity.axolotl.color.value_4");
     }
 
     @Override

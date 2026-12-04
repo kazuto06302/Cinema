@@ -11,7 +11,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 public final class PhantomProfile extends EntityProfile {
     public PhantomProfile() {
         super("minecraft:phantom");
-        option("size", Tr.get("cinema.entity.phantom.size.label"), 0, 20, 0);
+        option("size", "cinema.entity.phantom.size.label", 0, 20, 0);
     }
 
     @Override

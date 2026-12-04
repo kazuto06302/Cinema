@@ -7,8 +7,8 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 /** ラクダ・ラクダハスク。アイドル・座る・座っている・立ち上がる・ダッシュ。長い動作は、時間スライダーの0〜40に全体を収める。 */
 public final class CamelProfile extends AnimationModeProfile {
     public CamelProfile() {
-        super("state", Tr.get("cinema.entity.camel.state.label"),
-                new String[] {Tr.get("cinema.entity.camel.state.value_0"), Tr.get("cinema.entity.camel.state.value_1"), Tr.get("cinema.entity.camel.state.value_2"), Tr.get("cinema.entity.camel.state.value_3"), Tr.get("cinema.entity.camel.state.value_4")},
+        super("state", "cinema.entity.camel.state.label",
+                new String[] {"cinema.entity.camel.state.value_0", "cinema.entity.camel.state.value_1", "cinema.entity.camel.state.value_2", "cinema.entity.camel.state.value_3", "cinema.entity.camel.state.value_4"},
                 new String[] {"idleAnimationState", "sitAnimationState", "sitPoseAnimationState",
                         "sitUpAnimationState", "dashAnimationState"},
                 // 動作の長さ(秒)。0はループなので、実際の速さのまま。推測値(vanilla の記憶)

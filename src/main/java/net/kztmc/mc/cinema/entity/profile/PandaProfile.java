@@ -21,8 +21,8 @@ public final class PandaProfile extends EntityProfile {
 
     public PandaProfile() {
         super("minecraft:panda");
-        choice("pose", Tr.get("cinema.entity.panda.pose.label"), 0, Tr.get("cinema.entity.panda.pose.value_0"), Tr.get("cinema.entity.panda.pose.value_1"), Tr.get("cinema.entity.panda.pose.value_2"), Tr.get("cinema.entity.panda.pose.value_3"), Tr.get("cinema.entity.panda.pose.value_4"), Tr.get("cinema.entity.panda.pose.value_5"));
-        dropdownChoice("gene", Tr.get("cinema.entity.panda.gene.label"), 0, Tr.get("cinema.entity.panda.gene.value_0"), Tr.get("cinema.entity.panda.gene.value_1"), Tr.get("cinema.entity.panda.gene.value_2"), Tr.get("cinema.entity.panda.gene.value_3"), Tr.get("cinema.entity.panda.gene.value_4"), Tr.get("cinema.entity.panda.gene.value_5"), Tr.get("cinema.entity.panda.gene.value_6"));
+        choice("pose", "cinema.entity.panda.pose.label", 0, "cinema.entity.panda.pose.value_0", "cinema.entity.panda.pose.value_1", "cinema.entity.panda.pose.value_2", "cinema.entity.panda.pose.value_3", "cinema.entity.panda.pose.value_4", "cinema.entity.panda.pose.value_5");
+        dropdownChoice("gene", "cinema.entity.panda.gene.label", 0, "cinema.entity.panda.gene.value_0", "cinema.entity.panda.gene.value_1", "cinema.entity.panda.gene.value_2", "cinema.entity.panda.gene.value_3", "cinema.entity.panda.gene.value_4", "cinema.entity.panda.gene.value_5", "cinema.entity.panda.gene.value_6");
     }
 
     @Override

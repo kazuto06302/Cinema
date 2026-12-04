@@ -17,9 +17,9 @@ public final class SheepProfile extends EntityProfile {
 
     public SheepProfile() {
         super("minecraft:sheep");
-        toggle("eat", Tr.get("cinema.entity.sheep.eat.label"), false);
-        option("color", Tr.get("cinema.entity.sheep.color.label"), 0, 15, 0);
-        toggle("sheared", Tr.get("cinema.entity.sheep.sheared.label"), false);
+        toggle("eat", "cinema.entity.sheep.eat.label", false);
+        option("color", "cinema.entity.sheep.color.label", 0, 15, 0);
+        toggle("sheared", "cinema.entity.sheep.sheared.label", false);
     }
 
     @Override

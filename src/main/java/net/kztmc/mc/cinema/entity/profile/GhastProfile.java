@@ -22,7 +22,7 @@ public final class GhastProfile extends EntityProfile {
         super(id);
         this.hasAttack = hasAttack;
         if (hasAttack) {
-            toggle("attack", Tr.get("cinema.entity.ghast.attack.label"), false);
+            toggle("attack", "cinema.entity.ghast.attack.label", false);
         }
     }
 

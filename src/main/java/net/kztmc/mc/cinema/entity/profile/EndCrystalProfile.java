@@ -15,7 +15,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 public final class EndCrystalProfile extends EntityProfile {
     public EndCrystalProfile() {
         super("minecraft:end_crystal");
-        toggle("bottom", Tr.get("cinema.entity.end_crystal.bottom.label"), true);
+        toggle("bottom", "cinema.entity.end_crystal.bottom.label", true);
     }
 
     @Override

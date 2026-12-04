@@ -11,7 +11,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 public final class WitherSkullProfile extends EntityProfile {
     public WitherSkullProfile() {
         super("minecraft:wither_skull");
-        toggle("blue", Tr.get("cinema.entity.wither_skull.blue.label"), false);
+        toggle("blue", "cinema.entity.wither_skull.blue.label", false);
     }
 
     @Override

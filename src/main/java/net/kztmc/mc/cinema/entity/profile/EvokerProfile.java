@@ -10,7 +10,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 public final class EvokerProfile extends EntityProfile {
     public EvokerProfile() {
         super("minecraft:evoker");
-        toggle("cast", Tr.get("cinema.entity.evoker.cast.label"), false);
+        toggle("cast", "cinema.entity.evoker.cast.label", false);
     }
 
     @Override

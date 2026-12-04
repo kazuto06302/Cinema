@@ -18,8 +18,8 @@ public final class ItemFrameProfile extends HangingProfile {
 
     public ItemFrameProfile() {
         super("minecraft:item_frame", "minecraft:glow_item_frame");
-        heldItem(Tr.get("cinema.entity.item_frame.setting.label"), stack -> true);
-        dropdownChoice(ROTATION, Tr.get("cinema.entity.item_frame.setting.label"), 0, "0°", "45°", "90°", "135°", "180°", "225°", "270°", "315°");
+        heldItem("cinema.entity.item_frame.setting.label", stack -> true);
+        dropdownChoice(ROTATION, "cinema.entity.item_frame.setting.label", 0, "0°", "45°", "90°", "135°", "180°", "225°", "270°", "315°");
     }
 
     @Override

@@ -16,8 +16,8 @@ public final class IronGolemProfile extends EntityProfile {
 
     public IronGolemProfile() {
         super("minecraft:iron_golem");
-        toggle("attack", Tr.get("cinema.entity.iron_golem.attack.label"), false);
-        toggle("flower", Tr.get("cinema.entity.iron_golem.flower.label"),false);
+        toggle("attack", "cinema.entity.iron_golem.attack.label", false);
+        toggle("flower", "cinema.entity.iron_golem.flower.label",false);
     }
 
     @Override

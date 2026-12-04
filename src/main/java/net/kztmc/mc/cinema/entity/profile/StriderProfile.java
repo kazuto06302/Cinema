@@ -11,7 +11,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 public final class StriderProfile extends EntityProfile {
     public StriderProfile() {
         super("minecraft:strider");
-        toggle("lava", Tr.get("cinema.entity.strider.lava.label"), true);
+        toggle("lava", "cinema.entity.strider.lava.label", true);
     }
 
     @Override

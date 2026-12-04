@@ -10,7 +10,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 public final class PufferfishProfile extends WaterProfile {
     public PufferfishProfile() {
         super(true, false, "minecraft:pufferfish");
-        dropdownChoice("puff", Tr.get("cinema.entity.pufferfish.puff.label"), 2, Tr.get("cinema.entity.pufferfish.puff.value_0"), Tr.get("cinema.entity.pufferfish.puff.value_1"), Tr.get("cinema.entity.pufferfish.puff.value_2"));
+        dropdownChoice("puff", "cinema.entity.pufferfish.puff.label", 2, "cinema.entity.pufferfish.puff.value_0", "cinema.entity.pufferfish.puff.value_1", "cinema.entity.pufferfish.puff.value_2");
     }
 
     @Override

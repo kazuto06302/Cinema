@@ -11,7 +11,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 public final class SnowGolemProfile extends EntityProfile {
     public SnowGolemProfile() {
         super("minecraft:snow_golem");
-        toggle("pumpkin", Tr.get("cinema.entity.snow_golem.pumpkin.label"), true);
+        toggle("pumpkin", "cinema.entity.snow_golem.pumpkin.label", true);
     }
 
     @Override

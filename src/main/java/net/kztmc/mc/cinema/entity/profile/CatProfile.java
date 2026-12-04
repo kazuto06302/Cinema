@@ -18,10 +18,10 @@ public final class CatProfile extends EntityProfile {
 
     public CatProfile() {
         super("minecraft:cat");
-        choice("variant", Tr.get("cinema.entity.cat.variant.label"), 0, Tr.get("cinema.entity.cat.variant.value_0"), Tr.get("cinema.entity.cat.variant.value_1"), Tr.get("cinema.entity.cat.variant.value_2"), Tr.get("cinema.entity.cat.variant.value_3"), Tr.get("cinema.entity.cat.variant.value_4"), Tr.get("cinema.entity.cat.variant.value_5"),
-                Tr.get("cinema.entity.cat.variant.value_6"), Tr.get("cinema.entity.cat.variant.value_7"), Tr.get("cinema.entity.cat.variant.value_8"), Tr.get("cinema.entity.cat.variant.value_9"), Tr.get("cinema.entity.cat.variant.value_10"));
-        toggle("tame", Tr.get("cinema.entity.cat.tame.label"), false);
-        option("collar", Tr.get("cinema.entity.cat.collar.label"), 0, 15, 14);
+        choice("variant", "cinema.entity.cat.variant.label", 0, "cinema.entity.cat.variant.value_0", "cinema.entity.cat.variant.value_1", "cinema.entity.cat.variant.value_2", "cinema.entity.cat.variant.value_3", "cinema.entity.cat.variant.value_4", "cinema.entity.cat.variant.value_5",
+                "cinema.entity.cat.variant.value_6", "cinema.entity.cat.variant.value_7", "cinema.entity.cat.variant.value_8", "cinema.entity.cat.variant.value_9", "cinema.entity.cat.variant.value_10");
+        toggle("tame", "cinema.entity.cat.tame.label", false);
+        option("collar", "cinema.entity.cat.collar.label", 0, 15, 14);
     }
 
     @Override

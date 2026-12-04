@@ -12,7 +12,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 public final class BeeProfile extends EntityProfile {
     public BeeProfile() {
         super("minecraft:bee");
-        toggle("attack", Tr.get("cinema.entity.bee.attack.label"), false);
+        toggle("attack", "cinema.entity.bee.attack.label", false);
     }
 
     @Override

@@ -45,7 +45,7 @@ public final class SlimeProfile extends EntityProfile {
     public SlimeProfile() {
         super("minecraft:slime", "minecraft:magma_cube", "minecraft:sulfur_cube");
         defaultAnim(0);
-        option("size", Tr.get("cinema.entity.slime.size.label"), 1, 8, 1);   // バニラは 1(小)・2(中)・4(大)。それ以外も指定できる
+        option("size", "cinema.entity.slime.size.label", 1, 8, 1);   // バニラは 1(小)・2(中)・4(大)。それ以外も指定できる
     }
 
     @Override

@@ -12,7 +12,7 @@ public final class LlamaProfile extends EntityProfile {
 
     public LlamaProfile() {
         super("minecraft:llama", "minecraft:trader_llama");
-        dropdownChoice("color", Tr.get("cinema.entity.llama.color.label"), 0, Tr.get("cinema.entity.llama.color.value_0"), Tr.get("cinema.entity.llama.color.value_1"), Tr.get("cinema.entity.llama.color.value_2"), Tr.get("cinema.entity.llama.color.value_3"));
+        dropdownChoice("color", "cinema.entity.llama.color.label", 0, "cinema.entity.llama.color.value_0", "cinema.entity.llama.color.value_1", "cinema.entity.llama.color.value_2", "cinema.entity.llama.color.value_3");
     }
 
     @Override

@@ -13,7 +13,7 @@ public final class PolarBearProfile extends EntityProfile {
 
     public PolarBearProfile() {
         super("minecraft:polar_bear");
-        choice("state", Tr.get("cinema.entity.polar_bear.state.label"), 0, Tr.get("cinema.entity.polar_bear.state.value_0"), Tr.get("cinema.entity.polar_bear.state.value_1"), Tr.get("cinema.entity.polar_bear.state.value_2"));
+        choice("state", "cinema.entity.polar_bear.state.label", 0, "cinema.entity.polar_bear.state.value_0", "cinema.entity.polar_bear.state.value_1", "cinema.entity.polar_bear.state.value_2");
     }
 
     @Override
