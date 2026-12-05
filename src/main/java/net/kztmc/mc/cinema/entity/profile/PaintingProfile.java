@@ -54,7 +54,7 @@ public final class PaintingProfile extends HangingProfile {
         List<EntityOption> list = new ArrayList<>(super.options());
         List<String> ids = variantIds();
         if (!ids.isEmpty()) {
-            list.add(new EntityOption(KEY, "絵", 0, ids.size() - 1, defaultIndex(ids),
+            list.add(new EntityOption(KEY, "cinema.entity.painting.variant.label", 0, ids.size() - 1, defaultIndex(ids),
                     ids.stream().map(PaintingProfile::displayName).toList(), EntityOption.Kind.DROPDOWN));
         }
         return list;

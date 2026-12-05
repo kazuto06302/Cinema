@@ -289,9 +289,16 @@ public final class RightPanel{
             y += sh + lay.gap();
         }
 
-        add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.right.movetomyself"), ModernButton.Style.DEFAULT, () -> {
+        int bw = (w - lay.gap()) / 2;
+        add(new ModernButton(x, y, bw, lay.btnH(), Tr.get("cinema.ui.right.movetomyself"),
+                ModernButton.Style.DEFAULT, () -> {
             NpcManager.moveToPlayer(id);
             host.refresh();   // 位置欄の表示も、新しい値にする
+        }));
+        add(new ModernButton(x + bw + lay.gap(), y, w - bw - lay.gap(), lay.btnH(),
+                Tr.get("cinema.ui.right.facetome"), ModernButton.Style.DEFAULT, () -> {
+            NpcManager.faceToPlayer(id);
+            host.refresh();   // 向きの欄も、新しい値にする
         }));
         return y + lay.btnH() + lay.gap();
     }

@@ -315,6 +315,10 @@ public final class LeftPanel {
                 NpcManager.moveToPlayer(id);
                 host.refresh();
             }, false));
+            entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.right.facetome"), () -> {
+                NpcManager.faceToPlayer(id);
+                host.refresh();
+            }, false));
             entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.tptonpc"), () -> NpcManager.teleportPlayerTo(id), false));
             entries.add(new ContextMenu.Entry(Tr.get("cinama.ui.left.addtogroup"), () -> openGroupMenu(id, mx, my), false));
             if (NpcGroups.groupOf(id) != null) {

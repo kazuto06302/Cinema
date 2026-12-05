@@ -21,8 +21,8 @@ public final class PlayerProfile extends EntityProfile {
     public PlayerProfile() {
         super("minecraft:player");
         humanoid();
-        toggle(NAME_TAG, "cinema.entity.player.setting.label", false);   // 以前の動作(非表示)を、初期値にする
-        toggle(CAPE, "cinema.entity.player.setting.label", true);
+        toggle(NAME_TAG, "cinema.entity.player.nametag.label", false);   // 以前の動作(非表示)を、初期値にする
+        toggle(CAPE, "cinema.entity.player.cape.label", true);
         option("cape_open", "cinema.entity.player.cape_open.label", 0, 90, 0);
         option("cape_side", "cinema.entity.player.cape_side.label", -60, 60, 0);
     }

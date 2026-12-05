@@ -358,15 +358,29 @@ public final class NpcManager {
         NPC_STATES.clear();
     }
 
-    /** NPCを、自分(プレイヤー)の位置へ移す。向きは自分と向かい合う向き。ディメンションも、自分に合わせる */
+    /** NPCを、自分(プレイヤー)の位置へ移す。向きは変えない。ディメンションも、自分に合わせる */
     public static void moveToPlayer(UUID id) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null) return;
-        float faceYaw = p.getYRot() + 180f;
         String dimension = mc.level.dimension().identifier().toString();
         get(id).ifPresent(cur -> replace(cur.withDimension(dimension)
-                .withTransform(p.getX(), p.getY(), p.getZ(), faceYaw, cur.xRot(), faceYaw, faceYaw)));
+                .withTransform(p.getX(), p.getY(), p.getZ(),
+                        cur.yRot(), cur.xRot(), cur.headYRot(), cur.bodyYRot())));
+    }
+
+    public static void faceToPlayer(UUID id) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) return;
+        get(id).ifPresent(cur -> {
+            double dx = p.getX() - cur.x();
+            double dz = p.getZ() - cur.z();
+            if (dx * dx + dz * dz < 1.0E-6) return;   // 真上・真下: 向きが決まらない
+            float yaw = net.minecraft.util.Mth.wrapDegrees(
+                    (float) (net.minecraft.util.Mth.atan2(dz, dx) * 57.29577951308232) - 90.0f);
+            replace(cur.withTransform(cur.x(), cur.y(), cur.z(), yaw, cur.xRot(), yaw, yaw));
+        });
     }
 
     /**
