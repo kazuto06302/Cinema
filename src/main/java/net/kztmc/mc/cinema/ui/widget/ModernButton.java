@@ -18,6 +18,7 @@ public class ModernButton extends AbstractWidget {
     private final Runnable onPress;
     private boolean selected;
     private float hover; // 0..1 のアニメーション値
+    private boolean disabled;
 
     private boolean silent;
 
@@ -32,10 +33,16 @@ public class ModernButton extends AbstractWidget {
         return this;
     }
 
+    /** true で、灰色になって、押せなくなる */
+    public ModernButton setDisabled(boolean disabled) {
+        this.disabled = disabled;
+        return this;
+    }
+
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         Font font = Minecraft.getInstance().font;
-        boolean hov = this.active && mx >= getX() && mx < getX() + getWidth()
+        boolean hov = this.active && !disabled && mx >= getX() && mx < getX() + getWidth()
                 && my >= getY() && my < getY() + getHeight();
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
 
@@ -55,6 +62,10 @@ public class ModernButton extends AbstractWidget {
         int bg = Theme.lerp(base, hot, hover);
         int fg = Theme.lerp(textBase, textHot, hover);
         if (selected && style == Style.GHOST) fg = Theme.ACCENT;
+        if (disabled) {            // 追加
+            bg = Theme.SURFACE;
+            fg = Theme.DISABLED;
+        }
 
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), bg);
         if (selected && style == Style.GHOST) {
@@ -70,6 +81,7 @@ public class ModernButton extends AbstractWidget {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (disabled) return false;
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
         playDownSound(Minecraft.getInstance().getSoundManager());
         onPress.run();

@@ -270,10 +270,11 @@ public final class RightPanel{
         y += lh;
 
         // 位置(X・Y・Z)
-        note(Tr.get("cinema.ui.right.transform.position"), x, y);
+        boolean rider = NpcRides.isRider(id);
+        note(Tr.get(rider ? "cinema.ui.right.transform.position.ride" : "cinema.ui.right.transform.position"), x, y);
         y += lay.th() + Theme.u(2);
         double[] position = {d.x(), d.y(), d.z()};
-        y = numberRow(y, position, 0.05, 0.1, this::changePosition);
+        y = numberRow(y, position, 0.05, 0.1, this::changePosition, null, null, rider);
         y += lay.gap();
 
         // 回転
@@ -294,7 +295,7 @@ public final class RightPanel{
                 ModernButton.Style.DEFAULT, () -> {
             NpcManager.moveToPlayer(id);
             host.refresh();   // 位置欄の表示も、新しい値にする
-        }));
+        }).setDisabled(rider));
         add(new ModernButton(x + bw + lay.gap(), y, w - bw - lay.gap(), lay.btnH(),
                 Tr.get("cinema.ui.right.facetome"), ModernButton.Style.DEFAULT, () -> {
             NpcManager.faceToPlayer(id);
@@ -980,6 +981,7 @@ public final class RightPanel{
 
     // 位置の変更(軸: 0=X, 1=Y, 2=Z)。数値入力と、ギズモで共通
     private void changePosition(int axis, double v) {
+        if (NpcRides.isRider(id)) return;
         edit(id, cur -> {
             double[] p = {cur.x(), cur.y(), cur.z()};
             p[axis] = v;

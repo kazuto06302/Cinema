@@ -362,6 +362,7 @@ public final class NpcManager {
     public static void moveToPlayer(UUID id) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
+        if (NpcRides.isRider(id)) return;
         if (p == null || mc.level == null) return;
         String dimension = mc.level.dimension().identifier().toString();
         get(id).ifPresent(cur -> replace(cur.withDimension(dimension)

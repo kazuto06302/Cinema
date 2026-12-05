@@ -131,4 +131,20 @@ public final class NpcRides {
         warnedSeat = true;
         Cinema.LOGGER.warn("[Cinema] {}", message);
     }
+
+    /** このNPCは、Ride のグループの乗り手(いちばん下の土台ではない)か */
+    public static boolean isRider(UUID npc) {
+        NpcGroups.Group group = NpcGroups.groupOf(npc);
+        if (group == null || group.mode() != NpcGroups.Mode.RIDE) return false;
+        UUID base = null;
+        int count = 0;
+        for (NpcData d : NpcManager.defs()) {
+            NpcGroups.Group g = NpcGroups.groupOf(d.id());
+            if (g != null && g.id().equals(group.id())) {
+                base = d.id();   // 一覧の、いちばん後ろが土台
+                count++;
+            }
+        }
+        return count >= 2 && !npc.equals(base);
+    }
 }

@@ -33,6 +33,7 @@
   "cinema.ui.right.parts": "パーツ",
   "cinema.ui.right.transform": "外観",
   "cinema.ui.right.transform.position": "位置",
+  "cinema.ui.right.transform.position.ride": "位置(ライド中は、土台に合わせます)",
   "cinema.ui.right.transform.rotation": "回転",
   "cinema.ui.right.movetomyself": "自分の位置へ移動",
   "cinema.ui.right.facetome": "自分の方を向く",

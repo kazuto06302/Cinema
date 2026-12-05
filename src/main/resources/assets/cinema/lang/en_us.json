@@ -33,6 +33,7 @@
   "cinema.ui.right.parts": "Parts",
   "cinema.ui.right.transform": "Transform",
   "cinema.ui.right.transform.position": "Position",
+  "cinema.ui.right.transform.position.ride": "Position (follows the base while riding)",
   "cinema.ui.right.transform.rotation": "Rotation",
   "cinema.ui.right.movetomyself": "Move to myself",
   "cinema.ui.right.facetome": "Face toward me",
