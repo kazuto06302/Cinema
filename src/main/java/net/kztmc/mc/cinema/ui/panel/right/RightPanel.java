@@ -300,29 +300,33 @@ public final class RightPanel{
     private int rotationRows(NpcData d, int y) {
         note(Tr.get("cinema.ui.right.transform.rotation"), x, y);
         y += lay.th() + Theme.u(2);
-        double[] rotation = {d.option(EntityRotation.X, 0) / 100.0, Mth.wrapDegrees(d.bodyYRot()),
-                d.option(EntityRotation.Z, 0) / 100.0};
-        y = numberRow(y, rotation, 1.0, 1.0, this::changeRotation);
+        double[] rotation = {d.option(EntityRotation.X, 0) / 100.0, Mth.wrapDegrees(d.bodyYRot()), d.option(EntityRotation.Z, 0) / 100.0};
+        y = numberRow(y, rotation, 1.0, 1.0, this::changeRotation, null,
+                new double[] {0, Double.NaN, 0},false);
         return y + lay.gap();
     }
 
     // X・Y・Z の3列の数値欄(枠の外の左上に、軸のラベル)。戻り値は、次の y
     private int numberRow(int y, double[] values, double dragPerPixel, double wheelStep, AxisConsumer onChange) {
-        return numberRow(y, values, dragPerPixel, wheelStep, onChange, null);
+        return numberRow(y, values, dragPerPixel, wheelStep, onChange, null, null, false);
     }
 
-    // X・Y・Z の3列の数値欄(枠の外の左上に、軸のラベル)。out があれば、作った欄が入る。戻り値は、次の y
-    private int numberRow(int y, double[] values, double dragPerPixel, double wheelStep, AxisConsumer onChange,
-                          ModernNumberField[] out) {
+    private int numberRow(int y, double[] values, double dragPerPixel, double wheelStep, AxisConsumer onChange, ModernNumberField[] out) {
+        return numberRow(y, values, dragPerPixel, wheelStep, onChange, out, null, false);
+    }
+
+    private int numberRow(int y, double[] values, double dragPerPixel, double wheelStep, AxisConsumer onChange, ModernNumberField[] out, double[] defaults, boolean disabled) {
         int labelH = lay.th() + Theme.u(2);
         int colGap = Math.max(2, Theme.u(4));
         int colW = (w - colGap * 2) / 3;
         for (int i = 0; i < 3; i++) {
             final int axis = i;
             int cx = x + i * (colW + colGap);
-            scrollLabels.add(new Label(AXES[i], cx, y, AXIS_COLORS[i]));   // 固定の欄のときは、固定のラベルへ
+            label(AXES[i], cx, y, disabled ? Theme.DISABLED : AXIS_COLORS[i]);
             ModernNumberField field = add(new ModernNumberField(cx, y + labelH, colW, lay.sliderH(), "", AXIS_COLORS[i],
                     values[i], v -> onChange.accept(axis, v)).framed().dragSpeed(dragPerPixel, wheelStep));
+            if (defaults != null && !Double.isNaN(defaults[i])) field.setDefault(defaults[i]);
+            field.setDisabled(disabled);
             if (out != null) out[i] = field;
         }
         return y + labelH + lay.sliderH();
@@ -614,8 +618,7 @@ public final class RightPanel{
                 UiSounds.deny();
             } else {
                 Minecraft.getInstance().gui.setScreen(new EquipmentMenuScreen(host.screen(), slotName,
-                        () -> currentStack(npcId, slot),
-                        s -> EquipmentEdit.set(npcId, slot, s)));
+                        () -> currentStack(npcId, slot), s -> EquipmentEdit.set(npcId, slot, s)));
             }
         });
         button.tip(stack.isEmpty() ?
@@ -722,7 +725,10 @@ public final class RightPanel{
         int half = (w - lay.gap()) / 2;
         add(new ModernCheckbox(x, y, half, sh, Tr.get("cinema.ui.parts.visible"),
                 PartEdits.get(d, path, PartEdits.Channel.VISIBLE) >= 0.5,
-                on -> setChannel(path, PartEdits.Channel.VISIBLE, on ? 1 : 0)));
+                on -> {
+                    setChannel(path, PartEdits.Channel.VISIBLE, on ? 1 : 0);
+                    host.refresh();   // 位置・回転・大きさの欄を、灰色にする/戻す
+                }));
         add(new ModernButton(x + half + lay.gap(), y, w - half - lay.gap(), sh, Tr.get("cinema.ui.parts.reset"),
                 ModernButton.Style.DEFAULT, () -> {
             edit(id, cur -> PartEdits.reset(cur, path));
@@ -730,18 +736,21 @@ public final class RightPanel{
         }));
         y += sh + lay.gap();
 
+        boolean visible = PartEdits.get(d, path, PartEdits.Channel.VISIBLE) >= 0.5;
         // 位置のずれ(ピクセル)
         note(Tr.get("cinema.ui.parts.position"), x, y);
         y += lay.th() + Theme.u(2);
         y = numberRow(y, channelValues(d, path, PartEdits.Channel.PX, PartEdits.Channel.PY, PartEdits.Channel.PZ),
-                0.1, 0.5, (axis, v) -> setChannel(path, PartEdits.Channel.position(axis), v));
+                0.1, 0.5, (axis, v) -> setChannel(path, PartEdits.Channel.position(axis), v),
+                null, new double[] {0, 0, 0}, !visible);
         y += lay.gap();
 
         // 回転(足し算。度)
         note(Tr.get("cinema.ui.parts.rotation.add"), x, y);
         y += lay.th() + Theme.u(2);
         y = numberRow(y, channelValues(d, path, PartEdits.Channel.RX, PartEdits.Channel.RY, PartEdits.Channel.RZ),
-                1.0, 1.0, (axis, v) -> setChannel(path, PartEdits.Channel.rotation(axis), v));
+                1.0, 1.0, (axis, v) -> setChannel(path, PartEdits.Channel.rotation(axis), v),
+                null, new double[] {0, 0, 0}, !visible);
         y += lay.gap();
 
         // 大きさ(%): 位置・回転と同じ XYZ。右上のリンクがオンなら、1つ変えると、3軸が割合を保ったまま変わる
@@ -751,19 +760,14 @@ public final class RightPanel{
         y += lay.th() + Theme.u(1); // 2 → 1
         java.util.Arrays.fill(scaleFields, null);
         y = numberRow(y, channelValues(d, path, PartEdits.Channel.SX, PartEdits.Channel.SY, PartEdits.Channel.SZ),
-                1.0, 5.0, (axis, v) -> changeScale(path, axis, v, PartGizmo.scaleLinked), scaleFields);
+                1.0, 5.0, (axis, v) -> changeScale(path, axis, v, PartGizmo.scaleLinked),
+                scaleFields, new double[] {100, 100, 100}, !visible);
         y += lay.gap();
 
         return y;
     }
 
     // 大きさの入力。リンクがオンなら、変えた軸の変化の割合を、ほかの軸にもかける(3軸の割合を保つ)
-    /**
-     * 大きさの変更。数値の入力と、ギズモのドラッグで、共通。
-     * linked なら、変えた軸の変化の割合を、ほかの軸にもかける(3軸の割合を保つ)。
-     * ただし、0%になる・0%から変える・0%をまたぐときは、割合が決まらないので、
-     * リンクを解除して、その軸だけを変える(ほかの軸は、変えない)。
-     */
     private void changeScale(String path, int axis, double value, boolean linked) {
         NpcData data = NpcManager.get(id).orElse(null);
         if (!linked || data == null) {
@@ -803,8 +807,7 @@ public final class RightPanel{
     }
 
     public boolean contains(double mx, double my) {
-        return mx >= lay.rightX() && mx < lay.rightX() + lay.panelW()
-                && my >= lay.panelY() && my < lay.panelY() + lay.panelH();
+        return mx >= lay.rightX() && mx < lay.rightX() + lay.panelW() && my >= lay.panelY() && my < lay.panelY() + lay.panelH();
     }
 
     // ==描画==

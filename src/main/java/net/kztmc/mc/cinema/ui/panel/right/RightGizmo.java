@@ -103,10 +103,14 @@ public final class RightGizmo {
         return owner.isBodyTab() ? PartGlow.BODY : PartSelection.selected();
     }
 
-    /** ギズモを使える状態か(基本タブか、パーツのタブでパーツを選んでいる) */
+    /** ギズモを使える状態か(基本タブか、パーツのタブで、表示中のパーツを選んでいる) */
     public boolean ready() {
         if (owner.isBodyTab()) return true;
-        return owner.isPartsTab() && PartSelection.selected() != null;
+        String path = PartSelection.selected();
+        if (!owner.isPartsTab() || path == null) return false;
+        return NpcManager.get(owner.npcId())
+                .map(d -> PartEdits.get(d, path, PartEdits.Channel.VISIBLE) >= 0.5)
+                .orElse(false);
     }
 
     /** モード切り替えに、拡大を出すか(全体には、軸ごとの拡大がない) */

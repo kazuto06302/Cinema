@@ -21,6 +21,7 @@ public final class Theme {
     public static final int DANGER = 0xE6E5575F;
     public static final int DANGER_DIM = 0xE63A1D23;
     public static final int CHANGED = 0xFFFFD34D;
+    public static final int DISABLED = 0xFF6A7080;
     public static final int SLOT = 0x66000000;
     public static final int SECTION_CARD = 0x14FFFFFF;
 
@@ -56,7 +57,7 @@ public final class Theme {
         g.fill(x + w - 1, y + 2, x + w, y + h - 2, PANEL_BORDER);
     }
     public static int lerp(int a, int b, float t) {
-        t = Math.max(0f, Math.min(1f, t));
+        t = Math.clamp(t, 0f, 1f);
         int out = 0;
         for (int shift = 24; shift >= 0; shift -= 8) {
             int ca = (a >>> shift) & 0xFF;

@@ -144,6 +144,7 @@ public final class NpcManager {
         despawn(id);
         if (id.equals(selected)) selected = null;
         dirty = true;
+        NpcRides.refresh();
     }
 
     public static void clear() {
@@ -151,6 +152,13 @@ public final class NpcManager {
         DEFS.clear();
         selected = null;
         dirty = true;
+    }
+
+    /** 定義の状態を、生きているエンティティへかけ直す(Ride から降りたNPCを、元の座標へ戻す) */
+    static void reapply(UUID id) {
+        NpcData d = get(id).orElse(null);
+        Entity e = LIVE.get(id);
+        if (d != null && e != null && !e.isRemoved()) applyState(e, d);
     }
 
     // ---- tick ----
@@ -181,6 +189,8 @@ public final class NpcManager {
             spawn(level, def);
         }
 
+        NpcRides.refresh();
+
         if (dirty && --saveCooldown <= 0) {
             saveNow();
         }
@@ -208,6 +218,7 @@ public final class NpcManager {
         applyState(e, def);        // 時刻などの保存値は、これで上書きされる
         level.addEntity(e);
         LIVE.put(def.id(), e);
+        NpcRides.refresh();
     }
 
     private static void despawn(UUID id) {
@@ -279,6 +290,7 @@ public final class NpcManager {
         EntityProfiles.of(e).applyData(e, d);
         EntityRotation.set(e, d.option(EntityRotation.X, 0), d.option(EntityRotation.Z, 0));
         PartEdits.set(e, d);
+        NpcRides.refresh();
     }
 
     public static Entity entityOf(UUID id) {
@@ -316,9 +328,9 @@ public final class NpcManager {
         });
     }
 
-    /** 文字の設定など、NpcData の外にある設定が変わったときに、保存の対象にする */
     public static void markDirty() {
         dirty = true;
+        NpcRides.refresh();
     }
 
     public static boolean isNpc(net.minecraft.world.entity.Entity entity) {

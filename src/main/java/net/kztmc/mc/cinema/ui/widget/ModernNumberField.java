@@ -80,6 +80,8 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     private double moved;
     private float hover;
     private boolean framed;
+    private Double defaultValue;
+    private boolean disabled;
     private double dragPerPixel = DRAG_PER_PIXEL;
     private double wheelStep = STEP;
 
@@ -174,6 +176,36 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         return this;
     }
 
+    /** 既定値。値が違うと黄色になり、Shift+クリックで戻せる */
+    public ModernNumberField setDefault(double v) {
+        this.defaultValue = v;
+        return this;
+    }
+
+    /** true で、灰色になって、操作できなくなる */
+    public ModernNumberField setDisabled(boolean disabled) {
+        this.disabled = disabled;
+        if (disabled) {
+            cancelEditing();
+            pressing = false;
+        }
+        return this;
+    }
+
+    public boolean isDisabled() {
+        return disabled;
+    }
+
+    private boolean isChanged() {
+        return defaultValue != null && Math.abs(value - defaultValue) > 1e-4;
+    }
+
+    private void resetToDefault() {
+        cancelEditing();
+        if (Math.abs(value - defaultValue) > 1e-9) change(defaultValue);
+        UiSounds.click();
+    }
+
     private int tx(Font font, String shown) {
         return getX() + getWidth() - Theme.u(7) - Theme.textWidth(font, shown);
     }
@@ -181,18 +213,23 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         Font font = Minecraft.getInstance().font;
-        boolean hov = active && mx >= getX() && mx < getX() + getWidth() && my >= getY() && my < getY() + getHeight();
+        boolean hov = active && !disabled && mx >= getX() && mx < getX() + getWidth() && my >= getY() && my < getY() + getHeight();
         hover += ((hov || editing ? 1f : 0f) - hover) * 0.35f;
 
-        Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), Theme.lerp(Theme.SURFACE, Theme.SURFACE_HOVER, hover));
+        Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(),
+                disabled ? Theme.SURFACE : Theme.lerp(Theme.SURFACE, Theme.SURFACE_HOVER, hover));
         if (editing) {
             g.outline(getX(), getY(), getWidth(), getHeight(), Theme.ACCENT);
         } else if (framed) {
-            g.outline(getX(), getY(), getWidth(), getHeight(), Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover));
+            g.outline(getX(), getY(), getWidth(), getHeight(), disabled ? Theme.BORDER : Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover));
         }
 
+        boolean changed = isChanged() && !disabled;
+        int labelCol = disabled ? Theme.DISABLED : changed ? Theme.CHANGED : labelColor;
+        int valueCol = disabled ? Theme.DISABLED : changed ? Theme.CHANGED : Theme.TEXT;
+
         int ty = getY() + (getHeight() - Theme.textH()) / 2;
-        if (!label.isEmpty()) Theme.text(g, font, label, getX() + Theme.u(7), ty, labelColor);
+        if (!label.isEmpty()) Theme.text(g, font, label, getX() + Theme.u(7), ty, labelCol);
 
         String shown = editing ? text : format(value);
         int textX = tx(font, shown);
@@ -203,7 +240,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
             int ex = textX + Theme.textWidth(font, text.substring(0, selEnd()));
             g.fill(sx, ty - 1, Math.max(sx + 1, ex), ty + Theme.textH() + 1, Theme.ACCENT);
         }
-        Theme.text(g, font, shown, textX, ty, Theme.TEXT);
+        Theme.text(g, font, shown, textX, ty, valueCol);
 
         // カーソル(点滅)
         if (editing && !hasSelection() && (System.currentTimeMillis() / 500) % 2 == 0) {
@@ -216,7 +253,12 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (disabled) return false;
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
+        if (Modifiers.shift() && defaultValue != null) {   // Shift+クリック: 既定値に戻す(押した扱いにしない)
+            resetToDefault();
+            return true;
+        }
         pressing = true;
         moved = 0;
         return true;
@@ -224,7 +266,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
 
     @Override
     public void dragBy(double dx, double dy) {
-        if (!pressing) return;
+        if (disabled || !pressing) return;
         moved += Math.abs(dx);
         if (moved <= CLICK_SLOP) return;
         cancelEditing();
@@ -273,6 +315,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (disabled) return false;
         if (!active || !visible || !isMouseOver(mouseX, mouseY) || scrollY == 0) return false;
         cancelEditing();
         double oldValue = value;
@@ -288,7 +331,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     // ================= フォーカスと編集の開始・確定 =================
 
     private void startEditing() {
-        // 先にフォーカスを移す(フォーカスの切り替えで setFocused(false) が呼ばれて、確定してしまうので、編集を始める前に行う)
+        if (disabled) return;
         Screen screen = Minecraft.getInstance().gui.screen();
         if (screen != null && !isFocused()) screen.setFocused(this);
         editing = true;
