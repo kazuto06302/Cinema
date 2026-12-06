@@ -3,6 +3,8 @@ package net.kztmc.mc.cinema.ui.panel.right;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+
+import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcGroups;
 import net.kztmc.mc.cinema.ui.core.Layout;
 import net.kztmc.mc.cinema.ui.core.PanelHost;
@@ -10,6 +12,8 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.left.GroupIcon;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
+import net.kztmc.mc.cinema.ui.widget.ModernCheckbox;
+import net.kztmc.mc.cinema.ui.widget.ModernSlider;
 import net.kztmc.mc.cinema.ui.widget.ModernTextField;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
@@ -30,6 +34,7 @@ public final class GroupPanel {
     private int x, w;
     private int iconX, iconY, iconSize, nameX, nameY, nameMaxW;
     private int backX, backY, backW, backH;
+    private int infoX, infoY = -1;
 
     public void build(Layout lay, PanelHost host, NpcGroups.Group group) {
         this.lay = lay;
@@ -38,6 +43,7 @@ public final class GroupPanel {
         UUID groupId = group.id();
         labels.clear();
         cards.clear();
+        infoY = -1;
 
         x = lay.rightX() + lay.pad();
         w = lay.panelW() - lay.pad() * 2;
@@ -108,6 +114,64 @@ public final class GroupPanel {
         }
         y += lay.btnH();
         cards.add(new int[] {top, y});
+        if (group.mode() == NpcGroups.Mode.FILL) {
+            y += sectionGap;
+            buildFill(group, y, cx, cw, gap);
+        }
+    }
+
+
+    // --- フィル: 形・間隔・数・中空・上限・スナップ ---
+    private void buildFill(NpcGroups.Group group, int y, int cx, int cw, int gap) {
+        UUID groupId = group.id();
+        NpcGroups.Fill f = group.fill();
+        int top = y;
+        labels.add(new Label(Tr.get("cinema.ui.group.fill"), x, y, Theme.SECTION));
+        y += lay.th() + Theme.u(3);
+
+        String[] shapeNames = {Tr.get("cinema.ui.group.fill.line"), Tr.get("cinema.ui.group.fill.rect"),
+                Tr.get("cinema.ui.group.fill.circle")};
+        NpcGroups.FillShape[] shapes = NpcGroups.FillShape.values();
+        int bw = (cw - gap * 2) / 3;
+        for (int i = 0; i < 3; i++) {
+            NpcGroups.FillShape shape = shapes[i];
+            host.add(new ModernButton(cx + i * (bw + gap), y, bw, lay.btnH(), shapeNames[i],
+                    ModernButton.Style.DEFAULT, () -> {
+                NpcGroups.updateFill(groupId, fl -> fl.shape = shape);
+                host.refresh();   // 中空の表示を切り替えるため
+            }).setSelected(f.shape == shape));
+        }
+        y += lay.btnH() + gap;
+
+        int sh = lay.sliderH();
+        host.add(new ModernSlider(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.spacing"), "", 0.5, 10, 0.5, f.spacing,
+                v -> NpcGroups.updateFill(groupId, fl -> fl.spacing = v)).setDefault(2.0));
+        y += sh;
+        host.add(new ModernSlider(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.count"), "", 1, 40, f.count,
+                v -> NpcGroups.updateFill(groupId, fl -> fl.count = (int) v)).setDefault(5));
+        y += sh;
+        host.add(new ModernSlider(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.cap"), "", 1, 200, f.cap,
+                v -> NpcGroups.updateFill(groupId, fl -> fl.cap = (int) v)).setDefault(50));
+        y += sh;
+
+        if (f.shape != NpcGroups.FillShape.LINE) {   // 線には、中空がない
+            host.add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.hollow"), f.hollow,
+                    on -> NpcGroups.updateFill(groupId, fl -> fl.hollow = on)));
+            y += sh;
+        }
+        host.add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.snap"), f.snap,
+                on -> NpcGroups.updateFill(groupId, fl -> fl.snap = on)));
+        y += sh + gap;
+
+        host.add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.shuffle"),
+                ModernButton.Style.DEFAULT,
+                () -> NpcGroups.updateFill(groupId, fl -> fl.seed = java.util.concurrent.ThreadLocalRandom.current().nextLong())));
+        y += lay.btnH() + gap;
+
+        infoX = cx;
+        infoY = y;   // 配置中の体数は、毎フレーム描く
+        y += lay.th();
+        cards.add(new int[] {top, y});
     }
 
     /** パネルの背景と、文字(ウィジェットの前に呼ぶ) */
@@ -128,6 +192,10 @@ public final class GroupPanel {
         }
         for (Label l : labels) {
             Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
+        }
+        if (infoY >= 0 && group != null && group.mode() == NpcGroups.Mode.FILL) {
+            Theme.text(g, host.font(), Theme.fit(host.font(),
+                    Tr.get("cinema.ui.group.fill.info", NpcFill.count(id)), w), infoX, infoY, Theme.TEXT_DIM);
         }
     }
 }

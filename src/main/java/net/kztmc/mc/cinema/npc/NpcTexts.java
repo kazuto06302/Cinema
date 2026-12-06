@@ -31,9 +31,15 @@ public final class NpcTexts {
     private static final Type FILE_TYPE = new TypeToken<Map<String, Map<String, String>>>() {}.getType();
     private static final Map<UUID, Map<String, String>> TEXTS = new HashMap<>();
 
-    /** 空なら、設定なし("") */
+    private static final Map<UUID, UUID> ALIAS = new HashMap<>();   // 複製 → 元(保存しない)
+
+    public static void alias(UUID clone, UUID source) { ALIAS.put(clone, source); }
+    public static void unalias(UUID clone) { ALIAS.remove(clone); }
+    public static void clearAliases() { ALIAS.clear(); }
+
     public static String get(UUID id, String key) {
-        return TEXTS.getOrDefault(id, Map.of()).getOrDefault(key, "");
+        UUID source = ALIAS.getOrDefault(id, id);
+        return TEXTS.getOrDefault(source, Map.of()).getOrDefault(key, "");
     }
 
     public static void set(UUID id, String key, String value) {

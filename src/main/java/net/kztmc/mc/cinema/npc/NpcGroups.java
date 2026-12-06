@@ -26,14 +26,17 @@ public final class NpcGroups {
 
     private static UUID selectedGroup;
 
-    /** グループのモード(動作は、あとで実装する) */
     public enum Mode { NORMAL, RIDE, FILL }
+
+    public enum FillShape { LINE, RECT, CIRCLE }
 
     public static final class Group {
         private final UUID id;
         private String name;
         private boolean open = true;
         private Mode mode = Mode.NORMAL;
+        private final Fill fill = new Fill();
+        public Fill fill() { return fill; }
 
         private Group(UUID id, String name) {
             this.id = id;
@@ -41,11 +44,8 @@ public final class NpcGroups {
         }
 
         public UUID id() { return id; }
-
         public String name() { return name; }
-
         public boolean isOpen() { return open; }
-
         public Mode mode() { return mode; }
 
         /** 一覧・パネルに出す名前(空なら「グループ」) */
@@ -57,6 +57,7 @@ public final class NpcGroups {
         String name;
         boolean open = true;
         String mode;
+        FillData fill;
     }
 
     private static class FileData {
@@ -169,6 +170,21 @@ public final class NpcGroups {
                     } catch (IllegalArgumentException ignored) {
                         // 知らないモードは、NORMAL のまま
                     }
+
+                    if (gd.fill != null) {
+                        Fill f = g.fill;
+                        try {
+                            f.shape = FillShape.valueOf(gd.fill.shape);
+                        } catch (IllegalArgumentException | NullPointerException ignored) {
+                            // 知らない形は、線のまま
+                        }
+                        f.spacing = Math.clamp(gd.fill.spacing, 0.5, 10);
+                        f.count = Math.clamp(gd.fill.count, 1, 40);
+                        f.hollow = gd.fill.hollow;
+                        f.cap = Math.clamp(gd.fill.cap, 1, 200);
+                        f.snap = gd.fill.snap;
+                        f.seed = gd.fill.seed;
+                    }
                     GROUPS.add(g);
                 } catch (IllegalArgumentException ignored) {
                     // 壊れたIDは、飛ばす
@@ -198,6 +214,14 @@ public final class NpcGroups {
                 gd.name = g.name;
                 gd.open = g.open;
                 gd.mode = g.mode.name();
+                gd.fill = new FillData();
+                gd.fill.shape = g.fill.shape.name();
+                gd.fill.spacing = g.fill.spacing;
+                gd.fill.count = g.fill.count;
+                gd.fill.hollow = g.fill.hollow;
+                gd.fill.cap = g.fill.cap;
+                gd.fill.snap = g.fill.snap;
+                gd.fill.seed = g.fill.seed;
                 data.groups.add(gd);
             }
             MEMBER_OF.forEach((npc, group) -> data.members.put(npc.toString(), group.toString()));
@@ -250,6 +274,35 @@ public final class NpcGroups {
             }
         }
         GROUPS.add(index, moving);
+        NpcManager.markDirty();
+    }
+
+
+    /** Fill モードの設定 */
+    public static final class Fill {
+        public FillShape shape = FillShape.LINE;
+        public double spacing = 2.0;   // 間隔(ブロック)
+        public int count = 5;          // 数
+        public boolean hollow;         // 中空
+        public int cap = 50;           // 複製の上限(しきい値)
+        public boolean snap;           // ブロックにスナップ
+        public long seed = 1L;         // ランダムの元
+    }
+
+    private static class FillData {
+        String shape = "LINE";
+        double spacing = 2.0;
+        int count = 5;
+        boolean hollow;
+        int cap = 50;
+        boolean snap;
+        long seed = 1L;
+    }
+
+    public static void updateFill(UUID id, java.util.function.Consumer<Fill> change) {
+        Group g = find(id);
+        if (g == null) return;
+        change.accept(g.fill);
         NpcManager.markDirty();
     }
 }

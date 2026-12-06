@@ -99,13 +99,13 @@
   "cinema.ui.parts.mode.move": "Move",
   "cinema.ui.parts.mode.rotate": "Rotate",
   "cinema.ui.parts.mode.scale": "Scale",
+  "cinema.ui.parts.editor": "Part settings",
+  "cinema.ui.parts.select_hint": "Pick a part from the list on the left (open it with the left button)",
 
   "cinema.dock.menu": "Open menu",
   "cinema.dock.parts": "Open parts list",
   "cinema.dock.settings": "Settings",
   "cinema.dock.minimize": "Minimize",
-  "cinema.ui.parts.editor": "Part settings",
-  "cinema.ui.parts.select_hint": "Pick a part from the list on the left (open it with the left button)",
 
   "cinema.ui.npc.mob": "Mob",
   "cinema.ui.npc.player": "Player",
@@ -113,6 +113,18 @@
   "cinema.ui.npc.group.name": "Group name",
 
   "cinema.dock.world": "Open world settings",
+
+  "cinema.ui.group.fill": "Fill",
+  "cinema.ui.group.fill.line": "Line",
+  "cinema.ui.group.fill.rect": "Rectangle",
+  "cinema.ui.group.fill.circle": "Circle",
+  "cinema.ui.group.fill.spacing": "Spacing",
+  "cinema.ui.group.fill.count": "Count",
+  "cinema.ui.group.fill.cap": "Mob limit",
+  "cinema.ui.group.fill.hollow": "Hollow",
+  "cinema.ui.group.fill.snap": "Snap to blocks",
+  "cinema.ui.group.fill.shuffle": "Reshuffle",
+  "cinema.ui.group.fill.info": "Placed: %s (centered on the bottom mob)",
 
   "cinema.entity.armadillo.state.label": "State",
   "cinema.entity.armadillo.state.value_0": "Normal",

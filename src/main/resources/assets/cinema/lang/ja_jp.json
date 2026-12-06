@@ -72,6 +72,18 @@
 
   "cinema.dock.world": "ワールド設定を開く",
 
+  "cinema.ui.group.fill": "フィル",
+  "cinema.ui.group.fill.line": "線",
+  "cinema.ui.group.fill.rect": "四角",
+  "cinema.ui.group.fill.circle": "円",
+  "cinema.ui.group.fill.spacing": "間隔",
+  "cinema.ui.group.fill.count": "数",
+  "cinema.ui.group.fill.cap": "mobのしきい値(上限)",
+  "cinema.ui.group.fill.hollow": "中空",
+  "cinema.ui.group.fill.snap": "ブロックにスナップ",
+  "cinema.ui.group.fill.shuffle": "ランダムに選び直す",
+  "cinema.ui.group.fill.info": "配置中: %s体(中心: 一番下のmob)",
+
   "cinema.ui.parts.rotation": "全体の回転",
   "cinema.ui.parts.list": "パーツ",
   "cinema.ui.parts.back": "パーツ一覧へ",
@@ -101,13 +113,13 @@
   "cinema.ui.parts.mode.move": "移動",
   "cinema.ui.parts.mode.rotate": "回転",
   "cinema.ui.parts.mode.scale": "大きさ",
+  "cinema.ui.parts.editor": "パーツの調整",
+  "cinema.ui.parts.select_hint": "左のパーツ一覧から、パーツを選んでください(一覧は、左のボタンで開けます)",
 
   "cinema.dock.menu": "メニューを開く",
   "cinema.dock.parts": "パーツ一覧を開く",
   "cinema.dock.settings": "設定",
   "cinema.dock.minimize": "小さくする",
-  "cinema.ui.parts.editor": "パーツの調整",
-  "cinema.ui.parts.select_hint": "左のパーツ一覧から、パーツを選んでください(一覧は、左のボタンで開けます)",
 
   "cinema.ui.npc.mob": "モブ",
   "cinema.ui.npc.player": "プレイヤー",

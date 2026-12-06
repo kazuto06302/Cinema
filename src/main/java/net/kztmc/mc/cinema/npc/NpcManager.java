@@ -41,6 +41,7 @@ public final class NpcManager {
     private static UUID selected;
     /** サーバー側エンティティIDと衝突しないよう高い値から払い出す */
     private static int nextEntityId = 0x40000000;
+    private static boolean transientApply;   // 複製の反映中は、Ride の積み直しをしない
 
     private static final Set<EntityRenderState> NPC_STATES = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -55,6 +56,7 @@ public final class NpcManager {
             NpcTexts.load(worldKey);
             NpcGroups.load(worldKey);
             LIVE.clear();
+            NpcFill.reset();
             SceneFreeze.clearRegistry();
             liveLevel = null;
             selected = null;
@@ -63,6 +65,7 @@ public final class NpcManager {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             saveNow();
             LIVE.clear();
+            NpcFill.reset();
             SceneFreeze.clearRegistry();
             DEFS.clear();
             NpcTexts.clear();
@@ -170,6 +173,7 @@ public final class NpcManager {
 
         if (level != liveLevel) { // ディメンション移動/再接続でレベルが別物になった
             LIVE.clear();
+            NpcFill.reset();
             liveLevel = level;
             SceneFreeze.clearRegistry();
         }
@@ -190,6 +194,7 @@ public final class NpcManager {
         }
 
         NpcRides.refresh();
+        NpcFill.refresh(level);
 
         if (dirty && --saveCooldown <= 0) {
             saveNow();
@@ -227,6 +232,32 @@ public final class NpcManager {
         if (e != null && liveLevel != null) {
             liveLevel.removeEntity(e.getId(), Entity.RemovalReason.DISCARDED);
         }
+    }
+
+    /** 複製用: LIVE には入れずに、エンティティを出す */
+    static Entity spawnTransient(ClientLevel level, NpcData def) {
+        Entity e = createEntity(level, def);
+        if (e == null) return null;
+        nextEntityId = EntityIds.assign(e, nextEntityId);
+        SceneFreeze.register(e);
+        EntityTweaks.prepare(e);
+        applyTransient(e, def);
+        level.addEntity(e);
+        return e;
+    }
+
+    static void applyTransient(Entity e, NpcData d) {
+        transientApply = true;
+        try {
+            applyState(e, d);
+        } finally {
+            transientApply = false;
+        }
+    }
+
+    static void despawnTransient(Entity e) {
+        SceneFreeze.unregister(e);
+        if (liveLevel != null) liveLevel.removeEntity(e.getId(), Entity.RemovalReason.DISCARDED);
     }
 
     private static Entity createEntity(ClientLevel level, NpcData def) {
@@ -290,6 +321,7 @@ public final class NpcManager {
         EntityProfiles.of(e).applyData(e, d);
         EntityRotation.set(e, d.option(EntityRotation.X, 0), d.option(EntityRotation.Z, 0));
         PartEdits.set(e, d);
+        if (!transientApply) NpcRides.refresh();
         NpcRides.refresh();
     }
 
@@ -334,6 +366,7 @@ public final class NpcManager {
     }
 
     public static boolean isNpc(net.minecraft.world.entity.Entity entity) {
+        if (NpcFill.owns(entity)) return true;
         for (NpcData d : defs()) {
             Entity live = entityOf(d.id());
             if (live == entity) return true;
