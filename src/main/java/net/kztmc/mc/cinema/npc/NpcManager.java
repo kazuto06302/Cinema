@@ -437,6 +437,17 @@ public final class NpcManager {
         });
     }
 
+    /** グループのいちばん下のNPCの x・z を、近くの .5 に合わせる(スナップをオンにしたときに1回だけ) */
+    public static void snapBase(UUID groupId) {
+        NpcData base = null;
+        for (NpcData d : DEFS) {
+            NpcGroups.Group g = NpcGroups.groupOf(d.id());
+            if (g != null && g.id().equals(groupId)) base = d;   // 一覧のいちばん後ろ
+        }
+        if (base == null) return;
+        replace(base.withCoords(Math.floor(base.x()) + 0.5, base.y(), Math.floor(base.z()) + 0.5));
+    }
+
     /** NPCの並び順を変える。target の前(before = true)または後ろへ。target が null なら、いちばん後ろ */
     public static void move(UUID id, UUID target, boolean before) {
         NpcData moving = get(id).orElse(null);

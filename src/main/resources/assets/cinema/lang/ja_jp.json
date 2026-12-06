@@ -78,7 +78,6 @@
   "cinema.ui.group.fill.circle": "円",
   "cinema.ui.group.fill.spacing": "間隔",
   "cinema.ui.group.fill.count": "数",
-  "cinema.ui.group.fill.cap": "mobのしきい値(上限)",
   "cinema.ui.group.fill.hollow": "中空",
   "cinema.ui.group.fill.snap": "ブロックにスナップ",
   "cinema.ui.group.fill.shuffle": "ランダムに選び直す",

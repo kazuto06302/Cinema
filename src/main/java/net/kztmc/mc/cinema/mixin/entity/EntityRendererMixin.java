@@ -3,6 +3,7 @@ package net.kztmc.mc.cinema.mixin.entity;
 import net.kztmc.mc.cinema.entity.EntityRotation;
 import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.npc.EntityTweaks;
+import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.npc.SceneFreeze;
 import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
@@ -44,6 +45,7 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
             }
             EntityRotation.attach(entity, state);
             PartEdits.attach(entity, state);
+            NpcFill.markHidden(entity, state);
             cir.setReturnValue(state);
         } finally {
             cinema$pinning = false;
@@ -61,6 +63,7 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
         NpcManager.registerState(state);
         EntityRotation.attach(entity, state);
         PartEdits.attach(entity, state);
+        NpcFill.markHidden(entity, state);
         if (SelectionOutline.isSelected(entity)) {
             state.outlineColor = 0;
             PartEdits.markSelected(state);

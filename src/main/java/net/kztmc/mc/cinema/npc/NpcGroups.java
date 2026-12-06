@@ -178,10 +178,10 @@ public final class NpcGroups {
                         } catch (IllegalArgumentException | NullPointerException ignored) {
                             // 知らない形は、線のまま
                         }
-                        f.spacing = Math.clamp(gd.fill.spacing, 0.5, 10);
+                        f.spacingX = clampSpacing(gd.fill.spacing != null ? gd.fill.spacing : gd.fill.spacingX);
+                        f.spacingZ = clampSpacing(gd.fill.spacing != null ? gd.fill.spacing : gd.fill.spacingZ);
                         f.count = Math.clamp(gd.fill.count, 1, 40);
                         f.hollow = gd.fill.hollow;
-                        f.cap = Math.clamp(gd.fill.cap, 1, 200);
                         f.snap = gd.fill.snap;
                         f.seed = gd.fill.seed;
                     }
@@ -216,10 +216,10 @@ public final class NpcGroups {
                 gd.mode = g.mode.name();
                 gd.fill = new FillData();
                 gd.fill.shape = g.fill.shape.name();
-                gd.fill.spacing = g.fill.spacing;
+                gd.fill.spacingX = g.fill.spacingX;
+                gd.fill.spacingZ = g.fill.spacingZ;
                 gd.fill.count = g.fill.count;
                 gd.fill.hollow = g.fill.hollow;
-                gd.fill.cap = g.fill.cap;
                 gd.fill.snap = g.fill.snap;
                 gd.fill.seed = g.fill.seed;
                 data.groups.add(gd);
@@ -281,20 +281,21 @@ public final class NpcGroups {
     /** Fill モードの設定 */
     public static final class Fill {
         public FillShape shape = FillShape.LINE;
-        public double spacing = 2.0;   // 間隔(ブロック)
-        public int count = 5;          // 数
-        public boolean hollow;         // 中空
-        public int cap = 50;           // 複製の上限(しきい値)
-        public boolean snap;           // ブロックにスナップ
-        public long seed = 1L;         // ランダムの元
+        public double spacingX = 2.0;   // 間隔 X(マイナスで逆向き)
+        public double spacingZ = 2.0;   // 間隔 Z
+        public int count = 5;
+        public boolean hollow;
+        public boolean snap;
+        public long seed = 1L;
     }
 
     private static class FillData {
         String shape = "LINE";
-        double spacing = 2.0;
+        double spacingX = 2.0;
+        double spacingZ = 2.0;
+        Double spacing;   // 旧形式(読み込み専用)
         int count = 5;
         boolean hollow;
-        int cap = 50;
         boolean snap;
         long seed = 1L;
     }
@@ -304,5 +305,9 @@ public final class NpcGroups {
         if (g == null) return;
         change.accept(g.fill);
         NpcManager.markDirty();
+    }
+
+    public static double clampSpacing(double v) {
+        return Math.clamp(v, -100, 100);
     }
 }

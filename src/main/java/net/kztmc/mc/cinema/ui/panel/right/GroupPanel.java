@@ -6,15 +6,13 @@ import java.util.UUID;
 
 import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcGroups;
+import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.core.Layout;
 import net.kztmc.mc.cinema.ui.core.PanelHost;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.left.GroupIcon;
-import net.kztmc.mc.cinema.ui.widget.ModernButton;
-import net.kztmc.mc.cinema.ui.widget.ModernCheckbox;
-import net.kztmc.mc.cinema.ui.widget.ModernSlider;
-import net.kztmc.mc.cinema.ui.widget.ModernTextField;
+import net.kztmc.mc.cinema.ui.widget.*;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
@@ -144,14 +142,19 @@ public final class GroupPanel {
         y += lay.btnH() + gap;
 
         int sh = lay.sliderH();
-        host.add(new ModernSlider(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.spacing"), "", 0.5, 10, 0.5, f.spacing,
-                v -> NpcGroups.updateFill(groupId, fl -> fl.spacing = v)).setDefault(2.0));
+        // 間隔(X・Z): マイナスで逆向き
+        labels.add(new Label(Tr.get("cinema.ui.group.fill.spacing"), cx, y, Theme.TEXT_NOTE));
+        y += lay.th() + Theme.u(2);
+        int half = (cw - gap) / 2;
+        host.add(new ModernNumberField(cx, y, half, sh, "X", 0xFFE5534B, f.spacingX,
+                v -> NpcGroups.updateFill(groupId, fl -> fl.spacingX = NpcGroups.clampSpacing(v)))
+                .framed().dragSpeed(0.05, 0.5).setDefault(2.0));
+        host.add(new ModernNumberField(cx + half + gap, y, cw - half - gap, sh, "Z", 0xFF539BF5, f.spacingZ,
+                v -> NpcGroups.updateFill(groupId, fl -> fl.spacingZ = NpcGroups.clampSpacing(v)))
+                .framed().dragSpeed(0.05, 0.5).setDefault(2.0));
         y += sh;
         host.add(new ModernSlider(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.count"), "", 1, 40, f.count,
                 v -> NpcGroups.updateFill(groupId, fl -> fl.count = (int) v)).setDefault(5));
-        y += sh;
-        host.add(new ModernSlider(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.cap"), "", 1, 200, f.cap,
-                v -> NpcGroups.updateFill(groupId, fl -> fl.cap = (int) v)).setDefault(50));
         y += sh;
 
         if (f.shape != NpcGroups.FillShape.LINE) {   // 線には、中空がない
@@ -159,9 +162,10 @@ public final class GroupPanel {
                     on -> NpcGroups.updateFill(groupId, fl -> fl.hollow = on)));
             y += sh;
         }
-        host.add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.snap"), f.snap,
-                on -> NpcGroups.updateFill(groupId, fl -> fl.snap = on)));
-        y += sh + gap;
+        host.add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.snap"), f.snap, on -> {
+            NpcGroups.updateFill(groupId, fl -> fl.snap = on);
+            if (on) NpcManager.snapBase(groupId);
+        }));
 
         host.add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.shuffle"),
                 ModernButton.Style.DEFAULT,
