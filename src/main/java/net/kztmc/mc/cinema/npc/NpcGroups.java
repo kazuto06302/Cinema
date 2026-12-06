@@ -180,12 +180,12 @@ public final class NpcGroups {
                         }
                         f.spacingX = clampSpacing(gd.fill.spacing != null ? gd.fill.spacing : gd.fill.spacingX);
                         f.spacingZ = clampSpacing(gd.fill.spacing != null ? gd.fill.spacing : gd.fill.spacingZ);
-                        f.count = Math.clamp(gd.fill.count, 1, 40);
+                        f.count = Math.max(1, gd.fill.count);
                         f.hollow = gd.fill.hollow;
                         f.snap = gd.fill.snap;
                         f.seed = gd.fill.seed;
                         f.linked = gd.fill.linked;
-                        f.countZ = Math.clamp(gd.fill.countZ, 1, 40);
+                        f.countZ = Math.max(1, gd.fill.countZ);
                         f.radius = Math.clamp(gd.fill.radius, 0.5, 50);
                         f.threshold = Math.clamp(gd.fill.threshold, 0, 100);
                         f.jitterX = Math.clamp(gd.fill.jitterX, 0, 20);

@@ -107,15 +107,22 @@ public class DockButton extends AbstractWidget {
         int cy = y + s / 2;
         for (int dy = -r; dy <= r; dy++) {
             int half = (int) Math.round(Math.sqrt((double) r * r - (double) dy * dy));
-            if (Math.abs(dy) >= r - t + 1) {
-                g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, c);   // 上下の端は、全幅
-            } else {
-                g.fill(cx - half, cy + dy, cx - half + t, cy + dy + 1, c);
-                g.fill(cx + half - t + 1, cy + dy, cx + half + 1, cy + dy + 1, c);
+            for (int dx = -half; dx <= half; dx++) {
+                boolean outline = Math.abs(dx) >= half - t + 1 || Math.abs(dy) >= r - t + 1;
+                boolean equator = Math.abs(dy) <= t - 1;
+                boolean latitude = Math.abs(Math.abs(dy) - r * 0.5f) <= t - 1;
+                float innerMeridian = half * 0.52f;
+                float outerMeridian = half * 0.82f;
+                float centerMeridian = dy * 0.24f;
+                float lineRadius = Math.max(0.5f, t - 1);
+                boolean meridian = Math.abs(dx - centerMeridian) <= lineRadius
+                        || Math.abs(Math.abs(dx) - innerMeridian) <= lineRadius
+                        || Math.abs(Math.abs(dx) - outerMeridian) <= lineRadius;
+                if (outline || equator || latitude || meridian) {
+                    g.fill(cx + dx, cy + dy, cx + dx + 1, cy + dy + 1, c);
+                }
             }
         }
-        g.fill(cx - r, cy, cx + r + 1, cy + t, c);   // 赤道
-        g.fill(cx, cy - r, cx + t, cy + r + 1, c);   // 子午線
     };
 
     @Override
