@@ -114,7 +114,11 @@
 
   "cinema.dock.world": "Open world settings",
 
-  "cinema.ui.group.fill": "Fill",
+  "cinema.ui.group.mode": "Mode",
+  "cinema.ui.group.normal": "Normal",
+  "cinema.ui.group.ride": "Ride",
+  "cinema.ui.group.fill": "fill",
+
   "cinema.ui.group.fill.line": "Line",
   "cinema.ui.group.fill.rect": "Rectangle",
   "cinema.ui.group.fill.circle": "Circle",
@@ -124,6 +128,12 @@
   "cinema.ui.group.fill.snap": "Snap to blocks",
   "cinema.ui.group.fill.shuffle": "Reshuffle",
   "cinema.ui.group.fill.info": "Placed: %s (centered on the bottom mob)",
+  "cinema.ui.group.fill.count.rect": "Count (W x D)",
+  "cinema.ui.group.fill.count.circle": "Count / Radius",
+  "cinema.ui.group.fill.num": "Count",
+  "cinema.ui.group.fill.w": "W",
+  "cinema.ui.group.fill.d": "D",
+  "cinema.ui.group.fill.radius": "Radius",
 
   "cinema.entity.armadillo.state.label": "State",
   "cinema.entity.armadillo.state.value_0": "Normal",

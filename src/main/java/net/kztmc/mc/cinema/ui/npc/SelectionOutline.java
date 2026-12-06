@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.npc;
 
 import java.util.*;
 import net.kztmc.mc.cinema.npc.EntityIds;
+import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.minecraft.client.Minecraft;
@@ -15,12 +16,13 @@ public final class SelectionOutline {
     private SelectionOutline() {}
 
     public static final int COLOR = 0xFF4C9AFF;   // ARGB
+    public static final int BASE_COLOR = 0xFFFF3B3B;   // Fill の基準の本体
     public static final Identifier CHAIN_ID = Identifier.fromNamespaceAndPath("cinema", "selection_outline");
     public static final Identifier TARGET_ID = Identifier.fromNamespaceAndPath("cinema", "selection_outline");
     private static final Set<EntityRenderState> SELECTED_THIS_FRAME = Collections.newSetFromMap(new IdentityHashMap<>());
 
     // 選択中の NPC の、エンティティと描画の情報
-    public record Collected(Entity entity, EntityRenderState state) {}
+    public record Collected(Entity entity, EntityRenderState state, int color) {}
     private static final List<Collected> STATES = new ArrayList<>();   // 前回の List<EntityRenderState> を置き換える
     // パーツを光らせるために、描画の情報を作り直している間は true(その間は、選択として集めない)
     public static boolean extractingGlow;
@@ -40,9 +42,20 @@ public final class SelectionOutline {
 
     // 描画の情報を作った直後に呼ぶ(EntityRendererMixin から)
     public static void collect(Entity entity, EntityRenderState state) {
+        collect(entity, state, COLOR);
+    }
+
+    public static void collect(Entity entity, EntityRenderState state, int color) {
         if (extractingGlow) return;
-        if (STATES.size() < 16) STATES.add(new Collected(entity, state));
+        if (STATES.size() < 64) STATES.add(new Collected(entity, state, color));
         SELECTED_THIS_FRAME.add(state);
+    }
+
+    /** Fill の基準の本体(描かない)に、赤い輪郭を付ける。編集画面を開いているときだけ */
+    public static void collectMarker(Entity entity, EntityRenderState state) {
+        if (!(Minecraft.getInstance().gui.screen() instanceof CinemaScreen)) return;
+        if (!NpcFill.isHiddenBase(entity) || isSelected(entity)) return;   // 選択中は、青い輪郭のまま
+        collect(entity, state, BASE_COLOR);
     }
 
     // そのフレームで集めた、選択中の NPC を渡して、空にする

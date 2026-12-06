@@ -96,10 +96,10 @@ public final class GroupPanel {
 
         // --- モード: Normal / Ride / Fill ---
         top = y;
-        labels.add(new Label("モード", x, y, Theme.SECTION));
+        labels.add(new Label(Tr.get("cinema.ui.group.mode"), x, y, Theme.SECTION));
         y += lay.th() + Theme.u(3);
 
-        String[] names = {"Normal", "Ride", "Fill"};
+        String[] names = {Tr.get("cinema.ui.group.normal"), Tr.get("cinema.ui.group.ride"), Tr.get("cinema.ui.group.fill")};
         NpcGroups.Mode[] modes = NpcGroups.Mode.values();
         int bw = (cw - gap * 2) / 3;
         for (int i = 0; i < 3; i++) {
@@ -118,15 +118,18 @@ public final class GroupPanel {
         }
     }
 
-
-    // --- フィル: 形・間隔・数・中空・上限・スナップ ---
+    // --- フィル: 形・間隔(X・Z、ロック)・数・半径・中空・スナップ ---
     private void buildFill(NpcGroups.Group group, int y, int cx, int cw, int gap) {
         UUID groupId = group.id();
         NpcGroups.Fill f = group.fill();
+        boolean line = f.shape == NpcGroups.FillShape.LINE;
+        boolean rect = f.shape == NpcGroups.FillShape.RECT;
+        boolean circle = f.shape == NpcGroups.FillShape.CIRCLE;
         int top = y;
         labels.add(new Label(Tr.get("cinema.ui.group.fill"), x, y, Theme.SECTION));
         y += lay.th() + Theme.u(3);
 
+        // 形
         String[] shapeNames = {Tr.get("cinema.ui.group.fill.line"), Tr.get("cinema.ui.group.fill.rect"),
                 Tr.get("cinema.ui.group.fill.circle")};
         NpcGroups.FillShape[] shapes = NpcGroups.FillShape.values();
@@ -136,28 +139,78 @@ public final class GroupPanel {
             host.add(new ModernButton(cx + i * (bw + gap), y, bw, lay.btnH(), shapeNames[i],
                     ModernButton.Style.DEFAULT, () -> {
                 NpcGroups.updateFill(groupId, fl -> fl.shape = shape);
-                host.refresh();   // 中空の表示を切り替えるため
+                host.refresh();   // 欄の構成が変わるため
             }).setSelected(f.shape == shape));
         }
         y += lay.btnH() + gap;
 
         int sh = lay.sliderH();
-        // 間隔(X・Z): マイナスで逆向き
-        labels.add(new Label(Tr.get("cinema.ui.group.fill.spacing"), cx, y, Theme.TEXT_NOTE));
-        y += lay.th() + Theme.u(2);
         int half = (cw - gap) / 2;
-        host.add(new ModernNumberField(cx, y, half, sh, "X", 0xFFE5534B, f.spacingX,
-                v -> NpcGroups.updateFill(groupId, fl -> fl.spacingX = NpcGroups.clampSpacing(v)))
-                .framed().dragSpeed(0.05, 0.5).setDefault(2.0));
-        host.add(new ModernNumberField(cx + half + gap, y, cw - half - gap, sh, "Z", 0xFF539BF5, f.spacingZ,
-                v -> NpcGroups.updateFill(groupId, fl -> fl.spacingZ = NpcGroups.clampSpacing(v)))
-                .framed().dragSpeed(0.05, 0.5).setDefault(2.0));
-        y += sh;
-        host.add(new ModernSlider(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.count"), "", 1, 40, f.count,
-                v -> NpcGroups.updateFill(groupId, fl -> fl.count = (int) v)).setDefault(5));
-        y += sh;
 
-        if (f.shape != NpcGroups.FillShape.LINE) {   // 線には、中空がない
+        // 間隔: 線は X だけ。四角は X・Z と、ロック。円は、半径で決まるので出さない
+        if (!circle) {
+            labels.add(new Label(Tr.get("cinema.ui.group.fill.spacing"), cx, y, Theme.TEXT_NOTE));
+            if (rect) {
+                int linkSize = lay.th() + Theme.u(6);
+                host.add(new LinkButton(cx + cw - linkSize, y, linkSize, linkSize,
+                        () -> {
+                            NpcGroups.Group g = NpcGroups.find(groupId);
+                            return g != null && g.fill().linked;
+                        },
+                        on -> NpcGroups.updateFill(groupId, fl -> fl.linked = on)));
+            }
+            y += lay.th() + Theme.u(2);
+
+            ModernNumberField[] sp = new ModernNumberField[2];
+            if (line) {
+                host.add(new ModernNumberField(cx, y, cw, sh, "X", 0xFFE5534B, f.spacingX,
+                        v -> NpcGroups.updateFill(groupId, fl -> fl.spacingX = NpcGroups.clampSpacing(v)))
+                        .framed().dragSpeed(0.05, 0.5).setDefault(2.0));
+            } else {
+                sp[0] = host.add(new ModernNumberField(cx, y, half, sh, "X", 0xFFE5534B, f.spacingX, v -> {
+                    NpcGroups.setSpacing(groupId, 0, v);
+                    syncSpacing(sp, groupId);
+                }).framed().dragSpeed(0.05, 0.5).setDefault(2.0));
+                sp[1] = host.add(new ModernNumberField(cx + half + gap, y, cw - half - gap, sh, "Z", 0xFF539BF5,
+                        f.spacingZ, v -> {
+                    NpcGroups.setSpacing(groupId, 1, v);
+                    syncSpacing(sp, groupId);
+                }).framed().dragSpeed(0.05, 0.5).setDefault(2.0));
+            }
+            y += sh + gap;
+        }
+
+        // 数: 線は1つ。四角は 横・縦。円は 数・半径
+        labels.add(new Label(Tr.get(rect ? "cinema.ui.group.fill.count.rect"
+                : circle ? "cinema.ui.group.fill.count.circle" : "cinema.ui.group.fill.count"),
+                cx, y, Theme.TEXT_NOTE));
+        y += lay.th() + Theme.u(2);
+
+        int labelColor = Theme.TEXT_DIM;
+        if (line) {
+            host.add(new ModernNumberField(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.num"), labelColor, f.count,
+                    v -> NpcGroups.updateFill(groupId, fl -> fl.count = clampCount(v)))
+                    .framed().integer().range(1, 40).dragSpeed(0.1, 1).setDefault(5));
+        } else if (rect) {
+            host.add(new ModernNumberField(cx, y, half, sh, Tr.get("cinema.ui.group.fill.w"), labelColor, f.count,
+                    v -> NpcGroups.updateFill(groupId, fl -> fl.count = clampCount(v)))
+                    .framed().integer().range(1, 40).dragSpeed(0.1, 1).setDefault(5));
+            host.add(new ModernNumberField(cx + half + gap, y, cw - half - gap, sh,
+                    Tr.get("cinema.ui.group.fill.d"), labelColor, f.countZ,
+                    v -> NpcGroups.updateFill(groupId, fl -> fl.countZ = clampCount(v)))
+                    .framed().integer().range(1, 40).dragSpeed(0.1, 1).setDefault(5));
+        } else {
+            host.add(new ModernNumberField(cx, y, half, sh, Tr.get("cinema.ui.group.fill.num"), labelColor, f.count,
+                    v -> NpcGroups.updateFill(groupId, fl -> fl.count = clampCount(v)))
+                    .framed().integer().range(1, 40).dragSpeed(0.1, 1).setDefault(5));
+            host.add(new ModernNumberField(cx + half + gap, y, cw - half - gap, sh,
+                    Tr.get("cinema.ui.group.fill.radius"), labelColor, f.radius,
+                    v -> NpcGroups.updateFill(groupId, fl -> fl.radius = Math.clamp(v, 0.5, 50)))
+                    .framed().range(0.5, 50).dragSpeed(0.05, 0.5).setDefault(3.0));
+        }
+        y += sh + gap;
+
+        if (!line) {   // 線には、中空がない
             host.add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.hollow"), f.hollow,
                     on -> NpcGroups.updateFill(groupId, fl -> fl.hollow = on)));
             y += sh;
@@ -166,16 +219,30 @@ public final class GroupPanel {
             NpcGroups.updateFill(groupId, fl -> fl.snap = on);
             if (on) NpcManager.snapBase(groupId);
         }));
+        y += sh + gap;   // 前回、この1行が抜けていて、次のボタンと重なっていた
 
         host.add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.shuffle"),
                 ModernButton.Style.DEFAULT,
-                () -> NpcGroups.updateFill(groupId, fl -> fl.seed = java.util.concurrent.ThreadLocalRandom.current().nextLong())));
+                () -> NpcGroups.updateFill(groupId,
+                        fl -> fl.seed = java.util.concurrent.ThreadLocalRandom.current().nextLong())));
         y += lay.btnH() + gap;
 
         infoX = cx;
-        infoY = y;   // 配置中の体数は、毎フレーム描く
+        infoY = y;   // 配置するスロットの数は、毎フレーム描く
         y += lay.th();
         cards.add(new int[] {top, y});
+    }
+
+    private static int clampCount(double v) {
+        return Math.clamp((int) Math.round(v), 1, 40);
+    }
+
+    /** ロックで、もう一方の欄の値が変わったときの、表示の合わせ(作り直すと、ドラッグが切れるので、しない) */
+    private static void syncSpacing(ModernNumberField[] fields, UUID groupId) {
+        NpcGroups.Group g = NpcGroups.find(groupId);
+        if (g == null) return;
+        if (fields[0] != null) fields[0].setValueSilently(g.fill().spacingX);
+        if (fields[1] != null) fields[1].setValueSilently(g.fill().spacingZ);
     }
 
     /** パネルの背景と、文字(ウィジェットの前に呼ぶ) */

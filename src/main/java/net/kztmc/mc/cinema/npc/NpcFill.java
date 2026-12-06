@@ -2,8 +2,8 @@ package net.kztmc.mc.cinema.npc;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -21,18 +20,26 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
 
 /**
- * グループのモードが Fill のとき、いちばん下のNPCを中心に、メンバーの複製を、線・四角・円に並べる。
- * 複製は、保存しない(設定とシードから、毎回同じ配置を作る)。何度呼んでも同じ結果になる(冪等)。
+ * グループのモードが Fill のとき、いちばん下のNPC(基準)を起点に、メンバーを並べる。
+ *   基準の本体 : 描かない(編集画面では赤い輪郭)。その位置のスロットには、複製が入る
+ *   2体目以降  : 位置だけ、スロットへ移す(保存の座標は、書き換えない)。位置以外は、そのNPC固有
+ *   残りのスロット: メンバーからランダムに選んだ、複製(位置以外は、元のNPC固有。保存しない)
+ * 何度呼んでも同じ結果になる(冪等)。
  */
 public final class NpcFill {
     private NpcFill() {}
 
     private static final long GOLDEN = 0x9E3779B97F4A7C15L;
 
-    private record Slot(int index, double x, double z, UUID templateId, UUID cloneId) {}
+    /** 描画の情報に付ける印: このNPCは、描かない */
+    public static final RenderStateDataKey<Boolean> HIDDEN_KEY = RenderStateDataKey.create(() -> "cinema:fill_hidden");
 
-    private record LayoutKey(NpcGroups.FillShape shape, double sx, double sz, int count, boolean hollow,
-                             boolean snap, long seed, List<UUID> members, double x, double z, float yaw) {}
+    /** memberId が null でなければ、そのスロットには、本物のNPC(2体目以降)が入る。null なら複製 */
+    private record Slot(int index, double x, double z, UUID templateId, UUID cloneId, UUID memberId) {}
+
+    private record LayoutKey(NpcGroups.FillShape shape, double sx, double sz, int nx, int nz, double radius,
+                             boolean hollow, boolean snap, long seed, List<UUID> members,
+                             double x, double z, float yaw) {}
 
     private static final class Clone {
         Slot slot;
@@ -52,19 +59,33 @@ public final class NpcFill {
 
     private static final Map<UUID, State> STATES = new HashMap<>();
     private static final Set<Entity> OWNED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
-
-    public static final RenderStateDataKey<Boolean> HIDDEN_KEY = RenderStateDataKey.create(() -> "cinema:fill_hidden");
     private static final Set<Entity> HIDDEN = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
+    private static final Map<UUID, double[]> ARRANGED = new HashMap<>();   // 2体目以降 → { x, y, z }
 
     /** 複製(と、その当たり判定の部位)か。NpcManager#isNpc が使う */
     public static boolean owns(Entity e) {
         return OWNED.contains(e);
     }
 
-    /** いま出ている複製の数(右パネルの表示用) */
+    /** 描かない基準の本体か(赤い輪郭を付ける対象) */
+    public static boolean isHiddenBase(Entity e) {
+        return HIDDEN.contains(e);
+    }
+
+    public static void markHidden(Entity e, EntityRenderState state) {
+        if (HIDDEN.contains(e)) state.setData(HIDDEN_KEY, Boolean.TRUE);
+    }
+
+    /** 2体目以降の本物のNPCには、スロットの位置をかぶせる(保存の定義は、そのまま)。NpcManager#applyState の先頭から呼ぶ */
+    static NpcData arrange(NpcData d) {
+        double[] p = ARRANGED.get(d.id());
+        return p == null ? d : d.withCoords(p[0], p[1], p[2]);
+    }
+
+    /** 配置するスロットの数(右パネルの表示用) */
     public static int count(UUID groupId) {
         State st = STATES.get(groupId);
-        return st == null ? 0 : st.clones.size();
+        return st == null ? 0 : st.slots.size();
     }
 
     /** レベルが変わったとき・接続のとき */
@@ -72,6 +93,7 @@ public final class NpcFill {
         STATES.clear();
         OWNED.clear();
         HIDDEN.clear();
+        ARRANGED.clear();
         NpcTexts.clearAliases();
     }
 
@@ -80,34 +102,34 @@ public final class NpcFill {
     public static void refresh(ClientLevel level) {
         String dim = level.dimension().identifier().toString();
         Set<UUID> alive = new HashSet<>();
+        Map<UUID, double[]> arranged = new HashMap<>();
         HIDDEN.clear();
 
         for (NpcGroups.Group g : NpcGroups.groups()) {
             if (g.mode() != NpcGroups.Mode.FILL) continue;
             List<NpcData> members = membersOf(g.id());
             if (members.isEmpty()) continue;
-            NpcData base = members.get(members.size() - 1);   // 一覧のいちばん後ろ(下)が中心
+            NpcData base = members.get(members.size() - 1);   // 一覧のいちばん後ろ(下)が基準
             if (!base.dimension().equals(dim)) continue;
 
             alive.add(g.id());
-            if (g.fill().shape == NpcGroups.FillShape.CIRCLE && g.fill().hollow) {   // 円・中空: 中心の本体は描かない
-                Entity be = NpcManager.entityOf(base.id());
-                if (be != null) {
-                    HIDDEN.add(be);
-                    HIDDEN.addAll(java.util.Arrays.asList(EntityIds.subEntities(be)));
-                }
+            Entity baseEntity = NpcManager.entityOf(base.id());
+            if (baseEntity != null) {   // 基準の本体は、描かない
+                HIDDEN.add(baseEntity);
+                HIDDEN.addAll(Arrays.asList(EntityIds.subEntities(baseEntity)));
             }
+
             State st = STATES.computeIfAbsent(g.id(), k -> new State());
             NpcGroups.Fill f = g.fill();
             List<UUID> ids = new ArrayList<>();
             for (NpcData m : members) ids.add(m.id());
-            LayoutKey key = new LayoutKey(f.shape, f.spacingX, f.spacingZ, f.count, f.hollow, f.snap, f.seed,
-                    ids, base.x(), base.z(), base.yRot());
+            LayoutKey key = new LayoutKey(f.shape, f.spacingX, f.spacingZ, f.count, f.countZ, f.radius,
+                    f.hollow, f.snap, f.seed, ids, base.x(), base.z(), base.yRot());
             if (!key.equals(st.key)) {
                 st.key = key;
                 st.slots = layout(g.id(), f, members, base);
             }
-            sync(level, st, members, base, dim);
+            sync(level, st, members, base, dim, arranged);
         }
 
         for (Iterator<Map.Entry<UUID, State>> it = STATES.entrySet().iterator(); it.hasNext(); ) {
@@ -116,6 +138,19 @@ public final class NpcFill {
             for (Clone c : en.getValue().clones.values()) remove(c);
             it.remove();
         }
+
+        // 2体目以降の位置が変わった(または、並びから外れた)NPCに、反映し直す
+        Set<UUID> touch = new HashSet<>();
+        for (Map.Entry<UUID, double[]> en : arranged.entrySet()) {
+            double[] old = ARRANGED.get(en.getKey());
+            if (old == null || !Arrays.equals(old, en.getValue())) touch.add(en.getKey());
+        }
+        for (UUID id : ARRANGED.keySet()) {
+            if (!arranged.containsKey(id)) touch.add(id);
+        }
+        ARRANGED.clear();
+        ARRANGED.putAll(arranged);
+        for (UUID id : touch) NpcManager.reapply(id);
     }
 
     private static List<NpcData> membersOf(UUID groupId) {
@@ -129,16 +164,21 @@ public final class NpcFill {
 
     // ================= 複製の出し入れ =================
 
-    private static void sync(ClientLevel level, State st, List<NpcData> members, NpcData base, String dim) {
+    private static void sync(ClientLevel level, State st, List<NpcData> members, NpcData base, String dim,
+                             Map<UUID, double[]> arranged) {
         Map<UUID, NpcData> byId = new HashMap<>();
         for (NpcData m : members) byId.put(m.id(), m);
 
         Set<UUID> wanted = new HashSet<>();
         for (Slot s : st.slots) {
+            if (s.memberId() != null) {   // 本物のNPC: 位置だけ決める
+                arranged.put(s.memberId(), new double[] {s.x(), base.y(), s.z()});
+                continue;
+            }
             wanted.add(s.cloneId());
             NpcData tpl = byId.get(s.templateId());
             if (tpl == null) continue;
-            NpcData def = defOf(tpl, base, s, dim);
+            NpcData def = defOf(tpl, base.y(), s, dim);
 
             Clone c = st.clones.get(s.cloneId());
             if (c != null && (!c.slot.templateId().equals(s.templateId()) || c.entity.isRemoved())) {
@@ -155,7 +195,7 @@ public final class NpcFill {
                     continue;
                 }
                 OWNED.add(e);
-                for (Entity part : EntityIds.subEntities(e)) OWNED.add(part);
+                OWNED.addAll(Arrays.asList(EntityIds.subEntities(e)));
                 c = new Clone(s);
                 c.entity = e;
                 c.applied = def;
@@ -178,73 +218,86 @@ public final class NpcFill {
     private static void remove(Clone c) {
         if (c.entity == null) return;
         OWNED.remove(c.entity);
-        for (Entity part : EntityIds.subEntities(c.entity)) OWNED.remove(part);
+        OWNED.removeAll(Arrays.asList(EntityIds.subEntities(c.entity)));
         NpcTexts.unalias(c.applied.id());
         NpcManager.despawnTransient(c.entity);
         c.entity = null;
     }
 
-    /** 元のNPCの設定のまま、位置と向き(横)だけ、中心に合わせた複製の定義 */
-    private static NpcData defOf(NpcData tpl, NpcData base, Slot s, String dim) {
+    /** 位置だけ、スロットのもの。向きなどは、元のNPC固有 */
+    private static NpcData defOf(NpcData tpl, double y, Slot s, String dim) {
         return tpl.withId(s.cloneId()).withDimension(dim)
-                .withTransform(s.x(), base.y(), s.z(), base.yRot(), tpl.xRot(), base.headYRot(), base.bodyYRot());
+                .withTransform(s.x(), y, s.z(), tpl.yRot(), tpl.xRot(), tpl.headYRot(), tpl.bodyYRot());
     }
 
     // ================= 配置の計算 =================
+
     private static List<Slot> layout(UUID groupId, NpcGroups.Fill f, List<NpcData> members, NpcData base) {
         List<double[]> local = shape(f);
         double yaw = Math.toRadians(base.yRot());
         double cos = Math.cos(yaw);
         double sin = Math.sin(yaw);
 
+        // 2体目以降: 基準の1つ上から、上へ
+        List<UUID> others = new ArrayList<>();
+        for (int i = members.size() - 2; i >= 0; i--) {
+            if (members.get(i).dimension().equals(base.dimension())) others.add(members.get(i).id());
+        }
+
         List<Slot> out = new ArrayList<>();
         Set<Long> used = new HashSet<>();
+        int next = 0;
         for (int i = 0; i < local.size(); i++) {
             double[] p = local.get(i);
-            if (Math.hypot(p[0], p[1]) < 0.05) continue;   // 本体の位置は、本体自身がいる
+            boolean baseSpot = i == 0 && Math.hypot(p[0], p[1]) < 0.05;   // 基準の位置(複製が入る)
             double x = base.x() + p[0] * cos - p[1] * sin;
             double z = base.z() + p[0] * sin + p[1] * cos;
-            if (f.snap) {
+            if (f.snap) {   // 近くの .5(ブロックの中心)へ
                 int bx = (int) Math.floor(x);
                 int bz = (int) Math.floor(z);
-                x = bx + 0.5;   // 近くの .5(ブロックの中心)
+                if (!used.add(((long) bx << 32) ^ (bz & 0xFFFFFFFFL))) continue;   // 同じブロックは、1つだけ
+                x = bx + 0.5;
                 z = bz + 0.5;
-                if (Math.abs(x - base.x()) < 0.05 && Math.abs(z - base.z()) < 0.05) continue;   // 本体と同じ位置
-                if (!used.add(((long) bx << 32) ^ (bz & 0xFFFFFFFFL))) continue;                 // 同じブロックは、1つだけ
             }
+            UUID member = !baseSpot && next < others.size() ? others.get(next++) : null;
             UUID template = members.get((int) Math.floorMod(hash(f.seed, i, 0), (long) members.size())).id();
             UUID clone = UUID.nameUUIDFromBytes((groupId + "/fill/" + i).getBytes(StandardCharsets.UTF_8));
-            out.add(new Slot(i, x, z, template, clone));
+            out.add(new Slot(i, x, z, template, clone, member));
         }
         return out;
     }
-    /** 本体を (0, 0) とした、形ごとのスロットの座標。線・四角は、本体が端(角) */
+
+    /** 基準を (0, 0) とした、形ごとのスロットの座標。先頭(0番)が、基準の位置 */
     private static List<double[]> shape(NpcGroups.Fill f) {
         List<double[]> out = new ArrayList<>();
         double sx = f.spacingX;
         double sz = f.spacingZ;
-        int n = Math.max(1, f.count);
+        int nx = Math.max(1, f.count);
+        int nz = Math.max(1, f.countZ);
         switch (f.shape) {
-            case LINE -> {
-                for (int i = 0; i < n; i++) out.add(new double[] {i * sx, 0});
+            case LINE -> {   // 基準が端
+                for (int i = 0; i < nx; i++) out.add(new double[] {i * sx, 0});
             }
-            case RECT -> {
-                for (int i = 0; i < n; i++) {
-                    for (int j = 0; j < n; j++) {
-                        if (f.hollow && i != 0 && j != 0 && i != n - 1 && j != n - 1) continue;
+            case RECT -> {   // 基準が角
+                for (int j = 0; j < nz; j++) {
+                    for (int i = 0; i < nx; i++) {
+                        if (f.hollow && i != 0 && j != 0 && i != nx - 1 && j != nz - 1) continue;
                         out.add(new double[] {i * sx, j * sz});
                     }
                 }
             }
-            case CIRCLE -> {   // 本体が中心
-                double r0 = n <= 1 ? 0 : 1.0 / (2 * Math.sin(Math.PI / n));   // 間隔1で、隣と1離れる半径
-                ring(out, r0, n, 0, sx, sz);
+            case CIRCLE -> {   // 基準が中心
+                double r0 = Math.max(0.1, f.radius);
+                int n = Math.max(1, f.count);
+                if (!f.hollow) out.add(new double[] {0, 0});   // 中空のときは、中心のスロットがない
+                ring(out, r0, n, 0);
                 if (!f.hollow) {
+                    double gap = Math.max(0.5, 2 * Math.PI * r0 / n);   // 外周の弧の間隔に合わせる
                     for (int k = 1; ; k++) {
-                        double r = r0 - k;
-                        if (r < 0.75) break;
-                        int m = Math.max(1, (int) Math.floor(2 * Math.PI * r));
-                        ring(out, r, m, (k % 2) * Math.PI / m, sx, sz);   // 1つおきに、半分ずらす
+                        double r = r0 - k * gap;
+                        if (r < gap * 0.5) break;
+                        int m = Math.max(1, (int) Math.round(n * r / r0));
+                        ring(out, r, m, (k % 2) * Math.PI / m);   // 1つおきに、半分ずらす
                     }
                 }
             }
@@ -252,10 +305,10 @@ public final class NpcFill {
         return out;
     }
 
-    private static void ring(List<double[]> out, double r, int m, double offset, double sx, double sz) {
+    private static void ring(List<double[]> out, double r, int m, double offset) {
         for (int k = 0; k < m; k++) {
             double a = offset + 2 * Math.PI * k / m;
-            out.add(new double[] {Math.cos(a) * r * sx, Math.sin(a) * r * sz});
+            out.add(new double[] {Math.cos(a) * r, Math.sin(a) * r});
         }
     }
 
@@ -264,9 +317,5 @@ public final class NpcFill {
         z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
         z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
         return z ^ (z >>> 31);
-    }
-
-    public static void markHidden(Entity e, EntityRenderState state) {
-        if (HIDDEN.contains(e)) state.setData(HIDDEN_KEY, Boolean.TRUE);
     }
 }

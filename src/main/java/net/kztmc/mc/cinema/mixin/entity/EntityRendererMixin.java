@@ -46,6 +46,7 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
             EntityRotation.attach(entity, state);
             PartEdits.attach(entity, state);
             NpcFill.markHidden(entity, state);
+            SelectionOutline.collectMarker(entity, state);
             cir.setReturnValue(state);
         } finally {
             cinema$pinning = false;
@@ -64,6 +65,7 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
         EntityRotation.attach(entity, state);
         PartEdits.attach(entity, state);
         NpcFill.markHidden(entity, state);
+        SelectionOutline.collectMarker(entity, state);
         if (SelectionOutline.isSelected(entity)) {
             state.outlineColor = 0;
             PartEdits.markSelected(state);

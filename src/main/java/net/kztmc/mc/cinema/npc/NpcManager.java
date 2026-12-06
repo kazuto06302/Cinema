@@ -279,6 +279,7 @@ public final class NpcManager {
 
     /** 何度呼んでも同じ結果になる(冪等)ようにしてある。生成時と編集時の両方で使う。 */
     private static void applyState(Entity e, NpcData d) {
+        d = NpcFill.arrange(d);
         EntityProfiles.of(e).applyOptions(e, d.options());
         EntityFlags.apply(e, d.options());
         e.setPos(d.x(), d.y(), d.z());

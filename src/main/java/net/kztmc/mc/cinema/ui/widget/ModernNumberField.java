@@ -85,6 +85,10 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     private double dragPerPixel = DRAG_PER_PIXEL;
     private double wheelStep = STEP;
 
+    private boolean integer;
+    private double min = -Double.MAX_VALUE;
+    private double max = Double.MAX_VALUE;
+
     public ModernNumberField(int x, int y, int w, int h, String label, int labelColor, double value, DoubleConsumer onChange) {
         super(x, y, w, h, Component.literal(label));
         this.label = label;
@@ -106,13 +110,13 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         commit();
     }
 
-    private static String format(double v) {
-        return String.format(Locale.ROOT, "%.2f", v);
+    private String format(double v) {
+        return integer ? String.valueOf(Math.round(v)) : String.format(Locale.ROOT, "%.2f", v);
     }
 
     private void change(double v) {
-        value = Math.round(v * 10000.0) / 10000.0;   // 浮動小数点の誤差を丸める
-        onChange.accept(value);
+        value = Math.round(Math.max(min, Math.min(max, v)) * 10000.0) / 10000.0;
+        onChange.accept(integer ? (double) Math.round(value) : value);
     }
 
     // ================= 選択範囲 =================
@@ -161,6 +165,18 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         cursor = start + add.length();
         anchor = cursor;
         dirty = true;
+    }
+
+    /** 整数の欄(表示は、小数なし。ドラッグ中の小数は、内部で保つ) */
+    public ModernNumberField integer() {
+        this.integer = true;
+        return this;
+    }
+
+    public ModernNumberField range(double min, double max) {
+        this.min = min;
+        this.max = max;
+        return this;
     }
 
     // ================= 描画 =================

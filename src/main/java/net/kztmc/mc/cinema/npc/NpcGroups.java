@@ -63,6 +63,9 @@ public final class NpcGroups {
     private static class FileData {
         List<GroupData> groups = new ArrayList<>();
         Map<String, String> members = new HashMap<>();   // NPCのID -> グループのID
+        boolean linked = true;
+        int countZ = 5;
+        double radius = 3.0;
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -184,6 +187,9 @@ public final class NpcGroups {
                         f.hollow = gd.fill.hollow;
                         f.snap = gd.fill.snap;
                         f.seed = gd.fill.seed;
+                        f.linked = gd.fill.linked;
+                        f.countZ = Math.clamp(gd.fill.countZ, 1, 40);
+                        f.radius = Math.clamp(gd.fill.radius, 0.5, 50);
                     }
                     GROUPS.add(g);
                 } catch (IllegalArgumentException ignored) {
@@ -222,6 +228,9 @@ public final class NpcGroups {
                 gd.fill.hollow = g.fill.hollow;
                 gd.fill.snap = g.fill.snap;
                 gd.fill.seed = g.fill.seed;
+                gd.fill.linked = g.fill.linked;
+                gd.fill.countZ = g.fill.countZ;
+                gd.fill.radius = g.fill.radius;
                 data.groups.add(gd);
             }
             MEMBER_OF.forEach((npc, group) -> data.members.put(npc.toString(), group.toString()));
@@ -281,9 +290,12 @@ public final class NpcGroups {
     /** Fill モードの設定 */
     public static final class Fill {
         public FillShape shape = FillShape.LINE;
-        public double spacingX = 2.0;   // 間隔 X(マイナスで逆向き)
-        public double spacingZ = 2.0;   // 間隔 Z
-        public int count = 5;
+        public double spacingX = 2.0;
+        public double spacingZ = 2.0;
+        public boolean linked = true;   // 間隔 X・Z のロック
+        public int count = 5;           // 線・円: 数 / 四角: 横
+        public int countZ = 5;          // 四角: 縦
+        public double radius = 3.0;     // 円: 半径
         public boolean hollow;
         public boolean snap;
         public long seed = 1L;
@@ -298,6 +310,9 @@ public final class NpcGroups {
         boolean hollow;
         boolean snap;
         long seed = 1L;
+        boolean linked = true;
+        int countZ = 5;
+        double radius = 3.0;
     }
 
     public static void updateFill(UUID id, java.util.function.Consumer<Fill> change) {
@@ -309,5 +324,22 @@ public final class NpcGroups {
 
     public static double clampSpacing(double v) {
         return Math.clamp(v, -100, 100);
+    }
+
+    /** 間隔の変更(axis: 0=X, 1=Z)。ロック中は、変えた軸の変化の割合を、もう一方にもかける */
+    public static void setSpacing(UUID id, int axis, double value) {
+        updateFill(id, f -> {
+            double v = clampSpacing(value);
+            double old = axis == 0 ? f.spacingX : f.spacingZ;
+            if (f.linked && old != 0 && v != 0 && (old < 0) == (v < 0)) {
+                double ratio = v / old;
+                f.spacingX = clampSpacing(f.spacingX * ratio);
+                f.spacingZ = clampSpacing(f.spacingZ * ratio);
+            } else {
+                f.linked = false;   // 割合が決まらない(0・符号の反転): ロックを外して、その軸だけ変える
+                if (axis == 0) f.spacingX = v;
+                else f.spacingZ = v;
+            }
+        });
     }
 }

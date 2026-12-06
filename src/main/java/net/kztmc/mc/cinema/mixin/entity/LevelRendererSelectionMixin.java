@@ -78,10 +78,10 @@ public abstract class LevelRendererSelectionMixin {
 
         for (SelectionOutline.Collected c : selected) {
             EntityRenderState outline = c.state();
-            int color = SelectionOutline.COLOR;
+            int color = c.color();
 
-            // パーツを選んでいて、このモデルにそのパーツがあれば、パーツだけの描画の情報を作る
-            if (glow != null && glowExists(c.entity(), glow)) {
+            // パーツを選んでいて、このモデルにそのパーツがあれば、パーツだけの描画の情報を作る(選択中のNPCだけ)
+            if (glow != null && color == SelectionOutline.COLOR && glowExists(c.entity(), glow)) {
                 EntityRenderState fresh = SelectionOutline.extractFresh(entityRenderDispatcher, c.entity(), levelRenderState.worldPartialTicks);
                 if (fresh != null) {
                     fresh.setData(PartEdits.GLOW_KEY, glow);
