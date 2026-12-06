@@ -3,6 +3,7 @@ package net.kztmc.mc.cinema.ui.npc;
 import java.util.*;
 import net.kztmc.mc.cinema.npc.EntityIds;
 import net.kztmc.mc.cinema.npc.NpcFill;
+import net.kztmc.mc.cinema.npc.NpcGroups;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.minecraft.client.Minecraft;
@@ -51,10 +52,12 @@ public final class SelectionOutline {
         SELECTED_THIS_FRAME.add(state);
     }
 
-    /** Fill の基準の本体(描かない)に、赤い輪郭を付ける。編集画面を開いているときだけ */
+    /** Fill の基準の本体(描かない)に、赤い輪郭を付ける。そのグループを選んでいて、編集画面を開いているときだけ */
     public static void collectMarker(Entity entity, EntityRenderState state) {
         if (!(Minecraft.getInstance().gui.screen() instanceof CinemaScreen)) return;
-        if (!NpcFill.isHiddenBase(entity) || isSelected(entity)) return;   // 選択中は、青い輪郭のまま
+        UUID group = NpcFill.groupOfHiddenBase(entity);
+        if (group == null || !group.equals(NpcGroups.selectedId())) return;
+        if (isSelected(entity)) return;   // 本体を選んでいるときは、青い輪郭のまま
         collect(entity, state, BASE_COLOR);
     }
 

@@ -92,6 +92,8 @@
   "cinema.ui.group.fill.w": "横",
   "cinema.ui.group.fill.d": "縦",
   "cinema.ui.group.fill.radius": "半径",
+  "cinema.ui.group.fill.threshold": "mobの出現しきい値(%)",
+  "cinema.ui.group.fill.jitter": "位置のズレ(X・Z。この範囲でランダム)",
 
   "cinema.ui.parts.rotation": "全体の回転",
   "cinema.ui.parts.list": "パーツ",

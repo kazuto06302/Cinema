@@ -63,9 +63,6 @@ public final class NpcGroups {
     private static class FileData {
         List<GroupData> groups = new ArrayList<>();
         Map<String, String> members = new HashMap<>();   // NPCのID -> グループのID
-        boolean linked = true;
-        int countZ = 5;
-        double radius = 3.0;
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -190,6 +187,9 @@ public final class NpcGroups {
                         f.linked = gd.fill.linked;
                         f.countZ = Math.clamp(gd.fill.countZ, 1, 40);
                         f.radius = Math.clamp(gd.fill.radius, 0.5, 50);
+                        f.threshold = Math.clamp(gd.fill.threshold, 0, 100);
+                        f.jitterX = Math.clamp(gd.fill.jitterX, 0, 20);
+                        f.jitterZ = Math.clamp(gd.fill.jitterZ, 0, 20);
                     }
                     GROUPS.add(g);
                 } catch (IllegalArgumentException ignored) {
@@ -231,6 +231,9 @@ public final class NpcGroups {
                 gd.fill.linked = g.fill.linked;
                 gd.fill.countZ = g.fill.countZ;
                 gd.fill.radius = g.fill.radius;
+                gd.fill.threshold = g.fill.threshold;
+                gd.fill.jitterX = g.fill.jitterX;
+                gd.fill.jitterZ = g.fill.jitterZ;
                 data.groups.add(gd);
             }
             MEMBER_OF.forEach((npc, group) -> data.members.put(npc.toString(), group.toString()));
@@ -299,6 +302,9 @@ public final class NpcGroups {
         public boolean hollow;
         public boolean snap;
         public long seed = 1L;
+        public int threshold = 100;   // 出現のしきい値(%)
+        public double jitterX;        // ズレ(X)
+        public double jitterZ;        // ズレ(Z)
     }
 
     private static class FillData {
@@ -313,6 +319,9 @@ public final class NpcGroups {
         boolean linked = true;
         int countZ = 5;
         double radius = 3.0;
+        int threshold = 100;
+        double jitterX;
+        double jitterZ;
     }
 
     public static void updateFill(UUID id, java.util.function.Consumer<Fill> change) {

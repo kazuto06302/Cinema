@@ -134,6 +134,8 @@
   "cinema.ui.group.fill.w": "W",
   "cinema.ui.group.fill.d": "D",
   "cinema.ui.group.fill.radius": "Radius",
+  "cinema.ui.group.fill.threshold": "Mob spawn threshold (%)",
+  "cinema.ui.group.fill.jitter": "Position jitter (X / Z, random within range)",
 
   "cinema.entity.armadillo.state.label": "State",
   "cinema.entity.armadillo.state.value_0": "Normal",

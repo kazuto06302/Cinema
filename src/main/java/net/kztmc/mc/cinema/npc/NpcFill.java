@@ -38,8 +38,8 @@ public final class NpcFill {
     private record Slot(int index, double x, double z, UUID templateId, UUID cloneId, UUID memberId) {}
 
     private record LayoutKey(NpcGroups.FillShape shape, double sx, double sz, int nx, int nz, double radius,
-                             boolean hollow, boolean snap, long seed, List<UUID> members,
-                             double x, double z, float yaw) {}
+                             boolean hollow, boolean snap, int threshold, double jx, double jz, long seed,
+                             List<UUID> members, double x, double z, float yaw) {}
 
     private static final class Clone {
         Slot slot;
@@ -59,7 +59,7 @@ public final class NpcFill {
 
     private static final Map<UUID, State> STATES = new HashMap<>();
     private static final Set<Entity> OWNED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
-    private static final Set<Entity> HIDDEN = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
+    private static final Map<Entity, UUID> HIDDEN = Collections.synchronizedMap(new IdentityHashMap<>());
     private static final Map<UUID, double[]> ARRANGED = new HashMap<>();   // 2体目以降 → { x, y, z }
 
     /** 複製(と、その当たり判定の部位)か。NpcManager#isNpc が使う */
@@ -67,13 +67,18 @@ public final class NpcFill {
         return OWNED.contains(e);
     }
 
-    /** 描かない基準の本体か(赤い輪郭を付ける対象) */
+    /** 描かない基準の本体か */
     public static boolean isHiddenBase(Entity e) {
-        return HIDDEN.contains(e);
+        return HIDDEN.containsKey(e);
+    }
+
+    /** 描かない基準の本体なら、そのグループのID。違えば null(赤い輪郭を出すかの判定に使う) */
+    public static UUID groupOfHiddenBase(Entity e) {
+        return HIDDEN.get(e);
     }
 
     public static void markHidden(Entity e, EntityRenderState state) {
-        if (HIDDEN.contains(e)) state.setData(HIDDEN_KEY, Boolean.TRUE);
+        if (HIDDEN.containsKey(e)) state.setData(HIDDEN_KEY, Boolean.TRUE);
     }
 
     /** 2体目以降の本物のNPCには、スロットの位置をかぶせる(保存の定義は、そのまま)。NpcManager#applyState の先頭から呼ぶ */
@@ -109,14 +114,14 @@ public final class NpcFill {
             if (g.mode() != NpcGroups.Mode.FILL) continue;
             List<NpcData> members = membersOf(g.id());
             if (members.isEmpty()) continue;
-            NpcData base = members.get(members.size() - 1);   // 一覧のいちばん後ろ(下)が基準
+            NpcData base = members.getLast();   // 一覧のいちばん後ろ(下)が基準
             if (!base.dimension().equals(dim)) continue;
 
             alive.add(g.id());
             Entity baseEntity = NpcManager.entityOf(base.id());
             if (baseEntity != null) {   // 基準の本体は、描かない
-                HIDDEN.add(baseEntity);
-                HIDDEN.addAll(Arrays.asList(EntityIds.subEntities(baseEntity)));
+                HIDDEN.put(baseEntity, g.id());
+                for (Entity part : EntityIds.subEntities(baseEntity)) HIDDEN.put(part, g.id());
             }
 
             State st = STATES.computeIfAbsent(g.id(), k -> new State());
@@ -124,7 +129,8 @@ public final class NpcFill {
             List<UUID> ids = new ArrayList<>();
             for (NpcData m : members) ids.add(m.id());
             LayoutKey key = new LayoutKey(f.shape, f.spacingX, f.spacingZ, f.count, f.countZ, f.radius,
-                    f.hollow, f.snap, f.seed, ids, base.x(), base.z(), base.yRot());
+                    f.hollow, f.snap, f.threshold, f.jitterX, f.jitterZ, f.seed, ids,
+                    base.x(), base.z(), base.yRot());
             if (!key.equals(st.key)) {
                 st.key = key;
                 st.slots = layout(g.id(), f, members, base);
@@ -218,7 +224,7 @@ public final class NpcFill {
     private static void remove(Clone c) {
         if (c.entity == null) return;
         OWNED.remove(c.entity);
-        OWNED.removeAll(Arrays.asList(EntityIds.subEntities(c.entity)));
+        Arrays.asList(EntityIds.subEntities(c.entity)).forEach(OWNED::remove);
         NpcTexts.unalias(c.applied.id());
         NpcManager.despawnTransient(c.entity);
         c.entity = null;
@@ -231,7 +237,6 @@ public final class NpcFill {
     }
 
     // ================= 配置の計算 =================
-
     private static List<Slot> layout(UUID groupId, NpcGroups.Fill f, List<NpcData> members, NpcData base) {
         List<double[]> local = shape(f);
         double yaw = Math.toRadians(base.yRot());
@@ -259,12 +264,29 @@ public final class NpcFill {
                 x = bx + 0.5;
                 z = bz + 0.5;
             }
+
             UUID member = !baseSpot && next < others.size() ? others.get(next++) : null;
+            // 出現のしきい値: 複製だけが対象。本物のメンバーは、必ず出る
+            if (member == null && rand01(f.seed, i, 2) * 100.0 >= f.threshold) continue;
+
+            // ズレ: 形の軸に沿って、±の範囲でランダムにずらす(スナップのあとに足す)
+            if (f.jitterX > 0 || f.jitterZ > 0) {
+                double jx = (rand01(f.seed, i, 3) * 2 - 1) * f.jitterX;
+                double jz = (rand01(f.seed, i, 4) * 2 - 1) * f.jitterZ;
+                x += jx * cos - jz * sin;
+                z += jx * sin + jz * cos;
+            }
+
             UUID template = members.get((int) Math.floorMod(hash(f.seed, i, 0), (long) members.size())).id();
             UUID clone = UUID.nameUUIDFromBytes((groupId + "/fill/" + i).getBytes(StandardCharsets.UTF_8));
             out.add(new Slot(i, x, z, template, clone, member));
         }
         return out;
+    }
+
+    /** スロットごとに決まる、0 以上 1 未満の乱数(シードと番号で固定) */
+    private static double rand01(long seed, int index, int salt) {
+        return (hash(seed, index, salt) >>> 11) * 0x1.0p-53;
     }
 
     /** 基準を (0, 0) とした、形ごとのスロットの座標。先頭(0番)が、基準の位置 */

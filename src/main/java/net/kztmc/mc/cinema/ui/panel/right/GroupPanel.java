@@ -210,6 +210,25 @@ public final class GroupPanel {
         }
         y += sh + gap;
 
+        // 出現のしきい値(%): スロットのうち、mob が出る割合
+        labels.add(new Label(Tr.get("cinema.ui.group.fill.threshold"), cx, y, Theme.TEXT_NOTE));
+        y += lay.th() + Theme.u(2);
+        host.add(new ModernNumberField(cx, y, cw, sh, "", Theme.TEXT_DIM, f.threshold,
+                v -> NpcGroups.updateFill(groupId, fl -> fl.threshold = Math.clamp((int) Math.round(v), 0, 100)))
+                .framed().integer().range(0, 100).dragSpeed(0.5, 5).setDefault(100));
+        y += sh + gap;
+
+        // ズレ(X・Z): この範囲で、ランダムにずらす
+        labels.add(new Label(Tr.get("cinema.ui.group.fill.jitter"), cx, y, Theme.TEXT_NOTE));
+        y += lay.th() + Theme.u(2);
+        host.add(new ModernNumberField(cx, y, half, sh, "X", 0xFFE5534B, f.jitterX,
+                v -> NpcGroups.updateFill(groupId, fl -> fl.jitterX = Math.clamp(v, 0, 20)))
+                .framed().range(0, 20).dragSpeed(0.02, 0.1).setDefault(0));
+        host.add(new ModernNumberField(cx + half + gap, y, cw - half - gap, sh, "Z", 0xFF539BF5, f.jitterZ,
+                v -> NpcGroups.updateFill(groupId, fl -> fl.jitterZ = Math.clamp(v, 0, 20)))
+                .framed().range(0, 20).dragSpeed(0.02, 0.1).setDefault(0));
+        y += sh + gap;
+
         if (!line) {   // 線には、中空がない
             host.add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.hollow"), f.hollow,
                     on -> NpcGroups.updateFill(groupId, fl -> fl.hollow = on)));
