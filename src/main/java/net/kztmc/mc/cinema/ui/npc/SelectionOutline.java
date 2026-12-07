@@ -18,6 +18,8 @@ public final class SelectionOutline {
 
     public static final int COLOR = 0xFF4C9AFF;   // ARGB
     public static final int BASE_COLOR = 0xFFFF3B3B;   // Fill の基準の本体
+    public static final int CLONE_COLOR = 0xFFFFB02E;   // 選んでいるクローン
+
     public static final Identifier CHAIN_ID = Identifier.fromNamespaceAndPath("cinema", "selection_outline");
     public static final Identifier TARGET_ID = Identifier.fromNamespaceAndPath("cinema", "selection_outline");
     private static final Set<EntityRenderState> SELECTED_THIS_FRAME = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -55,6 +57,10 @@ public final class SelectionOutline {
     /** Fill の基準の本体(描かない)に、赤い輪郭を付ける。そのグループを選んでいて、編集画面を開いているときだけ */
     public static void collectMarker(Entity entity, EntityRenderState state) {
         if (!(Minecraft.getInstance().gui.screen() instanceof CinemaScreen)) return;
+        if (NpcFill.isSelectedClone(entity)) {
+            collect(entity, state, CLONE_COLOR);
+            return;
+        }
         UUID group = NpcFill.groupOfHiddenBase(entity);
         if (group == null || !group.equals(NpcGroups.selectedId())) return;
         if (isSelected(entity)) return;   // 本体を選んでいるときは、青い輪郭のまま

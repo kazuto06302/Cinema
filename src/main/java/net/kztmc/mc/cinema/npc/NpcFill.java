@@ -1,23 +1,14 @@
 package net.kztmc.mc.cinema.npc;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
+
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * グループのモードが Fill のとき、いちばん下のNPC(基準)を起点に、メンバーを並べる。
@@ -35,11 +26,15 @@ public final class NpcFill {
     public static final RenderStateDataKey<Boolean> HIDDEN_KEY = RenderStateDataKey.create(() -> "cinema:fill_hidden");
 
     /** memberId が null でなければ、そのスロットには、本物のNPC(2体目以降)が入る。null なら複製 */
-    private record Slot(int index, double x, double z, UUID templateId, UUID cloneId, UUID memberId) {}
+    private record Slot(int index, long cell, double x, double z, UUID templateId, UUID cloneId, UUID memberId) {}
+
+    /** 形の中の位置。cell は、数を変えても変わらない番号(線: i / 四角: 行<<32 | i / 円: 輪<<32 | i、中心は -1) */
+    private record Local(double x, double z, long cell) {}
 
     private record LayoutKey(NpcGroups.FillShape shape, double sx, double sz, int nx, int nz, double radius,
                              boolean hollow, boolean snap, int threshold, double jx, double jz, long seed,
-                             List<UUID> members, List<Integer> mobs, double x, double z, float yaw) {}
+                             List<UUID> members, List<Integer> mobs, Set<Long> removed,
+                             double x, double z, float yaw) {}
 
     private static final class Clone {
         Slot slot;
@@ -61,6 +56,10 @@ public final class NpcFill {
     private static final Set<Entity> OWNED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final Map<Entity, UUID> HIDDEN = Collections.synchronizedMap(new IdentityHashMap<>());
     private static final Map<UUID, double[]> ARRANGED = new HashMap<>();   // 2体目以降 → { x, y, z }
+
+    private static UUID selectedGroup;
+    private static Long selectedCell;
+    private static Entity selectedEntity;
 
     /** 複製(と、その当たり判定の部位)か。NpcManager#isNpc が使う */
     public static boolean owns(Entity e) {
@@ -100,6 +99,9 @@ public final class NpcFill {
         HIDDEN.clear();
         ARRANGED.clear();
         NpcTexts.clearAliases();
+        selectedGroup = null;
+        selectedCell = null;
+        selectedEntity = null;
     }
 
     // ================= 毎tick =================
@@ -136,7 +138,7 @@ public final class NpcFill {
             }
             LayoutKey key = new LayoutKey(f.shape, f.spacingX, f.spacingZ, f.count, f.countZ, f.radius,
                     f.hollow, f.snap, f.threshold, f.jitterX, f.jitterZ, f.seed, ids, mobs,
-                    base.x(), base.z(), base.yRot());
+                    new HashSet<>(f.removed), base.x(), base.z(), base.yRot());
             if (!key.equals(st.key)) {
                 st.key = key;
                 st.slots = layout(g.id(), f, members, base);
@@ -150,7 +152,20 @@ public final class NpcFill {
             for (Clone c : en.getValue().clones.values()) remove(c);
             it.remove();
         }
-
+        // 選んでいるクローンの、実体(描画の輪郭用)
+        selectedEntity = null;
+        if (selectedGroup != null && selectedCell != null) {
+            State sel = STATES.get(selectedGroup);
+            if (sel != null) {
+                for (Clone c : sel.clones.values()) {
+                    if (c.slot.cell() == selectedCell && c.entity != null) selectedEntity = c.entity;
+                }
+            }
+            if (selectedEntity == null) {   // 消えた(しきい値などで、出なくなった)
+                selectedGroup = null;
+                selectedCell = null;
+            }
+        }
         // 2体目以降の位置が変わった(または、並びから外れた)NPCに、反映し直す
         Set<UUID> touch = new HashSet<>();
         for (Map.Entry<UUID, double[]> en : arranged.entrySet()) {
@@ -244,7 +259,7 @@ public final class NpcFill {
 
     // ================= 配置の計算 =================
     private static List<Slot> layout(UUID groupId, NpcGroups.Fill f, List<NpcData> members, NpcData base) {
-        List<double[]> local = shape(f);
+        List<Local> local = shape(f);
         double yaw = Math.toRadians(base.yRot());
         double cos = Math.cos(yaw);
         double sin = Math.sin(yaw);
@@ -270,10 +285,10 @@ public final class NpcFill {
         Set<Long> used = new HashSet<>();
         int next = 0;
         for (int i = 0; i < local.size(); i++) {
-            double[] p = local.get(i);
-            boolean baseSpot = i == 0 && Math.hypot(p[0], p[1]) < 0.05;   // 基準の位置(複製が入る)
-            double x = base.x() + p[0] * cos - p[1] * sin;
-            double z = base.z() + p[0] * sin + p[1] * cos;
+            Local p = local.get(i);
+            boolean baseSpot = i == 0 && Math.hypot(p.x(), p.z()) < 0.05;   // 基準の位置(複製が入る)
+            double x = base.x() + p.x() * cos - p.z() * sin;
+            double z = base.z() + p.x() * sin + p.z() * cos;
             if (f.snap) {   // 近くの .5(ブロックの中心)へ
                 int bx = (int) Math.floor(x);
                 int bz = (int) Math.floor(z);
@@ -285,17 +300,16 @@ public final class NpcFill {
             UUID member = !baseSpot && next < others.size() ? others.get(next++) : null;
             UUID template;
             if (member != null) {
-                template = member;   // 本物のNPCは、確率・しきい値に関係なく、必ず出る
+                template = member;   // 本物のNPCは、確率・しきい値・削除に関係なく、必ず出る
             } else {
-                // 複製: グループのしきい値 → 出現確率で、元の mob を選ぶ → その mob のしきい値
+                if (f.removed.contains(p.cell())) continue;   // 個別に削除したクローン
                 if (rand01(f.seed, i, 2) * 100.0 >= f.threshold) continue;
-                if (totalWeight <= 0) continue;   // 全員 0: 複製は出ない
+                if (totalWeight <= 0) continue;
                 int k = pick(weights, totalWeight, rand01(f.seed, i, 0));
                 if (rand01(f.seed, i, 5) * 100.0 >= thresholds[k]) continue;
                 template = members.get(k).id();
             }
 
-            // ズレ: 形の軸に沿って、±の範囲でランダムにずらす(スナップのあとに足す)
             if (f.jitterX > 0 || f.jitterZ > 0) {
                 double jx = (rand01(f.seed, i, 3) * 2 - 1) * f.jitterX;
                 double jz = (rand01(f.seed, i, 4) * 2 - 1) * f.jitterZ;
@@ -304,12 +318,12 @@ public final class NpcFill {
             }
 
             UUID clone = UUID.nameUUIDFromBytes((groupId + "/fill/" + i).getBytes(StandardCharsets.UTF_8));
-            out.add(new Slot(i, x, z, template, clone, member));
+            out.add(new Slot(i, p.cell(), x, z, template, clone, member));
         }
         return out;
     }
 
-    /** 重みに比例して、番号を選ぶ(r は 0 以上 1 未満) */
+    // ================= クローンの個別削除 =================
     private static int pick(int[] weights, long total, double r) {
         double target = r * total;
         double acc = 0;
@@ -320,42 +334,99 @@ public final class NpcFill {
         return weights.length - 1;
     }
 
+    /** 視線(from から dir)の先の、いちばん近いクローンを選ぶ。当たらなければ、選択を外して false */
+    public static boolean pick(UUID groupId, Vec3 from, Vec3 dir) {
+        selectedGroup = null;
+        selectedCell = null;
+        selectedEntity = null;
+        State st = STATES.get(groupId);
+        if (st == null) return false;
+
+        Vec3 to = from.add(dir.scale(128.0));
+        double best = Double.MAX_VALUE;
+        Clone hit = null;
+        for (Clone c : st.clones.values()) {
+            if (c.entity == null) continue;
+            Optional<Vec3> r = c.entity.getBoundingBox().inflate(0.1).clip(from, to);
+            if (r.isEmpty()) continue;
+            double d = from.distanceToSqr(r.get());
+            if (d < best) {
+                best = d;
+                hit = c;
+            }
+        }
+        if (hit == null) return false;
+        selectedGroup = groupId;
+        selectedCell = hit.slot.cell();
+        selectedEntity = hit.entity;
+        return true;
+    }
+
+    public static boolean hasSelection(UUID groupId) {
+        return groupId != null && groupId.equals(selectedGroup) && selectedCell != null;
+    }
+
+    /** 選んでいるクローンの輪郭を出すか(編集中の、選んでいるグループのものだけ) */
+    public static boolean isSelectedClone(Entity e) {
+        return e == selectedEntity && selectedGroup != null && selectedGroup.equals(NpcGroups.selectedId());
+    }
+
+    /** 選んでいるクローンを削除する(保存される)。選んでいなければ false */
+    public static boolean deleteSelected() {
+        if (selectedGroup == null || selectedCell == null) return false;
+        UUID group = selectedGroup;
+        long cell = selectedCell;
+        selectedGroup = null;
+        selectedCell = null;
+        selectedEntity = null;
+        NpcGroups.updateFill(group, f -> f.removed.add(cell));
+        return true;
+    }
+
+    public static void restoreAll(UUID groupId) {
+        NpcGroups.updateFill(groupId, f -> f.removed.clear());
+    }
+
+    public static int removedCount(UUID groupId) {
+        NpcGroups.Group g = NpcGroups.find(groupId);
+        return g == null ? 0 : g.fill().removed.size();
+    }
+
     /** スロットごとに決まる、0 以上 1 未満の乱数(シードと番号で固定) */
     private static double rand01(long seed, int index, int salt) {
         return (hash(seed, index, salt) >>> 11) * 0x1.0p-53;
     }
-
     /** 基準を (0, 0) とした、形ごとのスロットの座標。先頭(0番)が、基準の位置 */
-    private static List<double[]> shape(NpcGroups.Fill f) {
-        List<double[]> out = new ArrayList<>();
+    private static List<Local> shape(NpcGroups.Fill f) {
+        List<Local> out = new ArrayList<>();
         double sx = f.spacingX;
         double sz = f.spacingZ;
         int nx = Math.max(1, f.count);
         int nz = Math.max(1, f.countZ);
         switch (f.shape) {
             case LINE -> {   // 基準が端
-                for (int i = 0; i < nx; i++) out.add(new double[] {i * sx, 0});
+                for (int i = 0; i < nx; i++) out.add(new Local(i * sx, 0, i));
             }
             case RECT -> {   // 基準が角
                 for (int j = 0; j < nz; j++) {
                     for (int i = 0; i < nx; i++) {
                         if (f.hollow && i != 0 && j != 0 && i != nx - 1 && j != nz - 1) continue;
-                        out.add(new double[] {i * sx, j * sz});
+                        out.add(new Local(i * sx, j * sz, ((long) j << 32) | i));
                     }
                 }
             }
             case CIRCLE -> {   // 基準が中心
                 double r0 = Math.max(0.1, f.radius);
                 int n = Math.max(1, f.count);
-                if (!f.hollow) out.add(new double[] {0, 0});   // 中空のときは、中心のスロットがない
-                ring(out, r0, n, 0);
+                if (!f.hollow) out.add(new Local(0, 0, -1L));   // 中空のときは、中心のスロットがない
+                ring(out, r0, n, 0, 0);
                 if (!f.hollow) {
-                    double gap = Math.max(0.5, 2 * Math.PI * r0 / n);   // 外周の弧の間隔に合わせる
+                    double gap = Math.max(0.5, 2 * Math.PI * r0 / n);
                     for (int k = 1; ; k++) {
                         double r = r0 - k * gap;
                         if (r < gap * 0.5) break;
                         int m = Math.max(1, (int) Math.round(n * r / r0));
-                        ring(out, r, m, (k % 2) * Math.PI / m);   // 1つおきに、半分ずらす
+                        ring(out, r, m, (k % 2) * Math.PI / m, k);
                     }
                 }
             }
@@ -363,10 +434,10 @@ public final class NpcFill {
         return out;
     }
 
-    private static void ring(List<double[]> out, double r, int m, double offset) {
+    private static void ring(List<Local> out, double r, int m, double offset, int ringNo) {
         for (int k = 0; k < m; k++) {
             double a = offset + 2 * Math.PI * k / m;
-            out.add(new double[] {Math.cos(a) * r, Math.sin(a) * r});
+            out.add(new Local(Math.cos(a) * r, Math.sin(a) * r, ((long) (ringNo + 1) << 32) | k));
         }
     }
 

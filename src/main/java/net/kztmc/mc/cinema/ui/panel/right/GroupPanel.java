@@ -14,6 +14,7 @@ import net.kztmc.mc.cinema.ui.core.NpcNames;
 import net.kztmc.mc.cinema.ui.core.PanelHost;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.panel.left.GroupIcon;
 import net.kztmc.mc.cinema.ui.panel.left.NpcFaces;
 import net.kztmc.mc.cinema.ui.widget.*;
@@ -183,7 +184,10 @@ public final class GroupPanel {
             NpcGroups.FillShape shape = shapes[i];
             add(new ModernButton(cx + i * (bw + gap), y, bw, lay.btnH(), shapeNames[i],
                     ModernButton.Style.DEFAULT, () -> {
-                NpcGroups.updateFill(groupId, fl -> fl.shape = shape);
+                NpcGroups.updateFill(groupId, fl -> {
+                    fl.shape = shape;
+                    fl.removed.clear();
+                });
                 host.refresh();   // 欄の構成が変わるため
             }).setSelected(f.shape == shape));
         }
@@ -276,7 +280,10 @@ public final class GroupPanel {
 
         if (!line) {   // 線には、中空がない
             add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.hollow"), f.hollow,
-                    on -> NpcGroups.updateFill(groupId, fl -> fl.hollow = on)));
+                    on -> NpcGroups.updateFill(groupId, fl -> {
+                        fl.hollow = on;
+                        fl.removed.clear();
+                    })));
             y += sh;
         }
         add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.snap"), f.snap, on -> {
@@ -294,6 +301,24 @@ public final class GroupPanel {
         infoX = cx;
         infoY = y;   // 配置するスロットの数は、毎フレーム描く
         y += lay.th();
+
+        y += gap;
+        labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.group.fill.clone.hint"), cw), cx, y, Theme.TEXT_NOTE));
+        y += lay.th() + Theme.u(2);
+        add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.clone.delete"),
+                ModernButton.Style.DANGER, () -> {
+            if (NpcFill.deleteSelected()) host.refresh();
+            else UiSounds.deny();   // 選んでいない
+        }));
+        y += lay.btnH() + gap;
+        add(new ModernButton(cx, y, cw, lay.btnH(),
+                Tr.get("cinema.ui.group.fill.clone.restore", NpcFill.removedCount(groupId)),
+                ModernButton.Style.DEFAULT, () -> {
+            NpcFill.restoreAll(groupId);
+            host.refresh();
+        }));
+        y += lay.btnH();
+
         cards.add(new int[] {top, y});
         return y;
     }
@@ -383,8 +408,9 @@ public final class GroupPanel {
         }
         NpcGroups.Group group = NpcGroups.find(id);
         if (infoY >= 0 && group != null && group.mode() == NpcGroups.Mode.FILL) {
-            Theme.text(g, host.font(), Theme.fit(host.font(),
-                    Tr.get("cinema.ui.group.fill.info", NpcFill.count(id)), w), infoX, infoY - scroll, Theme.TEXT_DIM);
+            String info = Tr.get("cinema.ui.group.fill.info", NpcFill.count(id));
+            if (NpcFill.hasSelection(id)) info += " / " + Tr.get("cinema.ui.group.fill.clone.selected");
+            Theme.text(g, host.font(), Theme.fit(host.font(), info, w), infoX, infoY - scroll, Theme.TEXT_DIM);
         }
         if (group != null && group.mode() == NpcGroups.Mode.FILL && !mobRows.isEmpty()) {
             long total = 0;
@@ -409,5 +435,10 @@ public final class GroupPanel {
                 Theme.textRight(g, host.font(), pct, r.x() + mobW, ty, Theme.TEXT_DIM);
             }
         }
+    }
+
+    public boolean contains(double mx, double my) {
+        return lay != null && mx >= lay.rightX() && mx < lay.rightX() + lay.panelW()
+                && my >= lay.panelY() && my < lay.panelY() + lay.panelH();
     }
 }

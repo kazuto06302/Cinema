@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.npc.NpcData;
+import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcGroups;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.core.*;
@@ -17,10 +18,7 @@ import net.kztmc.mc.cinema.ui.panel.left.ContextMenu;
 import net.kztmc.mc.cinema.ui.panel.left.LeftPanel;
 import net.kztmc.mc.cinema.ui.panel.left.PartsPanel;
 import net.kztmc.mc.cinema.ui.panel.left.TunerPanel;
-import net.kztmc.mc.cinema.ui.panel.right.GizmoModeBar;
-import net.kztmc.mc.cinema.ui.panel.right.GroupPanel;
-import net.kztmc.mc.cinema.ui.panel.right.PartGizmo;
-import net.kztmc.mc.cinema.ui.panel.right.RightPanel;
+import net.kztmc.mc.cinema.ui.panel.right.*;
 import net.kztmc.mc.cinema.ui.panel.settings.SettingsScreen;
 import net.kztmc.mc.cinema.ui.panel.world.WorldPanel;
 import net.kztmc.mc.cinema.ui.widget.*;
@@ -35,6 +33,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * 撮影用の編集画面の骨格。各パネルの中身は、別のクラスにある。
@@ -511,6 +510,15 @@ public class CinemaScreen extends Screen implements PanelHost {
         }
 
         boolean handled = super.mouseClicked(event, doubleClick);
+
+        if (!handled && hasGroup && Theme.isClick(event.button()) && overWorld(event.x(), event.y())) {
+            UUID groupId = NpcGroups.selectedId();
+            if (groupId != null) {   // クローンを選ぶ。何もなければ、選択を外す
+                Vec3 from = Minecraft.getInstance().gameRenderer.mainCamera().position();
+                if (NpcFill.pick(groupId, from, ViewProjection.ray(event.x(), event.y()))) return true;
+            }
+        }
+
         pressed = null;
         if (!handled && hasRight && Theme.isClick(event.button())
                 && overWorld(event.x(), event.y()) && right.gizmo().press(event.x(), event.y())) return true;
@@ -587,6 +595,10 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         // Del / Backspace: 選択中のNPCを削除する(確認ダイアログを出す)。文字入力中は、文字の削除に使う
         if ((key == 8 || key == 127) && !textFieldFocused()) {
+            if (hasGroup && NpcFill.hasSelection(NpcGroups.selectedId()) && NpcFill.deleteSelected()) {
+                refresh();   // 「戻す(N)」の数を、更新する
+                return true;
+            }
             UUID selected = NpcManager.selectedId();
             if (selected != null) {
                 confirmDelete(selected);
@@ -815,6 +827,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     private boolean overWorld(double mx, double my) {
         if (overLeftPanel(mx, my)) return false;
         if (modeBar.contains(mx, my)) return false;
+        if (hasGroup && groupPanel.contains(mx, my)) return false;
         return !(hasRight && right.contains(mx, my));
     }
 

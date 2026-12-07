@@ -29,4 +29,18 @@ public final class ViewProjection {
                 (ndcX * 0.5 + 0.5) * mc.getWindow().getGuiScaledWidth(),
                 (0.5 - ndcY * 0.5) * mc.getWindow().getGuiScaledHeight()};
     }
+
+    // 画面(GUI座標)の位置から、世界へ向かう方向(単位ベクトル)
+    public static Vec3 ray(double mx, double my) {
+        Minecraft mc = Minecraft.getInstance();
+        Camera camera = mc.gameRenderer.mainCamera();
+        double tan = Math.tan(Math.toRadians(mc.options.fov().get()) / 2.0);
+        double aspect = (double) mc.getWindow().getWidth() / mc.getWindow().getHeight();
+        double ndcX = mx / mc.getWindow().getGuiScaledWidth() * 2.0 - 1.0;
+        double ndcY = 1.0 - my / mc.getWindow().getGuiScaledHeight() * 2.0;
+        Vector3f v = new Vector3f((float) (ndcX * tan * aspect), (float) (ndcY * tan), -1f);
+        camera.rotation().transform(v);
+        v.normalize();
+        return new Vec3(v.x, v.y, v.z);
+    }
 }

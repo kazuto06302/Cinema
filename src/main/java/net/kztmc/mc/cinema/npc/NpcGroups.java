@@ -190,6 +190,7 @@ public final class NpcGroups {
                         f.threshold = Math.clamp(gd.fill.threshold, 0, 100);
                         f.jitterX = Math.clamp(gd.fill.jitterX, 0, 20);
                         f.jitterZ = Math.clamp(gd.fill.jitterZ, 0, 20);
+                        if (gd.fill.removed != null) f.removed.addAll(gd.fill.removed);
                         if (gd.fill.mobs != null) {
                             gd.fill.mobs.forEach((key, md) -> {
                                 try {
@@ -246,6 +247,7 @@ public final class NpcGroups {
                 gd.fill.threshold = g.fill.threshold;
                 gd.fill.jitterX = g.fill.jitterX;
                 gd.fill.jitterZ = g.fill.jitterZ;
+                gd.fill.removed = new ArrayList<>(g.fill.removed);
                 gd.fill.mobs = new HashMap<>();
                 g.fill.mobs.forEach((npc, m) -> {
                     if (m.weight == 100 && m.threshold == 100) return;
@@ -331,6 +333,7 @@ public final class NpcGroups {
             MobFill m = mobs.get(npc);
             return m != null ? m : new MobFill();
         }
+        public final java.util.Set<Long> removed = new java.util.HashSet<>();   // 個別に削除したクローンの位置(cell)
     }
 
     private static class FillData {
@@ -349,6 +352,7 @@ public final class NpcGroups {
         double jitterX;
         double jitterZ;
         Map<String, MobData> mobs = new HashMap<>();
+        List<Long> removed = new ArrayList<>();
     }
 
     /** フィルでの、mob(メンバー)ごとの設定 */
