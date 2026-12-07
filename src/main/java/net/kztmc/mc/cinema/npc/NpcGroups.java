@@ -130,8 +130,8 @@ public final class NpcGroups {
         NpcManager.markDirty();
     }
 
-    /** NPCを消したとき */
     public static void forgetNpc(UUID npc) {
+        for (Group g : GROUPS) g.fill.mobs.remove(npc);
         if (MEMBER_OF.remove(npc) != null) NpcManager.markDirty();
     }
 
@@ -190,6 +190,18 @@ public final class NpcGroups {
                         f.threshold = Math.clamp(gd.fill.threshold, 0, 100);
                         f.jitterX = Math.clamp(gd.fill.jitterX, 0, 20);
                         f.jitterZ = Math.clamp(gd.fill.jitterZ, 0, 20);
+                        if (gd.fill.mobs != null) {
+                            gd.fill.mobs.forEach((key, md) -> {
+                                try {
+                                    MobFill m = new MobFill();
+                                    m.weight = Math.clamp(md.weight, 0, 1000);
+                                    m.threshold = Math.clamp(md.threshold, 0, 100);
+                                    f.mobs.put(UUID.fromString(key), m);
+                                } catch (IllegalArgumentException ignored) {
+                                    // 壊れたIDは、飛ばす
+                                }
+                            });
+                        }
                     }
                     GROUPS.add(g);
                 } catch (IllegalArgumentException ignored) {
@@ -234,6 +246,14 @@ public final class NpcGroups {
                 gd.fill.threshold = g.fill.threshold;
                 gd.fill.jitterX = g.fill.jitterX;
                 gd.fill.jitterZ = g.fill.jitterZ;
+                gd.fill.mobs = new HashMap<>();
+                g.fill.mobs.forEach((npc, m) -> {
+                    if (m.weight == 100 && m.threshold == 100) return;
+                    MobData md = new MobData();
+                    md.weight = m.weight;
+                    md.threshold = m.threshold;
+                    gd.fill.mobs.put(npc.toString(), md);
+                });
                 data.groups.add(gd);
             }
             MEMBER_OF.forEach((npc, group) -> data.members.put(npc.toString(), group.toString()));
@@ -305,6 +325,12 @@ public final class NpcGroups {
         public int threshold = 100;   // 出現のしきい値(%)
         public double jitterX;        // ズレ(X)
         public double jitterZ;        // ズレ(Z)
+        public final Map<UUID, MobFill> mobs = new HashMap<>();
+        /** 設定がなければ、初期値(保存はしない) */
+        public MobFill mobOf(UUID npc) {
+            MobFill m = mobs.get(npc);
+            return m != null ? m : new MobFill();
+        }
     }
 
     private static class FillData {
@@ -322,6 +348,25 @@ public final class NpcGroups {
         int threshold = 100;
         double jitterX;
         double jitterZ;
+        Map<String, MobData> mobs = new HashMap<>();
+    }
+
+    /** フィルでの、mob(メンバー)ごとの設定 */
+    public static final class MobFill {
+        public int weight = 100;      // 出現確率(メンバー間の比率)
+        public int threshold = 100;   // しきい値(%)
+    }
+
+    private static class MobData {
+        int weight = 100;
+        int threshold = 100;
+    }
+
+    public static void updateMob(UUID groupId, UUID npc, java.util.function.Consumer<MobFill> change) {
+        Group g = find(groupId);
+        if (g == null) return;
+        change.accept(g.fill.mobs.computeIfAbsent(npc, k -> new MobFill()));
+        NpcManager.markDirty();
     }
 
     public static void updateFill(UUID id, java.util.function.Consumer<Fill> change) {

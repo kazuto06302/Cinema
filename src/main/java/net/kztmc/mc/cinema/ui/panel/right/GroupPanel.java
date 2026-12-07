@@ -2,16 +2,20 @@ package net.kztmc.mc.cinema.ui.panel.right;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
+import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcGroups;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.core.Layout;
+import net.kztmc.mc.cinema.ui.core.NpcNames;
 import net.kztmc.mc.cinema.ui.core.PanelHost;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.left.GroupIcon;
+import net.kztmc.mc.cinema.ui.panel.left.NpcFaces;
 import net.kztmc.mc.cinema.ui.widget.*;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -39,6 +43,11 @@ public final class GroupPanel {
     private int contentTop, contentBottom;
     private static int scroll;   // 作り直しても保持する
     private UUID lastGroup;      // グループが変わったら、先頭に戻す
+
+    private record MobRow(UUID npc, int x, int y, boolean base) {}
+    private final List<MobRow> mobRows = new ArrayList<>();
+    private int mobW;
+
     public void build(Layout lay, PanelHost host, NpcGroups.Group group) {
         this.lay = lay;
         this.host = host;
@@ -46,6 +55,7 @@ public final class GroupPanel {
         UUID groupId = group.id();
         labels.clear();
         cards.clear();
+        mobRows.clear();
         infoY = -1;
         if (!groupId.equals(lastGroup)) {
             lastGroup = groupId;
@@ -138,7 +148,9 @@ public final class GroupPanel {
         int end = y;
         if (group.mode() == NpcGroups.Mode.FILL) {
             y += sectionGap;
-            end = buildFill(group, y, cx, cw, gap);
+            y = buildFill(group, y, cx, cw, gap);
+            y += sectionGap;
+            end = buildMobs(group, y, cx, cw, gap);   // mob ごとの設定
         }
 
         pane.setContentEnd(end + Theme.u(4));
@@ -286,6 +298,52 @@ public final class GroupPanel {
         return y;
     }
 
+    // --- mob ごとの設定: 出現確率(メンバー間の比率)としきい値(%)。基準(いちばん下)から上へ ---
+    private int buildMobs(NpcGroups.Group group, int y, int cx, int cw, int gap) {
+        UUID groupId = group.id();
+        List<NpcData> members = membersOf(groupId);
+        if (members.isEmpty()) return y;
+
+        int top = y;
+        labels.add(new Label(Tr.get("cinema.ui.group.fill.mob"), x, y, Theme.SECTION));
+        y += lay.th() + Theme.u(3);
+        labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.group.fill.mob.hint"), cw),
+                cx, y, Theme.TEXT_NOTE));
+        y += lay.th() + Theme.u(3);
+
+        mobW = cw;
+        int sh = lay.sliderH();
+        int half = (cw - gap) / 2;
+        int icon = lay.btnH();
+        for (int i = members.size() - 1; i >= 0; i--) {
+            UUID npc = members.get(i).id();
+            NpcGroups.MobFill m = group.fill().mobOf(npc);
+            mobRows.add(new MobRow(npc, cx, y, i == members.size() - 1));
+            y += icon + Theme.u(2);
+
+            add(new ModernNumberField(cx, y, half, sh, Tr.get("cinema.ui.group.fill.mob.weight"), Theme.TEXT_DIM,
+                    m.weight, v -> NpcGroups.updateMob(groupId, npc, mm -> mm.weight = Math.clamp(Math.round(v), 0, 1000)))
+                    .framed().integer().range(0, 1000).dragSpeed(0.5, 5).setDefault(100));
+            add(new ModernNumberField(cx + half + gap, y, cw - half - gap, sh,
+                    Tr.get("cinema.ui.group.fill.mob.threshold"), Theme.TEXT_DIM, m.threshold,
+                    v -> NpcGroups.updateMob(groupId, npc, mm -> mm.threshold = Math.clamp(Math.round(v), 0, 100)))
+                    .framed().integer().range(0, 100).dragSpeed(0.5, 5).setDefault(100));
+            y += sh + gap;
+        }
+        cards.add(new int[] {top, y});
+        return y;
+    }
+
+    /** グループのメンバー(一覧の上から。いちばん下が基準) */
+    private static List<NpcData> membersOf(UUID groupId) {
+        List<NpcData> out = new ArrayList<>();
+        for (NpcData d : NpcManager.defs()) {
+            NpcGroups.Group g = NpcGroups.groupOf(d.id());
+            if (g != null && g.id().equals(groupId)) out.add(d);
+        }
+        return out;
+    }
+
     private static int clampCount(double v) {
         return Math.clamp(Math.round(v), 1, Integer.MAX_VALUE);
     }
@@ -327,6 +385,29 @@ public final class GroupPanel {
         if (infoY >= 0 && group != null && group.mode() == NpcGroups.Mode.FILL) {
             Theme.text(g, host.font(), Theme.fit(host.font(),
                     Tr.get("cinema.ui.group.fill.info", NpcFill.count(id)), w), infoX, infoY - scroll, Theme.TEXT_DIM);
+        }
+        if (group != null && group.mode() == NpcGroups.Mode.FILL && !mobRows.isEmpty()) {
+            long total = 0;
+            for (NpcData m : membersOf(id)) total += group.fill().mobOf(m.id()).weight;
+            int icon = lay.btnH();
+            for (MobRow r : mobRows) {
+                int ry = r.y() - scroll;
+                if (ry + icon < contentTop || ry > contentBottom) continue;
+                NpcData d = NpcManager.get(r.npc()).orElse(null);
+                if (d == null) continue;
+
+                NpcFaces.paint(g, d, r.x(), ry, icon);
+                String name = NpcNames.of(d) + (r.base() ? Tr.get("cinema.ui.group.fill.mob.base") : "");
+                // 実際に選ばれる割合(重みの比率)
+                String pct = total > 0
+                        ? String.format(Locale.ROOT, "%.0f%%", group.fill().mobOf(r.npc()).weight * 100.0 / total)
+                        : "0%";
+                int ty = ry + (icon - lay.th()) / 2;
+                int tx = r.x() + icon + lay.gap();
+                int room = mobW - icon - lay.gap() * 2 - Theme.textWidth(host.font(), pct);
+                Theme.text(g, host.font(), Theme.fit(host.font(), name, room), tx, ty, Theme.TEXT);
+                Theme.textRight(g, host.font(), pct, r.x() + mobW, ty, Theme.TEXT_DIM);
+            }
         }
     }
 }

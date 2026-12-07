@@ -94,6 +94,11 @@
   "cinema.ui.group.fill.radius": "半径",
   "cinema.ui.group.fill.threshold": "mobの出現しきい値(%)",
   "cinema.ui.group.fill.jitter": "位置のズレ(X・Z。この範囲でランダム)",
+  "cinema.ui.group.fill.mob": "mobごとの設定",
+  "cinema.ui.group.fill.mob.hint": "確率: mob間の比率 / しきい値: 出る割合(%)",
+  "cinema.ui.group.fill.mob.weight": "確率",
+  "cinema.ui.group.fill.mob.threshold": "しきい値",
+  "cinema.ui.group.fill.mob.base": "(基準)",
 
   "cinema.ui.parts.rotation": "全体の回転",
   "cinema.ui.parts.list": "パーツ",

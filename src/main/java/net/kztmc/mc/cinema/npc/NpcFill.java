@@ -39,7 +39,7 @@ public final class NpcFill {
 
     private record LayoutKey(NpcGroups.FillShape shape, double sx, double sz, int nx, int nz, double radius,
                              boolean hollow, boolean snap, int threshold, double jx, double jz, long seed,
-                             List<UUID> members, double x, double z, float yaw) {}
+                             List<UUID> members, List<Integer> mobs, double x, double z, float yaw) {}
 
     private static final class Clone {
         Slot slot;
@@ -127,9 +127,15 @@ public final class NpcFill {
             State st = STATES.computeIfAbsent(g.id(), k -> new State());
             NpcGroups.Fill f = g.fill();
             List<UUID> ids = new ArrayList<>();
-            for (NpcData m : members) ids.add(m.id());
+            List<Integer> mobs = new ArrayList<>();
+            for (NpcData m : members) {
+                ids.add(m.id());
+                NpcGroups.MobFill mf = f.mobOf(m.id());
+                mobs.add(mf.weight);
+                mobs.add(mf.threshold);
+            }
             LayoutKey key = new LayoutKey(f.shape, f.spacingX, f.spacingZ, f.count, f.countZ, f.radius,
-                    f.hollow, f.snap, f.threshold, f.jitterX, f.jitterZ, f.seed, ids,
+                    f.hollow, f.snap, f.threshold, f.jitterX, f.jitterZ, f.seed, ids, mobs,
                     base.x(), base.z(), base.yRot());
             if (!key.equals(st.key)) {
                 st.key = key;
@@ -249,6 +255,17 @@ public final class NpcFill {
             if (members.get(i).dimension().equals(base.dimension())) others.add(members.get(i).id());
         }
 
+        // mob ごとの出現確率(重み)としきい値
+        int[] weights = new int[members.size()];
+        int[] thresholds = new int[members.size()];
+        long totalWeight = 0;
+        for (int k = 0; k < members.size(); k++) {
+            NpcGroups.MobFill mf = f.mobOf(members.get(k).id());
+            weights[k] = mf.weight;
+            thresholds[k] = mf.threshold;
+            totalWeight += mf.weight;
+        }
+
         List<Slot> out = new ArrayList<>();
         Set<Long> used = new HashSet<>();
         int next = 0;
@@ -266,8 +283,17 @@ public final class NpcFill {
             }
 
             UUID member = !baseSpot && next < others.size() ? others.get(next++) : null;
-            // 出現のしきい値: 複製だけが対象。本物のメンバーは、必ず出る
-            if (member == null && rand01(f.seed, i, 2) * 100.0 >= f.threshold) continue;
+            UUID template;
+            if (member != null) {
+                template = member;   // 本物のNPCは、確率・しきい値に関係なく、必ず出る
+            } else {
+                // 複製: グループのしきい値 → 出現確率で、元の mob を選ぶ → その mob のしきい値
+                if (rand01(f.seed, i, 2) * 100.0 >= f.threshold) continue;
+                if (totalWeight <= 0) continue;   // 全員 0: 複製は出ない
+                int k = pick(weights, totalWeight, rand01(f.seed, i, 0));
+                if (rand01(f.seed, i, 5) * 100.0 >= thresholds[k]) continue;
+                template = members.get(k).id();
+            }
 
             // ズレ: 形の軸に沿って、±の範囲でランダムにずらす(スナップのあとに足す)
             if (f.jitterX > 0 || f.jitterZ > 0) {
@@ -277,11 +303,21 @@ public final class NpcFill {
                 z += jx * sin + jz * cos;
             }
 
-            UUID template = members.get((int) Math.floorMod(hash(f.seed, i, 0), (long) members.size())).id();
             UUID clone = UUID.nameUUIDFromBytes((groupId + "/fill/" + i).getBytes(StandardCharsets.UTF_8));
             out.add(new Slot(i, x, z, template, clone, member));
         }
         return out;
+    }
+
+    /** 重みに比例して、番号を選ぶ(r は 0 以上 1 未満) */
+    private static int pick(int[] weights, long total, double r) {
+        double target = r * total;
+        double acc = 0;
+        for (int k = 0; k < weights.length; k++) {
+            acc += weights[k];
+            if (target < acc) return k;
+        }
+        return weights.length - 1;
     }
 
     /** スロットごとに決まる、0 以上 1 未満の乱数(シードと番号で固定) */
