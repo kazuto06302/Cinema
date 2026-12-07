@@ -187,7 +187,7 @@ public final class NpcGroups {
                         f.linked = gd.fill.linked;
                         f.countZ = Math.max(1, gd.fill.countZ);
                         f.radius = Math.clamp(gd.fill.radius, 0.5, 50);
-                        f.threshold = Math.clamp(gd.fill.threshold, 0, 100);
+                        f.hidden = Math.clamp(gd.fill.hidden != null ? gd.fill.hidden : 100 - gd.fill.threshold, 0, 100);
                         f.jitterX = Math.clamp(gd.fill.jitterX, 0, 20);
                         f.jitterZ = Math.clamp(gd.fill.jitterZ, 0, 20);
                         if (gd.fill.removed != null) f.removed.addAll(gd.fill.removed);
@@ -196,7 +196,6 @@ public final class NpcGroups {
                                 try {
                                     MobFill m = new MobFill();
                                     m.weight = Math.clamp(md.weight, 0, 1000);
-                                    m.threshold = Math.clamp(md.threshold, 0, 100);
                                     f.mobs.put(UUID.fromString(key), m);
                                 } catch (IllegalArgumentException ignored) {
                                     // 壊れたIDは、飛ばす
@@ -244,16 +243,15 @@ public final class NpcGroups {
                 gd.fill.linked = g.fill.linked;
                 gd.fill.countZ = g.fill.countZ;
                 gd.fill.radius = g.fill.radius;
-                gd.fill.threshold = g.fill.threshold;
+                gd.fill.hidden = g.fill.hidden;
                 gd.fill.jitterX = g.fill.jitterX;
                 gd.fill.jitterZ = g.fill.jitterZ;
                 gd.fill.removed = new ArrayList<>(g.fill.removed);
                 gd.fill.mobs = new HashMap<>();
                 g.fill.mobs.forEach((npc, m) -> {
-                    if (m.weight == 100 && m.threshold == 100) return;
+                    if (m.weight == 100) return;
                     MobData md = new MobData();
                     md.weight = m.weight;
-                    md.threshold = m.threshold;
                     gd.fill.mobs.put(npc.toString(), md);
                 });
                 data.groups.add(gd);
@@ -324,7 +322,7 @@ public final class NpcGroups {
         public boolean hollow;
         public boolean snap;
         public long seed = 1L;
-        public int threshold = 100;   // 出現のしきい値(%)
+        public int hidden;   // 非表示の割合(%)。複製のスロットのうち、何も出さない割合
         public double jitterX;        // ズレ(X)
         public double jitterZ;        // ズレ(Z)
         public final Map<UUID, MobFill> mobs = new HashMap<>();
@@ -349,6 +347,7 @@ public final class NpcGroups {
         int countZ = 5;
         double radius = 3.0;
         int threshold = 100;
+        Integer hidden;   // 新形式(なければ、古い threshold から求める)
         double jitterX;
         double jitterZ;
         Map<String, MobData> mobs = new HashMap<>();
@@ -357,13 +356,11 @@ public final class NpcGroups {
 
     /** フィルでの、mob(メンバー)ごとの設定 */
     public static final class MobFill {
-        public int weight = 100;      // 出現確率(メンバー間の比率)
-        public int threshold = 100;   // しきい値(%)
+        public int weight = 100;      // 出現確率(メンバー間の比率
     }
 
     private static class MobData {
         int weight = 100;
-        int threshold = 100;
     }
 
     public static void updateMob(UUID groupId, UUID npc, java.util.function.Consumer<MobFill> change) {

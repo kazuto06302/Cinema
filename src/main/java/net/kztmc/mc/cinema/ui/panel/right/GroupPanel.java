@@ -259,14 +259,6 @@ public final class GroupPanel {
         }
         y += sh + gap;
 
-        // 出現のしきい値(%): スロットのうち、mob が出る割合
-        labels.add(new Label(Tr.get("cinema.ui.group.fill.threshold"), cx, y, Theme.TEXT_NOTE));
-        y += lay.th() + Theme.u(2);
-        add(new ModernNumberField(cx, y, cw, sh, "", Theme.TEXT_DIM, f.threshold,
-                v -> NpcGroups.updateFill(groupId, fl -> fl.threshold = Math.clamp((int) Math.round(v), 0, 100)))
-                .framed().integer().range(0, 100).dragSpeed(0.5, 5).setDefault(100));
-        y += sh + gap;
-
         // ズレ(X・Z): この範囲で、ランダムにずらす
         labels.add(new Label(Tr.get("cinema.ui.group.fill.jitter"), cx, y, Theme.TEXT_NOTE));
         y += lay.th() + Theme.u(2);
@@ -338,7 +330,6 @@ public final class GroupPanel {
 
         mobW = cw;
         int sh = lay.sliderH();
-        int half = (cw - gap) / 2;
         int icon = lay.btnH();
         for (int i = members.size() - 1; i >= 0; i--) {
             UUID npc = members.get(i).id();
@@ -346,15 +337,20 @@ public final class GroupPanel {
             mobRows.add(new MobRow(npc, cx, y, i == members.size() - 1));
             y += icon + Theme.u(2);
 
-            add(new ModernNumberField(cx, y, half, sh, Tr.get("cinema.ui.group.fill.mob.weight"), Theme.TEXT_DIM,
+            add(new ModernNumberField(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.mob.weight"), Theme.TEXT_DIM,
                     m.weight, v -> NpcGroups.updateMob(groupId, npc, mm -> mm.weight = Math.clamp(Math.round(v), 0, 1000)))
                     .framed().integer().range(0, 1000).dragSpeed(0.5, 5).setDefault(100));
-            add(new ModernNumberField(cx + half + gap, y, cw - half - gap, sh,
-                    Tr.get("cinema.ui.group.fill.mob.threshold"), Theme.TEXT_DIM, m.threshold,
-                    v -> NpcGroups.updateMob(groupId, npc, mm -> mm.threshold = Math.clamp(Math.round(v), 0, 100)))
-                    .framed().integer().range(0, 100).dragSpeed(0.5, 5).setDefault(100));
             y += sh + gap;
         }
+
+        // いちばん下: mob 全体での、非表示の割合
+        labels.add(new Label(Tr.get("cinema.ui.group.fill.mob.hidden"), cx, y, Theme.TEXT_NOTE));
+        y += lay.th() + Theme.u(2);
+        add(new ModernNumberField(cx, y, cw, sh, "", Theme.TEXT_DIM, group.fill().hidden,
+                v -> NpcGroups.updateFill(groupId, fl -> fl.hidden = Math.clamp(Math.round(v), 0, 100)))
+                .framed().integer().range(0, 100).dragSpeed(0.5, 5).setDefault(0));
+        y += sh + gap;
+
         cards.add(new int[] {top, y});
         return y;
     }
@@ -415,6 +411,7 @@ public final class GroupPanel {
         if (group != null && group.mode() == NpcGroups.Mode.FILL && !mobRows.isEmpty()) {
             long total = 0;
             for (NpcData m : membersOf(id)) total += group.fill().mobOf(m.id()).weight;
+            double visible = 100 - group.fill().hidden;   // 非表示込み
             int icon = lay.btnH();
             for (MobRow r : mobRows) {
                 int ry = r.y() - scroll;
@@ -426,7 +423,8 @@ public final class GroupPanel {
                 String name = NpcNames.of(d) + (r.base() ? Tr.get("cinema.ui.group.fill.mob.base") : "");
                 // 実際に選ばれる割合(重みの比率)
                 String pct = total > 0
-                        ? String.format(Locale.ROOT, "%.0f%%", group.fill().mobOf(r.npc()).weight * 100.0 / total)
+                        ? String.format(Locale.ROOT, "%.0f%%",
+                        group.fill().mobOf(r.npc()).weight * visible / total)
                         : "0%";
                 int ty = ry + (icon - lay.th()) / 2;
                 int tx = r.x() + icon + lay.gap();

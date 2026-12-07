@@ -32,7 +32,7 @@ public final class NpcFill {
     private record Local(double x, double z, long cell) {}
 
     private record LayoutKey(NpcGroups.FillShape shape, double sx, double sz, int nx, int nz, double radius,
-                             boolean hollow, boolean snap, int threshold, double jx, double jz, long seed,
+                             boolean hollow, boolean snap, int hidden, double jx, double jz, long seed,
                              List<UUID> members, List<Integer> mobs, Set<Long> removed,
                              double x, double z, float yaw) {}
 
@@ -132,12 +132,10 @@ public final class NpcFill {
             List<Integer> mobs = new ArrayList<>();
             for (NpcData m : members) {
                 ids.add(m.id());
-                NpcGroups.MobFill mf = f.mobOf(m.id());
-                mobs.add(mf.weight);
-                mobs.add(mf.threshold);
+                mobs.add(f.mobOf(m.id()).weight);
             }
             LayoutKey key = new LayoutKey(f.shape, f.spacingX, f.spacingZ, f.count, f.countZ, f.radius,
-                    f.hollow, f.snap, f.threshold, f.jitterX, f.jitterZ, f.seed, ids, mobs,
+                    f.hollow, f.snap, f.hidden, f.jitterX, f.jitterZ, f.seed, ids, mobs,
                     new HashSet<>(f.removed), base.x(), base.z(), base.yRot());
             if (!key.equals(st.key)) {
                 st.key = key;
@@ -270,15 +268,12 @@ public final class NpcFill {
             if (members.get(i).dimension().equals(base.dimension())) others.add(members.get(i).id());
         }
 
-        // mob ごとの出現確率(重み)としきい値
+        // mob ごとの出現確率(重み)
         int[] weights = new int[members.size()];
-        int[] thresholds = new int[members.size()];
         long totalWeight = 0;
         for (int k = 0; k < members.size(); k++) {
-            NpcGroups.MobFill mf = f.mobOf(members.get(k).id());
-            weights[k] = mf.weight;
-            thresholds[k] = mf.threshold;
-            totalWeight += mf.weight;
+            weights[k] = f.mobOf(members.get(k).id()).weight;
+            totalWeight += weights[k];
         }
 
         List<Slot> out = new ArrayList<>();
@@ -300,14 +295,13 @@ public final class NpcFill {
             UUID member = !baseSpot && next < others.size() ? others.get(next++) : null;
             UUID template;
             if (member != null) {
-                template = member;   // 本物のNPCは、確率・しきい値・削除に関係なく、必ず出る
+                template = member;   // 本物のNPCは、非表示・削除に関係なく、必ず出る
             } else {
                 if (f.removed.contains(p.cell())) continue;   // 個別に削除したクローン
-                if (rand01(f.seed, i, 2) * 100.0 >= f.threshold) continue;
+                // 非表示の割合(mob 全体): この割合のスロットは、何も出さない
+                if (rand01(f.seed, i, 2) * 100.0 >= 100 - f.hidden) continue;
                 if (totalWeight <= 0) continue;
-                int k = pick(weights, totalWeight, rand01(f.seed, i, 0));
-                if (rand01(f.seed, i, 5) * 100.0 >= thresholds[k]) continue;
-                template = members.get(k).id();
+                template = members.get(pick(weights, totalWeight, rand01(f.seed, i, 0))).id();
             }
 
             if (f.jitterX > 0 || f.jitterZ > 0) {
