@@ -101,27 +101,30 @@ public class DockButton extends AbstractWidget {
 
     /** 地球(ワールド設定): 丸い輪郭と、赤道・子午線 */
     public static final Icon WORLD = (g, x, y, s, c) -> {
-        int r = Math.max(3, s / 4);
-        int t = Math.max(1, s / 14);
+        int r = Math.min(Math.max(3, s / 4) + 1, Math.max(1, (s - 2) / 2));
         int cx = x + s / 2;
         int cy = y + s / 2;
+
         for (int dy = -r; dy <= r; dy++) {
             int half = (int) Math.round(Math.sqrt((double) r * r - (double) dy * dy));
-            for (int dx = -half; dx <= half; dx++) {
-                boolean outline = Math.abs(dx) >= half - t + 1 || Math.abs(dy) >= r - t + 1;
-                boolean equator = Math.abs(dy) <= t - 1;
-                boolean latitude = Math.abs(Math.abs(dy) - r * 0.5f) <= t - 1;
-                float innerMeridian = half * 0.52f;
-                float outerMeridian = half * 0.82f;
-                float centerMeridian = dy * 0.24f;
-                float lineRadius = Math.max(0.5f, t - 1);
-                boolean meridian = Math.abs(dx - centerMeridian) <= lineRadius
-                        || Math.abs(Math.abs(dx) - innerMeridian) <= lineRadius
-                        || Math.abs(Math.abs(dx) - outerMeridian) <= lineRadius;
-                if (outline || equator || latitude || meridian) {
-                    g.fill(cx + dx, cy + dy, cx + dx + 1, cy + dy + 1, c);
-                }
-            }
+            int row = cy + dy;
+
+            // Circular outline and the central meridian.
+            g.fill(cx - half, row, cx - half + 1, row + 1, c);
+            g.fill(cx + half, row, cx + half + 1, row + 1, c);
+            g.fill(cx, row, cx + 1, row + 1, c);
+
+            // Equator.
+            if (dy == 0) g.fill(cx - half, row, cx + half + 1, row + 1, c);
+        }
+
+        // Shallow curved latitude lines, matching the globe shape in the reference.
+        int latitudeWidth = Math.max(2, Math.round(r * 0.78f));
+        for (int dx = -latitudeWidth; dx <= latitudeWidth; dx++) {
+            float position = dx / (float) latitudeWidth;
+            int latitudeOffset = Math.round(r * (0.32f + 0.30f * position * position));
+            g.fill(cx + dx, cy - latitudeOffset, cx + dx + 1, cy - latitudeOffset + 1, c);
+            g.fill(cx + dx, cy + latitudeOffset, cx + dx + 1, cy + latitudeOffset + 1, c);
         }
     };
 
