@@ -473,4 +473,9 @@ public final class NpcFill {
         z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
         return z ^ (z >>> 31);
     }
+
+    /** 2体目以降で、位置をスロットが決めているNPCか(位置の欄を無効にする) */
+    public static boolean isArranged(UUID npc) {
+        return ARRANGED.containsKey(npc);
+    }
 }

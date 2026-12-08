@@ -122,7 +122,7 @@ public final class RightGizmo {
 
     /** カーソルが世界の上にあるとき、毎フレーム呼ぶ(矢印を光らせる) */
     public void hover(double mx, double my, boolean overWorld) {
-        if (!ready()) {
+        if (!ready() || moveLocked()) {
             PartAxes.hovered = -1;
             return;
         }
@@ -131,7 +131,7 @@ public final class RightGizmo {
 
     /** 押した: 軸を掴めたら true */
     public boolean press(double mx, double my) {
-        return ready() && PartGizmo.press(path(), mx, my);
+        return ready() && !moveLocked() && PartGizmo.press(path(), mx, my);
     }
 
     public boolean dragging() {
@@ -147,6 +147,12 @@ public final class RightGizmo {
     public void release() {
         PartGizmo.release();
         owner.refresh();
+    }
+
+    /** 全体の移動のモードで、位置がグループに決められているNPCか */
+    private boolean moveLocked() {
+        return owner.isBodyTab() && PartGizmo.mode == PartGizmo.Mode.MOVE
+                && NpcManager.isPositionLocked(owner.npcId());
     }
 
     /** ドラッグ中、カーソルの近くに、いまの値を出す */

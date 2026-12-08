@@ -141,6 +141,7 @@
   "cinema.ui.group.fill.mob.hidden": "Hidden rate (all mobs, %%)",
   "cinema.ui.group.fill.mob.base": " (base)",
   "cinema.ui.group.fill.clone.hint": "Click a clone in the world to select",
+  "cinema.ui.right.transform.position.fill": "Position (follows the fill slot)",
   "cinema.ui.group.fill.clone.delete": "Delete selected clone",
   "cinema.ui.group.fill.clone.restore": "Restore deleted clones (%s)",
   "cinema.ui.group.fill.clone.selected": "Clone selected",

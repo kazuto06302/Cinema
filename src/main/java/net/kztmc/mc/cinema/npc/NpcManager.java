@@ -380,6 +380,11 @@ public final class NpcManager {
         return false;
     }
 
+    /** 位置を、グループ(Ride の土台・Fill のスロット)が決めているNPCか */
+    public static boolean isPositionLocked(UUID id) {
+        return NpcRides.isRider(id) || NpcFill.isArranged(id);
+    }
+
     public static void registerState(net.minecraft.client.renderer.entity.state.EntityRenderState state) {
         NPC_STATES.add(state);
     }
@@ -397,6 +402,7 @@ public final class NpcManager {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (NpcRides.isRider(id)) return;
+        if (isPositionLocked(id)) return;
         if (p == null || mc.level == null) return;
         String dimension = mc.level.dimension().identifier().toString();
         get(id).ifPresent(cur -> replace(cur.withDimension(dimension)
