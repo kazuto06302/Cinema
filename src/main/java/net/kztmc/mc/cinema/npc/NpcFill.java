@@ -60,6 +60,7 @@ public final class NpcFill {
     private static UUID selectedGroup;
     private static Long selectedCell;
     private static Entity selectedEntity;
+    private static UUID selectedMember;   // 選んでいる本物のNPC(2体目以降)
 
     /** 複製(と、その当たり判定の部位)か。NpcManager#isNpc が使う */
     public static boolean owns(Entity e) {
@@ -102,6 +103,7 @@ public final class NpcFill {
         selectedGroup = null;
         selectedCell = null;
         selectedEntity = null;
+        selectedMember = null;
     }
 
     // ================= 毎tick =================
@@ -150,18 +152,23 @@ public final class NpcFill {
             for (Clone c : en.getValue().clones.values()) remove(c);
             it.remove();
         }
-        // 選んでいるクローンの、実体(描画の輪郭用)
+        // 選んでいるクローン・本物のNPCの、実体(描画の輪郭用)
         selectedEntity = null;
-        if (selectedGroup != null && selectedCell != null) {
-            State sel = STATES.get(selectedGroup);
-            if (sel != null) {
-                for (Clone c : sel.clones.values()) {
-                    if (c.slot.cell() == selectedCell && c.entity != null) selectedEntity = c.entity;
+        if (selectedGroup != null) {
+            if (selectedMember != null) {
+                selectedEntity = NpcManager.entityOf(selectedMember);
+            } else if (selectedCell != null) {
+                State sel = STATES.get(selectedGroup);
+                if (sel != null) {
+                    for (Clone c : sel.clones.values()) {
+                        if (c.slot.cell() == selectedCell && c.entity != null) selectedEntity = c.entity;
+                    }
                 }
             }
-            if (selectedEntity == null) {   // 消えた(しきい値などで、出なくなった)
+            if (selectedEntity == null) {   // 消えた(削除・しきい値などで)
                 selectedGroup = null;
                 selectedCell = null;
+                selectedMember = null;
             }
         }
         // 2体目以降の位置が変わった(または、並びから外れた)NPCに、反映し直す
@@ -327,18 +334,20 @@ public final class NpcFill {
         }
         return weights.length - 1;
     }
-
-    /** 視線(from から dir)の先の、いちばん近いクローンを選ぶ。当たらなければ、選択を外して false */
     public static boolean pick(UUID groupId, Vec3 from, Vec3 dir) {
         selectedGroup = null;
         selectedCell = null;
+        selectedMember = null;
         selectedEntity = null;
         State st = STATES.get(groupId);
         if (st == null) return false;
 
         Vec3 to = from.add(dir.scale(128.0));
         double best = Double.MAX_VALUE;
-        Clone hit = null;
+        Clone hitClone = null;
+        UUID hitMember = null;
+        Entity hitEntity = null;
+
         for (Clone c : st.clones.values()) {
             if (c.entity == null) continue;
             Optional<Vec3> r = c.entity.getBoundingBox().inflate(0.1).clip(from, to);
@@ -346,18 +355,41 @@ public final class NpcFill {
             double d = from.distanceToSqr(r.get());
             if (d < best) {
                 best = d;
-                hit = c;
+                hitClone = c;
+                hitMember = null;
+                hitEntity = c.entity;
             }
         }
-        if (hit == null) return false;
+        for (Slot s : st.slots) {   // 本物のNPC(2体目以降)
+            if (s.memberId() == null) continue;
+            Entity e = NpcManager.entityOf(s.memberId());
+            if (e == null) continue;
+            Optional<Vec3> r = e.getBoundingBox().inflate(0.1).clip(from, to);
+            if (r.isEmpty()) continue;
+            double d = from.distanceToSqr(r.get());
+            if (d < best) {
+                best = d;
+                hitClone = null;
+                hitMember = s.memberId();
+                hitEntity = e;
+            }
+        }
+
+        if (hitEntity == null) return false;
         selectedGroup = groupId;
-        selectedCell = hit.slot.cell();
-        selectedEntity = hit.entity;
+        if (hitClone != null) selectedCell = hitClone.slot.cell();
+        else selectedMember = hitMember;
+        selectedEntity = hitEntity;
         return true;
     }
 
     public static boolean hasSelection(UUID groupId) {
-        return groupId != null && groupId.equals(selectedGroup) && selectedCell != null;
+        return groupId != null && groupId.equals(selectedGroup) && (selectedCell != null || selectedMember != null);
+    }
+
+    /** 選んでいるのが本物のNPC(2体目以降)なら、そのID。クローンなら null(削除は、確認ダイアログを通す) */
+    public static UUID selectedMember() {
+        return selectedMember;
     }
 
     /** 選んでいるクローンの輪郭を出すか(編集中の、選んでいるグループのものだけ) */
