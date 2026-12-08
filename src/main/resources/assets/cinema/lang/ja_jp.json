@@ -100,8 +100,8 @@
   "cinema.ui.group.fill.mob.base": "(基準)",
   "cinema.ui.group.fill.clone.hint": "ワールドのクローンをクリックで選択",
   "cinema.ui.right.transform.position.fill": "位置(フィル中は、スロットに合わせます)",
-  "cinema.ui.group.fill.clone.delete": "選択したクローンを削除",
-  "cinema.ui.group.fill.clone.restore": "削除したクローンを戻す(%s)",
+  "cinema.ui.group.fill.clone.delete": "選択したmobを削除",
+  "cinema.ui.group.fill.clone.restore": "削除したmobを戻す(%s)",
   "cinema.ui.group.fill.clone.selected": "クローン選択中",
 
   "cinema.ui.parts.rotation": "全体の回転",

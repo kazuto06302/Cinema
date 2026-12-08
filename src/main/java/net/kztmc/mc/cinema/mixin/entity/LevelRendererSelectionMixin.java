@@ -163,8 +163,10 @@ public abstract class LevelRendererSelectionMixin {
     @Inject(method = "blitEntityOutline", at = @At("TAIL"))
     private void cinema$blit(CallbackInfo ci) {
         if (cinema$active && cinema$target != null) {
-            cinema$target.blitAndBlendToTexture(gameRenderer.mainRenderTarget().getColorTextureView(),
-                    gameRenderer.mainRenderTarget().getDepthTextureView());
+            cinema$target.blitAndBlendToTexture(
+                    gameRenderer.mainRenderTarget().getColorTextureView(),
+                    gameRenderer.mainRenderTarget().getDepthTextureView()
+            );
         }
     }
 

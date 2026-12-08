@@ -26,7 +26,8 @@ public final class NpcFill {
     public static final RenderStateDataKey<Boolean> HIDDEN_KEY = RenderStateDataKey.create(() -> "cinema:fill_hidden");
 
     /** memberId が null でなければ、そのスロットには、本物のNPC(2体目以降)が入る。null なら複製 */
-    private record Slot(int index, long cell, double x, double z, UUID templateId, UUID cloneId, UUID memberId) {}
+    private record Slot(int index, long cell, double x, double z, UUID templateId, UUID cloneId, UUID memberId,
+                        boolean removed) {}
 
     /** 形の中の位置。cell は、数を変えても変わらない番号(線: i / 四角: 行<<32 | i / 円: 輪<<32 | i、中心は -1) */
     private record Local(double x, double z, long cell) {}
@@ -56,6 +57,7 @@ public final class NpcFill {
     private static final Set<Entity> OWNED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final Map<Entity, UUID> HIDDEN = Collections.synchronizedMap(new IdentityHashMap<>());
     private static final Map<UUID, double[]> ARRANGED = new HashMap<>();   // 2体目以降 → { x, y, z }
+    private static final Set<Entity> REMOVED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
 
     private static UUID selectedGroup;
     private static Long selectedCell;
@@ -78,7 +80,7 @@ public final class NpcFill {
     }
 
     public static void markHidden(Entity e, EntityRenderState state) {
-        if (HIDDEN.containsKey(e)) state.setData(HIDDEN_KEY, Boolean.TRUE);
+        if (HIDDEN.containsKey(e) || REMOVED.contains(e)) state.setData(HIDDEN_KEY, Boolean.TRUE);
     }
 
     /** 2体目以降の本物のNPCには、スロットの位置をかぶせる(保存の定義は、そのまま)。NpcManager#applyState の先頭から呼ぶ */
@@ -98,6 +100,7 @@ public final class NpcFill {
         STATES.clear();
         OWNED.clear();
         HIDDEN.clear();
+        REMOVED.clear();
         ARRANGED.clear();
         NpcTexts.clearAliases();
         selectedGroup = null;
@@ -113,6 +116,7 @@ public final class NpcFill {
         Set<UUID> alive = new HashSet<>();
         Map<UUID, double[]> arranged = new HashMap<>();
         HIDDEN.clear();
+        REMOVED.clear();
 
         for (NpcGroups.Group g : NpcGroups.groups()) {
             if (g.mode() != NpcGroups.Mode.FILL) continue;
@@ -203,8 +207,15 @@ public final class NpcFill {
 
         Set<UUID> wanted = new HashSet<>();
         for (Slot s : st.slots) {
-            if (s.memberId() != null) {   // 本物のNPC: 位置だけ決める
+            if (s.memberId() != null) {   // 本物のNPC: 位置を決める。削除した位置では、描かない
                 arranged.put(s.memberId(), new double[] {s.x(), base.y(), s.z()});
+                if (s.removed()) {
+                    Entity me = NpcManager.entityOf(s.memberId());
+                    if (me != null) {
+                        REMOVED.add(me);
+                        REMOVED.addAll(Arrays.asList(EntityIds.subEntities(me)));
+                    }
+                }
                 continue;
             }
             wanted.add(s.cloneId());
@@ -300,12 +311,12 @@ public final class NpcFill {
             }
 
             UUID member = !baseSpot && next < others.size() ? others.get(next++) : null;
+            boolean gone = f.removed.contains(p.cell());   // 個別に削除した位置
             UUID template;
             if (member != null) {
-                template = member;   // 本物のNPCは、非表示・削除に関係なく、必ず出る
+                template = member;   // 本物のNPCは、確率・非表示に関係なく出る。削除した位置では、描かないだけ
             } else {
-                if (f.removed.contains(p.cell())) continue;   // 個別に削除したクローン
-                // 非表示の割合(mob 全体): この割合のスロットは、何も出さない
+                if (gone) continue;
                 if (rand01(f.seed, i, 2) * 100.0 >= 100 - f.hidden) continue;
                 if (totalWeight <= 0) continue;
                 template = members.get(pick(weights, totalWeight, rand01(f.seed, i, 0))).id();
@@ -319,7 +330,7 @@ public final class NpcFill {
             }
 
             UUID clone = UUID.nameUUIDFromBytes((groupId + "/fill/" + i).getBytes(StandardCharsets.UTF_8));
-            out.add(new Slot(i, p.cell(), x, z, template, clone, member));
+            out.add(new Slot(i, p.cell(), x, z, template, clone, member, member != null && gone));
         }
         return out;
     }
@@ -344,9 +355,9 @@ public final class NpcFill {
 
         Vec3 to = from.add(dir.scale(128.0));
         double best = Double.MAX_VALUE;
-        Clone hitClone = null;
-        UUID hitMember = null;
         Entity hitEntity = null;
+        Long hitCell = null;
+        UUID hitMember = null;
 
         for (Clone c : st.clones.values()) {
             if (c.entity == null) continue;
@@ -355,13 +366,13 @@ public final class NpcFill {
             double d = from.distanceToSqr(r.get());
             if (d < best) {
                 best = d;
-                hitClone = c;
-                hitMember = null;
                 hitEntity = c.entity;
+                hitCell = c.slot.cell();
+                hitMember = null;
             }
         }
-        for (Slot s : st.slots) {   // 本物のNPC(2体目以降)
-            if (s.memberId() == null) continue;
+        for (Slot s : st.slots) {   // 本物のNPC(2体目以降)。削除済みの位置は、選べない
+            if (s.memberId() == null || s.removed()) continue;
             Entity e = NpcManager.entityOf(s.memberId());
             if (e == null) continue;
             Optional<Vec3> r = e.getBoundingBox().inflate(0.1).clip(from, to);
@@ -369,16 +380,16 @@ public final class NpcFill {
             double d = from.distanceToSqr(r.get());
             if (d < best) {
                 best = d;
-                hitClone = null;
-                hitMember = s.memberId();
                 hitEntity = e;
+                hitCell = s.cell();
+                hitMember = s.memberId();
             }
         }
 
         if (hitEntity == null) return false;
         selectedGroup = groupId;
-        if (hitClone != null) selectedCell = hitClone.slot.cell();
-        else selectedMember = hitMember;
+        selectedCell = hitCell;
+        selectedMember = hitMember;
         selectedEntity = hitEntity;
         return true;
     }
@@ -405,6 +416,7 @@ public final class NpcFill {
         selectedGroup = null;
         selectedCell = null;
         selectedEntity = null;
+        selectedMember = null;
         NpcGroups.updateFill(group, f -> f.removed.add(cell));
         return true;
     }

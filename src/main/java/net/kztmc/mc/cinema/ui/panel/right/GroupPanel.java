@@ -299,10 +299,8 @@ public final class GroupPanel {
         y += lay.th() + Theme.u(2);
         add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.clone.delete"),
                 ModernButton.Style.DANGER, () -> {
-            UUID member = NpcFill.selectedMember();
-            if (member != null) host.confirmDelete(member);   // 本物のNPC: 確認のあと、削除
-            else if (NpcFill.deleteSelected()) host.refresh();
-            else UiSounds.deny();                              // 選んでいない
+            if (NpcFill.deleteSelected()) host.refresh();   // クローンも本物のNPCも、その位置を削除済みにする
+            else UiSounds.deny();                           // 選んでいない
         }));
         y += lay.btnH() + gap;
         add(new ModernButton(cx, y, cw, lay.btnH(),
