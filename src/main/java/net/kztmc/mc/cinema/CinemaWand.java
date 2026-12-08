@@ -45,7 +45,7 @@ public final class CinemaWand {
     private static final Identifier EARLY = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "wand");
 
     public static void init() {
-        UseItemCallback.EVENT.register((player, level, hand) -> handle(player, level, hand));
+        UseItemCallback.EVENT.register(CinemaWand::handle);
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> handle(player, level, hand));
         UseEntityCallback.EVENT.addPhaseOrdering(EARLY, Event.DEFAULT_PHASE);
         UseEntityCallback.EVENT.register(EARLY, (player, level, hand, entity, hit) -> handle(player, level, hand));

@@ -2,7 +2,6 @@
 ・影/ライト
 ・空の色
 ・エクスポート
-・グループ
 ・json
 ・ヒント
 ・インフォメーション
@@ -10,7 +9,6 @@
 ・データ収集
 ・雲
 ・翻訳
-・マント
 ・GUIの整頓
 ・カメラ
 ・import group
@@ -18,9 +16,3 @@
 ・色彩
 ・fill
 ・glow/fogの色
-
-transform
-appearance
-animation
-equipment
-entity options
