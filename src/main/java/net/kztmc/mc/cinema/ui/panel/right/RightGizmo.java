@@ -159,4 +159,9 @@ public final class RightGizmo {
     public void overlay(GuiGraphicsExtractor g, int mx, int my) {
         PartGizmo.drawOverlay(g, owner.font(), mx, my);
     }
+
+    /** Draw the world-space axes in the Cinema GUI layer, clipped to the scene area. */
+    public void drawAxes(GuiGraphicsExtractor g, int clipRight, int screenHeight) {
+        if (ready()) PartGizmo.drawAxes(g, path(), clipRight, screenHeight);
+    }
 }

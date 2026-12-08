@@ -686,6 +686,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (hasGroup) groupPanel.extractBackground(g);
         modeBar.extractBackground(g);
         if (hasTuner) tuner.extractBackground(g);
+        if (hasRight) right.gizmo().drawAxes(g, layout.rightX(), this.height);
         super.extractRenderState(g, mx, my, delta);
         if (hasWorld) world.scroll().extractScrollItems(g, mx, my, delta);
 

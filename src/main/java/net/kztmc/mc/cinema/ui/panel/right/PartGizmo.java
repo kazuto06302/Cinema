@@ -48,6 +48,37 @@ public final class PartGizmo {
         return axis >= 0;
     }
 
+    /** Draw the editor axes as stable GUI lines, outside the shader pack's world composite. */
+    public static void drawAxes(GuiGraphicsExtractor g, String path, int clipRight, int screenHeight) {
+        if (!PartAxes.hasData(path)) return;
+        double[] origin = ViewProjection.toScreen(PartAxes.origin());
+        if (origin == null) return;
+
+        g.enableScissor(0, 0, clipRight, screenHeight);
+        g.nextStratum();
+        for (int i = 0; i < 3; i++) {
+            double[] tip = ViewProjection.toScreen(PartAxes.tip(i));
+            if (tip == null) continue;
+            int color = PartAxes.hovered == i ? 0xFFFFFFFF : PartAxes.color(i);
+            int width = Theme.u(PartAxes.hovered == i ? 2 : 1);
+            drawLine(g, origin[0], origin[1], tip[0], tip[1], color, Math.max(1, width));
+        }
+        g.disableScissor();
+    }
+
+    private static void drawLine(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1,
+                                 int color, int width) {
+        double dx = x1 - x0;
+        double dy = y1 - y0;
+        double length = Math.hypot(dx, dy);
+        if (length < 1) return;
+        g.pose().pushMatrix();
+        g.pose().translate((float) x0, (float) y0);
+        g.pose().rotate((float) Math.atan2(dy, dx));
+        g.fill(0, -width / 2, (int) Math.ceil(length), Math.max(1, width - width / 2), color);
+        g.pose().popMatrix();
+    }
+
     // マウスの位置に、いちばん近い軸(掴める距離にあるもの)。なければ -1
     public static int pick(String path, double mx, double my) {
         if (!PartAxes.hasData(path)) return -1;

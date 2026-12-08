@@ -12,6 +12,13 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BlendEquation;
+import com.mojang.renderpearl.api.pipeline.BlendFactor;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.BlendOp;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -25,11 +32,14 @@ import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.PostChain;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.ShaderManager;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
@@ -58,6 +68,7 @@ public abstract class LevelRendererSelectionMixin {
     @Shadow @Final private ShaderManager shaderManager;
 
     @Unique private RenderTarget cinema$target;
+    @Unique private RenderPipeline cinema$compositePipeline;
     @Unique private SubmitNodeStorage cinema$storage;
     @Unique private boolean cinema$active;
 
@@ -163,11 +174,36 @@ public abstract class LevelRendererSelectionMixin {
     @Inject(method = "blitEntityOutline", at = @At("TAIL"))
     private void cinema$blit(CallbackInfo ci) {
         if (cinema$active && cinema$target != null) {
-            cinema$target.blitAndBlendToTexture(
-                    gameRenderer.mainRenderTarget().getColorTextureView(),
-                    gameRenderer.mainRenderTarget().getDepthTextureView()
-            );
+            RenderTarget main = gameRenderer.mainRenderTarget();
+            try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder()
+                    .createRenderPass(() -> "Cinema Selection Composite", main.getColorTextureView(),
+                            Optional.empty(), null, OptionalDouble.empty())) {
+                renderPass.setPipeline(RenderSystem.getCompiledPipeline(cinema$compositePipeline()));
+                renderPass.setUniform("InSampler", cinema$target.getColorTextureView(),
+                        RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
+                renderPass.draw(3, 1, 0, 0);
+            }
         }
+    }
+
+    @Unique
+    private RenderPipeline cinema$compositePipeline() {
+        if (cinema$compositePipeline == null) {
+            cinema$compositePipeline = RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
+                    .withLocation(Identifier.fromNamespaceAndPath("cinema", "pipeline/selection_outline_composite"))
+                    .withVertexShader("core/screenquad")
+                    .withFragmentShader("core/blit_screen")
+                    .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+                    .withColorTargetState(new ColorTargetState(
+                            java.util.Optional.of(new BlendFunction(
+                                    new BlendEquation(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendOp.ADD),
+                                    new BlendEquation(BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendOp.ADD))),
+                            GpuFormat.RGBA8_UNORM,
+                            ColorTargetState.WRITE_ALL))
+                    .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                    .build();
+        }
+        return cinema$compositePipeline;
     }
 
     @Inject(method = "resize", at = @At("TAIL"))

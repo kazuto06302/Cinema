@@ -4,7 +4,6 @@ import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -57,17 +56,15 @@ public final class PartAxes {
         return perBlock[axis].scale(1.0 / 16.0);
     }
 
-    // 1フレームに1回、Gizmos の収集の中で呼ぶ。パーツを選んでいて、最近の値があれば、3本の矢印を描く
+    // 1フレームに1回、描画の収集で呼ぶ。パーツを選んでいるときの軸データを更新する
     public static void emit() {
         String selected = PartGlow.axisTarget();
         if (selected == null) return;
         if (PartGlow.BODY.equals(selected)) storeBody();   // 全体は、描画を待たずに、毎フレームここで決める
-        if (!hasData(selected)) return;
-        for (int i = 0; i < 3; i++) {
-            boolean hot = hovered == i;
-            int color = hot ? 0xFFFFFFFF & (COLORS[i] | 0x00606060) : COLORS[i];
-            Gizmos.line(origin, tip(i), color, hot ? 8.0f : 4.0f).setAlwaysOnTop();
-        }
+    }
+
+    public static int color(int axis) {
+        return COLORS[axis];
     }
 
     // 選択中のNPCの、当たり判定の中心に、ワールドの軸の向きで置く(画面を閉じたら、出さない)
