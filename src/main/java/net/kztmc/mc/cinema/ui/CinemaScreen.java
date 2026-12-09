@@ -1,9 +1,6 @@
 package net.kztmc.mc.cinema.ui;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.npc.NpcData;
@@ -655,8 +652,16 @@ public class CinemaScreen extends Screen implements PanelHost {
             int mid = this.width / 2;
             int fromLeft = -(layout.leftX() + layout.leftW());
             int fromRight = this.width - layout.rightX();
+            List<AbstractWidget> barHidden = new ArrayList<>();
+            for (AbstractWidget widget : modeBarWidgets) {   // 中央付近にあり、背景なしで映り込むため
+                if (widget.visible) {
+                    widget.visible = false;
+                    barHidden.add(widget);
+                }
+            }
             extractSide(g, 0, mid, Math.round(fromLeft * (1f - slide)), true, delta);
             extractSide(g, mid, this.width, Math.round(fromRight * (1f - slide)), false, delta);
+            for (AbstractWidget widget : barHidden) widget.visible = true;
             return;
         }
 
@@ -765,6 +770,22 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     /** スライド中の描画: 画面の半分だけを、dx ずらして描く(はみ出しは切り取る) */
     private void extractSide(GuiGraphicsExtractor g, int x0, int x1, int dx, boolean leftSide, float delta) {
+        // この側に属さない部品は、描かない(ずらした先で、画面の反対側に、背景なしで映り込むため)
+        Set<AbstractWidget> leftOwned = Collections.newSetFromMap(new IdentityHashMap<>());
+        leftOwned.addAll(leftWidgets);
+        leftOwned.addAll(partsWidgets);
+        leftOwned.addAll(dock);
+        if (minimize != null) leftOwned.add(minimize);
+
+        List<AbstractWidget> hidden = new ArrayList<>();
+        for (GuiEventListener child : children()) {
+            if (!(child instanceof AbstractWidget w) || !w.visible) continue;
+            if (leftOwned.contains(w) != leftSide) {
+                w.visible = false;
+                hidden.add(w);
+            }
+        }
+
         g.enableScissor(x0, 0, x1, this.height);   // 切り取りの範囲は、ずらす前の座標で決める
         g.pose().pushMatrix();
         g.pose().translate(dx, 0);
@@ -776,9 +797,11 @@ public class CinemaScreen extends Screen implements PanelHost {
             if (hasGroup) groupPanel.extractBackground(g);
         }
         super.extractRenderState(g, -1, -1, delta);   // 動いている間は、ホバーの表示を止める
-        if (hasWorld) world.scroll().extractScrollItems(g, -1, -1, delta);
+        if (!leftSide && hasWorld) world.scroll().extractScrollItems(g, -1, -1, delta);   // 右の側だけ
         g.pose().popMatrix();
         g.disableScissor();
+
+        for (AbstractWidget w : hidden) w.visible = true;
     }
 
 
