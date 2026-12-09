@@ -190,6 +190,9 @@ public final class NpcGroups {
                         f.hidden = Math.clamp(gd.fill.hidden != null ? gd.fill.hidden : 100 - gd.fill.threshold, 0, 100);
                         f.jitterX = Math.clamp(gd.fill.jitterX, 0, 20);
                         f.jitterZ = Math.clamp(gd.fill.jitterZ, 0, 20);
+                        f.lookAt = gd.fill.lookAt;
+                        f.lookX = Math.clamp(gd.fill.lookX, -3.0E7, 3.0E7);
+                        f.lookZ = Math.clamp(gd.fill.lookZ, -3.0E7, 3.0E7);
                         if (gd.fill.removed != null) f.removed.addAll(gd.fill.removed);
                         if (gd.fill.mobs != null) {
                             gd.fill.mobs.forEach((key, md) -> {
@@ -247,6 +250,9 @@ public final class NpcGroups {
                 gd.fill.jitterX = g.fill.jitterX;
                 gd.fill.jitterZ = g.fill.jitterZ;
                 gd.fill.removed = new ArrayList<>(g.fill.removed);
+                gd.fill.lookAt = g.fill.lookAt;
+                gd.fill.lookX = g.fill.lookX;
+                gd.fill.lookZ = g.fill.lookZ;
                 gd.fill.mobs = new HashMap<>();
                 g.fill.mobs.forEach((npc, m) -> {
                     if (m.weight == 100) return;
@@ -332,6 +338,9 @@ public final class NpcGroups {
             return m != null ? m : new MobFill();
         }
         public final java.util.Set<Long> removed = new java.util.HashSet<>();   // 個別に削除したクローンの位置(cell)
+        public boolean lookAt;      // 一点を向く
+        public double lookX;        // 注視点
+        public double lookZ;
     }
 
     private static class FillData {
@@ -352,6 +361,9 @@ public final class NpcGroups {
         double jitterZ;
         Map<String, MobData> mobs = new HashMap<>();
         List<Long> removed = new ArrayList<>();
+        boolean lookAt;
+        double lookX;
+        double lookZ;
     }
 
     /** フィルでの、mob(メンバー)ごとの設定 */

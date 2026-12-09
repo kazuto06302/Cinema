@@ -145,6 +145,9 @@
   "cinema.ui.group.fill.clone.delete": "Delete selected mob (hide its spot)",
   "cinema.ui.group.fill.clone.restore": "Restore deleted mobs (%s)",
   "cinema.ui.group.fill.clone.selected": "Clone selected",
+  "cinema.ui.group.fill.look": "Look at a point",
+  "cinema.ui.group.fill.look.point": "Look-at point (X / Z)",
+  "cinema.ui.group.fill.look.me": "Look at myself",
 
   "cinema.entity.armadillo.state.label": "State",
   "cinema.entity.armadillo.state.value_0": "Normal",

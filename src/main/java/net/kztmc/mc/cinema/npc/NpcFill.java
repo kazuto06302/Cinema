@@ -86,7 +86,13 @@ public final class NpcFill {
     /** 2体目以降の本物のNPCには、スロットの位置をかぶせる(保存の定義は、そのまま)。NpcManager#applyState の先頭から呼ぶ */
     static NpcData arrange(NpcData d) {
         double[] p = ARRANGED.get(d.id());
-        return p == null ? d : d.withCoords(p[0], p[1], p[2]);
+        if (p == null) return d;
+        NpcData out = d.withCoords(p[0], p[1], p[2]);
+        if (!Double.isNaN(p[3])) {   // 一点を向く(保存の向きは、書き換えない)
+            float yaw = (float) p[3];
+            out = out.withTransform(p[0], p[1], p[2], yaw, d.xRot(), yaw, yaw);
+        }
+        return out;
     }
 
     /** 配置するスロットの数(右パネルの表示用) */
@@ -147,7 +153,7 @@ public final class NpcFill {
                 st.key = key;
                 st.slots = layout(g.id(), f, members, base);
             }
-            sync(level, st, members, base, dim, arranged);
+            sync(level, st, members, base, dim, arranged, f);
         }
 
         for (Iterator<Map.Entry<UUID, State>> it = STATES.entrySet().iterator(); it.hasNext(); ) {
@@ -201,14 +207,16 @@ public final class NpcFill {
     // ================= 複製の出し入れ =================
 
     private static void sync(ClientLevel level, State st, List<NpcData> members, NpcData base, String dim,
-                             Map<UUID, double[]> arranged) {
+                             Map<UUID, double[]> arranged, NpcGroups.Fill f) {
         Map<UUID, NpcData> byId = new HashMap<>();
         for (NpcData m : members) byId.put(m.id(), m);
 
         Set<UUID> wanted = new HashSet<>();
         for (Slot s : st.slots) {
             if (s.memberId() != null) {   // 本物のNPC: 位置を決める。削除した位置では、描かない
-                arranged.put(s.memberId(), new double[] {s.x(), base.y(), s.z()});
+                Float lookYaw = lookYaw(f, s.x(), s.z());
+                arranged.put(s.memberId(), new double[] {s.x(), base.y(), s.z(),
+                        lookYaw == null ? Double.NaN : lookYaw});
                 if (s.removed()) {
                     Entity me = NpcManager.entityOf(s.memberId());
                     if (me != null) {
@@ -221,7 +229,7 @@ public final class NpcFill {
             wanted.add(s.cloneId());
             NpcData tpl = byId.get(s.templateId());
             if (tpl == null) continue;
-            NpcData def = defOf(tpl, base.y(), s, dim);
+            NpcData def = defOf(tpl, base.y(), s, dim, lookYaw(f, s.x(), s.z()));
 
             Clone c = st.clones.get(s.cloneId());
             if (c != null && (!c.slot.templateId().equals(s.templateId()) || c.entity.isRemoved())) {
@@ -267,10 +275,23 @@ public final class NpcFill {
         c.entity = null;
     }
 
-    /** 位置だけ、スロットのもの。向きなどは、元のNPC固有 */
-    private static NpcData defOf(NpcData tpl, double y, Slot s, String dim) {
+    /** 位置だけ、スロットのもの。向きは、一点を向くときだけ、注視点のほう。それ以外は、元のNPC固有 */
+    private static NpcData defOf(NpcData tpl, double y, Slot s, String dim, Float yaw) {
+        float rot = yaw != null ? yaw : tpl.yRot();
+        float head = yaw != null ? yaw : tpl.headYRot();
+        float body = yaw != null ? yaw : tpl.bodyYRot();
         return tpl.withId(s.cloneId()).withDimension(dim)
-                .withTransform(s.x(), y, s.z(), tpl.yRot(), tpl.xRot(), tpl.headYRot(), tpl.bodyYRot());
+                .withTransform(s.x(), y, s.z(), rot, tpl.xRot(), head, body);
+    }
+
+    /** (x, z) から注視点を見たときの、横の向き。一点を向かない・注視点と同じ位置なら null */
+    private static Float lookYaw(NpcGroups.Fill f, double x, double z) {
+        if (!f.lookAt) return null;
+        double dx = f.lookX - x;
+        double dz = f.lookZ - z;
+        if (dx * dx + dz * dz < 1.0E-6) return null;
+        return net.minecraft.util.Mth.wrapDegrees(
+                (float) (net.minecraft.util.Mth.atan2(dz, dx) * 57.29577951308232) - 90.0f);
     }
 
     // ================= 配置の計算 =================

@@ -103,6 +103,9 @@
   "cinema.ui.group.fill.clone.delete": "選択したmobを削除",
   "cinema.ui.group.fill.clone.restore": "削除したmobを戻す(%s)",
   "cinema.ui.group.fill.clone.selected": "クローン選択中",
+  "cinema.ui.group.fill.look": "一点を向く",
+  "cinema.ui.group.fill.look.point": "注視点(X・Z)",
+  "cinema.ui.group.fill.look.me": "自分の位置を注視点にする",
 
   "cinema.ui.parts.rotation": "全体の回転",
   "cinema.ui.parts.list": "パーツ",
