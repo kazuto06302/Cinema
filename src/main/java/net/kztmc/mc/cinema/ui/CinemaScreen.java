@@ -680,14 +680,17 @@ public class CinemaScreen extends Screen implements PanelHost {
             return;
         }
 
+        // 軸は、パネルの背景より先に描く(パネルが上に重なる)
+        if (hasRight) right.gizmo().drawAxes(g, layout.rightX(), this.height);
+
         drawLeftBackground(g);
         if (hasRight) right.extractBackground(g);
         if (hasWorld) world.extractBackground(g);
         if (hasGroup) groupPanel.extractBackground(g);
         modeBar.extractBackground(g);
         if (hasTuner) tuner.extractBackground(g);
-        if (hasRight) right.gizmo().drawAxes(g, layout.rightX(), this.height);
         super.extractRenderState(g, mx, my, delta);
+
         if (hasWorld) world.scroll().extractScrollItems(g, mx, my, delta);
 
         if (openDropdown != null && openDropdown.isOpen()) {

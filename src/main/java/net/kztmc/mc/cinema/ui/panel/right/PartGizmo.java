@@ -51,17 +51,14 @@ public final class PartGizmo {
     /** Draw the editor axes as stable GUI lines, outside the shader pack's world composite. */
     public static void drawAxes(GuiGraphicsExtractor g, String path, int clipRight, int screenHeight) {
         if (!PartAxes.hasData(path)) return;
-        double[] origin = ViewProjection.toScreen(PartAxes.origin());
-        if (origin == null) return;
 
         g.enableScissor(0, 0, clipRight, screenHeight);
-        g.nextStratum();
         for (int i = 0; i < 3; i++) {
-            double[] tip = ViewProjection.toScreen(PartAxes.tip(i));
-            if (tip == null) continue;
+            double[] s = ViewProjection.segment(PartAxes.origin(), PartAxes.tip(i));
+            if (s == null) continue;
             int color = PartAxes.hovered == i ? 0xFFFFFFFF : PartAxes.color(i);
             int width = Theme.u(PartAxes.hovered == i ? 2 : 1);
-            drawLine(g, origin[0], origin[1], tip[0], tip[1], color, Math.max(1, width));
+            drawLine(g, s[0], s[1], s[2], s[3], color, Math.max(1, width));
         }
         g.disableScissor();
     }
@@ -82,14 +79,12 @@ public final class PartGizmo {
     // マウスの位置に、いちばん近い軸(掴める距離にあるもの)。なければ -1
     public static int pick(String path, double mx, double my) {
         if (!PartAxes.hasData(path)) return -1;
-        double[] o = ViewProjection.toScreen(PartAxes.origin());
-        if (o == null) return -1;
         double best = Theme.u(9);
         int found = -1;
         for (int i = 0; i < 3; i++) {
-            double[] e = ViewProjection.toScreen(PartAxes.tip(i));
-            if (e == null || Math.hypot(e[0] - o[0], e[1] - o[1]) < 6) continue;   // 手前を向いて、短すぎる軸は、掴めない
-            double dist = segmentDistance(mx, my, o[0], o[1], e[0], e[1]);
+            double[] s = ViewProjection.segment(PartAxes.origin(), PartAxes.tip(i));
+            if (s == null || Math.hypot(s[2] - s[0], s[3] - s[1]) < 6) continue;   // 手前を向いて、短すぎる軸は、掴めない
+            double dist = segmentDistance(mx, my, s[0], s[1], s[2], s[3]);
             if (dist < best) {
                 best = dist;
                 found = i;
@@ -111,15 +106,16 @@ public final class PartGizmo {
     public static boolean press(String path, double mx, double my) {
         int picked = pick(path, mx, my);
         if (picked < 0) return false;
-        double[] o = ViewProjection.toScreen(PartAxes.origin());
-        double[] e = ViewProjection.toScreen(PartAxes.tip(picked));
-        double len = Math.hypot(e[0] - o[0], e[1] - o[1]);
-        dirX = (e[0] - o[0]) / len;
-        dirY = (e[1] - o[1]) / len;
+        double[] s = ViewProjection.segment(PartAxes.origin(), PartAxes.tip(picked));
+        if (s == null) return false;
+        double len = Math.hypot(s[2] - s[0], s[3] - s[1]);
+        dirX = (s[2] - s[0]) / len;
+        dirY = (s[3] - s[1]) / len;
 
         // モデルの8ピクセルぶん動くと、画面で何ドット動くか(移動の換算に使う)
+        double[] o = ViewProjection.toScreen(PartAxes.origin());
         double[] e8 = ViewProjection.toScreen(PartAxes.origin().add(PartAxes.perPixel(picked).scale(8)));
-        pxPerUnit = e8 == null ? 1 : Math.max(0.01, Math.hypot(e8[0] - o[0], e8[1] - o[1]) / 8.0);
+        pxPerUnit = (o == null || e8 == null) ? 1 : Math.max(0.01, Math.hypot(e8[0] - o[0], e8[1] - o[1]) / 8.0);
 
         axis = picked;
         label = "";
@@ -180,7 +176,7 @@ public final class PartGizmo {
     private static double segmentDistance(double px, double py, double ax, double ay, double bx, double by) {
         double dx = bx - ax;
         double dy = by - ay;
-        double t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+        double t = Math.clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0, 1);
         return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
     }
 

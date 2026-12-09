@@ -23,6 +23,7 @@ import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
 import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.panel.right.ViewProjection;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -41,7 +42,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fStack;
 import org.joml.Vector4f;
-import org.joml.Vector4fc;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -63,6 +63,7 @@ public abstract class LevelRendererSelectionMixin {
 
     @Inject(method = "submitEntities", at = @At("TAIL"))
     private void cinema$submitSelected(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector output, CallbackInfo ci) {
+        ViewProjection.capture(levelRenderState.cameraRenderState);
         cinema$storage = null;
         List<SelectionOutline.Collected> selected = SelectionOutline.take();
         // 選んだパーツの方向軸(Gizmos に、この1フレームぶんを足す)
@@ -141,7 +142,7 @@ public abstract class LevelRendererSelectionMixin {
             pass.executes(() -> {
                 try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder()
                         .createRenderPass(() -> "Cinema Outline", target.getColorTextureView(),
-                                Optional.of((Vector4fc) new Vector4f(0.0F)), null, OptionalDouble.empty())) {
+                                Optional.of(new Vector4f(0.0F)), null, OptionalDouble.empty())) {
                     RenderSystem.bindDefaultUniforms(renderPass);
                     frameToDraw.executeOutline(renderPass);
                 }
