@@ -17,7 +17,6 @@ public final class UiSounds {
     public static boolean enabled = true;
 
     private static final float VANILLA_UI_VOLUME = 0.25f;
-    /** 全体の音量の倍率 */
     private static final float MASTER_VOLUME = 1.0f;
 
     private static long lastDragSoundTime;

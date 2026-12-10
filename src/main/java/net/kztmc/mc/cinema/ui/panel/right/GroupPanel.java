@@ -177,6 +177,11 @@ public final class GroupPanel {
         labels.add(new Label(Tr.get("cinema.ui.group.fill"), x, y, Theme.SECTION));
         y += lay.th() + Theme.u(3);
 
+        // 配置中の数(毎フレーム描く)
+        infoX = cx;
+        infoY = y;
+        y += lay.th() + Theme.u(3);
+
         // 形
         String[] shapeNames = {Tr.get("cinema.ui.group.fill.line"), Tr.get("cinema.ui.group.fill.rect"),
                 Tr.get("cinema.ui.group.fill.circle")};
@@ -312,7 +317,7 @@ public final class GroupPanel {
             NpcGroups.updateFill(groupId, fl -> fl.snap = on);
             if (on) NpcManager.snapBase(groupId);
         }));
-        y += sh + gap;   // 前回、この1行が抜けていて、次のボタンと重なっていた
+        y += sh + gap;
 
         add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.shuffle"),
                 ModernButton.Style.DEFAULT,
@@ -320,25 +325,27 @@ public final class GroupPanel {
                         fl -> fl.seed = java.util.concurrent.ThreadLocalRandom.current().nextLong())));
         y += lay.btnH() + gap;
 
-        infoX = cx;
-        infoY = y;   // 配置するスロットの数は、毎フレーム描く
-        y += lay.th();
-
-        y += gap;
-        labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.group.fill.clone.hint"), cw), cx, y, Theme.TEXT_NOTE));
+        // 削除と復元: 左が削除、右の数字(削除した数)が復元
+        labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.group.fill.clone.hint"), cw),
+                cx, y, Theme.TEXT_NOTE));
         y += lay.th() + Theme.u(2);
-        add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.clone.delete"),
+        labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.group.fill.clone.hint.restore"), cw),
+                cx, y, Theme.TEXT_NOTE));
+        y += lay.th() + Theme.u(3);
+
+        int removed = NpcFill.removedCount(groupId);
+        int restoreW = Math.min(Theme.u(40), cw / 3);
+        int deleteW = cw - restoreW - gap;
+        add(new ModernButton(cx, y, deleteW, lay.btnH(), Tr.get("cinema.ui.group.fill.clone.delete"),
                 ModernButton.Style.DANGER, () -> {
             if (NpcFill.deleteSelected()) host.refresh();   // クローンも本物のNPCも、その位置を削除済みにする
             else UiSounds.deny();                           // 選んでいない
         }));
-        y += lay.btnH() + gap;
-        add(new ModernButton(cx, y, cw, lay.btnH(),
-                Tr.get("cinema.ui.group.fill.clone.restore", NpcFill.removedCount(groupId)),
+        add(new ModernButton(cx + deleteW + gap, y, restoreW, lay.btnH(), String.valueOf(removed),
                 ModernButton.Style.DEFAULT, () -> {
             NpcFill.restoreAll(groupId);
             host.refresh();
-        }));
+        }).setDisabled(removed == 0));
         y += lay.btnH();
 
         cards.add(new int[] {top, y});

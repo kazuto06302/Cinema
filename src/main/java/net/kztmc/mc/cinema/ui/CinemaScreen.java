@@ -416,6 +416,7 @@ public class CinemaScreen extends Screen implements PanelHost {
             NpcManager.select(null);
             NpcGroups.select(null);
             CinemaState.worldOpen = true;
+            UiSounds.open();
             refresh();
         }
     }

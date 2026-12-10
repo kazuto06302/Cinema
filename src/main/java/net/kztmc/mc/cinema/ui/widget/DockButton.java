@@ -101,7 +101,7 @@ public class DockButton extends AbstractWidget {
 
     /** 地球(ワールド設定): 丸い輪郭と、赤道・子午線 */
     public static final Icon WORLD = (g, x, y, s, c) -> {
-        int r = Math.min(Math.max(3, s / 4) + 1, Math.max(1, (s - 2) / 2));
+        int r = Math.clamp((s - 2) / 2, 1, Math.max(3, s / 4) + 1);
         int cx = x + s / 2;
         int cy = y + s / 2;
 
