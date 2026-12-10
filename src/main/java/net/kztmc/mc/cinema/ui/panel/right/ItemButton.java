@@ -53,7 +53,7 @@ public class ItemButton extends AbstractWidget {
 
         // 背景と枠(選択中は、アクセント色の枠)
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), Theme.lerp(Theme.SLOT, Theme.SURFACE_HOVER, hover));
-        g.outline(getX(), getY(), getWidth(), getHeight(), selected ? Theme.ACCENT : Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover));
+        Theme.outline(g, getX(), getY(), getWidth(), getHeight(), selected ? Theme.ACCENT : Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover));
 
         int ix = getX() + (getWidth() - 16) / 2;
         int iy = getY() + (getHeight() - 16) / 2;
@@ -62,7 +62,7 @@ public class ItemButton extends AbstractWidget {
             g.itemDecorations(Minecraft.getInstance().font, stack, ix, iy);
         } else if (!ghost.isEmpty()) {
             g.item(ghost, ix, iy);
-            g.fill(ix, iy, ix + 16, iy + 16, 0xB8191D26);   // 空のスロットの見本は、薄暗くする
+            Theme.fill(g, ix, iy, ix + 16, iy + 16, 0xB8191D26);   // 空のスロットの見本は、薄暗くする
         }
     }
 

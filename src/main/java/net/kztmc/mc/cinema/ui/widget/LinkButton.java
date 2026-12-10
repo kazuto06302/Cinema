@@ -42,8 +42,8 @@ public class LinkButton extends AbstractWidget {
         int overlap = on ? rw / 3 : -Math.max(2, rw / 4);
         int left = getX() + (getWidth() - (rw * 2 - overlap)) / 2;
         int top = getY() + (getHeight() - rh) / 2;
-        g.outline(left, top, rw, rh, color);
-        g.outline(left + rw - overlap, top, rw, rh, color);
+        Theme.outline(g, left, top, rw, rh, color);
+        Theme.outline(g, left + rw - overlap, top, rw, rh, color);
     }
 
     @Override

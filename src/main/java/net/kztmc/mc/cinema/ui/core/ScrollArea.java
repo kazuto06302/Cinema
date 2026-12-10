@@ -180,8 +180,8 @@ public final class ScrollArea implements ScrollPanel {
         @Override
         protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
             if (maxScroll <= 0) return;
-            g.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0x22FFFFFF);
-            g.fill(getX(), thumbY(), getX() + getWidth(), thumbY() + thumbH(), 0x88FFFFFF);
+            Theme.fill(g, getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0x22FFFFFF);
+            Theme.fill(g, getX(), thumbY(), getX() + getWidth(), thumbY() + thumbH(), 0x88FFFFFF);
         }
 
         @Override

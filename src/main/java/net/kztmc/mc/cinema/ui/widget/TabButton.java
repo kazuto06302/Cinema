@@ -34,9 +34,9 @@ public class TabButton extends AbstractWidget {
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
 
         int base = selected ? Theme.SURFACE_HOVER : Theme.SURFACE;
-        g.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), Theme.lerp(base, Theme.SURFACE_HOVER, hover * 0.6f));
+        Theme.fill(g, getX(), getY(), getX() + getWidth(), getY() + getHeight(), Theme.lerp(base, Theme.SURFACE_HOVER, hover * 0.6f));
         if (selected) {
-            g.fill(getX(), getY() + getHeight() - 2, getX() + getWidth(), getY() + getHeight(), Theme.ACCENT);
+            Theme.fill(g, getX(), getY() + getHeight() - 2, getX() + getWidth(), getY() + getHeight(), Theme.ACCENT);
         }
 
         String shown = Theme.fit(font, label, getWidth() - Theme.u(6));

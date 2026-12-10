@@ -18,12 +18,12 @@ public final class GroupIcon {
         int light = Theme.lerp(color, 0xFFFFFFFF, 0.25f);   // 手前の板
 
         // 奥の板(耳つき)
-        g.fill(x + r(size, 1), y + r(size, 3), x + r(size, 7), y + r(size, 5) + 1, dark);     // 耳
-        g.fill(x + r(size, 1), y + r(size, 5), x + r(size, 15), y + r(size, 14), dark);       // 奥の板
+        Theme.fill(g, x + r(size, 1), y + r(size, 3), x + r(size, 7), y + r(size, 5) + 1, dark);     // 耳
+        Theme.fill(g, x + r(size, 1), y + r(size, 5), x + r(size, 15), y + r(size, 14), dark);       // 奥の板
 
         // 閉じている: 手前の板が、下の大部分を覆う
-        g.fill(x + r(size, 1), y + r(size, 7), x + r(size, 15), y + r(size, 14), light);
-        g.fill(x + r(size, 1), y + r(size, 7), x + r(size, 15), y + r(size, 7) + Math.max(1, r(size, 1)), color);   // 上の縁
+        Theme.fill(g, x + r(size, 1), y + r(size, 7), x + r(size, 15), y + r(size, 14), light);
+        Theme.fill(g, x + r(size, 1), y + r(size, 7), x + r(size, 15), y + r(size, 7) + Math.max(1, r(size, 1)), color);   // 上の縁
     }
 
     /**
@@ -36,7 +36,7 @@ public final class GroupIcon {
         int inner = Theme.lerp(lid, light, 0.45f);          // 中の見える部分: その中間
 
         // 耳(フタの左上)
-        g.fill(x + r(size, 2), y + r(size, 2), x + r(size, 7), y + r(size, 4) + 1, lid);
+        Theme.fill(g, x + r(size, 2), y + r(size, 2), x + r(size, 7), y + r(size, 4) + 1, lid);
 
         //                    y0   y1   上の左 上の右 下の左 下の右
         trapezoid(g, x, y, size, 4, 11, 2f, 14f, 1f, 15f, lid);              // フタ(上が狭い)
@@ -58,7 +58,7 @@ public final class GroupIcon {
             float f = rows == 1 ? 0f : i / (float) (rows - 1);
             int left = x + Math.round(lerp(l0, l1, f) * size / 16f);
             int right = x + Math.round(lerp(r0, r1, f) * size / 16f);
-            if (right > left) g.fill(left, top + i, right, top + i + 1, color);
+            if (right > left) Theme.fill(g, left, top + i, right, top + i + 1, color);
         }
     }
 

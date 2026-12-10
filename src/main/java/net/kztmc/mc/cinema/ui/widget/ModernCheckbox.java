@@ -45,10 +45,10 @@ public class ModernCheckbox extends AbstractWidget {
         // 右の四角: 外側の枠 + (オンのとき)中の塗りつぶし
         int bx = getX() + getWidth() - pad - size;
         int by = getY() + (getHeight() - size) / 2;
-        g.outline(bx, by, size, size, checked ? Theme.ACCENT : Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover));
+        Theme.outline(g, bx, by, size, size, checked ? Theme.ACCENT : Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover));
         if (checked) {
             int inset = Math.max(2, size / 4);
-            g.fill(bx + inset, by + inset, bx + size - inset, by + size - inset, Theme.ACCENT);
+            Theme.fill(g, bx + inset, by + inset, bx + size - inset, by + size - inset, Theme.ACCENT);
         }
     }
 

@@ -858,7 +858,7 @@ public final class RightPanel{
             int lineEnd = getX() + getWidth();
             if (lineEnd - lineX > Theme.u(12)) {
                 int lineY = top + headH / 2;
-                g.fill(lineX, lineY, lineEnd, lineY + 1, Theme.SECTION_LINE);
+                Theme.fill(g, lineX, lineY, lineEnd, lineY + 1, Theme.SECTION_LINE);
             }
         }
 
@@ -903,9 +903,9 @@ public final class RightPanel{
         for (int i = 0; i < s; i++) {
             int half = s - i;
             if (down) {
-                g.fill(cx - half + 1, cy - s / 2 + i, cx + half, cy - s / 2 + i + 1, color);
+                Theme.fill(g, cx - half + 1, cy - s / 2 + i, cx + half, cy - s / 2 + i + 1, color);
             } else {
-                g.fill(cx - s / 2 + i, cy - half + 1, cx - s / 2 + i + 1, cy + half, color);
+                Theme.fill(g, cx - s / 2 + i, cy - half + 1, cx - s / 2 + i + 1, cy + half, color);
             }
         }
     }
@@ -952,7 +952,7 @@ public final class RightPanel{
                 int lineEnd = baseX + baseW;
                 if (lineEnd - lineX > Theme.u(12)) {
                     int lineY = ly + lay.th() / 2;
-                    g.fill(lineX, lineY, lineEnd, lineY + 1, Theme.SECTION_LINE);
+                    Theme.fill(g, lineX, lineY, lineEnd, lineY + 1, Theme.SECTION_LINE);
                 }
             }
         }

@@ -182,8 +182,8 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             int trackX = x + w - bar - Math.max(1, Theme.u(3));
             int thumbH = Math.max(Theme.u(12), (int) ((double) h * h / (rows.size() * rowH)));
             int thumbY = y + 2 + (int) ((h - 4 - thumbH) * (scroll / maxScroll()));
-            g.fill(trackX, y + 2, trackX + bar, y + h - 2, Theme.BORDER);
-            g.fill(trackX, thumbY, trackX + bar, thumbY + thumbH, Theme.ACCENT);
+            Theme.fill(g, trackX, y + 2, trackX + bar, y + h - 2, Theme.BORDER);
+            Theme.fill(g, trackX, thumbY, trackX + bar, thumbY + thumbH, Theme.ACCENT);
         }
 
         if (dragging && pressRow != null) drawGhost(g, font, ghostName(pressRow), mx, my);
@@ -195,13 +195,13 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         int bar = Math.max(1, Theme.u(2));
         boolean sel = isGroupSelected.test(gr.group());
         if (drop) {
-            g.fill(x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SELECTED);
-            g.outline(x + 1, ry + 1, w - 2, rowH - 2, Theme.ACCENT);
+            Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SELECTED);
+            Theme.outline(g, x + 1, ry + 1, w - 2, rowH - 2, Theme.ACCENT);
         } else if (sel) {
-            g.fill(x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SELECTED);
-            g.fill(x + 1, ry + 1, x + 1 + bar, ry + rowH - 1, Theme.ACCENT);
+            Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SELECTED);
+            Theme.fill(g, x + 1, ry + 1, x + 1 + bar, ry + rowH - 1, Theme.ACCENT);
         } else if (hov) {
-            g.fill(x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SURFACE_HOVER);
+            Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SURFACE_HOVER);
         }
 
         int s = Math.max(3, Theme.u(3));
@@ -233,16 +233,16 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         NpcData d = nr.data();
         boolean sel = isSelected.test(d);
         if (sel) {
-            g.fill(x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SELECTED);
-            g.fill(x + 1, ry + 1, x + 1 + bar, ry + rowH - 1, Theme.ACCENT);
+            Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SELECTED);
+            Theme.fill(g, x + 1, ry + 1, x + 1 + bar, ry + rowH - 1, Theme.ACCENT);
         } else if (hov) {
-            g.fill(x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SURFACE_HOVER);
+            Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SURFACE_HOVER);
         }
 
         int indent = nr.member() ? Theme.u(12) : 0;
         if (nr.member()) {   // グループの中: 左に、つながりの線
             int gx = x + padL + Theme.u(3);
-            g.fill(gx, ry, gx + 1, ry + rowH, Theme.SECTION_LINE);
+            Theme.fill(g, gx, ry, gx + 1, ry + rowH, Theme.SECTION_LINE);
         }
 
         int size = rowH - Theme.u(4);
@@ -271,8 +271,8 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         int gx = mx + Theme.u(10);
         int gy = my + Theme.u(6);
         g.nextStratum();   // ほかの部品より、手前に描く
-        g.fill(gx, gy, gx + gw, gy + gh, Theme.POPUP);
-        g.outline(gx, gy, gw, gh, Theme.ACCENT);
+        Theme.fill(g, gx, gy, gx + gw, gy + gh, Theme.POPUP);
+        Theme.outline(g, gx, gy, gw, gh, Theme.ACCENT);
         Theme.text(g, font, name, gx + pad, gy + pad, Theme.TEXT);
     }
 
@@ -296,7 +296,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             }
         }
         int ly = getY() + lineIndex * rowH() - (int) scroll;
-        g.fill(getX() + 2, ly - 1, getX() + getWidth() - 2, ly + 1, Theme.ACCENT);
+        Theme.fill(g, getX() + 2, ly - 1, getX() + getWidth() - 2, ly + 1, Theme.ACCENT);
     }
 
     /** 小さな三角(open が true なら▼、false なら▶) */
@@ -304,9 +304,9 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         for (int i = 0; i < s; i++) {
             int half = s - i;
             if (open) {
-                g.fill(cx - half + 1, cy - s / 2 + i, cx + half, cy - s / 2 + i + 1, color);
+                Theme.fill(g, cx - half + 1, cy - s / 2 + i, cx + half, cy - s / 2 + i + 1, color);
             } else {
-                g.fill(cx - s / 2 + i, cy - half + 1, cx - s / 2 + i + 1, cy + half, color);
+                Theme.fill(g, cx - s / 2 + i, cy - half + 1, cx - s / 2 + i + 1, cy + half, color);
             }
         }
     }

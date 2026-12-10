@@ -34,6 +34,8 @@ public final class Theme {
     private static final float ICON_GAP = 3f;    // 箱と文字の間(同じ基準)
     private static final float ICON_DX = 0f;     // 絵文字の位置の微調整(右が+、8px基準)
     private static final float ICON_DY = 0.5f;   // 絵文字の位置の微調整(下が+、8px基準)
+    /** 描画の透明度(1 = そのまま)。パネルの開閉アニメーションの間だけ、画面が変える */
+    public static float fade = 1f;
 
     public static final boolean TEXT_SHADOW = true;
 
@@ -51,10 +53,10 @@ public final class Theme {
     public record IconLabel(String icon, String text) {}
     public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         roundRect(g, x, y, w, h, PANEL);
-        g.fill(x + 2, y, x + w - 2, y + 1, PANEL_BORDER);
-        g.fill(x + 2, y + h - 1, x + w - 2, y + h, PANEL_BORDER);
-        g.fill(x, y + 2, x + 1, y + h - 2, PANEL_BORDER);
-        g.fill(x + w - 1, y + 2, x + w, y + h - 2, PANEL_BORDER);
+        fill(g, x + 2, y, x + w - 2, y + 1, PANEL_BORDER);
+        fill(g, x + 2, y + h - 1, x + w - 2, y + h, PANEL_BORDER);
+        fill(g, x, y + 2, x + 1, y + h - 2, PANEL_BORDER);
+        fill(g, x + w - 1, y + 2, x + w, y + h - 2, PANEL_BORDER);
     }
     public static int lerp(int a, int b, float t) {
         t = Math.clamp(t, 0f, 1f);
@@ -67,6 +69,7 @@ public final class Theme {
         return out;
     }
     public static void roundRect(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+        color = faded(color);
         if (((color >>> 24) & 0xFF) == 0 || w <= 0 || h <= 0) return;
         int r = fontScale() < 0.7f ? 1 : 2;
         if (w <= r * 2 || h <= r * 2) {
@@ -95,7 +98,7 @@ public final class Theme {
         pose.pushMatrix();
         pose.translate((float) x, (float) y);
         pose.scale(scale, scale);
-        g.text(font, s, 0, 0, color, TEXT_SHADOW);   // 標準の影(元の色を暗くして、右下に1ずらす)
+        g.text(font, s, 0, 0, faded(color), TEXT_SHADOW);
         pose.popMatrix();
     }
 
@@ -161,7 +164,7 @@ public final class Theme {
         pose.pushMatrix();
         pose.translate(ix, iy);
         pose.scale(scale, scale);
-        g.text(font, l.icon(), 0, 0, color, TEXT_SHADOW);
+        g.text(font, l.icon(), 0, 0, faded(color), TEXT_SHADOW);
         pose.popMatrix();
 
         int slot = iconSlot();
@@ -222,6 +225,24 @@ public final class Theme {
     private static int tone(int rgb, float white, float black, int alpha) {
         int c = mix(mix(rgb, 0xFFFFFF, white), 0x000000, black);
         return (alpha << 24) | c;
+    }
+
+    public static int faded(int argb) {
+        if (fade >= 1f) return argb;
+        int a = Math.round(((argb >>> 24) & 0xFF) * Math.max(0f, fade));
+        return (a << 24) | (argb & 0xFFFFFF);
+    }
+
+    public static void fill(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int color) {
+        g.fill(x0, y0, x1, y1, faded(color));
+    }
+
+    public static void outline(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+        g.outline(x, y, w, h, faded(color));
+    }
+
+    public static void fillGradient(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int c0, int c1) {
+        g.fillGradient(x0, y0, x1, y1, faded(c0), faded(c1));
     }
 
 }

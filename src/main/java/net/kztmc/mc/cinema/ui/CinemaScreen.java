@@ -372,8 +372,8 @@ public class CinemaScreen extends Screen implements PanelHost {
             if (t >= 1f) {
                 panelAnim = animTo;
             } else {
-                float inv = 1f - Math.max(0f, t);
-                panelAnim = animFrom + (animTo - animFrom) * (1f - inv * inv * inv);   // ゆっくり止まる動き
+                float e = Math.clamp(t, 0f, 1f);
+                panelAnim = animFrom + (animTo - animFrom) * (animTo > animFrom ? easeOut(e) : easeIn(e));
             }
         }
         boolean open = panelAnim >= 0.999f;
@@ -659,8 +659,9 @@ public class CinemaScreen extends Screen implements PanelHost {
                     barHidden.add(widget);
                 }
             }
-            extractSide(g, 0, mid, Math.round(fromLeft * (1f - slide)), true, delta);
-            extractSide(g, mid, this.width, Math.round(fromRight * (1f - slide)), false, delta);
+            // 画面を開くとき: 左右とも、スライドの進み具合を、そのまま透明度にする
+            extractSide(g, 0, mid, Math.round(fromLeft * (1f - slide)), true, slide, delta);
+            extractSide(g, mid, this.width, Math.round(fromRight * (1f - slide)), false, slide, delta);
             for (AbstractWidget widget : barHidden) widget.visible = true;
             return;
         }
@@ -673,8 +674,9 @@ public class CinemaScreen extends Screen implements PanelHost {
                 modeBarVisibility.add(widget.visible);
                 widget.visible = false;
             }
-            extractSide(g, 0, sideStartX, 0, true, delta);
-            extractSide(g, sideStartX, this.width, dx, false, delta);
+            // 右パネルなどの開閉: 左は、そのまま。右だけ、フェードする
+            extractSide(g, 0, sideStartX, 0, true, 1f, delta);
+            extractSide(g, sideStartX, this.width, dx, false, sidePanelProgress, delta);
             modeBar.extractBackground(g);
             for (int i = 0; i < modeBarWidgets.size(); i++) {
                 AbstractWidget widget = modeBarWidgets.get(i);
@@ -738,11 +740,10 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     private void updateSidePanelAnimation() {
         if (!sidePanelAnimating) return;
-        float t = (System.currentTimeMillis() - sidePanelAnimStart) / (float) SLIDE_MS;
-        float inv = 1f - Math.clamp(t, 0f, 1f);
-        float eased = 1f - inv * inv * inv;
-        sidePanelProgress = sidePanelOpening ? eased : 1f - eased;
-        if (t < 1f) return;
+        float raw = (System.currentTimeMillis() - sidePanelAnimStart) / (float) SLIDE_MS;
+        float t = Math.clamp(raw, 0f, 1f);
+        sidePanelProgress = sidePanelOpening ? easeOut(t) : 1f - easeIn(t);
+        if (raw < 1f) return;
         // panel
         sidePanelProgress = sidePanelOpening ? 1f : 0f;
         if (sidePanelOpening) {
@@ -768,8 +769,17 @@ public class CinemaScreen extends Screen implements PanelHost {
         refresh();
     }
 
+    private static float easeOut(float t) {   // 開く: 最初が速く、最後がゆっくり
+        float inv = 1f - t;
+        return 1f - inv * inv * inv;
+    }
+
+    private static float easeIn(float t) {    // 閉じる: 最初がゆっくり、最後が速く
+        return t * t * t;
+    }
+
     /** スライド中の描画: 画面の半分だけを、dx ずらして描く(はみ出しは切り取る) */
-    private void extractSide(GuiGraphicsExtractor g, int x0, int x1, int dx, boolean leftSide, float delta) {
+    private void extractSide(GuiGraphicsExtractor g, int x0, int x1, int dx, boolean leftSide, float alpha, float delta) {
         // この側に属さない部品は、描かない(ずらした先で、画面の反対側に、背景なしで映り込むため)
         Set<AbstractWidget> leftOwned = Collections.newSetFromMap(new IdentityHashMap<>());
         leftOwned.addAll(leftWidgets);
@@ -786,20 +796,26 @@ public class CinemaScreen extends Screen implements PanelHost {
             }
         }
 
-        g.enableScissor(x0, 0, x1, this.height);   // 切り取りの範囲は、ずらす前の座標で決める
-        g.pose().pushMatrix();
-        g.pose().translate(dx, 0);
-        if (leftSide) {
-            drawLeftBackground(g);
-        } else {
-            if (hasRight) right.extractBackground(g);
-            if (hasWorld) world.extractBackground(g);
-            if (hasGroup) groupPanel.extractBackground(g);
+        float prevFade = Theme.fade;
+        Theme.fade = alpha;
+        try {
+            g.enableScissor(x0, 0, x1, this.height);
+            g.pose().pushMatrix();
+            g.pose().translate(dx, 0);
+            if (leftSide) {
+                drawLeftBackground(g);
+            } else {
+                if (hasRight) right.extractBackground(g);
+                if (hasWorld) world.extractBackground(g);
+                if (hasGroup) groupPanel.extractBackground(g);
+            }
+            super.extractRenderState(g, -1, -1, delta);
+            if (!leftSide && hasWorld) world.scroll().extractScrollItems(g, -1, -1, delta);
+            g.pose().popMatrix();
+            g.disableScissor();
+        } finally {
+            Theme.fade = prevFade;
         }
-        super.extractRenderState(g, -1, -1, delta);   // 動いている間は、ホバーの表示を止める
-        if (!leftSide && hasWorld) world.scroll().extractScrollItems(g, -1, -1, delta);   // 右の側だけ
-        g.pose().popMatrix();
-        g.disableScissor();
 
         for (AbstractWidget w : hidden) w.visible = true;
     }

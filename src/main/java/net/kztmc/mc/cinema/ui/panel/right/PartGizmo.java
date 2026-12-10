@@ -72,7 +72,7 @@ public final class PartGizmo {
         g.pose().pushMatrix();
         g.pose().translate((float) x0, (float) y0);
         g.pose().rotate((float) Math.atan2(dy, dx));
-        g.fill(0, -width / 2, (int) Math.ceil(length), Math.max(1, width - width / 2), color);
+        Theme.fill(g, 0, -width / 2, (int) Math.ceil(length), Math.max(1, width - width / 2), color);
         g.pose().popMatrix();
     }
 
@@ -163,8 +163,8 @@ public final class PartGizmo {
         int x = mx + Theme.u(12);
         int y = my - h - Theme.u(6);
         g.nextStratum();
-        g.fill(x, y, x + w, y + h, 0xF2101319);
-        g.outline(x, y, w, h, 0xFF4B5568);
+        Theme.fill(g, x, y, x + w, y + h, 0xF2101319);
+        Theme.outline(g, x, y, w, h, 0xFF4B5568);
         Theme.text(g, font, label, x + pad, y + pad, Theme.CHANGED);
     }
 

@@ -223,7 +223,7 @@ public class ModernTextField extends AbstractWidget {
         Theme.roundRect(g, x, y, w, h, Theme.SURFACE);
 
         if (focused) {
-            g.outline(x, y, w, h, Theme.ACCENT);
+            Theme.outline(g, x, y, w, h, Theme.ACCENT);
         }
 
         int pad = Theme.u(5);
@@ -275,7 +275,7 @@ public class ModernTextField extends AbstractWidget {
                 int endX = textX
                         + widthOf(value.substring(0, selectionEnd()));
 
-                g.fill(
+                Theme.fill(g, 
                         startX,
                         ty - 1,
                         Math.max(startX + 1, endX),
@@ -301,7 +301,7 @@ public class ModernTextField extends AbstractWidget {
 
             int cx = innerL + cursorPx - (int) scrollPx;
 
-            g.fill(
+            Theme.fill(g, 
                     cx,
                     ty - 1,
                     cx + Math.max(1, Theme.u(1)),

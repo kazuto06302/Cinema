@@ -123,7 +123,7 @@ public class CapeScreen extends Screen {
             for (int tx = 0; tx < 10; tx++) {
                 int argb = cape.preview()[ty * 10 + tx];
                 if ((argb >>> 24) == 0) continue;   // 透明な画素は、描かない
-                g.fill(left + Math.round(tx * w / 10f), y0, left + Math.round((tx + 1) * w / 10f), y1, argb | 0xFF000000);
+                Theme.fill(g, left + Math.round(tx * w / 10f), y0, left + Math.round((tx + 1) * w / 10f), y1, argb | 0xFF000000);
             }
         }
     }

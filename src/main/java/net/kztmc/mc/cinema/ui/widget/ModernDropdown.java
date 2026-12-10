@@ -76,7 +76,7 @@ public class ModernDropdown extends AbstractWidget {
         for (int i = 0; i < s; i++) {
             int half = up ? i + 1 : s - i;
             int y = cy - s / 2 + i;
-            g.fill(cx - half + 1, y, cx + half, y + 1, color);
+            Theme.fill(g, cx - half + 1, y, cx + half, y + 1, color);
         }
     }
 
@@ -114,10 +114,10 @@ public class ModernDropdown extends AbstractWidget {
             int ry = py + 1 + row * getHeight();
             boolean hov = mx >= px && mx < px + pw && my >= ry && my < ry + getHeight();
             if (index == selected) {
-                g.fill(px + 1, ry, px + pw - 1, ry + getHeight(), Theme.SELECTED);
-                g.fill(px + 1, ry, px + 1 + Math.max(1, Theme.u(2)), ry + getHeight(), Theme.ACCENT);
+                Theme.fill(g, px + 1, ry, px + pw - 1, ry + getHeight(), Theme.SELECTED);
+                Theme.fill(g, px + 1, ry, px + 1 + Math.max(1, Theme.u(2)), ry + getHeight(), Theme.ACCENT);
             } else if (hov) {
-                g.fill(px + 1, ry, px + pw - 1, ry + getHeight(), Theme.SURFACE_HOVER);
+                Theme.fill(g, px + 1, ry, px + pw - 1, ry + getHeight(), Theme.SURFACE_HOVER);
             }
             Theme.text(g, font, Theme.fit(font, names.get(index), pw - Theme.u(20)), px + Theme.u(8),
                     ry + (getHeight() - Theme.textH()) / 2, index == selected ? 0xFFFFFFFF : Theme.TEXT);
@@ -130,7 +130,7 @@ public class ModernDropdown extends AbstractWidget {
             int thumbH = Math.max(Theme.u(10), trackH * MAX_ROWS / names.size());
             int free = trackH - thumbH;
             int thumbY = py + 1 + free * scroll / (names.size() - MAX_ROWS);
-            g.fill(px + pw - barW - 1, thumbY, px + pw - 1, thumbY + thumbH, 0x88FFFFFF);
+            Theme.fill(g, px + pw - barW - 1, thumbY, px + pw - 1, thumbY + thumbH, 0x88FFFFFF);
         }
     }
 

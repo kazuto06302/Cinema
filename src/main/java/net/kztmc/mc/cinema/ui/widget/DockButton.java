@@ -17,11 +17,11 @@ public class DockButton extends AbstractWidget {
         int u = Math.max(1, s / 10);
         int cx = x + s / 2;
         int top = y + (s - u * 8) / 2;
-        g.fill(cx - u, top, cx + u, top + u * 2, c);                                   // 頭
-        g.fill(cx - u * 3, top + u * 2 + 1, cx + u * 3, top + u * 3 + 1, c);           // 腕
-        g.fill(cx - u, top + u * 2 + 1, cx + u, top + u * 5 + 1, c);                   // 体
-        g.fill(cx - u, top + u * 5 + 1, cx, top + u * 7 + 1, c);                       // 左脚
-        g.fill(cx + 1, top + u * 5 + 1, cx + u, top + u * 7 + 1, c);                   // 右脚
+        Theme.fill(g, cx - u, top, cx + u, top + u * 2, c);                                   // 頭
+        Theme.fill(g, cx - u * 3, top + u * 2 + 1, cx + u * 3, top + u * 3 + 1, c);           // 腕
+        Theme.fill(g, cx - u, top + u * 2 + 1, cx + u, top + u * 5 + 1, c);                   // 体
+        Theme.fill(g, cx - u, top + u * 5 + 1, cx, top + u * 7 + 1, c);                       // 左脚
+        Theme.fill(g, cx + 1, top + u * 5 + 1, cx + u, top + u * 7 + 1, c);                   // 右脚
     };
 
     /** アイコンの描き方(x, y は左上、size は一辺) */
@@ -37,14 +37,14 @@ public class DockButton extends AbstractWidget {
         int gap = Math.max(2, s / 6);
         int bx = x + (s - w) / 2;
         int by = y + (s - (h * 3 + gap * 2)) / 2;
-        for (int i = 0; i < 3; i++) g.fill(bx, by + i * (h + gap), bx + w, by + i * (h + gap) + h, c);
+        for (int i = 0; i < 3; i++) Theme.fill(g, bx, by + i * (h + gap), bx + w, by + i * (h + gap) + h, c);
     };
 
     /** — (小さくする) */
     public static final Icon MINIMIZE = (g, x, y, s, c) -> {
         int w = s / 2;
         int h = Math.max(2, s / 10);
-        g.fill(x + (s - w) / 2, y + (s - h) / 2, x + (s + w) / 2, y + (s + h) / 2, c);
+        Theme.fill(g, x + (s - w) / 2, y + (s - h) / 2, x + (s + w) / 2, y + (s + h) / 2, c);
     };
 
     /** 歯車(設定) */
@@ -66,7 +66,7 @@ public class DockButton extends AbstractWidget {
                 if (on && runStart == Integer.MIN_VALUE) {
                     runStart = px;
                 } else if (!on && runStart != Integer.MIN_VALUE) {
-                    g.fill(runStart, py, px, py + 1, c);   // 連なった部分を、まとめて1回で描く
+                    Theme.fill(g, runStart, py, px, py + 1, c);   // 連なった部分を、まとめて1回で描く
                     runStart = Integer.MIN_VALUE;
                 }
             }
@@ -110,12 +110,12 @@ public class DockButton extends AbstractWidget {
             int row = cy + dy;
 
             // Circular outline and the central meridian.
-            g.fill(cx - half, row, cx - half + 1, row + 1, c);
-            g.fill(cx + half, row, cx + half + 1, row + 1, c);
-            g.fill(cx, row, cx + 1, row + 1, c);
+            Theme.fill(g, cx - half, row, cx - half + 1, row + 1, c);
+            Theme.fill(g, cx + half, row, cx + half + 1, row + 1, c);
+            Theme.fill(g, cx, row, cx + 1, row + 1, c);
 
             // Equator.
-            if (dy == 0) g.fill(cx - half, row, cx + half + 1, row + 1, c);
+            if (dy == 0) Theme.fill(g, cx - half, row, cx + half + 1, row + 1, c);
         }
 
         // Shallow curved latitude lines, matching the globe shape in the reference.
@@ -123,8 +123,8 @@ public class DockButton extends AbstractWidget {
         for (int dx = -latitudeWidth; dx <= latitudeWidth; dx++) {
             float position = dx / (float) latitudeWidth;
             int latitudeOffset = Math.round(r * (0.32f + 0.30f * position * position));
-            g.fill(cx + dx, cy - latitudeOffset, cx + dx + 1, cy - latitudeOffset + 1, c);
-            g.fill(cx + dx, cy + latitudeOffset, cx + dx + 1, cy + latitudeOffset + 1, c);
+            Theme.fill(g, cx + dx, cy - latitudeOffset, cx + dx + 1, cy - latitudeOffset + 1, c);
+            Theme.fill(g, cx + dx, cy + latitudeOffset, cx + dx + 1, cy + latitudeOffset + 1, c);
         }
     };
 

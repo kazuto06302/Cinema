@@ -95,10 +95,10 @@ public class ModernList<T> extends AbstractWidget {
             boolean hov = inside && my >= ry && my < ry + rowH;
 
             if (sel) {
-                g.fill(x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SELECTED);
-                g.fill(x + 1, ry + 1, x + 1 + bar, ry + rowH - 1, Theme.ACCENT);
+                Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SELECTED);
+                Theme.fill(g, x + 1, ry + 1, x + 1 + bar, ry + rowH - 1, Theme.ACCENT);
             } else if (hov) {
-                g.fill(x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SURFACE_HOVER);
+                Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SURFACE_HOVER);
             }
 
             String subText = sub == null ? "" : sub.apply(item);
@@ -124,8 +124,8 @@ public class ModernList<T> extends AbstractWidget {
             int trackX = x + w - bar - Math.max(1, Theme.u(3));
             int thumbH = Math.max(Theme.u(12), (int) ((double) h * h / contentH()));
             int thumbY = y + 2 + (int) ((h - 4 - thumbH) * (scroll / maxScroll()));
-            g.fill(trackX, y + 2, trackX + bar, y + h - 2, Theme.BORDER);
-            g.fill(trackX, thumbY, trackX + bar, thumbY + thumbH, Theme.ACCENT);
+            Theme.fill(g, trackX, y + 2, trackX + bar, y + h - 2, Theme.BORDER);
+            Theme.fill(g, trackX, thumbY, trackX + bar, thumbY + thumbH, Theme.ACCENT);
         }
     }
 

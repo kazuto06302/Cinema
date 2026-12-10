@@ -138,7 +138,7 @@ public class ModernCardGrid<T> extends AbstractWidget {
 
             boolean hl = highlight.test(item);
             Theme.roundRect(g, cx, cy, cw, ch, (hov || hl) ? Theme.SURFACE_HOVER : Theme.CARD);
-            if (hov || hl) g.outline(cx, cy, cw, ch, Theme.ACCENT);
+            if (hov || hl) Theme.outline(g, cx, cy, cw, ch, Theme.ACCENT);
 
             painter.paint(g, item, cx + (cw - icon) / 2, cy + gap, icon);
 
@@ -154,8 +154,8 @@ public class ModernCardGrid<T> extends AbstractWidget {
             int trackX = x + w - bar - Math.max(1, Theme.u(2));
             int thumbH = Math.max(Theme.u(12), (int) ((double) h * h / contentH()));
             int thumbY = y + 2 + (int) ((h - 4 - thumbH) * (scroll / maxScroll()));
-            g.fill(trackX, y + 2, trackX + bar, y + h - 2, Theme.BORDER);
-            g.fill(trackX, thumbY, trackX + bar, thumbY + thumbH, Theme.ACCENT);
+            Theme.fill(g, trackX, y + 2, trackX + bar, y + h - 2, Theme.BORDER);
+            Theme.fill(g, trackX, thumbY, trackX + bar, thumbY + thumbH, Theme.ACCENT);
         }
     }
 

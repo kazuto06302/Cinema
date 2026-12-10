@@ -97,23 +97,23 @@ public class ColorPicker extends AbstractWidget {
         // 色の面: 1列ずつ、上(明るさ100%)から下(黒)へのグラデーション
         int[] colors = columnColors(aw);
         for (int i = 0; i < aw; i++) {
-            g.fillGradient(x + i, y, x + i + 1, y + ah, colors[i], 0xFF000000);
+            Theme.fillGradient(g, x + i, y, x + i + 1, y + ah, colors[i], 0xFF000000);
         }
         int px = x + Math.round(sat * (aw - 1));
         int py = y + Math.round((1f - val) * (ah - 1));
-        g.outline(px - 3, py - 3, 7, 7, 0xFF000000);
-        g.outline(px - 2, py - 2, 5, 5, 0xFFFFFFFF);
+        Theme.outline(g, px - 3, py - 3, 7, 7, 0xFF000000);
+        Theme.outline(g, px - 2, py - 2, 5, 5, 0xFFFFFFFF);
 
         // 色相バー: 1行ずつ、その行の上端の色から、下端の色へのグラデーション
         int hx = x + aw + gap();
         int hw = hueW();
         int[] hues = hueColors(ah);
         for (int r = 0; r < ah; r++) {
-            g.fillGradient(hx, y + r, hx + hw, y + r + 1, hues[r], hues[r + 1]);
+            Theme.fillGradient(g, hx, y + r, hx + hw, y + r + 1, hues[r], hues[r + 1]);
         }
         int hy = y + Math.round(hue * (ah - 1));
-        g.outline(hx - 1, hy - 2, hw + 2, 5, 0xFF000000);
-        g.outline(hx, hy - 1, hw, 3, 0xFFFFFFFF);
+        Theme.outline(g, hx - 1, hy - 2, hw + 2, 5, 0xFF000000);
+        Theme.outline(g, hx, hy - 1, hw, 3, 0xFFFFFFFF);
 
         // 見本の行
         int sy = y + ah + gap();
@@ -122,10 +122,10 @@ public class ColorPicker extends AbstractWidget {
         int current = rgb();
         for (int i = 0; i < presets.length; i++) {
             int sx = x + i * (sw + swatchGap());
-            g.fill(sx, sy, sx + sw, sy + sh, 0xFF000000 | presets[i]);
+            Theme.fill(g, sx, sy, sx + sw, sy + sh, 0xFF000000 | presets[i]);
             boolean hov = mx >= sx && mx < sx + sw && my >= sy && my < sy + sh;
-            if (presets[i] == current) g.outline(sx - 1, sy - 1, sw + 2, sh + 2, 0xFFFFFFFF);
-            else if (hov) g.outline(sx - 1, sy - 1, sw + 2, sh + 2, Theme.TEXT_DIM);
+            if (presets[i] == current) Theme.outline(g, sx - 1, sy - 1, sw + 2, sh + 2, 0xFFFFFFFF);
+            else if (hov) Theme.outline(g, sx - 1, sy - 1, sw + 2, sh + 2, Theme.TEXT_DIM);
         }
     }
 

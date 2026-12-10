@@ -235,9 +235,9 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(),
                 disabled ? Theme.SURFACE : Theme.lerp(Theme.SURFACE, Theme.SURFACE_HOVER, hover));
         if (editing) {
-            g.outline(getX(), getY(), getWidth(), getHeight(), Theme.ACCENT);
+            Theme.outline(g, getX(), getY(), getWidth(), getHeight(), Theme.ACCENT);
         } else if (framed) {
-            g.outline(getX(), getY(), getWidth(), getHeight(), disabled ? Theme.BORDER : Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover));
+            Theme.outline(g, getX(), getY(), getWidth(), getHeight(), disabled ? Theme.BORDER : Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover));
         }
 
         boolean changed = isChanged() && !disabled;
@@ -254,14 +254,14 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         if (editing && hasSelection()) {
             int sx = textX + Theme.textWidth(font, text.substring(0, selStart()));
             int ex = textX + Theme.textWidth(font, text.substring(0, selEnd()));
-            g.fill(sx, ty - 1, Math.max(sx + 1, ex), ty + Theme.textH() + 1, Theme.ACCENT);
+            Theme.fill(g, sx, ty - 1, Math.max(sx + 1, ex), ty + Theme.textH() + 1, Theme.ACCENT);
         }
         Theme.text(g, font, shown, textX, ty, valueCol);
 
         // カーソル(点滅)
         if (editing && !hasSelection() && (System.currentTimeMillis() / 500) % 2 == 0) {
             int cx = textX + Theme.textWidth(font, text.substring(0, Math.min(cursor, text.length())));
-            g.fill(cx, ty - 1, cx + Math.max(1, Theme.u(1)), ty + Theme.textH() + 1, Theme.TEXT);
+            Theme.fill(g, cx, ty - 1, cx + Math.max(1, Theme.u(1)), ty + Theme.textH() + 1, Theme.TEXT);
         }
     }
 

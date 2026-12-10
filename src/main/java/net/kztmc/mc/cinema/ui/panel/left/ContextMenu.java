@@ -51,7 +51,7 @@ public final class ContextMenu {
             Entry e = entries.get(i);
             int ry = y + 1 + i * rowH;
             boolean hov = mx >= x && mx < x + w && my >= ry && my < ry + rowH;
-            if (hov) g.fill(x + 1, ry, x + w - 1, ry + rowH, Theme.SURFACE_HOVER);
+            if (hov) Theme.fill(g, x + 1, ry, x + w - 1, ry + rowH, Theme.SURFACE_HOVER);
             Theme.text(g, font, e.label(), x + Theme.u(10), ry + (rowH - Theme.textH()) / 2,
                     e.danger() ? 0xFFE5534B : Theme.TEXT);
         }

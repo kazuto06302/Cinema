@@ -159,8 +159,8 @@ public class ScrollPane extends AbstractWidget implements Draggable {
         g.disableScissor();
 
         if (maxScroll > 0) {
-            g.fill(barX, y, barX + barW, y + h, 0x22FFFFFF);
-            g.fill(barX, thumbY(), barX + barW, thumbY() + thumbH(), 0x88FFFFFF);
+            Theme.fill(g, barX, y, barX + barW, y + h, 0x22FFFFFF);
+            Theme.fill(g, barX, thumbY(), barX + barW, thumbY() + thumbH(), 0x88FFFFFF);
         }
     }
 

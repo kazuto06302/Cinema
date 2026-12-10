@@ -70,9 +70,9 @@ public final class ConfirmDialog {
 
     public void extract(GuiGraphicsExtractor g, int screenW, int screenH, int mouseX, int mouseY, float delta) {
         if (!open) return;
-        g.fill(0, 0, screenW, screenH, DIM);
+        Theme.fill(g, 0, 0, screenW, screenH, DIM);
         Theme.roundRect(g, x, y, w, h, Theme.PANEL);
-        g.outline(x, y, w, h, Theme.ACCENT);
+        Theme.outline(g, x, y, w, h, Theme.ACCENT);
 
         int ty = y + pad;
         for (String line : lines) {

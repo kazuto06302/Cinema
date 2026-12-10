@@ -72,7 +72,7 @@ public class ModernButton extends AbstractWidget {
             // 下線でタブの選択状態を表す
             int line = Math.max(1, Theme.u(2));
             int inset = Theme.u(4);
-            g.fill(getX() + inset, getY() + getHeight() - line, getX() + getWidth() - inset, getY() + getHeight(), Theme.ACCENT);
+            Theme.fill(g, getX() + inset, getY() + getHeight() - line, getX() + getWidth() - inset, getY() + getHeight(), Theme.ACCENT);
         }
 
         String label = Theme.fit(font, getMessage().getString(), getWidth() - Theme.u(5));

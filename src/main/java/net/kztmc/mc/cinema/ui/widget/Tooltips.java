@@ -48,8 +48,8 @@ public final class Tooltips {
         if (y + h > screenH - 2) y = Math.max(2, screenH - h - 2);
 
         g.nextStratum();   // ほかの部品より、手前に描く
-        g.fill(x, y, x + w, y + h, Theme.TOOLTIP_BG);
-        g.outline(x, y, w, h, Theme.TOOLTIP_BORDER);
+        Theme.fill(g, x, y, x + w, y + h, Theme.TOOLTIP_BG);
+        Theme.outline(g, x, y, w, h, Theme.TOOLTIP_BORDER);
         for (int i = 0; i < lines.length; i++) {
             Theme.text(g, font, lines[i], x + pad, y + pad + i * lineH, Theme.TEXT);
         }

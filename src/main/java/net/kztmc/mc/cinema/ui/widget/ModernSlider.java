@@ -94,10 +94,10 @@ public class ModernSlider extends AbstractWidget implements Draggable {
         double t = (value - min) / (max - min);
         int thumbX = trackL + (int) Math.round((trackR - trackL) * t);
 
-        g.fill(trackL, trackY, trackR, trackY + tt, Theme.BORDER);
-        g.fill(trackL, trackY, thumbX, trackY + tt, Theme.ACCENT);
+        Theme.fill(g, trackL, trackY, trackR, trackY + tt, Theme.BORDER);
+        Theme.fill(g, trackL, trackY, thumbX, trackY + tt, Theme.ACCENT);
         int thumbColor = (hov || dragging) ? 0xFFFFFFFF : Theme.ACCENT;
-        g.fill(thumbX - tw, trackY - tw, thumbX + tw, trackY + tt + tw, thumbColor);
+        Theme.fill(g, thumbX - tw, trackY - tw, thumbX + tw, trackY + tt + tw, thumbColor);
     }
 
     @Override

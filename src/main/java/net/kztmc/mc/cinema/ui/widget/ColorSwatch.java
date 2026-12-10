@@ -25,8 +25,8 @@ public class ColorSwatch extends AbstractWidget {
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         boolean hov = active && isMouseOver(mx, my);
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
-        g.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0xFF000000 | rgb.getAsInt());
-        g.outline(getX(), getY(), getWidth(), getHeight(), Theme.lerp(Theme.BORDER, 0xFFFFFFFF, hover));
+        Theme.fill(g, getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0xFF000000 | rgb.getAsInt());
+        Theme.outline(g, getX(), getY(), getWidth(), getHeight(), Theme.lerp(Theme.BORDER, 0xFFFFFFFF, hover));
     }
 
     @Override
