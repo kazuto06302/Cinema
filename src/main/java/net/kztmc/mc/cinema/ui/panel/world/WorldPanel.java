@@ -264,7 +264,7 @@ public final class WorldPanel {
         // スクロールする部分(カード・文字・時計)は、表示範囲で切り取って、スクロール量だけずらして描く
         int off = scroll.offset();
         int padV = Theme.u(2);
-        int padH = Theme.u(3);
+        int padH = Theme.cardPad();
         g.enableScissor(lay.rightX(), scroll.top(), lay.rightX() + lay.panelW(), scroll.bottom());
 
         for (int[] s : spans) {

@@ -422,7 +422,7 @@ public final class GroupPanel {
     // ScrollPane の切り取りの中で、部品より先に呼ばれる(スクロールに合わせて動く背景・ラベル)
     private void paintScrollBackground(GuiGraphicsExtractor g, int scroll) {
         int padV = Theme.u(2);
-        int padH = Theme.u(3);
+        int padH = Theme.cardPad();
         for (int[] span : cards) {
             int top = span[0] - scroll - padV;
             Theme.roundRect(g, x - padH, top, w + padH * 2, span[1] - scroll - top, Theme.SECTION_CARD);

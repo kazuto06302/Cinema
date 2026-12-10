@@ -928,7 +928,7 @@ public final class RightPanel{
     // ScrollPane の切り取りの中で、部品より先に呼ばれる(スクロールに合わせて動く背景・ラベル)
     private void paintScrollBackground(GuiGraphicsExtractor g, int scroll) {
         int padV = Theme.u(2);
-        int padH = Theme.u(3);
+        int padH = Theme.cardPad();
         for (int[] span : sectionSpans) {
             int top = span[0] - scroll - padV;
             int bottom = span[1] - scroll;

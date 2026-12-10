@@ -50,6 +50,11 @@ public final class Theme {
         return Math.max(1, Math.round(base * fontScale()));
     }
 
+    /** セクションのカードが、内容より左右へはみ出す幅 */
+    public static int cardPad() {
+        return u(3);
+    }
+
     public record IconLabel(String icon, String text) {}
     public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         roundRect(g, x, y, w, h, PANEL);

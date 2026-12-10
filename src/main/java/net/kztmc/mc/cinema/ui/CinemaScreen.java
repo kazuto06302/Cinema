@@ -82,7 +82,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     private CinemaState.LeftView shownView = CinemaState.leftView == CinemaState.LeftView.NONE ? CinemaState.LeftView.MAIN : CinemaState.leftView;
     private float animFrom, animTo = panelAnim;
     private long animStart;
-    private static final long SLIDE_MS = 75;
+    private static final long SLIDE_MS = 180;
 
     // widgets
     private final List<AbstractWidget> leftWidgets = new ArrayList<>();
@@ -569,7 +569,8 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (modeBar.contains(mouseX, mouseY)) return true;
         if (openDropdown != null && openDropdown.isOpen() && openDropdown.popupScrolled(mouseX, mouseY, scrollY)) return true;
 
-        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        if (super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
+        return hasWorld && world.scroll().mouseScrolled(mouseX, mouseY, scrollY);
     }
 
     @Override
