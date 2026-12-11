@@ -105,6 +105,7 @@ public final class RightGizmo {
 
     /** ギズモを使える状態か(基本タブか、パーツのタブで、表示中のパーツを選んでいる) */
     public boolean ready() {
+        if (NpcManager.isLocked(owner.npcId())) return false;
         if (owner.isBodyTab()) return true;
         String path = PartSelection.selected();
         if (!owner.isPartsTab() || path == null) return false;

@@ -68,6 +68,9 @@
   "cinema.ui.right.handmovements.spear.motion": "Spear motion",
   "cinema.ui.right.handmovement.charged": "Charged",
 
+  "cinema.ui.right.lock": "Lock",
+  "cinema.ui.right.unlock": "Unlock",
+
   "cinema.ui.parts.rotation": "Whole-body rotation",
   "cinema.ui.parts.list": "Parts",
   "cinema.ui.parts.back": "Back to parts",

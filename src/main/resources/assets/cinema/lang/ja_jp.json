@@ -68,6 +68,9 @@
   "cinema.ui.right.handmovements.spear.motion": "槍のモーション",
   "cinema.ui.right.handmovement.charged": "チャージ済み",
 
+  "cinema.ui.right.lock": "ロックする",
+  "cinema.ui.right.unlock": "ロックを解除する",
+
   "cinema.ui.group.mode": "モード",
   "cinema.ui.group.normal": "通常",
   "cinema.ui.group.ride": "騎乗",

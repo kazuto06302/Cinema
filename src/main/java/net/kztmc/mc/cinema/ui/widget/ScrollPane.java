@@ -3,6 +3,8 @@ package net.kztmc.mc.cinema.ui.widget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntConsumer;
+import java.util.function.Predicate;
+
 import net.kztmc.mc.cinema.ui.core.Draggable;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -46,13 +48,14 @@ public class ScrollPane extends AbstractWidget implements Draggable {
     private IntConsumer onScroll = v -> {};
     private int barX;
     private int barW;
-    private int contentEnd;
     private int maxScroll;
     private int scroll;
     private long wheelLockUntil;
     private Drag drag = Drag.NONE;
     private Draggable pressedChild;
     private AbstractWidget innerFocus;   // 中の文字入力欄(キー入力の届け先)
+    private boolean locked;
+    private Predicate<AbstractWidget> lockExempt = w -> false;
 
     public ScrollPane(int x, int y, int w, int h) {
         super(x, y, w, h, Component.empty());
@@ -98,7 +101,6 @@ public class ScrollPane extends AbstractWidget implements Draggable {
 
     /** 中身の下端(スクロール前の y)を決める。全部足し終わったあとに呼ぶ */
     public void setContentEnd(int end) {
-        this.contentEnd = end;
         this.maxScroll = Math.max(0, end - (getY() + getHeight()));
         this.scroll = Mth.clamp(scroll, 0, maxScroll);
         layout();
@@ -127,6 +129,22 @@ public class ScrollPane extends AbstractWidget implements Draggable {
         return innerFocus;
     }
 
+    /** true の間は、中の部品(lockExempt 以外)に、クリック・ホイール・キーを渡さない。スクロールだけできる */
+    public ScrollPane setLocked(boolean locked) {
+        this.locked = locked;
+        if (locked && innerFocus != null) {
+            innerFocus.setFocused(false);
+            innerFocus = null;
+        }
+        return this;
+    }
+
+    /** ロック中でも、触れる部品(セクションの開閉など) */
+    public ScrollPane setLockExempt(java.util.function.Predicate<AbstractWidget> exempt) {
+        this.lockExempt = exempt == null ? w -> false : exempt;
+        return this;
+    }
+
     // ================= 配置 =================
 
     private void layout() {
@@ -153,8 +171,18 @@ public class ScrollPane extends AbstractWidget implements Draggable {
 
         g.enableScissor(x, y, x + w, y + h);
         if (background != null) background.paint(g, scroll);
-        for (Item it : items) {
-            if (it.widget.visible) it.widget.extractRenderState(g, mx, hoverY, delta);
+        if (!locked) {
+            for (Item it : items) {
+                if (it.widget.visible) it.widget.extractRenderState(g, mx, hoverY, delta);
+            }
+        } else {
+            for (Item it : items) {   // ロック中: ホバーを出さず、暗くする
+                if (it.widget.visible && !lockExempt.test(it.widget)) it.widget.extractRenderState(g, -1, -10000, delta);
+            }
+            Theme.fill(g, x, y, x + w, y + h, 0x70101319);
+            for (Item it : items) {   // 開閉の見出しは、暗くしない
+                if (it.widget.visible && lockExempt.test(it.widget)) it.widget.extractRenderState(g, mx, hoverY, delta);
+            }
         }
         g.disableScissor();
 
@@ -191,6 +219,7 @@ public class ScrollPane extends AbstractWidget implements Draggable {
         // 中の部品
         for (Item it : items) {
             AbstractWidget w = it.widget;
+            if (locked && !lockExempt.test(w)) continue;
             if (!w.visible || !w.active) continue;
             if (!w.mouseClicked(event, doubleClick)) continue;
 
@@ -243,7 +272,7 @@ public class ScrollPane extends AbstractWidget implements Draggable {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         if (!active || !visible || !isMouseOver(mx, my)) return false;
-        if (System.currentTimeMillis() >= wheelLockUntil) {
+        if (!locked && System.currentTimeMillis() >= wheelLockUntil) {
             for (Item it : items) {
                 if (it.widget.visible && it.widget.active && it.widget.mouseScrolled(mx, my, scrollX, scrollY)) return true;
             }
@@ -258,11 +287,13 @@ public class ScrollPane extends AbstractWidget implements Draggable {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (locked) return false;
         return innerFocus != null && innerFocus.keyPressed(event);
     }
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (locked) return false;
         return innerFocus != null && innerFocus.charTyped(event);
     }
 

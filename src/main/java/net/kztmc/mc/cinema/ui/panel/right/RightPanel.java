@@ -100,18 +100,32 @@ public final class RightPanel{
         w = lay.panelW() - lay.pad() * 2;
         int y = lay.panelY() + Theme.u(8);
 
-        // 最上段: 顔の画像と名前(左)、削除(右)。名前の上にカーソルを置くと、IDを出す
+        boolean locked = NpcManager.isLocked(d);
+        int lockSize = lay.btnH();
+
+        // 最上段: 顔の画像と名前(左)、鍵と削除(右)。名前の上にカーソルを置くと、IDを出す
         String name = NpcNames.of(d);
         int delW = Theme.u(44);
         iconSize = lay.btnH();
         iconX = x;
         iconY = y;
         int nameX = x + iconSize + lay.gap();
-        String shownName = Theme.fit(host.font(), name, w - delW - iconSize - lay.gap() * 2);
+        String shownName = Theme.fit(host.font(), name, w - delW - iconSize - lockSize - lay.gap() * 3);
         fixedLabels.add(new Label(shownName, nameX, y + (lay.btnH() - lay.th()) / 2, Theme.TEXT));
         String idText = NpcData.PLAYER.equals(d.kind()) ? d.entityType() + " (" + d.skin().orElse("") + ")" : d.entityType();
         host.add(new NameTip(nameX, y, Math.max(1, Theme.textWidth(host.font(), shownName)), lay.btnH(), idText));
         UUID npcId = id;
+
+        // 削除(ロック中は、押せない)
+        host.add(new ModernButton(x + w - delW, y, delW, lay.btnH(), Tr.get("cinema.ui.delete"),
+                ModernButton.Style.DANGER, () -> host.confirmDelete(npcId)).setDisabled(locked));
+
+        // 鍵: 押すと、ロックと解除を切り替える
+        host.add(new LockButton(x + w - delW - lay.gap() - lockSize, y, lockSize,
+                () -> NpcManager.isLocked(npcId), () -> {
+            edit(npcId, cur -> cur.withOption(NpcManager.LOCK, NpcManager.isLocked(cur) ? 0 : 1));
+            host.refresh();
+        }));
 
         // 削除
         host.add(new ModernButton(x + w - delW, y, delW, lay.btnH(), Tr.get("cinema.ui.delete"), ModernButton.Style.DANGER, () -> host.confirmDelete(npcId)));
@@ -145,6 +159,8 @@ public final class RightPanel{
         pane = new ScrollPane(lay.rightX(), contentTop, lay.panelW(), contentBottom - contentTop);
         pane.setScrollbar(x + fullW - barW, barW);
         pane.setBackground(this::paintScrollBackground);
+        pane.setLocked(locked);
+        pane.setLockExempt(w -> w instanceof SectionHeader);   // セクションの開閉は、ロック中でも使える
         host.add(pane);
 
         int contentStart = y + Theme.u(4);   // 内容の始まりを、少し下げる

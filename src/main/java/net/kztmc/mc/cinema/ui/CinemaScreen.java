@@ -183,6 +183,10 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     @Override
     public void confirmDelete(UUID id) {
+        if (NpcManager.isLocked(id)) {   // ロック中は、削除できない
+            UiSounds.deny();
+            return;
+        }
         String name = NpcManager.get(id).map(NpcNames::of).orElse("NPC");
         menu.close();
         confirm.open(this.font, layout, this.width, this.height,

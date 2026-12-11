@@ -39,7 +39,8 @@ public final class NpcManager {
     private static boolean dirty;
     private static int saveCooldown;
     private static UUID selected;
-    /** サーバー側エンティティIDと衝突しないよう高い値から払い出す */
+    public static final String LOCK = "locked";
+
     private static int nextEntityId = 0x40000000;
     private static boolean transientApply;   // 複製の反映中は、Ride の積み直しをしない
 
@@ -126,6 +127,8 @@ public final class NpcManager {
     public static void replace(NpcData data) {
         for (int i = 0; i < DEFS.size(); i++) {
             if (DEFS.get(i).id().equals(data.id())) {
+                NpcData old = DEFS.get(i);
+                if (isLocked(old) && isLocked(data) && !old.equals(data)) return;
                 DEFS.set(i, data);
                 Entity e = LIVE.get(data.id());
                 if (e != null && !e.isRemoved()) applyState(e, data);
@@ -141,6 +144,7 @@ public final class NpcManager {
     }
 
     public static void remove(UUID id) {
+        if (isLocked(id)) return;
         DEFS.removeIf(d -> d.id().equals(id));
         NpcTexts.remove(id);
         NpcGroups.forgetNpc(id);
@@ -353,7 +357,7 @@ public final class NpcManager {
     public static void duplicate(UUID id) {
         get(id).ifPresent(src -> {
             UUID newId = UUID.randomUUID();
-            NpcData copy = src.withId(newId).withTransform(src.x() + 1.0, src.y(), src.z(),
+            NpcData copy = src.withId(newId).withOption(LOCK, 0).withTransform(src.x() + 1.0, src.y(), src.z(),
                     src.yRot(), src.xRot(), src.headYRot(), src.bodyYRot());
             NpcTexts.copy(id, newId);
             NpcGroups.copyMembership(id, newId);
@@ -471,5 +475,14 @@ public final class NpcManager {
         }
         DEFS.add(index, moving);
         dirty = true;
+    }
+
+    /** ロック中のNPCか(編集・削除を受け付けない) */
+    public static boolean isLocked(NpcData d) {
+        return d.option(LOCK, 0) == 1;
+    }
+
+    public static boolean isLocked(UUID id) {
+        return get(id).map(NpcManager::isLocked).orElse(false);
     }
 }
