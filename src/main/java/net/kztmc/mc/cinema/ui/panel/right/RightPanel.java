@@ -93,6 +93,8 @@ public final class RightPanel{
             partsNpc = d.id();
             PartSelection.select(null);
         }
+        boolean block = NpcData.BLOCK.equals(d.kind());
+        if (block) tab = RightTab.MAIN;
         PartGlow.setActive(tab == RightTab.POSE);
         PartGlow.setBodyActive(tab == RightTab.MAIN);
 
@@ -140,10 +142,12 @@ public final class RightPanel{
         y += lay.btnH() + Theme.u(5);
 
         // タブ行(2:1、角丸なし)
-        int mainW = w * 2 / 3;
-        host.add(new TabButton(x, y, mainW, lay.btnH(), Tr.get(RightTab.MAIN.label), () -> selectTab(RightTab.MAIN)).setSelected(tab == RightTab.MAIN));
-        host.add(new TabButton(x + mainW, y, w - mainW, lay.btnH(), Tr.get(RightTab.POSE.label), () -> selectTab(RightTab.POSE)).setSelected(tab == RightTab.POSE));
-        y += lay.btnH() + lay.gap();
+        if (!block) {
+            int mainW = w * 2 / 3;
+            host.add(new TabButton(x, y, mainW, lay.btnH(), Tr.get(RightTab.MAIN.label), () -> selectTab(RightTab.MAIN)).setSelected(tab == RightTab.MAIN));
+            host.add(new TabButton(x + mainW, y, w - mainW, lay.btnH(), Tr.get(RightTab.POSE.label), () -> selectTab(RightTab.POSE)).setSelected(tab == RightTab.POSE));
+            y += lay.btnH() + lay.gap();
+        }
 
         contentTop = y;
         contentBottom = lay.panelY() + lay.panelH() - lay.pad();
@@ -190,6 +194,7 @@ public final class RightPanel{
 
     // 左側のパーツのボタンから、パーツのタブを開く
     public void showPartsTab() {
+        if (NpcManager.get(id).map(n -> NpcData.BLOCK.equals(n.kind())).orElse(false)) return;
         if (tab == RightTab.POSE) {
             CinemaState.leftRequest = CinemaState.LeftView.PARTS;   // タブは、そのまま。左のパネルだけ開く
             host.refresh();
@@ -261,6 +266,11 @@ public final class RightPanel{
 
     // ================= タブ「基本」 =================
     private int buildMain(NpcData d, int y) {
+        if (NpcData.BLOCK.equals(d.kind())) {   // ブロック: 位置・回転・大きさと、アニメーションだけ
+            y = run("transform", yy -> sectionTransform(d, yy), y);
+            y = run("blockanim", yy -> sectionBlock(d, yy), y);
+            return y;
+        }
         y = run("transform", yy -> sectionTransform(d, yy), y);
         y = run("playerTexts", yy -> sectionPlayerTexts(d, yy), y);
         y = run("modifier", yy -> sectionModifier(d, yy), y);
@@ -594,6 +604,11 @@ public final class RightPanel{
 
     // 持ち物がそのまま内容物のエンティティ(落下ブロック・額縁): メインハンドのスロットだけ(中央に置く)
     private int sectionHeldItem(NpcData d, int y, String heldLabel) {
+        return sectionHeldItem(d, y, heldLabel, EquipmentEdit.ghostOf(EquipmentSlot.MAINHAND));
+    }
+
+
+    private int sectionHeldItem(NpcData d, int y, String heldLabel, ItemStack ghost) {
         int cgap = Math.max(1, Theme.u(3));
         int cw = (w - cgap * 3) / 4;   // 通常の装備の1マスと同じ大きさ
         int ch = Math.max(Theme.u(26), 26);
@@ -619,6 +634,26 @@ public final class RightPanel{
         y += ch + lay.gap();
 
         return y + lay.th() + Theme.u(6);
+    }
+    // ---- ブロック(スロットと、アニメーション) ----
+    private int sectionBlock(NpcData d, int y) {
+        label(Tr.get("cinema.ui.right.block"), x, y, Theme.SECTION);
+        y += lay.th() + Theme.u(3);
+
+        // スロット: 入れたブロックのアイテムが、表示するブロックになる(空なら、チェスト)
+        y = sectionHeldItem(d, y, Tr.get("cinema.ui.right.block"), new ItemStack(Items.CHEST));
+
+        // アニメーション(開き具合・揺れ): そのブロックが持つ項目だけ
+        List<EntityOption> specs = BlockProps.optionsOf(BlockProps.idOf(d));
+        if (specs.isEmpty()) return y;
+        int sh = lay.sliderH();
+        for (EntityOption spec : specs) {
+            add(new ModernSlider(x, y, w, sh, Tr.maybe(spec.label()), "", spec.min(), spec.max(),
+                    d.option(spec.key(), spec.def()),
+                    v -> edit(id, cur -> cur.withOption(spec.key(), (int) v))).setDefault(spec.def()));
+            y += sh;
+        }
+        return y + lay.gap();
     }
 
     // 使用モーション(弓・クロスボウ・トライデント・盾・食べ物など)があるアイテムか

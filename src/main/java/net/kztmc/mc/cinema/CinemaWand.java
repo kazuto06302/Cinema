@@ -134,9 +134,9 @@ public final class CinemaWand {
         UUID best = null;
         double bestDist = Double.MAX_VALUE;
         for (NpcData d : NpcManager.defs()) {
-            Entity e = NpcManager.entityOf(d.id());
-            if (e == null) continue;
-            AABB box = e.getBoundingBox().inflate(0.2);
+            net.minecraft.world.phys.AABB bounds = NpcManager.boundsOf(d.id());
+            if (bounds == null) continue;
+            AABB box = bounds.inflate(0.2);
             Optional<Vec3> hit = box.clip(from, to);
             if (hit.isEmpty()) continue;
             double dist = from.distanceToSqr(hit.get());

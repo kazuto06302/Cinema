@@ -76,6 +76,8 @@
   "cinema.ui.right.lock": "ロックする",
   "cinema.ui.right.unlock": "ロックを解除する",
 
+  "cinema.ui.right.block": "ブロック",
+
   "cinema.ui.group.mode": "モード",
   "cinema.ui.group.normal": "通常",
   "cinema.ui.group.ride": "騎乗",
@@ -186,6 +188,10 @@
   "cinema.ui.npc.player": "プレイヤー",
   "cinema.ui.npc.group": "グループ",
   "cinema.ui.npc.group.name": "グループ名",
+  "cinema.ui.npc.block": "ブロック",
+
+  "cinema.block.open": "開き具合(%)",
+  "cinema.block.swing": "揺れ(tick)",
 
   "cinema.entity.armadillo.state.label": "状態",
   "cinema.entity.armadillo.state.value_0": "通常",

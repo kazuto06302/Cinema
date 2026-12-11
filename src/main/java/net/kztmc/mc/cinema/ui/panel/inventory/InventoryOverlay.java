@@ -12,6 +12,7 @@ import net.kztmc.mc.cinema.npc.EquipmentRules;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.core.NpcNames;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.panel.right.EquipmentEdit;
@@ -25,7 +26,9 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * 標準のインベントリ画面(クリエイティブ含む)の左に重ねる、装備パネル。
@@ -61,6 +64,8 @@ public final class InventoryOverlay {
     private String status = "";
     private long statusUntil;
     private boolean rebuild;
+
+    private boolean isBlock;   // ブロックのNPC(メインハンドのスロットに、ブロックを入れる)
 
     private boolean noEquipment;   // 装備欄のないエンティティ(equipment が none)
 
@@ -102,11 +107,14 @@ public final class InventoryOverlay {
         EntityProfile profile = null;
         NpcData d = null;
         noEquipment = false;
+        isBlock = false;
         if (hasNpc) {
             d = selected.get();
             entityType = d.entityType();
             profile = EntityProfiles.of(entityType);
-            slots = switch (profile.equipmentMode()) {
+            isBlock = NpcData.BLOCK.equals(d.kind());
+            slots = isBlock ? new EquipmentSlot[] {EquipmentSlot.MAINHAND}
+                    : switch (profile.equipmentMode()) {
                 case MAIN -> new EquipmentSlot[] {EquipmentSlot.MAINHAND};
                 case NONE -> new EquipmentSlot[0];
                 default -> ORDER;
@@ -115,7 +123,7 @@ public final class InventoryOverlay {
         }
 
         // 枠の幅は、スロットの数に合わせる(文字が入る最低の幅は残す)。スロットが0個でも、列は1以上にする
-        int cols = Math.max(1, Math.min(COLS, slots.length));
+        int cols = Math.clamp(slots.length, 1, COLS);
         int gridW = btn * cols + gap * (cols - 1);
         w = Math.max(gridW + pad * 2, Theme.u(110));
         x = Math.max(Theme.u(6), inventoryLeft - w - Theme.u(8));
@@ -136,10 +144,12 @@ public final class InventoryOverlay {
             int bx = gx + (i % cols) * (btn + gap);
             int by = cy + (i / cols) * (btn + gap);
             ItemStack stack = EquipmentEdit.stackOf(d, slot);
-            String label = profile.isMainHandOnly() && slot == EquipmentSlot.MAINHAND
+            String label = isBlock ? Tr.get("cinema.ui.right.block")
+                    : profile.isMainHandOnly() && slot == EquipmentSlot.MAINHAND
                     ? profile.heldItemLabelOrDefault()
                     : EquipmentEdit.label(slot, animalGear);
-            ItemButton button = new ItemButton(bx, by, btn, btn, stack, EquipmentEdit.ghostOf(slot),
+            ItemButton button = new ItemButton(bx, by, btn, btn, stack,
+                    isBlock ? new ItemStack(Items.CHEST) : EquipmentEdit.ghostOf(slot),
                     b -> onSlot(id, slot, animalGear, label, b));
             button.tip(stack.isEmpty() ? label : label + ": " + stack.getHoverName().getString());
             register.accept(button);
@@ -217,7 +227,9 @@ public final class InventoryOverlay {
 
         ItemStack in = carried.get();
         if (!in.isEmpty()) {   // つかんでいれば、入れる(合わないアイテムは、入れない)
-            if (!EquipmentRules.accepts(slot, in, animalGear, EntityProfiles.of(entityType))) {
+            boolean ok = isBlock ? in.getItem() instanceof BlockItem
+                    : EquipmentRules.accepts(slot, in, animalGear, EntityProfiles.of(entityType));
+            if (!ok) {
                 say(label + "には入れられません: " + in.getHoverName().getString());
                 return;
             }

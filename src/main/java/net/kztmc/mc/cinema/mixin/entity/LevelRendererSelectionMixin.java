@@ -21,6 +21,7 @@ import net.kztmc.mc.cinema.entity.ModelPartTree;
 import net.kztmc.mc.cinema.entity.PartAxes;
 import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.entity.PartGlow;
+import net.kztmc.mc.cinema.npc.BlockProps;
 import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.right.ViewProjection;
@@ -64,6 +65,7 @@ public abstract class LevelRendererSelectionMixin {
     @Inject(method = "submitEntities", at = @At("TAIL"))
     private void cinema$submitSelected(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector output, CallbackInfo ci) {
         ViewProjection.capture(levelRenderState.cameraRenderState);
+        BlockProps.submit((LevelRenderer) (Object) this, poseStack, levelRenderState, output);
         cinema$storage = null;
         List<SelectionOutline.Collected> selected = SelectionOutline.take();
         // 選んだパーツの方向軸(Gizmos に、この1フレームぶんを足す)

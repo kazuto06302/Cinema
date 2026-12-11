@@ -58,6 +58,7 @@ public final class NpcManager {
             NpcGroups.load(worldKey);
             LIVE.clear();
             NpcFill.reset();
+            BlockProps.reset();
             SceneFreeze.clearRegistry();
             liveLevel = null;
             selected = null;
@@ -67,6 +68,7 @@ public final class NpcManager {
             saveNow();
             LIVE.clear();
             NpcFill.reset();
+            BlockProps.reset();
             SceneFreeze.clearRegistry();
             DEFS.clear();
             NpcTexts.clear();
@@ -130,6 +132,7 @@ public final class NpcManager {
                 NpcData old = DEFS.get(i);
                 if (isLocked(old) && isLocked(data) && !old.equals(data)) return;
                 DEFS.set(i, data);
+                if (NpcData.BLOCK.equals(data.kind()) && liveLevel != null) BlockProps.sync(liveLevel, data);
                 Entity e = LIVE.get(data.id());
                 if (e != null && !e.isRemoved()) applyState(e, data);
                 dirty = true;
@@ -178,12 +181,18 @@ public final class NpcManager {
         if (level != liveLevel) { // ディメンション移動/再接続でレベルが別物になった
             LIVE.clear();
             NpcFill.reset();
+            BlockProps.reset();
             liveLevel = level;
             SceneFreeze.clearRegistry();
         }
 
         String dim = level.dimension().identifier().toString();
         for (NpcData def : DEFS) {
+            if (NpcData.BLOCK.equals(def.kind())) {   // ブロックは、エンティティにせず、描画だけ
+                if (def.dimension().equals(dim)) BlockProps.sync(level, def);
+                else BlockProps.remove(def.id());
+                continue;
+            }
             if (!def.dimension().equals(dim)) {
                 despawn(def.id());
                 continue;
@@ -231,6 +240,7 @@ public final class NpcManager {
     }
 
     private static void despawn(UUID id) {
+        BlockProps.remove(id);
         Entity e = LIVE.remove(id);
         if (e != null) SceneFreeze.unregister(e);
         if (e != null && liveLevel != null) {
@@ -265,6 +275,7 @@ public final class NpcManager {
     }
 
     private static Entity createEntity(ClientLevel level, NpcData def) {
+        if (NpcData.BLOCK.equals(def.kind())) return null;
         if (NpcData.PLAYER.equals(def.kind())) {
             String name = def.skin().orElse("");
             GameProfile profile = new GameProfile(def.id(), name.isBlank() ? "NPC" : name);
@@ -484,5 +495,11 @@ public final class NpcManager {
 
     public static boolean isLocked(UUID id) {
         return get(id).map(NpcManager::isLocked).orElse(false);
+    }
+
+    /** 当たり判定の範囲。エンティティなら、その範囲。ブロックなら、大きさに合わせた範囲。なければ null */
+    public static net.minecraft.world.phys.AABB boundsOf(UUID id) {
+        Entity e = LIVE.get(id);
+        return e != null ? e.getBoundingBox() : BlockProps.bounds(id);
     }
 }

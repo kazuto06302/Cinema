@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.ui.core;
 
+import net.kztmc.mc.cinema.npc.BlockProps;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.ui.npc.MobCatalog;
 
@@ -8,6 +9,7 @@ public final class NpcNames {
     private NpcNames() {}
 
     public static String of(NpcData d) {
+        if (NpcData.BLOCK.equals(d.kind())) return BlockProps.nameOf(BlockProps.idOf(d));
         return NpcData.PLAYER.equals(d.kind()) ? d.skin().orElse("NPC") : MobCatalog.nameOf(d.entityType());
     }
 }

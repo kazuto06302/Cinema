@@ -26,6 +26,7 @@ public record NpcData(
 ) {
     public static final String PLAYER = "player";
     public static final String MOB = "mob";
+    public static final String BLOCK = "block";
 
     public static final Codec<NpcData> CODEC = RecordCodecBuilder.create(i -> i.group(
             UUIDUtil.CODEC.fieldOf("id").forGetter(NpcData::id),

@@ -71,13 +71,13 @@ public final class PartAxes {
     private static void storeBody() {
         if (!(Minecraft.getInstance().gui.screen() instanceof CinemaScreen)) return;
         UUID id = NpcManager.selectedId();
-        Entity e = id == null ? null : NpcManager.entityOf(id);
-        if (e == null) return;
+        net.minecraft.world.phys.AABB box = id == null ? null : NpcManager.boundsOf(id);
+        if (box == null) return;
 
-        double distance = Minecraft.getInstance().gameRenderer.mainCamera().position().distanceTo(e.getBoundingBox().getCenter());
+        double distance = Minecraft.getInstance().gameRenderer.mainCamera().position().distanceTo(box.getCenter());
         double size = Math.clamp(0.2 * distance, 0.4, 1);
 
-        store(PartGlow.BODY, e.getBoundingBox().getCenter(),
+        store(PartGlow.BODY, box.getCenter(),
                 new Vec3(1, 0, 0), new Vec3(0, 1, 0), new Vec3(0, 0, 1), size);
     }
 }

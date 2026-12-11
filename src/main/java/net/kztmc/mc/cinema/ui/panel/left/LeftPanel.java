@@ -4,10 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import net.kztmc.mc.cinema.npc.NpcData;
-import net.kztmc.mc.cinema.npc.NpcGroups;
-import net.kztmc.mc.cinema.npc.NpcManager;
-import net.kztmc.mc.cinema.npc.PlayerHistory;
+import net.kztmc.mc.cinema.npc.*;
 import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.core.Layout;
 import net.kztmc.mc.cinema.ui.core.PanelHost;
@@ -351,7 +348,9 @@ public final class LeftPanel {
         host.openContextMenu(mx, my, List.of(
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.mob"), () -> select(Tab.MOBS), false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.player"), () -> select(Tab.PLAYERS), false),
-                new ContextMenu.Entry(Tr.get("cinema.ui.npc.group"), this::addGroup, false)));
+                new ContextMenu.Entry(Tr.get("cinema.ui.npc.group"), this::addGroup, false),
+                new ContextMenu.Entry(Tr.get("cinema.ui.npc.block"), this::addBlock, false))
+        );
     }
 
     /** グループを足して、すぐ名前を編集できるようにする */
@@ -383,6 +382,13 @@ public final class LeftPanel {
             host.refresh();
         }, false));
         host.openContextMenu(mx, my, list);
+    }
+
+    /** ブロックを足す。最初はチェスト。右パネルのスロットで、好きなブロックに入れ替える */
+    private void addBlock() {
+        NpcManager.spawnAtPlayer(NpcData.BLOCK, "minecraft:chest", null);
+        tab = Tab.NPCS;
+        host.refresh();
     }
 
     /** 一覧でのドラッグの結果(グループへ入れる・順番を変える)。NPCの順番は NpcManager、グループの順番は NpcGroups が持つ */

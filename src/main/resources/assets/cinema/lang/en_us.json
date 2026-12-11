@@ -76,6 +76,8 @@
   "cinema.ui.right.lock": "Lock",
   "cinema.ui.right.unlock": "Unlock",
 
+  "cinema.ui.right.block": "Block",
+
   "cinema.ui.parts.rotation": "Whole-body rotation",
   "cinema.ui.parts.list": "Parts",
   "cinema.ui.parts.back": "Back to parts",
@@ -118,6 +120,10 @@
   "cinema.ui.npc.player": "Player",
   "cinema.ui.npc.group": "Group",
   "cinema.ui.npc.group.name": "Group name",
+  "cinema.ui.npc.block": "Block",
+
+  "cinema.block.open": "Open (%)",
+  "cinema.block.swing": "Swing (ticks)",
 
   "cinema.ui.group.mode": "Mode",
   "cinema.ui.group.normal": "Normal",
