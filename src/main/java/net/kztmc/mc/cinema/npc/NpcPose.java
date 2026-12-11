@@ -11,11 +11,11 @@ import net.minecraft.world.entity.Pose;
  * これは「体全体の姿勢」。将来の Pose(翼・頭などの部位ごとの調整)とは別で、その土台になる。
  */
 public enum NpcPose {
-    STANDING("立ち", Pose.STANDING),
-    CROUCHING("しゃがみ", Pose.CROUCHING),
-    SWIMMING("水泳", Pose.SWIMMING),
-    FALL_FLYING("滑空", Pose.FALL_FLYING),
-    SITTING("座る", Pose.STANDING);   // 座るは、種類ごとのフラグで切り替える(Pose は変えない)
+    STANDING("cinema.ui.right.pose.standing", Pose.STANDING),
+    CROUCHING("cinema.ui.right.pose.crouching", Pose.CROUCHING),
+    SWIMMING("cinema.ui.right.pose.swimming", Pose.SWIMMING),
+    FALL_FLYING("cinema.ui.right.pose.fall_flying", Pose.FALL_FLYING),
+    SITTING("cinema.ui.right.pose.sitting", Pose.STANDING);   // 座るは、種類ごとのフラグで切り替える(Pose は変えない)
 
     /** ヒト型のモブ */
     public static final List<NpcPose> HUMANOID = List.of(STANDING, CROUCHING, SWIMMING);
@@ -23,11 +23,11 @@ public enum NpcPose {
     /** プレイヤー */
     public static final List<NpcPose> PLAYER = List.of(STANDING, CROUCHING, SWIMMING, FALL_FLYING);
 
-    public final String label;
+    public final String labelKey;
     public final Pose pose;
 
-    NpcPose(String label, Pose pose) {
-        this.label = label;
+    NpcPose(String labelKey, Pose pose) {
+        this.labelKey = labelKey;
         this.pose = pose;
     }
 

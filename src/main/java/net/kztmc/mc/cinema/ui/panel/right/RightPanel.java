@@ -264,7 +264,6 @@ public final class RightPanel{
         y = run("transform", yy -> sectionTransform(d, yy), y);
         y = run("playerTexts", yy -> sectionPlayerTexts(d, yy), y);
         y = run("modifier", yy -> sectionModifier(d, yy), y);
-        y = run("pose", yy -> sectionPose(d, yy), y);
         y = run("animation", yy -> sectionAnimation(d, yy), y);
         y = run("equipment", yy -> sectionEquipment(d, yy), y);
         return y;
@@ -373,7 +372,10 @@ public final class RightPanel{
         if (canBaby) flags.add(new String[] {EntityFlags.BABY, Tr.get("cinema.ui.right.child")});
         if (living) flags.add(new String[] {EntityFlags.DAMAGE, Tr.get("cinema.ui.right.damage")});
         List<EntityOption> specs = profile.options();
-        if (flags.isEmpty() && specs.isEmpty()) return y;
+        List<NpcPose> poses = NpcData.PLAYER.equals(d.kind())
+                ? NpcPose.PLAYER : profile.poses();
+        boolean hasPoseOptions = poses.size() > 1 || NpcData.PLAYER.equals(d.kind());
+        if (flags.isEmpty() && specs.isEmpty() && !hasPoseOptions) return y;
 
         label(Tr.get("cinema.ui.right.modifier"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
@@ -423,6 +425,7 @@ public final class RightPanel{
             }
             y += sh;
         }
+        y = sectionPose(d, y);
         return y + lay.gap();
     }
 
@@ -435,12 +438,13 @@ public final class RightPanel{
         List<NpcPose> poses = NpcData.PLAYER.equals(d.kind())
                 ? NpcPose.PLAYER : EntityProfiles.of(d.entityType()).poses();
         if (poses.size() > 1) {
-            label(Tr.get("cinema.ui.right.pose"), x, y, Theme.SECTION);
-            y += lh;
+            y += Theme.u(2);
+            note(Tr.get("cinema.ui.right.pose"), x, y);
+            y += lay.th();
             int pw = (w - pgap * (poses.size() - 1)) / poses.size();
             for (int i = 0; i < poses.size(); i++) {
                 NpcPose p = poses.get(i);
-                add(new ModernButton(x + i * (pw + pgap), y, pw, lay.btnH(), p.label, ModernButton.Style.DEFAULT, () -> {
+                add(new ModernButton(x + i * (pw + pgap), y, pw, lay.btnH(), Tr.get(p.labelKey), ModernButton.Style.DEFAULT, () -> {
                     edit(id, cur -> cur.withPose(p));
                     host.refresh();
                 }).setSelected(d.npcPose() == p));
@@ -450,10 +454,14 @@ public final class RightPanel{
 
         // モデル(腕の太さ): プレイヤーのみ
         if (NpcData.PLAYER.equals(d.kind())) {
-            label(Tr.get("cinema.ui.right.model"), x, y, Theme.SECTION);
-            y += lh;
-            String[] modelLabels = {Tr.get("cinema.ui.right.model.auto"), Tr.get("cinema.ui.right.model.normal"),
-                    Tr.get("cinema.ui.right.model.slim")};
+            y += Theme.u(2);
+            note(Tr.get("cinema.ui.right.model"), x, y);
+            y += lay.th();
+            String[] modelLabels = {
+                    Tr.get("cinema.ui.right.model.auto"),
+                    Tr.get("cinema.ui.right.model.normal"),
+                    Tr.get("cinema.ui.right.model.slim")
+            };
             String[] modelValues = {null, "wide", "slim"};
             int mw = (w - pgap * 2) / 3;
             for (int i = 0; i < 3; i++) {
@@ -504,7 +512,7 @@ public final class RightPanel{
                     d.option(EntityMotion.ARMS, 0) == 1,
                     on -> edit(id, cur -> cur.withOption(EntityMotion.ARMS, on ? 1 : 0))));//.setDefault(false));
             y += sh;
-            // 古い保存データ(ARMS が 2〜4)は、昔の固定値で読み替える
+            // 古い保存データ
             int legacy = Math.round(EntityMotion.legacySwing(d.option(EntityMotion.ARMS, 0)) * 100f);
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.movement.swing"), "%", 0, 100, 1,
                     d.option(EntityMotion.SWING, legacy),
