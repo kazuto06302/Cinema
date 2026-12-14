@@ -56,15 +56,35 @@ public final class PartGizmo {
         for (int i = 0; i < 3; i++) {
             double[] s = ViewProjection.segment(PartAxes.origin(), PartAxes.tip(i));
             if (s == null) continue;
-            int color = PartAxes.hovered == i ? 0xFFFFFFFF : PartAxes.color(i);
+            int color = PartAxes.hovered == i ? Theme.lerp(PartAxes.color(i), 0xFFFFFFFF, 0.6f) : PartAxes.color(i);
             int width = Theme.u(PartAxes.hovered == i ? 2 : 1);
             drawLine(g, s[0], s[1], s[2], s[3], color, Math.max(1, width));
         }
         g.disableScissor();
     }
 
-    private static void drawLine(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1,
-                                 int color, int width) {
+    /** AABB の12本の辺を、GUI の線で描く(ブロックの選択の輪郭) */
+    public static void drawBox(GuiGraphicsExtractor g, net.minecraft.world.phys.AABB b, int color, int clipRight, int screenHeight) {
+        double[][] c = new double[8][];
+        for (int i = 0; i < 8; i++) {
+            c[i] = new double[] {(i & 1) == 0 ? b.minX : b.maxX, (i & 2) == 0 ? b.minY : b.maxY, (i & 4) == 0 ? b.minZ : b.maxZ};
+        }
+        g.enableScissor(0, 0, clipRight, screenHeight);
+        int width = Math.max(1, Theme.u(1));
+        for (int i = 0; i < 8; i++) {
+            for (int bit = 1; bit <= 4; bit <<= 1) {
+                if ((i & bit) != 0) continue;
+                int j = i | bit;
+                double[] s = ViewProjection.segment(
+                        new net.minecraft.world.phys.Vec3(c[i][0], c[i][1], c[i][2]),
+                        new net.minecraft.world.phys.Vec3(c[j][0], c[j][1], c[j][2]));
+                if (s != null) drawLine(g, s[0], s[1], s[2], s[3], color, width);
+            }
+        }
+        g.disableScissor();
+    }
+
+    private static void drawLine(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1, int color, int width) {
         double dx = x1 - x0;
         double dy = y1 - y0;
         double length = Math.hypot(dx, dy);
