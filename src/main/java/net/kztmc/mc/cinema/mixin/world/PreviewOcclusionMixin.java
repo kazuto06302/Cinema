@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.state.level.ChunkLoadingRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -32,5 +33,16 @@ public abstract class PreviewOcclusionMixin {
     @Inject(method = "consumeFrustumUpdate", at = @At("HEAD"), cancellable = true)
     private void cinema$alwaysCull(CallbackInfoReturnable<Boolean> cir) {
         if (CameraPreview.capturing() != null) cir.setReturnValue(true);
+    }
+
+    // 全体の計算は、別スレッドで、あとからカメラの状態を読む。同じオブジェクトは撮影で定点カメラの値に
+    // 書き換わるので、そのままだと定点カメラの位置から計算されて、本来の画面の地形が欠ける。始めた時点の値を渡す
+    @ModifyVariable(method = "scheduleFullUpdate", at = @At("HEAD"), argsOnly = true)
+    private CameraRenderState cinema$snapshotCamera(CameraRenderState camera) {
+        CameraRenderState copy = new CameraRenderState();
+        copy.pos = camera.pos;
+        copy.blockPos = camera.blockPos.immutable();
+        copy.smartCull = camera.smartCull;
+        return copy;
     }
 }
