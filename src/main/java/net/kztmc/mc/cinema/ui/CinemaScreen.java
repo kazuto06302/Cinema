@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui;
 
 import java.util.*;
 
+import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcFill;
@@ -695,6 +696,9 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         // 軸は、パネルの背景より先に描く(パネルが上に重なる)
         if (hasRight) right.gizmo().drawAxes(g, layout.rightX(), this.height);
+        // カメラのプレビュー(左右のパネルの間の上側。パネルより先に描く)
+        CameraPreview.draw(g, this.font, panelAnim > 0.5f ? layout.leftX() + layout.leftW() : layout.leftX(),
+                hasRight ? layout.rightX() - Theme.u(32) : this.width, layout.panelY(), this.width);
 
         drawLeftBackground(g);
         if (hasRight) right.extractBackground(g);
@@ -876,6 +880,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     private boolean overWorld(double mx, double my) {
         if (overLeftPanel(mx, my)) return false;
         if (modeBar.contains(mx, my)) return false;
+        if (CameraPreview.contains(mx, my)) return false;
         if (hasGroup && groupPanel.contains(mx, my)) return false;
         return !(hasRight && right.contains(mx, my));
     }

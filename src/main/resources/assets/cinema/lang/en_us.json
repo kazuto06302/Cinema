@@ -123,6 +123,10 @@
   "cinema.ui.npc.block": "Block",
 
   "cinema.block.light": "Emit light",
+  "cinema.ui.camera.preview": "Camera view",
+  "cinema.ui.camera.fov": "Field of view",
+  "cinema.ui.right.camera": "Camera",
+  "cinema.ui.npc.camera": "Camera",
   "cinema.block.open": "Open (%%)",
   "cinema.block.swing": "Swing (ticks)",
 

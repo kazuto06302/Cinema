@@ -10,6 +10,7 @@ import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.CinemaHud;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.kztmc.mc.cinema.ui.PauseMenuButton;
+import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.panel.UiSettings;
 import net.kztmc.mc.cinema.ui.panel.world.WorldSettings;
 
@@ -39,6 +40,7 @@ public class Cinema implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WorldSettings::applyOnJoin));
         //hud
         ClientTickEvents.END_CLIENT_TICK.register(CinemaScreen::tickOpen);
+        ClientTickEvents.END_CLIENT_TICK.register(CameraPreview::tick);
         CinemaHud.init();
         PauseMenuButton.init();
         //item

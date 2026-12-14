@@ -1,0 +1,117 @@
+package net.kztmc.mc.cinema.npc;
+
+import java.util.UUID;
+import net.kztmc.mc.cinema.entity.EntityRotation;
+import net.minecraft.client.Minecraft;
+import net.minecraft.gizmos.Gizmos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * 定点カメラ(NPCの一種)。エンティティは作らず、定義の位置をレンズの位置、yRot / xRot を向き、
+ * オプションの rotz を傾き、fov を画角(縦)として扱う。ワールドには線で描く。
+ */
+public final class CameraNpc {
+    private CameraNpc() {}
+
+    public static final String TYPE = "cinema:camera";
+    public static final String FOV = "fov";
+    public static final int DEFAULT_FOV = 70;
+
+    private static final int COLOR = 0xFFE8EEF7;
+    private static final int SELECTED_COLOR = 0xFFFFD83D;
+    private static final double HALF_BOUNDS = 0.25;
+    private static final double HIDE_DISTANCE = 0.75;   // 自分の目がこれより近いカメラは、線を出さない(視界をふさぐ)
+    private static final float VIEW_DEPTH = 0.8f;       // 視界を示す四角すいの長さ
+
+    public static boolean isCamera(NpcData d) {
+        return NpcData.CAMERA.equals(d.kind());
+    }
+
+    public static boolean isCamera(UUID id) {
+        return NpcManager.get(id).map(CameraNpc::isCamera).orElse(false);
+    }
+
+    /** 画角(度) */
+    public static int fov(NpcData d) {
+        return Math.clamp(d.option(FOV, DEFAULT_FOV), 10, 110);
+    }
+
+    /** 傾き(度) */
+    public static float roll(NpcData d) {
+        return d.option(EntityRotation.Z, 0) / 100f;
+    }
+
+    /** ワンドの判定と、ギズモの位置に使う範囲 */
+    static AABB bounds(NpcData d) {
+        return new AABB(d.x() - HALF_BOUNDS, d.y() - HALF_BOUNDS, d.z() - HALF_BOUNDS,
+                d.x() + HALF_BOUNDS, d.y() + HALF_BOUNDS, d.z() + HALF_BOUNDS);
+    }
+
+    /** 毎フレーム、レベルの描画の Gizmos の収集中に呼ぶ。HUDを隠している(F1)間は、出さない */
+    public static void emitGizmos() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.gui.hud.isHidden()) return;
+        String dimension = mc.level.dimension().identifier().toString();
+        Vec3 eye = mc.gameRenderer.mainCamera().position();
+        float aspect = (float) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
+        UUID selected = NpcManager.selectedId();
+        for (NpcData d : NpcManager.defs()) {
+            if (!isCamera(d) || !d.dimension().equals(dimension)) continue;
+            if (eye.distanceTo(new Vec3(d.x(), d.y(), d.z())) < HIDE_DISTANCE) continue;
+            draw(d, aspect, d.id().equals(selected) ? SELECTED_COLOR : COLOR);
+        }
+    }
+
+    // ローカル座標は、前が -Z、右が +X、上が +Y(原点はレンズ)
+    private static void draw(NpcData d, float aspect, int color) {
+        Quaternionf q = new Quaternionf()
+                .rotationYXZ((float) (Math.PI - Math.toRadians(d.yRot())), (float) -Math.toRadians(d.xRot()), 0f)
+                .rotateZ((float) Math.toRadians(roll(d)));
+
+        // 本体の箱(レンズの後ろ側)と、レンズ
+        Vec3[] front = rect(d, q, 0.14f, 0.11f, 0.08f);
+        Vec3[] back = rect(d, q, 0.14f, 0.11f, 0.48f);
+        Vec3[] lens = rect(d, q, 0.07f, 0.07f, 0f);
+        loop(front, color);
+        loop(back, color);
+        loop(lens, color);
+        for (int i = 0; i < 4; i++) {
+            line(front[i], back[i], color);
+            line(lens[i], front[i], color);
+        }
+
+        // 視界(画角と画面の比率に合わせた四角すい)と、上を示す三角
+        float hh = (float) Math.tan(Math.toRadians(fov(d)) / 2.0) * VIEW_DEPTH;
+        float hw = hh * aspect;
+        Vec3[] view = rect(d, q, hw, hh, -VIEW_DEPTH);
+        loop(view, color);
+        Vec3 origin = new Vec3(d.x(), d.y(), d.z());
+        for (Vec3 corner : view) line(origin, corner, color);
+        Vec3 left = point(d, q, -hw * 0.3f, hh * 1.1f, -VIEW_DEPTH);
+        Vec3 right = point(d, q, hw * 0.3f, hh * 1.1f, -VIEW_DEPTH);
+        Vec3 top = point(d, q, 0f, hh * 1.4f, -VIEW_DEPTH);
+        line(left, right, color);
+        line(right, top, color);
+        line(top, left, color);
+    }
+
+    private static Vec3 point(NpcData d, Quaternionf q, float x, float y, float z) {
+        Vector3f v = q.transform(new Vector3f(x, y, z));
+        return new Vec3(d.x() + v.x, d.y() + v.y, d.z() + v.z);
+    }
+
+    private static Vec3[] rect(NpcData d, Quaternionf q, float hw, float hh, float z) {
+        return new Vec3[] {point(d, q, -hw, -hh, z), point(d, q, hw, -hh, z), point(d, q, hw, hh, z), point(d, q, -hw, hh, z)};
+    }
+
+    private static void loop(Vec3[] p, int color) {
+        for (int i = 0; i < p.length; i++) line(p[i], p[(i + 1) % p.length], color);
+    }
+
+    private static void line(Vec3 a, Vec3 b, int color) {
+        Gizmos.line(a, b, color, 2f);
+    }
+}

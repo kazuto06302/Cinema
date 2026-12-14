@@ -9,6 +9,7 @@ public final class NpcNames {
     private NpcNames() {}
 
     public static String of(NpcData d) {
+        if (NpcData.CAMERA.equals(d.kind())) return Tr.get("cinema.ui.npc.camera");
         if (NpcData.BLOCK.equals(d.kind())) return BlockProps.nameOf(BlockProps.idOf(d));
         return NpcData.PLAYER.equals(d.kind()) ? d.skin().orElse("NPC") : MobCatalog.nameOf(d.entityType());
     }

@@ -20,6 +20,8 @@ import net.kztmc.mc.cinema.entity.PartAxes;
 import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.npc.BlockProps;
+import net.kztmc.mc.cinema.npc.CameraNpc;
+import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.right.ViewProjection;
@@ -62,13 +64,16 @@ public abstract class LevelRendererSelectionMixin {
 
     @Inject(method = "submitEntities", at = @At("TAIL"))
     private void cinema$submitSelected(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector output, CallbackInfo ci) {
-        ViewProjection.capture(levelRenderState.cameraRenderState);
+        boolean preview = CameraPreview.capturing() != null;   // カメラのプレビューの撮影中は、編集用の表示を出さない
+        if (!preview) ViewProjection.capture(levelRenderState.cameraRenderState);
         BlockProps.submit((LevelRenderer) (Object) this, poseStack, levelRenderState, output);
         cinema$storage = null;
         List<SelectionOutline.Collected> selected = SelectionOutline.take();
-        // 選んだパーツの方向軸(Gizmos に、この1フレームぶんを足す)
+        if (preview) return;
+        // 選んだパーツの方向軸と、定点カメラの線(Gizmos に、この1フレームぶんを足す)
         try (var scope = ((LevelRenderer) (Object) this).collectPerFrameRenderThreadGizmos()) {
             PartAxes.emit();
+            CameraNpc.emitGizmos();
         }
         UUID blockSelected = BlockProps.selectedBlock();   // 選んでいるのがブロックなら、その輪郭も出す
         if (selected.isEmpty() && blockSelected == null) return;

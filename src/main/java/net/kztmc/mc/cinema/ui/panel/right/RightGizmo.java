@@ -5,6 +5,7 @@ import net.kztmc.mc.cinema.entity.EntityRotation;
 import net.kztmc.mc.cinema.entity.PartAxes;
 import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.entity.PartGlow;
+import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.panel.PartSelection;
 import net.minecraft.client.gui.Font;
@@ -84,7 +85,7 @@ public final class RightGizmo {
         @Override
         public double rotation(int axis) {
             return NpcManager.get(owner.npcId()).map(d -> {
-                if (axis == 0) return d.option(EntityRotation.X, 0) / 100.0;
+                if (axis == 0) return NpcData.CAMERA.equals(d.kind()) ? (double) d.xRot() : d.option(EntityRotation.X, 0) / 100.0;
                 if (axis == 1) return (double) Mth.wrapDegrees(d.bodyYRot());
                 return d.option(EntityRotation.Z, 0) / 100.0;
             }).orElse(0.0);

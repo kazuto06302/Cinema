@@ -349,7 +349,8 @@ public final class LeftPanel {
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.mob"), () -> select(Tab.MOBS), false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.player"), () -> select(Tab.PLAYERS), false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.group"), this::addGroup, false),
-                new ContextMenu.Entry(Tr.get("cinema.ui.npc.block"), this::addBlock, false))
+                new ContextMenu.Entry(Tr.get("cinema.ui.npc.block"), this::addBlock, false),
+                new ContextMenu.Entry(Tr.get("cinema.ui.npc.camera"), this::addCamera, false))
         );
     }
 
@@ -382,6 +383,13 @@ public final class LeftPanel {
             host.refresh();
         }, false));
         host.openContextMenu(mx, my, list);
+    }
+
+    /** 定点カメラを、いまの視点に足す */
+    private void addCamera() {
+        NpcManager.spawnCamera();
+        tab = Tab.NPCS;
+        host.refresh();
     }
 
     /** ブロックを足す。最初はチェスト。右パネルのスロットで、好きなブロックに入れ替える */

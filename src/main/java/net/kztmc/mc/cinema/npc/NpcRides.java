@@ -135,10 +135,11 @@ public final class NpcRides {
     /** このNPCは、Ride のグループの乗り手(いちばん下の土台ではない)か */
     public static boolean isRider(UUID npc) {
         NpcGroups.Group group = NpcGroups.groupOf(npc);
-        if (group == null || group.mode() != NpcGroups.Mode.RIDE) return false;
+        if (group == null || group.mode() != NpcGroups.Mode.RIDE || CameraNpc.isCamera(npc)) return false;
         UUID base = null;
         int count = 0;
         for (NpcData d : NpcManager.defs()) {
+            if (CameraNpc.isCamera(d)) continue;
             NpcGroups.Group g = NpcGroups.groupOf(d.id());
             if (g != null && g.id().equals(group.id())) {
                 base = d.id();   // 一覧の、いちばん後ろが土台

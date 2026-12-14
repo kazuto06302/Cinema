@@ -86,7 +86,7 @@ public final class NpcFill {
     /** 2体目以降の本物のNPCには、スロットの位置をかぶせる(保存の定義は、そのまま)。NpcManager#applyState の先頭から呼ぶ */
     static NpcData arrange(NpcData d) {
         double[] p = ARRANGED.get(d.id());
-        if (p == null) return d;
+        if (p == null || CameraNpc.isCamera(d)) return d;
         NpcData out = d.withCoords(p[0], p[1], p[2]);
         if (!Double.isNaN(p[3])) {   // 一点を向く(保存の向きは、書き換えない)
             float yaw = (float) p[3];
@@ -509,6 +509,6 @@ public final class NpcFill {
 
     /** 2体目以降で、位置をスロットが決めているNPCか(位置の欄を無効にする) */
     public static boolean isArranged(UUID npc) {
-        return ARRANGED.containsKey(npc);
+        return ARRANGED.containsKey(npc) && !CameraNpc.isCamera(npc);
     }
 }

@@ -193,6 +193,7 @@ public final class NpcManager {
                 else BlockProps.remove(def.id());
                 continue;
             }
+            if (CameraNpc.isCamera(def)) continue;   // 定点カメラは、エンティティを作らない
             if (!def.dimension().equals(dim)) {
                 despawn(def.id());
                 continue;
@@ -275,7 +276,7 @@ public final class NpcManager {
     }
 
     private static Entity createEntity(ClientLevel level, NpcData def) {
-        if (NpcData.BLOCK.equals(def.kind())) return null;
+        if (NpcData.BLOCK.equals(def.kind()) || CameraNpc.isCamera(def)) return null;
         if (NpcData.PLAYER.equals(def.kind())) {
             String name = def.skin().orElse("");
             GameProfile profile = new GameProfile(def.id(), name.isBlank() ? "NPC" : name);
@@ -397,6 +398,7 @@ public final class NpcManager {
 
     /** 位置を、グループ(Ride の土台・Fill のスロット)が決めているNPCか */
     public static boolean isPositionLocked(UUID id) {
+        if (CameraNpc.isCamera(id)) return false;
         return NpcRides.isRider(id) || NpcFill.isArranged(id);
     }
 
@@ -420,9 +422,25 @@ public final class NpcManager {
         if (isPositionLocked(id)) return;
         if (p == null || mc.level == null) return;
         String dimension = mc.level.dimension().identifier().toString();
-        get(id).ifPresent(cur -> replace(cur.withDimension(dimension)
-                .withTransform(p.getX(), p.getY(), p.getZ(),
+        get(id).ifPresent(cur -> replace(CameraNpc.isCamera(cur)
+                ? atEyes(cur.withDimension(dimension), p)   // カメラは、自分の視点に合わせる
+                : cur.withDimension(dimension).withTransform(p.getX(), p.getY(), p.getZ(),
                         cur.yRot(), cur.xRot(), cur.headYRot(), cur.bodyYRot())));
+    }
+
+    /** 自分の目の位置と向きにする */
+    private static NpcData atEyes(NpcData d, LocalPlayer p) {
+        float yaw = net.minecraft.util.Mth.wrapDegrees(p.getYRot());
+        return d.withTransform(p.getX(), p.getEyeY(), p.getZ(), yaw, p.getXRot(), yaw, yaw);
+    }
+
+    /** 定点カメラを、いまの自分の視点の位置と向きに足す */
+    public static void spawnCamera() {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) return;
+        add(atEyes(NpcData.create(NpcData.CAMERA, CameraNpc.TYPE, null,
+                mc.level.dimension().identifier().toString(), 0, 0, 0, 0f), p));
     }
 
     public static void faceToPlayer(UUID id) {
@@ -435,7 +453,11 @@ public final class NpcManager {
             if (dx * dx + dz * dz < 1.0E-6) return;   // 真上・真下: 向きが決まらない
             float yaw = net.minecraft.util.Mth.wrapDegrees(
                     (float) (net.minecraft.util.Mth.atan2(dz, dx) * 57.29577951308232) - 90.0f);
-            replace(cur.withTransform(cur.x(), cur.y(), cur.z(), yaw, cur.xRot(), yaw, yaw));
+            // カメラは、上下の向きも合わせる
+            float pitch = CameraNpc.isCamera(cur)
+                    ? (float) (-net.minecraft.util.Mth.atan2(p.getEyeY() - cur.y(), Math.sqrt(dx * dx + dz * dz)) * 57.29577951308232)
+                    : cur.xRot();
+            replace(cur.withTransform(cur.x(), cur.y(), cur.z(), yaw, pitch, yaw, yaw));
         });
     }
 
@@ -453,7 +475,13 @@ public final class NpcManager {
                         "[Cinema] 別のディメンションにいるNPCの所へは、移動できません"));
                 return;
             }
-            p.setPos(d.x(), d.y(), d.z());
+            if (CameraNpc.isCamera(d)) {   // カメラは、目の位置と向きが合うように移る
+                p.setPos(d.x(), d.y() - p.getEyeHeight(), d.z());
+                p.setYRot(d.yRot());
+                p.setXRot(d.xRot());
+            } else {
+                p.setPos(d.x(), d.y(), d.z());
+            }
             p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);   // 落下の勢いなどを、止める
             p.setOldPosAndRot();   // 前回の位置も揃える(画面が、間をすべるように動かないように)
         });
@@ -500,6 +528,8 @@ public final class NpcManager {
     /** 当たり判定の範囲。エンティティなら、その範囲。ブロックなら、大きさに合わせた範囲。なければ null */
     public static net.minecraft.world.phys.AABB boundsOf(UUID id) {
         Entity e = LIVE.get(id);
-        return e != null ? e.getBoundingBox() : BlockProps.bounds(id);
+        if (e != null) return e.getBoundingBox();
+        NpcData d = get(id).orElse(null);
+        return d != null && CameraNpc.isCamera(d) ? CameraNpc.bounds(d) : BlockProps.bounds(id);
     }
 }
