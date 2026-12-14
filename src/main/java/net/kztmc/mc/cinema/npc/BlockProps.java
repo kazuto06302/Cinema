@@ -19,13 +19,18 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockStateModelSet;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -82,9 +87,10 @@ public final class BlockProps {
 
     private static final int FULL_BRIGHT = 0xF000F0;
     private static final int NO_OVERLAY = 0xA0000;
-    private static Method submitBlockMethod;
-    private static boolean submitBlockSearched;
-    private static boolean warnedPlain;
+
+    private static final int[] TINTS = {-1, -1, -1, -1, -1, -1, -1, -1};   // 色の指定なし(白)
+    private static BlockStateModelSet modelSet;
+    private static boolean warnedModelSet;
 
     // ================= カタログ =================
 
@@ -241,7 +247,7 @@ public final class BlockProps {
             try {
                 NpcData d = p.def;
                 animate(p, d.options());
-                Object extracted = p.be == null ? null : extract(disp, p.be, partial);
+                Object extracted = p.be == null ? null : extract(disp, p.be, partial, levelState);
 
                 float scale = Math.max(0.01f, d.option(EntityFlags.SCALE, 100) / 100f);
                 float rx = (float) Math.toRadians(d.option(EntityRotation.X, 0) / 100.0);
@@ -278,32 +284,41 @@ public final class BlockProps {
         }
     }
 
-    /** 描画の状態を作る(BlockEntityRenderDispatcher の、(BlockEntity, float, 3つ目) の形のメソッドを、型で探す) */
-    private static Object extract(BlockEntityRenderDispatcher disp, BlockEntity be, float partial) {
+    private static Object extract(BlockEntityRenderDispatcher disp, BlockEntity be, float partial, LevelRenderState levelState) {
         try {
             if (extractMethod == null) {
                 for (Method m : BlockEntityRenderDispatcher.class.getDeclaredMethods()) {
-                    Class<?>[] t = m.getParameterTypes();
-                    if (t.length == 3 && t[0] == BlockEntity.class && t[1] == float.class
+                    if (m.getName().equals("tryExtractRenderState")
                             && BlockEntityRenderState.class.isAssignableFrom(m.getReturnType())) {
                         m.setAccessible(true);
                         extractMethod = m;
+                        Cinema.LOGGER.info("[Cinema] tryExtractRenderState params: {}",
+                                java.util.Arrays.toString(m.getParameterTypes()));
                         break;
                     }
                 }
                 if (extractMethod == null) {
                     if (!warnedExtract) {
                         warnedExtract = true;
-                        List<String> names = new ArrayList<>();
-                        for (Method m : BlockEntityRenderDispatcher.class.getDeclaredMethods()) {
-                            names.add(m.getName() + "/" + m.getParameterCount());
-                        }
-                        Cinema.LOGGER.warn("[Cinema] no render-state method was found on BlockEntityRenderDispatcher: {}", names);
+                        Cinema.LOGGER.warn("[Cinema] tryExtractRenderState was not found");
                     }
                     return null;
                 }
             }
-            return extractMethod.invoke(disp, be, partial, null);
+            Class<?>[] t = extractMethod.getParameterTypes();
+            Object[] args = new Object[t.length];
+            for (int i = 0; i < t.length; i++) {
+                Class<?> c = t[i];
+                if (BlockEntity.class.isAssignableFrom(c)) args[i] = be;
+                else if (c == float.class) args[i] = partial;
+                else if (c == Vec3.class) args[i] = levelState.cameraRenderState.pos;
+                else if (c.isInstance(levelState.cameraRenderState)) args[i] = levelState.cameraRenderState;
+                else if (c.isInstance(levelState)) args[i] = levelState;
+                else if (c == boolean.class) args[i] = false;
+                else if (c.isPrimitive()) args[i] = c == boolean.class ? (Object) false : (c == float.class ? (Object) 0f : (Object) 0);
+                else args[i] = null;
+            }
+            return extractMethod.invoke(disp, args);
         } catch (ReflectiveOperationException ex) {
             if (!warnedExtract) {
                 warnedExtract = true;
@@ -311,6 +326,11 @@ public final class BlockProps {
             }
             return null;
         }
+    }
+
+    // --- 描画状態の取り出し(直接呼ぶ) ---
+    private static BlockEntityRenderState extract(BlockEntityRenderDispatcher disp, BlockEntity be, float partial) {
+        return disp.tryExtractRenderState(be, partial, null, false);
     }
 
     private static BlockEntityRenderDispatcher dispatcherOf(LevelRenderer renderer) {
@@ -334,31 +354,49 @@ public final class BlockProps {
         return null;
     }
 
-    /** ブロックの形を、そのまま描く。SubmitNodeCollector の、(PoseStack, BlockState, int, int, int) の形のメソッドを、型で探す */
+    // --- ブロックの形をそのまま描く(直接呼ぶ) ---
     private static void submitPlain(SubmitNodeCollector out, PoseStack ps, BlockState state) {
-        try {
-            if (!submitBlockSearched) {
-                submitBlockSearched = true;
-                for (Method m : SubmitNodeCollector.class.getMethods()) {
-                    Class<?>[] t = m.getParameterTypes();
-                    if (t.length == 5 && t[0] == PoseStack.class && t[1] == BlockState.class
-                            && t[2] == int.class && t[3] == int.class && t[4] == int.class) {
-                        submitBlockMethod = m;
-                        break;
-                    }
-                }
-                if (submitBlockMethod == null) {
-                    List<String> names = new ArrayList<>();
-                    for (Method m : SubmitNodeCollector.class.getMethods()) names.add(m.getName() + "/" + m.getParameterCount());
-                    Cinema.LOGGER.warn("[Cinema] no block submit method was found on SubmitNodeCollector: {}", names);
-                }
+        BlockStateModelSet set = modelSet();
+        if (set == null) return;
+        BlockStateModel model = set.get(state);
+        List<BlockStateModelPart> parts = new ArrayList<>();
+        model.collectParts(RandomSource.create(42L), parts);
+        out.submitBlockModel(ps, RenderTypes.cutoutMovingBlock(), parts, TINTS, FULL_BRIGHT, NO_OVERLAY, 0);
+    }
+
+    /** BlockStateModelSet を持っている場所のアクセサ名は不明なので、型で探す(見つけたら保持) */
+    private static BlockStateModelSet modelSet() {
+        if (modelSet != null) return modelSet;
+        java.util.Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        java.util.ArrayDeque<Object[]> queue = new java.util.ArrayDeque<>();
+        Minecraft mc = Minecraft.getInstance();
+        queue.add(new Object[] {mc, 0});
+        seen.add(mc);
+        while (!queue.isEmpty()) {
+            Object[] cur = queue.poll();
+            Object o = cur[0];
+            int depth = (Integer) cur[1];
+            if (o instanceof BlockStateModelSet s) {
+                modelSet = s;
+                return s;
             }
-            if (submitBlockMethod != null) submitBlockMethod.invoke(out, ps, state, FULL_BRIGHT, NO_OVERLAY, 0);
-        } catch (ReflectiveOperationException | RuntimeException ex) {
-            if (!warnedPlain) {
-                warnedPlain = true;
-                Cinema.LOGGER.warn("[Cinema] could not render a plain block", ex);
+            if (depth >= 3) continue;
+            for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (f.getType().isPrimitive() || java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                    if (!f.getType().getName().startsWith("net.minecraft.client")) continue;
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(o);
+                        if (v != null && seen.add(v)) queue.add(new Object[] {v, depth + 1});
+                    } catch (ReflectiveOperationException | RuntimeException ignored) { }
+                }
             }
         }
+        if (!warnedModelSet) {
+            warnedModelSet = true;
+            Cinema.LOGGER.warn("[Cinema] no BlockStateModelSet was found");
+        }
+        return null;
     }
 }
