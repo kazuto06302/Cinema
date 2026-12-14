@@ -190,7 +190,8 @@
   "cinema.ui.npc.group.name": "グループ名",
   "cinema.ui.npc.block": "ブロック",
 
-  "cinema.block.open": "開き具合(%)",
+  "cinema.block.light": "周りを照らす",
+  "cinema.block.open": "開き具合(%%)",
   "cinema.block.swing": "揺れ(tick)",
 
   "cinema.entity.armadillo.state.label": "状態",

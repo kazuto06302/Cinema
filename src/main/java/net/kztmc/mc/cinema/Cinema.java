@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 
+import net.kztmc.mc.cinema.npc.BlockLights;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.CinemaHud;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
@@ -30,6 +31,7 @@ public class Cinema implements ClientModInitializer {
         UiSettings.load();
         //npc
         NpcManager.init();
+        ClientTickEvents.END_CLIENT_TICK.register(BlockLights::tick);
         //command
         CinemaCommands.register();
         //world

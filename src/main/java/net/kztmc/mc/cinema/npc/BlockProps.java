@@ -17,23 +17,22 @@ import net.kztmc.mc.cinema.entity.EntityRotation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.Lightmap;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.block.BlockStateModelSet;
-import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
-import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.block.MovingBlockRenderState;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.RenderShape;
@@ -44,6 +43,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * ブロックエンティティ(チェスト・シュルカーボックス・鐘など)のNPC。ワールドには置かず、偽の BlockEntity を作って、
@@ -77,6 +77,7 @@ public final class BlockProps {
         }
     }
 
+    private static final String LIGHT_KEY = "light";   // 周りを照らすか(1 = オン)
     private static final Map<UUID, Prop> PROPS = new HashMap<>();
     private static final Map<String, List<EntityOption>> OPTIONS = new HashMap<>();
     private static BlockEntityRenderDispatcher dispatcher;
@@ -84,13 +85,6 @@ public final class BlockProps {
     private static boolean warnedDispatcher;
     private static boolean warnedExtract;
     private static boolean warnedRender;
-
-    private static final int FULL_BRIGHT = 0xF000F0;
-    private static final int NO_OVERLAY = 0xA0000;
-
-    private static final int[] TINTS = {-1, -1, -1, -1, -1, -1, -1, -1};   // 色の指定なし(白)
-    private static BlockStateModelSet modelSet;
-    private static boolean warnedModelSet;
 
     // ================= カタログ =================
 
@@ -142,13 +136,25 @@ public final class BlockProps {
         }
         if (p == null) {
             Block block = blockOf(blockId);
-            if (block == null) return;
+            if (block == null) {
+                BlockLights.remove(def.id());
+                return;
+            }
             BlockEntity be = createBlockEntity(level, block, pos);
             p = new Prop(blockId, block, block.defaultBlockState(), be, pos, level,
                     be == null ? Kind.NONE : kindOf(be), def);
             PROPS.put(def.id(), p);
         }
         p.def = def;
+        updateLight(p);
+    }
+
+    /** 光るブロックで「周りを照らす」がオンなら、ブロックの中心を光源にする */
+    private static void updateLight(Prop p) {
+        NpcData d = p.def;
+        double scale = Math.max(0.01, d.option(EntityFlags.SCALE, 100) / 100.0);
+        int emission = d.option(LIGHT_KEY, 1) == 1 ? p.state.getLightEmission() : 0;
+        BlockLights.set(d.id(), p.level, BlockPos.containing(d.x(), d.y() + 0.5 * scale, d.z()), emission);
     }
 
     /** ブロックエンティティを持たないブロックは、null */
@@ -161,11 +167,13 @@ public final class BlockProps {
 
     static void remove(UUID id) {
         PROPS.remove(id);
+        BlockLights.remove(id);
     }
 
     public static void reset() {
         PROPS.clear();
         OPTIONS.clear();
+        BlockLights.reset();
     }
 
     /** 当たり判定の代わりの範囲(選択の軸の位置と、ワンドの判定に使う) */
@@ -201,6 +209,9 @@ public final class BlockProps {
                 case BELL -> out.add(new EntityOption("swing", "cinema.block.swing", 0, 50, 0));
                 default -> { }
             }
+        }
+        if (block.defaultBlockState().getLightEmission() > 0) {   // 光るブロックだけ
+            out.add(new EntityOption(LIGHT_KEY, "cinema.block.light", 0, 1, 1, List.of(), EntityOption.Kind.CHECKBOX));
         }
         OPTIONS.put(blockId, out);
         return out;
@@ -240,46 +251,96 @@ public final class BlockProps {
         if (PROPS.isEmpty()) return;
         BlockEntityRenderDispatcher disp = dispatcherOf(renderer);
         if (disp == null) return;
+        for (Prop p : PROPS.values()) {
+            draw(disp, p, ps, levelState, out, 0);
+            drawShadow(p, ps, levelState, out);
+        }
+    }
+
+    /** 選択中のブロックを、輪郭の専用の描画に出す(エンティティの輪郭と同じ経路。color は ARGB) */
+    public static void submitOutline(LevelRenderer renderer, PoseStack ps, LevelRenderState levelState,
+                                     SubmitNodeCollector storage, UUID id, int color) {
+        Prop p = PROPS.get(id);
+        if (p == null) return;
+        BlockEntityRenderDispatcher disp = dispatcherOf(renderer);
+        if (disp == null) return;
+        draw(disp, p, ps, levelState, tinted(storage, color), color);
+    }
+
+    /** 画面を開いていて、選んでいるNPCがブロックなら、その id。なければ null */
+    public static UUID selectedBlock() {
+        if (!(Minecraft.getInstance().gui.screen() instanceof net.kztmc.mc.cinema.ui.CinemaScreen)) return null;
+        UUID id = NpcManager.selectedId();
+        return id != null && PROPS.containsKey(id) ? id : null;
+    }
+
+    /** 輪郭の色(最後の int の引数)を、指定の色に差し替える入れ物。チェストなどの専用の描画は色を持たないので、ここで足す */
+    private static SubmitNodeCollector tinted(SubmitNodeCollector base, int color) {
+        return (SubmitNodeCollector) java.lang.reflect.Proxy.newProxyInstance(
+                SubmitNodeCollector.class.getClassLoader(), new Class<?>[] {SubmitNodeCollector.class},
+                (proxy, m, args) -> {
+                    try {
+                        String n = m.getName();
+                        if (args != null && (n.startsWith("submitModel") || n.equals("submitBlockModel"))) {
+                            Class<?>[] t = m.getParameterTypes();
+                            for (int i = t.length - 1; i >= 0; i--) {
+                                if (t[i] == int.class) {
+                                    args = args.clone();
+                                    args[i] = color;
+                                    break;
+                                }
+                            }
+                        }
+                        Object r = m.invoke(base, args);
+                        if (n.equals("order") && r instanceof SubmitNodeCollector c) return tinted(c, color);
+                        return r;
+                    } catch (java.lang.reflect.InvocationTargetException ex) {
+                        throw ex.getCause();
+                    }
+                });
+    }
+
+    private static void draw(BlockEntityRenderDispatcher disp, Prop p, PoseStack ps, LevelRenderState levelState,
+                             SubmitNodeCollector out, int outline) {
         Vec3 cam = levelState.cameraRenderState.pos;
         float partial = levelState.worldPartialTicks;
+        try {
+            NpcData d = p.def;
+            animate(p, d.options());
+            Object extracted = p.be == null ? null : extract(disp, p.be, partial, levelState);
 
-        for (Prop p : PROPS.values()) {
+            float scale = Math.max(0.01f, d.option(EntityFlags.SCALE, 100) / 100f);
+            float rx = (float) Math.toRadians(d.option(EntityRotation.X, 0) / 100.0);
+            float rz = (float) Math.toRadians(d.option(EntityRotation.Z, 0) / 100.0);
+
+            Quaternionf yaw = new Quaternionf().rotateY((float) Math.toRadians(180.0 - d.bodyYRot()));
+            Quaternionf tilt = new Quaternionf().rotateX(rx).rotateZ(rz);
+
+            ps.pushPose();
             try {
-                NpcData d = p.def;
-                animate(p, d.options());
-                Object extracted = p.be == null ? null : extract(disp, p.be, partial, levelState);
-
-                float scale = Math.max(0.01f, d.option(EntityFlags.SCALE, 100) / 100f);
-                float rx = (float) Math.toRadians(d.option(EntityRotation.X, 0) / 100.0);
-                float rz = (float) Math.toRadians(d.option(EntityRotation.Z, 0) / 100.0);
-
-                ps.pushPose();
-                try {
-                    ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
-                    ps.rotate(new Quaternionf().rotateY((float) Math.toRadians(180.0 - d.bodyYRot())));
-                    ps.scale(scale, scale, scale);
-                    if (rx != 0f || rz != 0f) {
-                        ps.translate(0.0, 0.5, 0.0);
-                        ps.rotate(new Quaternionf().rotateX(rx).rotateZ(rz));
-                        ps.translate(0.0, -0.5, 0.0);
-                    }
-                    ps.translate(-0.5, 0.0, -0.5);   // 底面の中心 → ブロックの角
-
-                    // ブロックの形を持つもの(石・ビーコンなど)と、描画を持たないものは、ブロックの形で出す
-                    if (p.state.getRenderShape() == RenderShape.MODEL || extracted == null) {
-                        submitPlain(out, ps, p.state);
-                    }
-                    if (extracted instanceof BlockEntityRenderState state) {   // チェスト・鐘などの、専用の描画
-                        disp.submit(state, ps, out, levelState.cameraRenderState);
-                    }
-                } finally {
-                    ps.popPose();
+                ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
+                ps.rotate(yaw);
+                ps.scale(scale, scale, scale);
+                if (rx != 0f || rz != 0f) {
+                    ps.translate(0.0, 0.5, 0.0);
+                    ps.rotate(tilt);
+                    ps.translate(0.0, -0.5, 0.0);
                 }
-            } catch (RuntimeException ex) {
-                if (!warnedRender) {
-                    warnedRender = true;
-                    Cinema.LOGGER.warn("[Cinema] could not render a block entity", ex);
+                ps.translate(-0.5, 0.0, -0.5);
+
+                if (p.state.getRenderShape() == RenderShape.MODEL || extracted == null) {
+                    submitPlain(out, ps, p, scale, new Quaternionf(yaw).mul(tilt), outline);
                 }
+                if (extracted instanceof BlockEntityRenderState state) {
+                    disp.submit(state, ps, out, levelState.cameraRenderState);
+                }
+            } finally {
+                ps.popPose();
+            }
+        } catch (RuntimeException ex) {
+            if (!warnedRender) {
+                warnedRender = true;
+                Cinema.LOGGER.warn("[Cinema] could not render a block entity", ex);
             }
         }
     }
@@ -354,49 +415,79 @@ public final class BlockProps {
         return null;
     }
 
-    // --- ブロックの形をそのまま描く(直接呼ぶ) ---
-    private static void submitPlain(SubmitNodeCollector out, PoseStack ps, BlockState state) {
-        BlockStateModelSet set = modelSet();
-        if (set == null) return;
-        BlockStateModel model = set.get(state);
-        List<BlockStateModelPart> parts = new ArrayList<>();
-        model.collectParts(RandomSource.create(42L), parts);
-        out.submitBlockModel(ps, RenderTypes.cutoutMovingBlock(), parts, TINTS, FULL_BRIGHT, NO_OVERLAY, 0);
+    // --- ブロックの形を描く(バニラの落下ブロックと同じ経路。明るさ・面の陰影・バイオームの色が付く) ---
+    private static void submitPlain(SubmitNodeCollector out, PoseStack ps, Prop p, float scale,
+                                    Quaternionf rotation, int outline) {
+        NpcData d = p.def;
+        // 明るさを取る位置は、ブロックの上の端(床に埋まった位置だと、真っ暗になる)
+        BlockPos lightPos = BlockPos.containing(d.x(), d.y() + 0.98 * scale, d.z());
+
+        MovingBlockRenderState moving = new MovingBlockRenderState();   // 描くのは後なので、ブロックごとに作る
+        moving.randomSeedPos = p.pos;
+        moving.blockPos = lightPos;
+        moving.blockState = p.state;
+        moving.biome = p.level.getBiome(lightPos);
+        moving.cardinalLighting = rotated(p.level.cardinalLighting(), rotation);
+        moving.lightEngine = p.level.getLightEngine();
+        out.submitMovingBlock(ps, moving, outline);
     }
 
-    /** BlockStateModelSet を持っている場所のアクセサ名は不明なので、型で探す(見つけたら保持) */
-    private static BlockStateModelSet modelSet() {
-        if (modelSet != null) return modelSet;
-        java.util.Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        java.util.ArrayDeque<Object[]> queue = new java.util.ArrayDeque<>();
-        Minecraft mc = Minecraft.getInstance();
-        queue.add(new Object[] {mc, 0});
-        seen.add(mc);
-        while (!queue.isEmpty()) {
-            Object[] cur = queue.poll();
-            Object o = cur[0];
-            int depth = (Integer) cur[1];
-            if (o instanceof BlockStateModelSet s) {
-                modelSet = s;
-                return s;
-            }
-            if (depth >= 3) continue;
-            for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field f : c.getDeclaredFields()) {
-                    if (f.getType().isPrimitive() || java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-                    if (!f.getType().getName().startsWith("net.minecraft.client")) continue;
-                    try {
-                        f.setAccessible(true);
-                        Object v = f.get(o);
-                        if (v != null && seen.add(v)) queue.add(new Object[] {v, depth + 1});
-                    } catch (ReflectiveOperationException | RuntimeException ignored) { }
+    /** 面の陰影は、ブロック側の面の向きで決まるので、回転後のワールドの向きに合わせて作り直す */
+    private static CardinalLighting rotated(CardinalLighting world, Quaternionf rotation) {
+        return new CardinalLighting(
+                shadeOf(world, rotation, Direction.DOWN), shadeOf(world, rotation, Direction.UP),
+                shadeOf(world, rotation, Direction.NORTH), shadeOf(world, rotation, Direction.SOUTH),
+                shadeOf(world, rotation, Direction.WEST), shadeOf(world, rotation, Direction.EAST));
+    }
+
+    private static float shadeOf(CardinalLighting world, Quaternionf rotation, Direction face) {
+        Vector3f n = rotation.transform(new Vector3f(face.getStepX(), face.getStepY(), face.getStepZ()));
+        return n.x * n.x * (n.x > 0 ? world.east() : world.west())
+                + n.y * n.y * (n.y > 0 ? world.up() : world.down())
+                + n.z * n.z * (n.z > 0 ? world.south() : world.north());
+    }
+
+    // --- 足元の丸影(バニラのエンティティの影と同じ計算。ビデオ設定の「影」に従う) ---
+    private static void drawShadow(Prop p, PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out) {
+        if (!Minecraft.getInstance().options.entityShadows().get()) return;
+        NpcData d = p.def;
+        Vec3 cam = levelState.cameraRenderState.pos;
+        double x = d.x();
+        double y = d.y();
+        double z = d.z();
+        float strength = (float) (1.0 - cam.distanceToSqr(x, y, z) / 256.0);
+        float radius = Math.min(0.5f * Math.max(0.01f, d.option(EntityFlags.SCALE, 100) / 100f), 32f);
+        if (strength <= 0f) return;
+
+        float depth = Math.min(strength / 0.5f - 1f, radius);
+        List<EntityRenderState.ShadowPiece> pieces = new ArrayList<>();
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int bz = (int) Math.floor(z - radius); bz <= (int) Math.floor(z + radius); bz++) {
+            for (int bx = (int) Math.floor(x - radius); bx <= (int) Math.floor(x + radius); bx++) {
+                for (int by = (int) Math.floor(y - depth); by <= (int) Math.floor(y); by++) {
+                    pos.set(bx, by, bz);
+                    BlockPos below = pos.below();
+                    BlockState ground = p.level.getBlockState(below);
+                    if (ground.getRenderShape() == RenderShape.INVISIBLE) continue;
+                    int brightness = p.level.getMaxLocalRawBrightness(pos);
+                    if (brightness <= 3 || !ground.isCollisionShapeFullBlock(p.level, below)) continue;
+                    var shape = ground.getShape(p.level, below);
+                    if (shape.isEmpty()) continue;
+                    float alpha = (strength - (float) (y - by) * 0.5f) * 0.5f
+                            * Lightmap.getBrightness(p.level.dimensionType(), brightness);
+                    pieces.add(new EntityRenderState.ShadowPiece((float) (bx - x), (float) (by - y), (float) (bz - z),
+                            shape, Math.max(0f, Math.min(1f, alpha))));
                 }
             }
         }
-        if (!warnedModelSet) {
-            warnedModelSet = true;
-            Cinema.LOGGER.warn("[Cinema] no BlockStateModelSet was found");
+        if (pieces.isEmpty()) return;
+
+        ps.pushPose();
+        try {
+            ps.translate(x - cam.x(), y - cam.y(), z - cam.z());
+            out.submitShadow(ps, radius, pieces);
+        } finally {
+            ps.popPose();
         }
-        return null;
     }
 }

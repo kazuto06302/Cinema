@@ -12,10 +12,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import java.util.List;
-import java.util.Optional;
-import java.util.OptionalDouble;
-import java.util.Set;
+
+import java.util.*;
 
 import net.kztmc.mc.cinema.entity.ModelPartTree;
 import net.kztmc.mc.cinema.entity.PartAxes;
@@ -72,7 +70,8 @@ public abstract class LevelRendererSelectionMixin {
         try (var scope = ((LevelRenderer) (Object) this).collectPerFrameRenderThreadGizmos()) {
             PartAxes.emit();
         }
-        if (selected.isEmpty()) return;
+        UUID blockSelected = BlockProps.selectedBlock();   // 選んでいるのがブロックなら、その輪郭も出す
+        if (selected.isEmpty() && blockSelected == null) return;
 
         cinema$storage = new SubmitNodeStorage();
         cinema$storage.setUseImprovedTransparency(gameRenderer.useImprovedTransparency());
@@ -96,6 +95,10 @@ public abstract class LevelRendererSelectionMixin {
             outline.outlineColor = color;
             entityRenderDispatcher.submit(outline, levelRenderState.cameraRenderState,
                     outline.x - cam.x(), outline.y - cam.y(), outline.z - cam.z(), poseStack, cinema$storage);
+        }
+        if (blockSelected != null) {
+            BlockProps.submitOutline((LevelRenderer) (Object) this, poseStack, levelRenderState, cinema$storage,
+                    blockSelected, SelectionOutline.COLOR);
         }
     }
 

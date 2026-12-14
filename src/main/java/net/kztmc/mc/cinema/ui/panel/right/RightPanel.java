@@ -643,14 +643,19 @@ public final class RightPanel{
         // スロット: 入れたブロックのアイテムが、表示するブロックになる(空なら、チェスト)
         y = sectionHeldItem(d, y, Tr.get("cinema.ui.right.block"), new ItemStack(Items.CHEST));
 
-        // アニメーション(開き具合・揺れ): そのブロックが持つ項目だけ
+        // アニメーション(開き具合・揺れ)と、周りを照らすか: そのブロックが持つ項目だけ
         List<EntityOption> specs = BlockProps.optionsOf(BlockProps.idOf(d));
         if (specs.isEmpty()) return y;
         int sh = lay.sliderH();
         for (EntityOption spec : specs) {
-            add(new ModernSlider(x, y, w, sh, Tr.maybe(spec.label()), "", spec.min(), spec.max(),
-                    d.option(spec.key(), spec.def()),
-                    v -> edit(id, cur -> cur.withOption(spec.key(), (int) v))).setDefault(spec.def()));
+            if (spec.kind() == EntityOption.Kind.CHECKBOX) {
+                add(new ModernCheckbox(x, y, w, sh, Tr.maybe(spec.label()), d.option(spec.key(), spec.def()) == 1,
+                        on -> edit(id, cur -> cur.withOption(spec.key(), on ? 1 : 0))));
+            } else {
+                add(new ModernSlider(x, y, w, sh, Tr.maybe(spec.label()), "", spec.min(), spec.max(),
+                        d.option(spec.key(), spec.def()),
+                        v -> edit(id, cur -> cur.withOption(spec.key(), (int) v))).setDefault(spec.def()));
+            }
             y += sh;
         }
         return y + lay.gap();

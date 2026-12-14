@@ -122,7 +122,8 @@
   "cinema.ui.npc.group.name": "Group name",
   "cinema.ui.npc.block": "Block",
 
-  "cinema.block.open": "Open (%)",
+  "cinema.block.light": "Emit light",
+  "cinema.block.open": "Open (%%)",
   "cinema.block.swing": "Swing (ticks)",
 
   "cinema.ui.group.mode": "Mode",

@@ -30,8 +30,10 @@
     "ui.toggle.HudToggleMixin",
     "ui.toggle.LevelRendererToggleMixin",
     "ui.toggle.NameTagToggleMixin",
+    "world.BlockLightEngineMixin",
     "world.ClientClockInstanceMixin",
     "world.ClientLevelRainSoundMixin",
+    "world.ClientLightDataMixin",
     "world.LevelWeatherMixin",
     "world.ParticleEngineFreezeMixin",
     "world.WeatherEffectRendererMixin"

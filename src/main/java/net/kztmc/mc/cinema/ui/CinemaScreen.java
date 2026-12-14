@@ -695,16 +695,6 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         // 軸は、パネルの背景より先に描く(パネルが上に重なる)
         if (hasRight) right.gizmo().drawAxes(g, layout.rightX(), this.height);
-        // ブロックの選択の輪郭(ブロックはエンティティではないので、箱の線で)
-        java.util.UUID selId = NpcManager.selectedId();
-        if (selId != null && NpcManager.get(selId).map(n -> NpcData.BLOCK.equals(n.kind())).orElse(false)) {
-            net.minecraft.world.phys.AABB box = NpcManager.boundsOf(selId);
-            if (box != null) {
-                net.kztmc.mc.cinema.ui.panel.right.PartGizmo.drawBox(g, box,
-                        net.kztmc.mc.cinema.ui.npc.SelectionOutline.COLOR,
-                        hasRight ? layout.rightX() : this.width, this.height);
-            }
-        }
 
         drawLeftBackground(g);
         if (hasRight) right.extractBackground(g);
