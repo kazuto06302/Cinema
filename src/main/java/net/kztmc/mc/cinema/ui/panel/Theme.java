@@ -13,7 +13,8 @@ public final class Theme {
     // ---- 色(setThemeColor で再計算される) ----
     public static int PANEL, PANEL_BORDER, SURFACE, SURFACE_HOVER, BORDER;
     public static int ACCENT, ACCENT_DIM;
-    public static int TEXT, TEXT_DIM, TEXT_NOTE;
+    // 文字の階層: TEXT_TITLE(パネルのタイトル) > TEXT(入力値) > TEXT_LABEL(項目名) > TEXT_NOTE(小見出し・ヒント) > TEXT_DIM(補助)
+    public static int TEXT, TEXT_DIM, TEXT_NOTE, TEXT_LABEL, TEXT_TITLE;
     public static int GHOST_HOVER, SECTION, SECTION_LINE;
     public static int POPUP, POPUP_HOVER;
     public static int SELECTED, CARD, TOOLTIP_BG, TOOLTIP_BORDER;   // 他クラスに直書きされていた色
@@ -216,6 +217,8 @@ public final class Theme {
         TEXT      = tone(muted, 0.88f, 0f, 0xFF);
         TEXT_DIM  = tone(muted, 0.55f, 0.26f, 0xFF);
         TEXT_NOTE = tone(muted, 0.12f, 0f, 0xFF);
+        TEXT_LABEL = tone(muted, 0.60f, 0.18f, 0xFF);   // TEXT_DIM より少し明るく(項目名が沈まないように)
+        TEXT_TITLE = 0xFFFFFFFF;
     }
 
     /** a から b へ t(0〜1)だけ混ぜる。RGB のみ */

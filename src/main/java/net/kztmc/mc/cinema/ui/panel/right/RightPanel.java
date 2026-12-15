@@ -115,7 +115,7 @@ public final class RightPanel{
         iconY = y;
         int nameX = x + iconSize + lay.gap();
         String shownName = Theme.fit(host.font(), name, w - delW - iconSize - lockSize - lay.gap() * 3);
-        fixedLabels.add(new Label(shownName, nameX, y + (lay.btnH() - lay.th()) / 2, Theme.TEXT));
+        fixedLabels.add(new Label(shownName, nameX, y + (lay.btnH() - lay.th()) / 2, Theme.TEXT_TITLE));
         String idText = NpcData.PLAYER.equals(d.kind()) ? d.entityType() + " (" + d.skin().orElse("") + ")" : d.entityType();
         host.add(new NameTip(nameX, y, Math.max(1, Theme.textWidth(host.font(), shownName)), lay.btnH(), idText));
         UUID npcId = id;

@@ -82,7 +82,7 @@ public class ModernSlider extends AbstractWidget implements Draggable {
 
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), hov || dragging ? Theme.SURFACE_HOVER : Theme.SURFACE);
         boolean changed = isChanged();
-        Theme.text(g, font, label, getX() + side, getY() + Theme.u(3), changed ? Theme.CHANGED : Theme.TEXT_DIM);
+        Theme.text(g, font, label, getX() + side, getY() + Theme.u(3), changed ? Theme.CHANGED : Theme.TEXT_LABEL);
         Theme.textRight(g, font, valueText(), getX() + getWidth() - side, getY() + Theme.u(3),
                 changed ? Theme.CHANGED : Theme.TEXT);
 

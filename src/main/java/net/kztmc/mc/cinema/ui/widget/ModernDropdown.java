@@ -64,7 +64,7 @@ public class ModernDropdown extends AbstractWidget {
         int arrow = Theme.u(8);
         int ty = getY() + (getHeight() - Theme.textH()) / 2;
 
-        Theme.text(g, font, label, getX() + pad, ty, Theme.TEXT_DIM);
+        Theme.text(g, font, label, getX() + pad, ty, Theme.TEXT_LABEL);
         int room = getWidth() - pad * 2 - arrow - Theme.textWidth(font, label) - Theme.u(6);
         Theme.textRight(g, font, Theme.fit(font, names.get(selected), room), getX() + getWidth() - pad - arrow, ty, Theme.TEXT);
         drawArrow(g, getX() + getWidth() - pad - arrow / 2, getY() + getHeight() / 2, open, Theme.TEXT);

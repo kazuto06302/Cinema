@@ -40,7 +40,7 @@ public class ModernCheckbox extends AbstractWidget {
         // ラベル: 四角と重ならない幅まで(絵文字は別に描くので、文字の位置が、そろう)
         int labelRoom = getWidth() - pad * 3 - size;
         Theme.labelWithIcon(g, font, label, getX() + pad, getY() + (getHeight() - Theme.textH()) / 2,
-                Theme.TEXT_DIM, labelRoom);
+                Theme.TEXT_LABEL, labelRoom);
 
         // 右の四角: 外側の枠 + (オンのとき)中の塗りつぶし
         int bx = getX() + getWidth() - pad - size;

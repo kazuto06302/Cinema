@@ -263,7 +263,7 @@ public class ModernTextField extends AbstractWidget {
                     hint,
                     innerL,
                     ty,
-                    Theme.TEXT_DIM,
+                    Theme.TEXT_NOTE,
                     scale()
             );
         } else {
