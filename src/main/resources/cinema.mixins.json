@@ -21,6 +21,8 @@
     "entity.MultiPlayerGameModeMixin",
     "ui.GameRendererAccessor",
     "ui.GuiBlitInvoker",
+    "ui.PreviewFrameMixin",
+    "ui.SkyRendererAccessor",
     "ui.inventory.CreativeScreenMixin",
     "ui.inventory.LocalPlayerInfiniteMixin",
     "ui.inventory.MultiPlayerGameModeInventoryMixin",

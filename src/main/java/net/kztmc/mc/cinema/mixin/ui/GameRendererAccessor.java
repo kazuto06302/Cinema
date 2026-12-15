@@ -1,9 +1,11 @@
 package net.kztmc.mc.cinema.mixin.ui;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.GlobalSettingsUniform;
 import net.minecraft.client.renderer.fog.FogRenderer;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 /** カメラのプレビューを1フレームぶん描くために使う(通常は GameRenderer#render の中だけで扱うもの)。 */
@@ -14,4 +16,12 @@ public interface GameRendererAccessor {
 
     @Accessor("fogRenderer")
     FogRenderer cinema$fogRenderer();
+
+    @Mutable
+    @Accessor("fogRenderer")
+    void cinema$setFogRenderer(FogRenderer fog);
+
+    @Mutable
+    @Accessor("mainRenderTarget")
+    void cinema$setMainTarget(RenderTarget target);
 }

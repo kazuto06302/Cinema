@@ -11,6 +11,7 @@ import java.util.UUID;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.mixin.ui.GameRendererAccessor;
 import net.kztmc.mc.cinema.mixin.ui.GuiBlitInvoker;
+import net.kztmc.mc.cinema.mixin.ui.SkyRendererAccessor;
 import net.kztmc.mc.cinema.npc.CameraNpc;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
@@ -26,6 +27,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.resources.Identifier;
 import org.joml.Vector4f;
@@ -48,7 +50,8 @@ public final class CameraPreview {
     private static NpcData capturing;        // 撮影中だけ、撮っているカメラ
     private static RenderTarget target;
     private static UUID captured;            // target に写っているカメラ
-    private static int backdrop;             // 撮影したときの fog の色(ARGB)
+    private static boolean due;             // 次のフレームで撮り直す
+    private static FogRenderer previewFog;   // プレビュー専用の fog のバッファ
     private static int wait;
     private static int[] rect;               // 最後に描いた場所 { x, y, w, h }
     private static long drawnAt;
@@ -115,22 +118,51 @@ public final class CameraPreview {
         }
     }
 
+    // 毎tick、撮り直す時期かどうかだけ決める。撮影そのものは、フレームの中(captureInFrame)で行う
     public static void tick(Minecraft mc) {
         followSelection();
+        if (activeCamera(mc) == null) {
+            captured = null;
+            due = false;
+            return;
+        }
+        if (--wait > 0) return;
+        wait = INTERVAL;
+        due = true;
+    }
+
+    private static NpcData activeCamera(Minecraft mc) {
         boolean active = open && mc.level != null && (mc.gui.screen() instanceof CinemaScreen
                 || pinned && mc.gui.screen() == null && !mc.gui.hud.isHidden());
         List<NpcData> list = active ? cameras() : List.of();
-        if (list.isEmpty()) {
-            captured = null;
-            return;
-        }
-        NpcData d = list.get(indexIn(list));
-        if (--wait > 0) return;
-        wait = INTERVAL;
-        RenderTarget main = mc.gameRenderer.mainRenderTarget();
-        if (main.width <= 0 || main.height <= 0) return;
+        return list.isEmpty() ? null : list.get(indexIn(list));
+    }
 
+    /**
+     * GameRenderer#render の中で、本来のレベルを描いたあと、GUI を描く前に呼ぶ(PreviewFrameMixin)。
+     * フレームの外で描くと、1フレームのあいだに使う GPU のバッファを、本来の描画と取り合って、地形がちらつく。
+     * 描画先・空・fog は、プレビュー専用のものに差し替える(本来の画面を上書きしないため)。
+     */
+    public static void captureInFrame(Minecraft mc) {
+        if (!due) return;
+        due = false;
+        NpcData d = activeCamera(mc);
+        if (d == null) return;
         GameRenderer renderer = mc.gameRenderer;
+        RenderTarget main = renderer.mainRenderTarget();
+        if (main.width <= 0 || main.height <= 0 || !main.hasDepth()) return;
+        if (target == null) {
+            target = new TextureTarget("Cinema camera preview", main.width, main.height,
+                    main.getColorTexture().getFormat(), main.getDepthTexture().getFormat());
+        } else if (target.width != main.width || target.height != main.height) {
+            target.resize(main.width, main.height);
+        }
+        if (previewFog == null) previewFog = new FogRenderer();
+
+        GameRendererAccessor access = (GameRendererAccessor) renderer;
+        SkyRendererAccessor sky = (SkyRendererAccessor) (Object) mc.levelRenderer.skyRenderer();
+        FogRenderer mainFog = access.cinema$fogRenderer();
+        RenderTarget skyTarget = sky.cinema$renderTarget();
         // 見える区画の一覧は、撮影で書き換わるので、控えておく
         LevelRenderer level = mc.levelRenderer;
         List<SectionRenderDispatcher.RenderSection> visible = new ArrayList<>(level.visibleSections());
@@ -139,25 +171,27 @@ public final class CameraPreview {
         renderer.mainCamera().enablePanoramicMode();   // 手に持った物などを出さない
         renderer.setRenderBlockOutline(false);
         try {
+            access.cinema$setFogRenderer(previewFog);
+            access.cinema$setMainTarget(target);
+            sky.cinema$setRenderTarget(target);
             renderer.update(DeltaTracker.ONE);
             renderer.extract(DeltaTracker.ONE, true);
+            // 何も描かれない部分は、本来の画面と同じ fog の色で埋める(透明のままにしない)
+            Vector4f fog = renderer.gameRenderState().levelRenderState.cameraRenderState.fogData.color;
+            RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
+                    target.getColorTexture(), new Vector4f(fog.x(), fog.y(), fog.z(), 1f),
+                    target.getDepthTexture(), 1.0);
             updateGlobals(renderer);   // シェーダーに渡すカメラ位置も、定点カメラにする
             renderer.renderLevel();
-            if (target == null) {
-                target = new TextureTarget("Cinema camera preview", main.width, main.height,
-                        main.getColorTexture().getFormat(), null);
-            } else if (target.width != main.width || target.height != main.height) {
-                target.resize(main.width, main.height);
-            }
-            target.copyColorFrom(main);
-            Vector4f fog = renderer.gameRenderState().levelRenderState.cameraRenderState.fogData.color;
-            backdrop = 0xFF000000 | channel(fog.x()) << 16 | channel(fog.y()) << 8 | channel(fog.z());
-            finishFrame(mc);
+            previewFog.endFrame();
             captured = d.id();
         } catch (RuntimeException ex) {
             open = false;   // 毎回落ちないように、閉じる
             Cinema.LOGGER.warn("[Cinema] could not render the camera preview", ex);
         } finally {
+            sky.cinema$setRenderTarget(skyTarget);
+            access.cinema$setMainTarget(main);
+            access.cinema$setFogRenderer(mainFog);
             capturing = null;
             renderer.mainCamera().disablePanoramicMode();
             renderer.setRenderBlockOutline(true);
@@ -167,10 +201,6 @@ public final class CameraPreview {
             level.nearbyVisibleSections().clear();
             level.nearbyVisibleSections().addAll(nearby);
         }
-    }
-
-    private static int channel(float v) {
-        return Math.clamp(Math.round(v * 255f), 0, 255);
     }
 
     // GameRenderer#render が、レベルを描く前にしていること
@@ -183,15 +213,6 @@ public final class CameraPreview {
                 state.optionsRenderState.menuBackgroundBlurriness,
                 state.levelRenderState.cameraRenderState.pos,
                 state.optionsRenderState.textureFiltering == TextureFilteringMethod.RGSS);
-    }
-
-    // 1フレームの終わりにしていること。撮影ぶんのバッファを、本来の画面のぶんと分ける
-    private static void finishFrame(Minecraft mc) {
-        ((GameRendererAccessor) mc.gameRenderer).cinema$fogRenderer().endFrame();
-        mc.gameRenderer.renderBuffers().endFrame();
-        RenderSystem.getDevice().createCommandEncoder().submit();
-        RenderSystem.getDynamicUniforms().reset();
-        mc.levelRenderer.endFrame();
     }
 
     /** 編集画面で、left〜right の間の上側に、ウィンドウを描く */
@@ -252,8 +273,6 @@ public final class CameraPreview {
         } else if (!ready || !shown.equals(captured)) {
             Theme.fill(g, x, y, x + w, y + h, 0xFF000000);   // 切り替えた直後の、撮り直すまでの間
         } else {
-            // 地形も空も描かれない部分は透明のままで、貼り付けでは飛ばされる。本来の画面と同じ fog の色を、後ろに敷く
-            Theme.fill(g, x, y, x + w, y + h, backdrop);
             // 描画先のテクスチャは、上下が逆なので、v を 1→0 にする
             ((GuiBlitInvoker) (Object) g).cinema$blit(RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND,
                     target.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
