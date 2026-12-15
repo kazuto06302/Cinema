@@ -42,6 +42,7 @@ public class Cinema implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(CinemaScreen::tickOpen);
         ClientTickEvents.END_CLIENT_TICK.register(CameraPreview::tick);
         CinemaHud.init();
+        CameraPreview.init();
         PauseMenuButton.init();
         //item
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> entries.accept(CinemaWand.create()));

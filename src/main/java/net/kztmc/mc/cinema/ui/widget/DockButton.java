@@ -88,6 +88,16 @@ public class DockButton extends AbstractWidget {
         return d <= rBody;
     }
 
+    /** ビデオカメラ(カメラの視点) */
+    public static final Icon CAMERA = (g, x, y, s, c) -> {
+        int u = Math.max(1, s / 10);
+        int cx = x + s / 2;
+        int cy = y + s / 2;
+        Theme.fill(g, cx - u * 3, cy - u * 2, cx + u, cy + u * 2, c);              // 本体
+        Theme.fill(g, cx + u, cy - u / 2 - 1, cx + u * 2, cy + u / 2 + 1, c);      // レンズの根元
+        Theme.fill(g, cx + u * 2, cy - u * 3 / 2, cx + u * 3, cy + u * 3 / 2, c);  // レンズ
+    };
+
     private final Icon icon;
     private final Runnable onPress;
     private float hover;

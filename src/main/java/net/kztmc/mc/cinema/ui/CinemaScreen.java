@@ -307,9 +307,14 @@ public class CinemaScreen extends Screen implements PanelHost {
         return slotRect(NpcManager.selectedData().isPresent() ? 2 : 1);
     }
 
-    // 設定: ワールドの次
-    private int[] settingsRect() {
+    // カメラの視点: ワールドの次
+    private int[] cameraDockRect() {
         return slotRect(NpcManager.selectedData().isPresent() ? 3 : 2);
+    }
+
+    // 設定: カメラの次
+    private int[] settingsRect() {
+        return slotRect(NpcManager.selectedData().isPresent() ? 4 : 3);
     }
 
     // 左側の四角のボタン。今後、エクスポート・設定などを、ここに足す
@@ -328,6 +333,14 @@ public class CinemaScreen extends Screen implements PanelHost {
         DockButton worldDock = add(new DockButton(wd[0], wd[1], wd[2], DockButton.WORLD, Tr.get("cinema.dock.world"),
                 this::toggleWorld));
         dock.add(worldDock);
+
+        int[] cd = cameraDockRect();
+        DockButton cameraDock = add(new DockButton(cd[0], cd[1], cd[2], DockButton.CAMERA, Tr.get("cinema.dock.camera"),
+                () -> {
+                    CameraPreview.setOpen(!CameraPreview.isOpen());
+                    refresh();   // 右パネルのチェックも合わせる
+                }));
+        dock.add(cameraDock);
 
         int[] st = settingsRect();
         DockButton settingsDock = add(new DockButton(st[0], st[1], st[2], DockButton.SETTINGS, Tr.get("cinema.dock.settings"),
@@ -442,6 +455,8 @@ public class CinemaScreen extends Screen implements PanelHost {
             }
             int[] wd = worldDockRect();
             Theme.panel(g, wd[0], wd[1], wd[2], wd[3]);
+            int[] cd = cameraDockRect();
+            Theme.panel(g, cd[0], cd[1], cd[2], cd[3]);
             int[] st = settingsRect();   // 追加
             Theme.panel(g, st[0], st[1], st[2], st[3]);
             return;
@@ -498,6 +513,13 @@ public class CinemaScreen extends Screen implements PanelHost {
                 openDropdown.close();
                 openDropdown = null;
             }
+        }
+
+        CameraPreview.Click camera = CameraPreview.click(event.x(), event.y(), event.button());
+        if (camera != CameraPreview.Click.OUTSIDE) {
+            pressed = null;
+            if (camera == CameraPreview.Click.CHANGED) refresh();
+            return true;
         }
 
         // gizmo mode bar
@@ -681,6 +703,7 @@ public class CinemaScreen extends Screen implements PanelHost {
                 modeBarVisibility.add(widget.visible);
                 widget.visible = false;
             }
+            drawCameraPreview(g, mouseX, mouseY);
             // 右パネルなどの開閉: 左は、そのまま。右だけ、フェードする
             extractSide(g, 0, sideStartX, 0, true, 1f, delta);
             extractSide(g, sideStartX, this.width, dx, false, sidePanelProgress, delta);
@@ -697,8 +720,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         // 軸は、パネルの背景より先に描く(パネルが上に重なる)
         if (hasRight) right.gizmo().drawAxes(g, layout.rightX(), this.height);
         // カメラのプレビュー(左右のパネルの間の上側。パネルより先に描く)
-        CameraPreview.draw(g, this.font, panelAnim > 0.5f ? layout.leftX() + layout.leftW() : layout.leftX(),
-                hasRight ? layout.rightX() - Theme.u(32) : this.width, layout.panelY(), this.width);
+        drawCameraPreview(g, mx, my);
 
         drawLeftBackground(g);
         if (hasRight) right.extractBackground(g);
@@ -720,6 +742,13 @@ public class CinemaScreen extends Screen implements PanelHost {
             right.gizmo().overlay(g, mouseX, mouseY);
         }
         Tooltips.draw(g, this.font, mouseX, mouseY, this.width, this.height);
+    }
+
+    // 左の dock(またはパネル)と、右に出ているパネルの間に描く
+    private void drawCameraPreview(GuiGraphicsExtractor g, int mx, int my) {
+        int left = layout.leftX() + (panelAnim > 0.5f ? layout.leftW() : dockSize());
+        int right = hasRight || hasWorld || hasGroup ? layout.rightX() - Theme.u(32) : this.width;
+        CameraPreview.draw(g, this.font, left, right, layout.panelY(), this.width, mx, my);
     }
 
     private void drawOverlays(GuiGraphicsExtractor g, int mouseX, int mouseY,

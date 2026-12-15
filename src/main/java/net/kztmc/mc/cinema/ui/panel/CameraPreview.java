@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.mixin.ui.GameRendererAccessor;
@@ -15,6 +16,7 @@ import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.kztmc.mc.cinema.ui.core.Tr;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.TextureFilteringMethod;
@@ -25,18 +27,23 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.state.GameRenderState;
+import net.minecraft.resources.Identifier;
 import org.joml.Vector4f;
 
 /**
- * 選んでいるカメラの視点を、UIに出す。バニラのパノラマ撮影と同じく、tick の中で、カメラを差し替えて
- * レベルを描き、できた画面を別のテクスチャへ写しておく(差し替えは CameraViewMixin)。
+ * 定点カメラの視点を出すウィンドウ。dock のボタンで開閉し、何を選んでいても出し続ける。
+ * バニラのパノラマ撮影と同じく、tick の中で、カメラを差し替えてレベルを描き、できた画面を別のテクスチャへ写しておく
+ * (差し替えは CameraViewMixin)。
  */
 public final class CameraPreview {
     private CameraPreview() {}
 
     private static final int INTERVAL = 2;   // 何tickごとに撮り直すか(2 = 毎秒10回)
 
-    public static boolean enabled = true;    // 右パネルのチェックで切り替える
+    private static boolean open;             // ウィンドウを開いているか
+    private static boolean pinned;           // 編集画面を閉じている間も出すか
+    private static UUID shown;               // 映すカメラ
+    private static UUID lastSelected;        // 選択が変わったことを知るための控え
 
     private static NpcData capturing;        // 撮影中だけ、撮っているカメラ
     private static RenderTarget target;
@@ -45,26 +52,79 @@ public final class CameraPreview {
     private static int wait;
     private static int[] rect;               // 最後に描いた場所 { x, y, w, h }
     private static long drawnAt;
+    private static int[] prevRect, nextRect, pinRect, closeRect;
 
     /** 撮影中のカメラ。撮影中でなければ null */
     public static NpcData capturing() {
         return capturing;
     }
 
-    /** いま出すべきカメラ(編集画面を開いて、同じディメンションのカメラを選んでいる)。なければ null */
-    private static NpcData wanted() {
+    public static void init() {
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "camera_preview"),
+                (g, delta) -> drawHud(g));
+    }
+
+    public static boolean isOpen() {
+        return open;
+    }
+
+    public static void setOpen(boolean value) {
+        open = value;
+        wait = 0;
+    }
+
+    // いまのディメンションにある、定点カメラ
+    private static List<NpcData> cameras() {
         Minecraft mc = Minecraft.getInstance();
-        if (!enabled || mc.level == null || !(mc.gui.screen() instanceof CinemaScreen)) return null;
-        NpcData d = NpcManager.selectedData().filter(CameraNpc::isCamera).orElse(null);
-        return d != null && d.dimension().equals(mc.level.dimension().identifier().toString()) ? d : null;
+        if (mc.level == null) return List.of();
+        String dimension = mc.level.dimension().identifier().toString();
+        return NpcManager.defs().stream()
+                .filter(d -> CameraNpc.isCamera(d) && d.dimension().equals(dimension))
+                .toList();
+    }
+
+    // list の中で、映すカメラの番号。なくなっていたら、最初のもの
+    private static int indexIn(List<NpcData> list) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).id().equals(shown)) return i;
+        }
+        if (!list.isEmpty()) shown = list.get(0).id();
+        return 0;
+    }
+
+    // カメラを選び直したら、映すカメラも合わせる
+    private static void followSelection() {
+        UUID selected = NpcManager.selectedId();
+        if (Objects.equals(selected, lastSelected)) return;
+        lastSelected = selected;
+        if (NpcManager.selectedData().filter(CameraNpc::isCamera).isPresent()) {
+            shown = selected;
+            wait = 0;
+        }
+    }
+
+    // 前後のカメラへ。右パネルでカメラを編集中なら、選択も一緒に移す
+    private static void step(int direction) {
+        List<NpcData> list = cameras();
+        if (list.size() < 2) return;
+        shown = list.get(Math.floorMod(indexIn(list) + direction, list.size())).id();
+        wait = 0;
+        if (NpcManager.selectedData().filter(CameraNpc::isCamera).isPresent()) {
+            NpcManager.select(shown);
+            lastSelected = shown;
+        }
     }
 
     public static void tick(Minecraft mc) {
-        NpcData d = wanted();
-        if (d == null) {
+        followSelection();
+        boolean active = open && mc.level != null && (mc.gui.screen() instanceof CinemaScreen
+                || pinned && mc.gui.screen() == null && !mc.gui.hud.isHidden());
+        List<NpcData> list = active ? cameras() : List.of();
+        if (list.isEmpty()) {
             captured = null;
             return;
         }
+        NpcData d = list.get(indexIn(list));
         if (--wait > 0) return;
         wait = INTERVAL;
         RenderTarget main = mc.gameRenderer.mainRenderTarget();
@@ -95,7 +155,7 @@ public final class CameraPreview {
             finishFrame(mc);
             captured = d.id();
         } catch (RuntimeException ex) {
-            enabled = false;   // 毎回落ちないように、止める
+            open = false;   // 毎回落ちないように、閉じる
             Cinema.LOGGER.warn("[Cinema] could not render the camera preview", ex);
         } finally {
             capturing = null;
@@ -134,34 +194,110 @@ public final class CameraPreview {
         mc.levelRenderer.endFrame();
     }
 
-    /** left〜right の間の上側に、プレビューを描く */
-    public static void draw(GuiGraphicsExtractor g, Font font, int left, int right, int top, int screenWidth) {
-        NpcData d = wanted();
-        if (d == null || target == null || !d.id().equals(captured)) return;
-
+    /** 編集画面で、left〜right の間の上側に、ウィンドウを描く */
+    public static void draw(GuiGraphicsExtractor g, Font font, int left, int right, int top, int screenWidth,
+                            int mx, int my) {
+        if (!open) return;
         int pad = Theme.u(4);
-        int titleH = Theme.textH() + pad;
         int w = Math.min(right - left - pad * 4, Math.round(screenWidth * 0.4f));
-        if (w < Theme.u(60)) return;
-        int h = Math.round(w * (float) target.height / target.width);
+        if (w < Theme.u(110)) return;
         int x = left + (right - left - w) / 2;
-        int y = top + titleH;
 
-        Theme.panel(g, x - pad, top, w + pad * 2, titleH + h + pad);
-        Theme.text(g, font, Tr.get("cinema.ui.camera.preview"), x, top + pad, Theme.TEXT);
-        // 地形も空も描かれない部分は透明のままで、貼り付けでは飛ばされる。本来の画面と同じ fog の色を、後ろに敷く
-        Theme.fill(g, x, y, x + w, y + h, backdrop);
-        // 描画先のテクスチャは、上下が逆なので、v を 1→0 にする
-        ((GuiBlitInvoker) (Object) g).cinema$blit(RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND,
-                target.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
-                x, y, x + w, y + h, 0f, 1f, 1f, 0f, -1);
-        rect = new int[] {x - pad, top, w + pad * 2, titleH + h + pad};
+        List<NpcData> list = cameras();
+        int index = indexIn(list);
+        int bh = Theme.textH() + pad;                        // ボタンの高さ
+        int h = drawFrame(g, font, list, x, top, w, bh);
+        int by = top + pad;
+
+        // 左: < カメラ 1/3 >  右: ゲーム中も表示 ×
+        String name = label(list, index);
+        int nameW = Theme.textWidth(font, name) + pad * 2;
+        prevRect = button(g, font, "<", x, by, bh, bh, mx, my, list.size() > 1, false);
+        Theme.textCentered(g, font, name, x + bh + nameW / 2, by + pad / 2, Theme.TEXT);
+        nextRect = button(g, font, ">", x + bh + nameW, by, bh, bh, mx, my, list.size() > 1, false);
+        closeRect = button(g, font, "x", x + w - bh, by, bh, bh, mx, my, true, false);
+        String pin = Tr.get("cinema.ui.camera.pin");
+        int pinW = Theme.textWidth(font, pin) + pad * 2;
+        pinRect = button(g, font, pin, x + w - bh - pad - pinW, by, pinW, bh, mx, my, true, pinned);
+
+        rect = new int[] {x - pad, top, w + pad * 2, h};
         drawnAt = System.currentTimeMillis();
     }
 
+    // 編集画面を閉じている間(ゲーム中)の表示。ボタンは出さず、左上に小さく出す
+    private static void drawHud(GuiGraphicsExtractor g) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!open || !pinned || mc.level == null || mc.gui.screen() != null || mc.gui.hud.isHidden()) return;
+        List<NpcData> list = cameras();
+        if (list.isEmpty()) return;
+        int index = indexIn(list);
+        int pad = Theme.u(4);
+        int w = Math.round(g.guiWidth() * 0.28f);
+        drawFrame(g, mc.font, list, pad * 2, pad, w, Theme.textH() + pad);
+        Theme.text(g, mc.font, label(list, index), pad * 2, pad * 2 + pad / 2, Theme.TEXT);
+    }
+
+    // 枠と映像。戻り値は、ウィンドウ全体の高さ
+    private static int drawFrame(GuiGraphicsExtractor g, Font font, List<NpcData> list, int x, int top, int w, int bh) {
+        int pad = Theme.u(4);
+        int headH = bh + pad * 2;
+        boolean ready = target != null && !list.isEmpty();
+        int h = list.isEmpty() ? Theme.textH() * 3
+                : Math.round(w * (ready ? (float) target.height / target.width : 9f / 16f));
+        int y = top + headH;
+        Theme.panel(g, x - pad, top, w + pad * 2, headH + h + pad);
+
+        if (list.isEmpty()) {
+            Theme.textCentered(g, font, Tr.get("cinema.ui.camera.none"), x + w / 2, y + Theme.textH(), Theme.TEXT_DIM);
+        } else if (!ready || !shown.equals(captured)) {
+            Theme.fill(g, x, y, x + w, y + h, 0xFF000000);   // 切り替えた直後の、撮り直すまでの間
+        } else {
+            // 地形も空も描かれない部分は透明のままで、貼り付けでは飛ばされる。本来の画面と同じ fog の色を、後ろに敷く
+            Theme.fill(g, x, y, x + w, y + h, backdrop);
+            // 描画先のテクスチャは、上下が逆なので、v を 1→0 にする
+            ((GuiBlitInvoker) (Object) g).cinema$blit(RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND,
+                    target.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
+                    x, y, x + w, y + h, 0f, 1f, 1f, 0f, -1);
+        }
+        return headH + h + pad;
+    }
+
+    private static String label(List<NpcData> list, int index) {
+        return Tr.get("cinema.ui.npc.camera") + " " + (list.isEmpty() ? 0 : index + 1) + "/" + list.size();
+    }
+
+    private static int[] button(GuiGraphicsExtractor g, Font font, String text, int x, int y, int w, int h,
+                                int mx, int my, boolean enabled, boolean on) {
+        int[] r = {x, y, w, h};
+        boolean hover = enabled && inside(mx, my, r);
+        if (on || hover) Theme.roundRect(g, x, y, w, h, on ? Theme.SURFACE_HOVER : Theme.GHOST_HOVER);
+        Theme.textCentered(g, font, text, x + w / 2, y + Theme.u(4) / 2,
+                enabled && (on || hover) ? Theme.TEXT : Theme.TEXT_DIM);
+        return r;
+    }
+
+    private static boolean inside(double mx, double my, int[] r) {
+        return r != null && mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3];
+    }
+
+    /** ウィンドウの上のクリック。OUTSIDE なら、ほかの部品や世界へ渡す。CHANGED なら、画面を作り直す */
+    public static Click click(double mx, double my, int button) {
+        if (!contains(mx, my)) return Click.OUTSIDE;
+        if (!Theme.isClick(button)) return Click.INSIDE;
+        if (inside(mx, my, prevRect)) step(-1);
+        else if (inside(mx, my, nextRect)) step(1);
+        else if (inside(mx, my, pinRect)) pinned = !pinned;
+        else if (inside(mx, my, closeRect)) setOpen(false);
+        else return Click.INSIDE;
+        UiSounds.click();
+        return Click.CHANGED;
+    }
+
+    public enum Click { OUTSIDE, INSIDE, CHANGED }
+
     /** 画面のその位置が、表示中のプレビューの上か(世界のクリックにしない) */
     public static boolean contains(double mx, double my) {
-        return rect != null && System.currentTimeMillis() - drawnAt < 250
+        return open && rect != null && System.currentTimeMillis() - drawnAt < 250
                 && mx >= rect[0] && mx < rect[0] + rect[2] && my >= rect[1] && my < rect[1] + rect[3];
     }
 }

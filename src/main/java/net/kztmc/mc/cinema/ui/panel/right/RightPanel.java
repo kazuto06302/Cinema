@@ -388,8 +388,8 @@ public final class RightPanel{
                 CameraNpc.fov(d),
                 v -> edit(id, cur -> cur.withOption(CameraNpc.FOV, (int) v))).setDefault(CameraNpc.DEFAULT_FOV));
         y += sh;
-        add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.preview"), CameraPreview.enabled,
-                on -> CameraPreview.enabled = on));
+        add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.preview"), CameraPreview.isOpen(),
+                CameraPreview::setOpen));
         return y + sh + lay.gap();
     }
 

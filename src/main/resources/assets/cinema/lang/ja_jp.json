@@ -192,6 +192,9 @@
 
   "cinema.block.light": "周りを照らす",
   "cinema.ui.camera.preview": "カメラの視点",
+  "cinema.dock.camera": "カメラの視点",
+  "cinema.ui.camera.pin": "ゲーム中も表示",
+  "cinema.ui.camera.none": "カメラがありません",
   "cinema.ui.camera.fov": "画角",
   "cinema.ui.right.camera": "カメラ",
   "cinema.ui.npc.camera": "カメラ",
