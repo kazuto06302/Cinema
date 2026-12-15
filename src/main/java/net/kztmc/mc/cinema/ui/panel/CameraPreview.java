@@ -40,7 +40,8 @@ import org.joml.Vector4f;
 public final class CameraPreview {
     private CameraPreview() {}
 
-    private static final int INTERVAL = 2;   // 何tickごとに撮り直すか(2 = 毎秒10回)
+    private static final int[] RATES = {10, 20, 30, 60};   // 更新速度(回/秒)の選択肢
+    private static int rateIndex = 1;                       // 初期は 20
 
     private static boolean open;             // ウィンドウを開いているか
     private static boolean pinned;           // 編集画面を閉じている間も出すか
@@ -50,12 +51,11 @@ public final class CameraPreview {
     private static NpcData capturing;        // 撮影中だけ、撮っているカメラ
     private static RenderTarget target;
     private static UUID captured;            // target に写っているカメラ
-    private static boolean due;             // 次のフレームで撮り直す
+    private static long lastCapture;         // 最後に撮った時刻(ナノ秒)
     private static FogRenderer previewFog;   // プレビュー専用の fog のバッファ
-    private static int wait;
     private static int[] rect;               // 最後に描いた場所 { x, y, w, h }
     private static long drawnAt;
-    private static int[] prevRect, nextRect, pinRect, closeRect;
+    private static int[] prevRect, nextRect, pinRect, closeRect, rateRect;
 
     /** 撮影中のカメラ。撮影中でなければ null */
     public static NpcData capturing() {
@@ -73,7 +73,7 @@ public final class CameraPreview {
 
     public static void setOpen(boolean value) {
         open = value;
-        wait = 0;
+        lastCapture = 0;
     }
 
     // いまのディメンションにある、定点カメラ
@@ -102,7 +102,7 @@ public final class CameraPreview {
         lastSelected = selected;
         if (NpcManager.selectedData().filter(CameraNpc::isCamera).isPresent()) {
             shown = selected;
-            wait = 0;
+            lastCapture = 0;
         }
     }
 
@@ -111,24 +111,17 @@ public final class CameraPreview {
         List<NpcData> list = cameras();
         if (list.size() < 2) return;
         shown = list.get(Math.floorMod(indexIn(list) + direction, list.size())).id();
-        wait = 0;
+        lastCapture = 0;
         if (NpcManager.selectedData().filter(CameraNpc::isCamera).isPresent()) {
             NpcManager.select(shown);
             lastSelected = shown;
         }
     }
 
-    // 毎tick、撮り直す時期かどうかだけ決める。撮影そのものは、フレームの中(captureInFrame)で行う
+    // 毎tick、選択に合わせる。撮影そのものは、フレームの中(captureInFrame)で行う
     public static void tick(Minecraft mc) {
         followSelection();
-        if (activeCamera(mc) == null) {
-            captured = null;
-            due = false;
-            return;
-        }
-        if (--wait > 0) return;
-        wait = INTERVAL;
-        due = true;
+        if (activeCamera(mc) == null) captured = null;
     }
 
     private static NpcData activeCamera(Minecraft mc) {
@@ -144,10 +137,11 @@ public final class CameraPreview {
      * 描画先・空・fog は、プレビュー専用のものに差し替える(本来の画面を上書きしないため)。
      */
     public static void captureInFrame(Minecraft mc) {
-        if (!due) return;
-        due = false;
         NpcData d = activeCamera(mc);
         if (d == null) return;
+        long now = System.nanoTime();
+        if (target != null && now - lastCapture < 1_000_000_000L / RATES[rateIndex]) return;
+        lastCapture = now;
         GameRenderer renderer = mc.gameRenderer;
         RenderTarget main = renderer.mainRenderTarget();
         if (main.width <= 0 || main.height <= 0 || !main.hasDepth()) return;
@@ -239,7 +233,11 @@ public final class CameraPreview {
         closeRect = button(g, font, "x", x + w - bh, by, bh, bh, mx, my, true, false);
         String pin = Tr.get("cinema.ui.camera.pin");
         int pinW = Theme.textWidth(font, pin) + pad * 2;
-        pinRect = button(g, font, pin, x + w - bh - pad - pinW, by, pinW, bh, mx, my, true, pinned);
+        int pinX = x + w - bh - pad - pinW;
+        pinRect = button(g, font, pin, pinX, by, pinW, bh, mx, my, true, pinned);
+        String rate = RATES[rateIndex] + " fps";
+        int rateW = Theme.textWidth(font, rate) + pad * 2;
+        rateRect = button(g, font, rate, pinX - pad - rateW, by, rateW, bh, mx, my, true, false);
 
         rect = new int[] {x - pad, top, w + pad * 2, h};
         drawnAt = System.currentTimeMillis();
@@ -306,6 +304,7 @@ public final class CameraPreview {
         if (inside(mx, my, prevRect)) step(-1);
         else if (inside(mx, my, nextRect)) step(1);
         else if (inside(mx, my, pinRect)) pinned = !pinned;
+        else if (inside(mx, my, rateRect)) rateIndex = (rateIndex + 1) % RATES.length;
         else if (inside(mx, my, closeRect)) setOpen(false);
         else return Click.INSIDE;
         UiSounds.click();
