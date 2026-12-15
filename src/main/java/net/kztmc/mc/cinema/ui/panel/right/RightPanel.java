@@ -388,6 +388,14 @@ public final class RightPanel{
                 CameraNpc.fov(d),
                 v -> edit(id, cur -> cur.withOption(CameraNpc.FOV, (int) v))).setDefault(CameraNpc.DEFAULT_FOV));
         y += sh;
+        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.camera.ratio"), List.of(CameraNpc.RATIO_NAMES),
+                CameraNpc.ratio(d), i -> edit(id, cur -> cur.withOption(CameraNpc.RATIO, i)), host::onDropdownOpen));
+        y += sh;
+        List<String> sizes = new ArrayList<>();
+        for (int px : CameraNpc.RES_LONG_SIDE) sizes.add(px + " px");
+        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.camera.resolution"), sizes,
+                CameraNpc.resolution(d), i -> edit(id, cur -> cur.withOption(CameraNpc.RES, i)), host::onDropdownOpen));
+        y += sh;
         add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.preview"), CameraPreview.isOpen(),
                 CameraPreview::setOpen));
         return y + sh + lay.gap();

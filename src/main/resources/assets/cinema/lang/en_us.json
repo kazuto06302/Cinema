@@ -128,6 +128,8 @@
   "cinema.ui.camera.pin": "Keep in game",
   "cinema.ui.camera.none": "No cameras",
   "cinema.ui.camera.fov": "Field of view",
+  "cinema.ui.camera.ratio": "Aspect ratio",
+  "cinema.ui.camera.resolution": "Resolution (long side)",
   "cinema.ui.right.camera": "Camera",
   "cinema.ui.npc.camera": "Camera",
   "cinema.block.open": "Open (%%)",

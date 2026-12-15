@@ -30,7 +30,7 @@ public abstract class CameraViewMixin {
     private void cinema$pose(float partialTick, CallbackInfo ci) {
         NpcData d = CameraPreview.capturing();
         if (d == null) return;
-        detached = false;   // 自分の体は、映さない
+        detached = true;   // 視点の持ち主(プレイヤー)の体も、ほかのNPCと同じように映す
         setPosition(d.x(), d.y(), d.z());
         setRotation(d.yRot(), d.xRot());
         float roll = CameraNpc.roll(d);

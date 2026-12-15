@@ -196,6 +196,8 @@
   "cinema.ui.camera.pin": "ゲーム中も表示",
   "cinema.ui.camera.none": "カメラがありません",
   "cinema.ui.camera.fov": "画角",
+  "cinema.ui.camera.ratio": "比率",
+  "cinema.ui.camera.resolution": "解像度(長辺)",
   "cinema.ui.right.camera": "カメラ",
   "cinema.ui.npc.camera": "カメラ",
   "cinema.block.open": "開き具合(%%)",

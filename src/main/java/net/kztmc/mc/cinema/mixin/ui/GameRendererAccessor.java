@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.fog.FogRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 /** カメラのプレビューを1フレームぶん描くために使う(通常は GameRenderer#render の中だけで扱うもの)。 */
 @Mixin(GameRenderer.class)
@@ -20,6 +21,9 @@ public interface GameRendererAccessor {
     @Mutable
     @Accessor("fogRenderer")
     void cinema$setFogRenderer(FogRenderer fog);
+
+    @Invoker("extractWindow")
+    void cinema$extractWindow();
 
     @Mutable
     @Accessor("mainRenderTarget")

@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.panel;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import java.util.ArrayList;
@@ -145,11 +146,12 @@ public final class CameraPreview {
         GameRenderer renderer = mc.gameRenderer;
         RenderTarget main = renderer.mainRenderTarget();
         if (main.width <= 0 || main.height <= 0 || !main.hasDepth()) return;
+        int[] size = CameraNpc.size(d);   // カメラごとの、解像度と比率
         if (target == null) {
-            target = new TextureTarget("Cinema camera preview", main.width, main.height,
+            target = new TextureTarget("Cinema camera preview", size[0], size[1],
                     main.getColorTexture().getFormat(), main.getDepthTexture().getFormat());
-        } else if (target.width != main.width || target.height != main.height) {
-            target.resize(main.width, main.height);
+        } else if (target.width != size[0] || target.height != size[1]) {
+            target.resize(size[0], size[1]);
         }
         if (previewFog == null) previewFog = new FogRenderer();
 
@@ -161,10 +163,15 @@ public final class CameraPreview {
         LevelRenderer level = mc.levelRenderer;
         List<SectionRenderDispatcher.RenderSection> visible = new ArrayList<>(level.visibleSections());
         List<SectionRenderDispatcher.RenderSection> nearby = new ArrayList<>(level.nearbyVisibleSections());
+        Window window = mc.getWindow();
+        int windowW = window.getWidth();
+        int windowH = window.getHeight();
         capturing = d;
         renderer.mainCamera().enablePanoramicMode();   // 手に持った物などを出さない
         renderer.setRenderBlockOutline(false);
         try {
+            window.setWidth(size[0]);    // 画面の比率(投影)は、ウィンドウの大きさから決まる
+            window.setHeight(size[1]);
             access.cinema$setFogRenderer(previewFog);
             access.cinema$setMainTarget(target);
             sky.cinema$setRenderTarget(target);
@@ -177,6 +184,7 @@ public final class CameraPreview {
                     target.getDepthTexture(), 1.0);
             updateGlobals(renderer);   // シェーダーに渡すカメラ位置も、定点カメラにする
             renderer.renderLevel();
+            level.blitEntityOutline();   // 発光(輪郭)は、描画先(いまは target)へ重ねる
             previewFog.endFrame();
             captured = d.id();
         } catch (RuntimeException ex) {
@@ -186,6 +194,8 @@ public final class CameraPreview {
             sky.cinema$setRenderTarget(skyTarget);
             access.cinema$setMainTarget(main);
             access.cinema$setFogRenderer(mainFog);
+            window.setWidth(windowW);
+            window.setHeight(windowH);
             capturing = null;
             renderer.mainCamera().disablePanoramicMode();
             renderer.setRenderBlockOutline(true);
@@ -194,6 +204,9 @@ public final class CameraPreview {
             level.visibleSections().addAll(visible);
             level.nearbyVisibleSections().clear();
             level.nearbyVisibleSections().addAll(nearby);
+            // 撮影中の extract で、GUI とウィンドウの情報が、撮影用の大きさで作られているので、作り直す
+            access.cinema$extractWindow();
+            mc.gui.extractRenderState(mc.getDeltaTracker(), mc.level != null, true);
         }
     }
 

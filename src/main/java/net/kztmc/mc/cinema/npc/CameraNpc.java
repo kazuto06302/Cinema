@@ -19,6 +19,14 @@ public final class CameraNpc {
     public static final String TYPE = "cinema:camera";
     public static final String FOV = "fov";
     public static final int DEFAULT_FOV = 70;
+    public static final String RATIO = "ratio";
+    public static final String RES = "res";
+    // 比率(横:縦)と、解像度(長辺のピクセル数)の選択肢。番号をオプションに保存する
+    public static final String[] RATIO_NAMES = {"16:9", "16:10", "4:3", "3:2", "1:1", "9:16", "21:9"};
+    private static final int[][] RATIOS = {{16, 9}, {16, 10}, {4, 3}, {3, 2}, {1, 1}, {9, 16}, {21, 9}};
+    public static final int[] RES_LONG_SIDE = {640, 960, 1280, 1920, 2560, 3840};
+    public static final int DEFAULT_RATIO = 0;
+    public static final int DEFAULT_RES = 2;
 
     private static final int COLOR = 0xFFE8EEF7;
     private static final int SELECTED_COLOR = 0xFFFFD83D;
@@ -37,6 +45,23 @@ public final class CameraNpc {
     /** 画角(度) */
     public static int fov(NpcData d) {
         return Math.clamp(d.option(FOV, DEFAULT_FOV), 10, 110);
+    }
+
+    public static int ratio(NpcData d) {
+        return Math.clamp(d.option(RATIO, DEFAULT_RATIO), 0, RATIOS.length - 1);
+    }
+
+    public static int resolution(NpcData d) {
+        return Math.clamp(d.option(RES, DEFAULT_RES), 0, RES_LONG_SIDE.length - 1);
+    }
+
+    /** 映像の大きさ { 横, 縦 }(ピクセル)。長辺が解像度で、短辺は比率から決める */
+    public static int[] size(NpcData d) {
+        int[] r = RATIOS[ratio(d)];
+        int longSide = RES_LONG_SIDE[resolution(d)];
+        int w = r[0] >= r[1] ? longSide : Math.round(longSide * (float) r[0] / r[1]);
+        int h = r[0] >= r[1] ? Math.round(longSide * (float) r[1] / r[0]) : longSide;
+        return new int[] {Math.max(2, w & ~1), Math.max(2, h & ~1)};
     }
 
     /** 傾き(度) */
