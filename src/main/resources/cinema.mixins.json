@@ -43,8 +43,10 @@
     "world.LevelWeatherMixin",
     "world.ParticleEngineFreezeMixin",
     "world.PreviewLevelRendererMixin",
+    "world.PreviewCloudMixin",
     "world.PreviewOcclusionMixin",
     "world.PreviewSectionTrackerMixin",
+    "world.PreviewSodiumManagerMixin",
     "world.PreviewSkyMixin",
     "world.WeatherEffectRendererMixin"
   ],

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.compat.SodiumIsolation;
 import net.kztmc.mc.cinema.mixin.ui.GameRendererAccessor;
 import net.kztmc.mc.cinema.mixin.ui.GuiBlitInvoker;
 import net.kztmc.mc.cinema.mixin.ui.SkyRendererAccessor;
@@ -177,6 +178,8 @@ public final class CameraPreview {
         int windowW = window.getWidth();
         int windowH = window.getHeight();
         capturing = d;
+        // Sodium が地形を描いているとき、本来の画面の側の状態(視点・一覧・動きの判定)を、撮影のあとで戻すために控える
+        SodiumIsolation.Snapshot sodium = SodiumIsolation.begin(mc);
         renderer.mainCamera().enablePanoramicMode();   // 手に持った物などを出さない
         renderer.setRenderBlockOutline(false);
         try {
@@ -211,6 +214,7 @@ public final class CameraPreview {
             access.cinema$setFogRenderer(mainFog);
             window.setWidth(windowW);
             window.setHeight(windowH);
+            SodiumIsolation.end(sodium);
             capturing = null;
             renderer.mainCamera().disablePanoramicMode();
             renderer.setRenderBlockOutline(true);
