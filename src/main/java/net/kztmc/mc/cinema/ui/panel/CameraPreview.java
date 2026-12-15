@@ -42,7 +42,7 @@ public final class CameraPreview {
     private CameraPreview() {}
 
     private static final int[] RATES = {10, 20, 30, 60};   // 更新速度(回/秒)の選択肢
-    private static int rateIndex = 1;                       // 初期は 20
+    private static int rateIndex = 3;                       // 初期は 60
 
     private static boolean open;             // ウィンドウを開いているか
     private static boolean pinned;           // 編集画面を閉じている間も出すか
@@ -58,6 +58,8 @@ public final class CameraPreview {
     private static long drawnAt;
     private static int[] prevRect, nextRect, pinRect, closeRect, rateRect;
     private static int[] headRect, gripRect;
+    private static final long APPEAR_MS = 180;   // 出現の動きの長さ(パネルと同じ)
+    private static long appearStart;
     private static int backdrop = 0xFF000000;      // 映像の下に敷く色(撮影時の fog の色)
     private static boolean placed;               // 動かした・大きさを変えたあとは、自分で決めた位置と大きさ
     private static double winX, winY, winW;
@@ -271,6 +273,20 @@ public final class CameraPreview {
         int py = placed ? Math.clamp(Math.round(winY), 0, Math.max(0, sh - totalH)) : top;
         int x = px + edge;
         int by = py + edge;
+
+        // 出現: 上から降りてくる動き(イーズアウト)と、透明度。しばらく描いていなかったあとの最初の1枚で、始める
+        long nowMs = System.currentTimeMillis();
+        if (nowMs - drawnAt > 250) appearStart = nowMs;
+        float t = Math.clamp((nowMs - appearStart) / (float) APPEAR_MS, 0f, 1f);
+        float inv = 1f - t;
+        float eased = 1f - inv * inv * inv;
+        float prevFade = Theme.fade;
+        boolean appearing = t < 1f;
+        if (appearing) {
+            Theme.fade = prevFade * eased;
+            g.pose().pushMatrix();
+            g.pose().translate(0f, -Theme.u(36) * (1f - eased));
+        }
         drawFrame(g, font, list, x, py, w, h, headH, edge);
 
         // 左: < カメラ 1/3 >  右: fps  ゲーム中も表示  ×
@@ -305,6 +321,11 @@ public final class CameraPreview {
                 int dy = gripRect[1] + gs - dot - edge - j * dot * 2;
                 Theme.fill(g, dx, dy, dx + dot, dy + dot, dotColor);
             }
+        }
+
+        if (appearing) {
+            g.pose().popMatrix();
+            Theme.fade = prevFade;
         }
 
         headRect = new int[] {px, py, totalW, headH};
@@ -348,10 +369,13 @@ public final class CameraPreview {
             Theme.fill(g, x, y, x + w, y + h, 0xFF000000);   // 切り替えた直後の、撮り直すまでの間
         } else {
             Theme.fill(g, x, y, x + w, y + h, backdrop);   // 透明のまま残った画素の下
-            // 描画先のテクスチャは、上下が逆なので、v を 1→0 にする
-            ((GuiBlitInvoker) (Object) g).cinema$blit(RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND,
+            // 描画先のテクスチャは、上下が逆なので、v を 1→0 にする。出現の間は、透明度のつく方で描く
+            boolean fading = Theme.fade < 1f;
+            ((GuiBlitInvoker) (Object) g).cinema$blit(
+                    fading ? RenderPipelines.GUI_TEXTURED : RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND,
                     target.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
-                    x, y, x + w, y + h, 0f, 1f, 1f, 0f, -1);
+                    x, y, x + w, y + h, 0f, 1f, 1f, 0f,
+                    fading ? (Math.round(Math.max(0f, Theme.fade) * 255) << 24) | 0xFFFFFF : -1);
         }
     }
 
@@ -376,6 +400,17 @@ public final class CameraPreview {
     /** ウィンドウの上のクリック。OUTSIDE なら、ほかの部品や世界へ渡す。CHANGED なら、画面を作り直す */
     public static Click click(double mx, double my, int button) {
         if (!contains(mx, my)) return Click.OUTSIDE;
+        // 上の帯を右クリック: このカメラの設定(右パネル)を開く
+        if (button == 1 && inside(mx, my, headRect) && !inside(mx, my, prevRect) && !inside(mx, my, nextRect)
+                && !inside(mx, my, pinRect) && !inside(mx, my, rateRect) && !inside(mx, my, closeRect)) {
+            List<NpcData> list = cameras();
+            if (list.isEmpty()) return Click.INSIDE;
+            shown = list.get(indexIn(list)).id();
+            NpcManager.select(shown);
+            lastSelected = shown;
+            UiSounds.click();
+            return Click.CHANGED;
+        }
         if (!Theme.isClick(button)) return Click.INSIDE;
         if (inside(mx, my, prevRect)) step(-1);
         else if (inside(mx, my, nextRect)) step(1);

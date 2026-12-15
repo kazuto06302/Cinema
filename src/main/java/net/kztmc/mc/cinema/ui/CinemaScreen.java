@@ -288,7 +288,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     }
 
     private int dockSize() {
-        return Theme.u(28);
+        return (Theme.u(28) + 1) & ~1;   // 偶数にする(奇数だと、16px の画像を、ちょうど中央に置けず、半ピクセルずれる)
     }
     // 左側の四角の位置(メインは一番上、パーツはその下)
     private int[] dockRect(CinemaState.LeftView view) {

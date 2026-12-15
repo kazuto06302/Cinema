@@ -1,13 +1,24 @@
 package net.kztmc.mc.cinema.ui.widget;
 
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import javax.imageio.ImageIO;
+import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.Resource;
 
 /** 左側に並べる、正方形のボタン。背景は描かず(パネルの背景の上に載る)、押せる場所を、ホバーで見せる */
 public class DockButton extends AbstractWidget {
@@ -104,7 +115,8 @@ public class DockButton extends AbstractWidget {
 
     public DockButton(int x, int y, int size, Icon icon, String tooltip, Runnable onPress) {
         super(x, y, size, size, Component.literal(tooltip));
-        this.icon = icon;
+        String name = NAMES.get(icon);
+        this.icon = name == null ? icon : textured(name, icon);
         this.onPress = onPress;
         this.tooltip = tooltip;
     }
@@ -137,6 +149,71 @@ public class DockButton extends AbstractWidget {
             Theme.fill(g, cx + dx, cy + latitudeOffset, cx + dx + 1, cy + latitudeOffset + 1, c);
         }
     };
+
+    // 画像に差し替えられるアイコンの名前。assets/cinema/textures/gui/dock/<名前>.png(16x16)を置くと、描き方の代わりに使う
+    private static final Map<Icon, String> NAMES = new IdentityHashMap<>();
+
+    static {
+        NAMES.put(MENU, "menu");
+        NAMES.put(MINIMIZE, "minimize");
+        NAMES.put(PARTS, "parts");
+        NAMES.put(WORLD, "world");
+        NAMES.put(CAMERA, "camera");
+        NAMES.put(SETTINGS, "settings");
+    }
+
+    /** 画像(16x16)があればそれを、なければ fallback の描き方で描く。画像は、ボタンの色(通常・ホバー)を掛けて描く */
+    private static Icon textured(String name, Icon fallback) {
+        Identifier id = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/dock/" + name + ".png");
+        long[] checkedAt = {0};
+        boolean[] present = {false};
+        int[] shift = {0, 0};   // 絵の描かれた範囲を中央に置くための、ずらし(画像のピクセル単位)
+        return (g, x, y, s, c) -> {
+            long now = System.currentTimeMillis();
+            if (now - checkedAt[0] > 1000) {   // リソースパックの入れ替えにも、すぐ追従する
+                checkedAt[0] = now;
+                var resource = Minecraft.getInstance().getResourceManager().getResource(id);
+                present[0] = resource.isPresent();
+                shift[0] = 0;
+                shift[1] = 0;
+                if (present[0]) centering(resource.get(), shift);
+            }
+            if (!present[0]) {
+                fallback.paint(g, x, y, s, c);
+                return;
+            }
+            // 16 の整数倍で描く(ぼやけないように)。ボタンが小さいときだけ、縮める
+            int size = s < 16 ? s : 16 * Math.max(1, (int) (s * 0.7f) / 16);
+            int ox = Math.round(shift[0] * size / 16f);
+            int oy = Math.round(shift[1] * size / 16f);
+            g.blit(RenderPipelines.GUI_TEXTURED, id, x + (s - size) / 2 + ox, y + (s - size) / 2 + oy, 0f, 0f,
+                    size, size, 16, 16, 16, 16, Theme.faded(c));
+        };
+    }
+
+    // 透明でない部分の外枠を調べて、その中心が、画像の中心(8, 8)に来るように、ずらす量を求める
+    private static void centering(Resource resource, int[] shift) {
+        try (InputStream in = resource.open()) {
+            BufferedImage image = ImageIO.read(in);
+            if (image == null) return;
+            int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = -1, maxY = -1;
+            for (int py = 0; py < image.getHeight(); py++) {
+                for (int px = 0; px < image.getWidth(); px++) {
+                    if ((image.getRGB(px, py) >>> 24) == 0) continue;
+                    minX = Math.min(minX, px);
+                    minY = Math.min(minY, py);
+                    maxX = Math.max(maxX, px);
+                    maxY = Math.max(maxY, py);
+                }
+            }
+            if (maxX < 0) return;
+            // 範囲の幅が奇数だと、ちょうど中央にはできない(半ピクセルずれる)ので、整数に丸める
+            shift[0] = (image.getWidth() - (minX + maxX + 1)) / 2;
+            shift[1] = (image.getHeight() - (minY + maxY + 1)) / 2;
+        } catch (IOException | RuntimeException ignored) {
+            // 読めなければ、ずらさない
+        }
+    }
 
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
