@@ -9,6 +9,7 @@ import java.util.function.IntUnaryOperator;
 import net.kztmc.mc.cinema.ui.core.*;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.widget.*;
+import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -246,6 +247,63 @@ public final class WorldPanel {
     }
 
     private int sectionRender(int y) {
+        int sh = lay.sliderH();
+        int gap = Math.max(1, Theme.u(3));
+
+        // Sodium・Sodium Extra が入っていれば、同じ設定を共有していることを、知らせる
+        String linked = RenderSync.linkedNames();
+        if (!linked.isEmpty()) {
+            scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.render.linked", linked), w),
+                    x, y, Theme.TEXT_DIM));
+            y += lay.th() + Theme.u(4);
+        }
+
+        // エンティティの影
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.render.shadows"), RenderSync.shadows(), on -> {
+            if (building) return;
+            RenderSync.setShadows(on);
+        }));
+        y += sh + gap;
+
+        // 雲(処理優先 = FAST、描画優先 = FANCY)
+        boolean cloudsOn = RenderSync.cloudsOn();
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.render.clouds"), cloudsOn, on -> {
+            if (building) return;
+            RenderSync.setClouds(on ? RenderSync.cloudQuality() : CloudStatus.OFF);
+            host.refresh();
+        }));
+        y += sh;
+        CloudStatus[] qualities = {CloudStatus.FAST, CloudStatus.FANCY};
+        String[] qualityNames = {Tr.get("cinema.ui.world.render.clouds.fast"), Tr.get("cinema.ui.world.render.clouds.fancy")};
+        int bw = (w - gap) / 2;
+        for (int i = 0; i < 2; i++) {
+            CloudStatus quality = qualities[i];
+            ModernButton b = scroll.add(new ModernButton(x + i * (bw + gap), y, bw, lay.btnH(), qualityNames[i],
+                    ModernButton.Style.DEFAULT, () -> {
+                RenderSync.setClouds(quality);
+                host.refresh();
+            }));
+            b.setSelected(cloudsOn && RenderSync.clouds() == quality);
+            b.active = cloudsOn;
+        }
+        y += lay.btnH() + gap;
+
+        // フォグ(倍率は、バニラの描画距離に対する割合)
+        boolean fogOn = RenderSync.fogOn();
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.render.fog"), fogOn, on -> {
+            if (building) return;
+            RenderSync.setFog(on, RenderSync.fogScale(), true);
+            host.refresh();
+        }));
+        y += sh;
+        ModernSlider scale = scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.render.fog.scale"), "",
+                RenderSync.FOG_MIN, RenderSync.FOG_MAX, 0.05, RenderSync.fogScale(), v -> {
+            if (building) return;
+            RenderSync.setFog(true, (float) v, false);   // 途中は、あとでまとめて書く
+        }).setValueFormatter(v -> String.format("x%.2f", v)).setDefault(1.0));
+        scale.active = fogOn;
+        y += sh + gap;
+
         scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.world.render.select"), ModernButton.Style.DEFAULT,
                 () -> Minecraft.getInstance().gui.setScreen(new RenderTogglesScreen(host.screen()))));
         return y + lay.btnH();
@@ -256,6 +314,7 @@ public final class WorldPanel {
     /** 毎フレーム呼ばれる */
     public void tick() {
         WorldSettings.flush();
+        RenderSync.flush(false);
     }
 
     public void extractBackground(GuiGraphicsExtractor g) {
@@ -284,7 +343,8 @@ public final class WorldPanel {
             int hour = (ticks / 1000 + 6) % 24;
             int minute = (ticks % 1000) * 60 / 1000;
             Theme.text(g, host.font(),
-                    Tr.get("cinema.ui.world.time.actual", hour, minute, ticks),
+                    // 言語ファイルの %02d は、マイクラが %s に変えてしまい、桁そろえが効かない。ここで、そろえて渡す
+                    Tr.get("cinema.ui.world.time.actual", String.format("%02d", hour), String.format("%02d", minute), ticks),
                     clockX, clockY - off, Theme.TEXT);
         }
         g.disableScissor();

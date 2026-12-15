@@ -39,6 +39,7 @@
     "world.ClientClockInstanceMixin",
     "world.ClientLevelRainSoundMixin",
     "world.ClientLightDataMixin",
+    "world.FogOverrideMixin",
     "world.LevelWeatherMixin",
     "world.ParticleEngineFreezeMixin",
     "world.PreviewLevelRendererMixin",

@@ -29,6 +29,8 @@ public final class WorldSettings {
         Map<String, Boolean> render = new HashMap<>();
         boolean moonOn;
         int moonPhase;
+        boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
+        float fogScale = 1f;
     }
 
     public static boolean textureFixed;
@@ -50,6 +52,8 @@ public final class WorldSettings {
             ClientOverrides.weather = Math.max(0, Math.min(2, d.weather));
             ClientOverrides.moonOn = d.moonOn;
             ClientOverrides.moonPhase = Math.max(0, Math.min(7, d.moonPhase));
+            RenderSync.ownFogOn = d.fogOn;
+            RenderSync.ownFogScale = Math.max(RenderSync.FOG_MIN, Math.min(RenderSync.FOG_MAX, d.fogScale));
             if (d.render != null) for (RenderToggles.Item i : RenderToggles.Item.values()) {
                 Boolean v = d.render.get(i.name());
                 if (v != null) i.set(v);
@@ -70,6 +74,8 @@ public final class WorldSettings {
             d.weather = ClientOverrides.weather;
             d.moonOn = ClientOverrides.moonOn;
             d.moonPhase = ClientOverrides.moonPhase;
+            d.fogOn = RenderSync.ownFogOn;
+            d.fogScale = RenderSync.ownFogScale;
             for (RenderToggles.Item i : RenderToggles.Item.values()) d.render.put(i.name(), i.on());
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, GSON.toJson(d));
