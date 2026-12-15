@@ -178,8 +178,9 @@ public class DockButton extends AbstractWidget {
                 shift[1] = 0;
                 if (present[0]) centering(resource.get(), shift);
             }
-            if (!present[0]) {
-                fallback.paint(g, x, y, s, c);
+            if (!present[0]) {   // 画像が見つからないときは、「?」を出す
+                Minecraft mc = Minecraft.getInstance();
+                Theme.textCentered(g, mc.font, "?", x + s / 2, y + (s - Theme.textH()) / 2, c);
                 return;
             }
             // 16 の整数倍で描く(ぼやけないように)。ボタンが小さいときだけ、縮める
@@ -224,7 +225,9 @@ public class DockButton extends AbstractWidget {
             Theme.roundRect(g, getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2,
                     Theme.lerp(Theme.GHOST_HOVER, Theme.SURFACE_HOVER, hover));
         }
-        icon.paint(g, getX(), getY(), getWidth(), Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover));
+        // 押せないときは、薄い灰色
+        int color = active ? Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover) : (Theme.TEXT_DIM & 0x00FFFFFF) | 0x59000000;
+        icon.paint(g, getX(), getY(), getWidth(), color);
     }
 
     @Override

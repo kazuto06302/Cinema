@@ -4,6 +4,7 @@ import java.util.*;
 
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.entity.PartGlow;
+import net.kztmc.mc.cinema.npc.CameraNpc;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcGroups;
@@ -235,7 +236,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         before = children().size();
         selected.ifPresent(d -> parts.build(layout, this, d));
         captureWidgets(before, partsWidgets);
-        if (selected.isEmpty()) dropPartsView();
+        if (!partsAvailable()) dropPartsView();
 
         buildDock();
         Optional<NpcGroups.Group> group = selected.isEmpty() ? Optional.ofNullable(NpcGroups.selected()) : Optional.empty();
@@ -287,6 +288,11 @@ public class CinemaScreen extends Screen implements PanelHost {
         animTo = panelAnim;
     }
 
+    // パーツを開けるのは、カメラ以外の NPC を選んでいるときだけ
+    private boolean partsAvailable() {
+        return NpcManager.selectedData().filter(d -> !CameraNpc.isCamera(d)).isPresent();
+    }
+
     private int dockSize() {
         return (Theme.u(28) + 1) & ~1;   // 偶数にする(奇数だと、16px の画像を、ちょうど中央に置けず、半ピクセルずれる)
     }
@@ -304,17 +310,17 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     // ワールド: メイン(0)、パーツ(1。NPC選択時のみ)の次
     private int[] worldDockRect() {
-        return slotRect(NpcManager.selectedData().isPresent() ? 2 : 1);
+        return slotRect(2);   // パーツは、使えないときも(灰色で)並ぶので、位置は変わらない
     }
 
     // カメラの視点: ワールドの次
     private int[] cameraDockRect() {
-        return slotRect(NpcManager.selectedData().isPresent() ? 3 : 2);
+        return slotRect(3);
     }
 
     // 設定: カメラの次
     private int[] settingsRect() {
-        return slotRect(NpcManager.selectedData().isPresent() ? 4 : 3);
+        return slotRect(4);
     }
 
     // 左側の四角のボタン。今後、エクスポート・設定などを、ここに足す
@@ -408,9 +414,8 @@ public class CinemaScreen extends Screen implements PanelHost {
             w.active = partsShown;
         }
         for (DockButton b : dock) {
-            boolean show = closed && (b != partsDock || hasRight);   // パーツのボタンは、NPC を選んでいるときだけ
-            b.visible = show;
-            b.active = show;
+            b.visible = closed;
+            b.active = closed && (b != partsDock || partsAvailable());   // パーツは、使えないときは、灰色にして、押せなくする
         }
         if (minimize != null) {
             minimize.visible = open;
@@ -449,10 +454,8 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (panelAnim <= 0.001f && animTo == 0f) {
             int[] m = dockRect(CinemaState.LeftView.MAIN);
             Theme.panel(g, m[0], m[1], m[2], m[3]);
-            if (hasRight) {
-                int[] p = dockRect(CinemaState.LeftView.PARTS);
-                Theme.panel(g, p[0], p[1], p[2], p[3]);
-            }
+            int[] p = dockRect(CinemaState.LeftView.PARTS);
+            Theme.panel(g, p[0], p[1], p[2], p[3]);
             int[] wd = worldDockRect();
             Theme.panel(g, wd[0], wd[1], wd[2], wd[3]);
             int[] cd = cameraDockRect();
