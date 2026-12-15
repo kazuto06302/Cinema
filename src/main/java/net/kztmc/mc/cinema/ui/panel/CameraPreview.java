@@ -57,6 +57,12 @@ public final class CameraPreview {
     private static int[] rect;               // 最後に描いた場所 { x, y, w, h }
     private static long drawnAt;
     private static int[] prevRect, nextRect, pinRect, closeRect, rateRect;
+    private static int[] headRect, gripRect;
+    private static int backdrop = 0xFF000000;      // 映像の下に敷く色(撮影時の fog の色)
+    private static boolean placed;               // 動かした・大きさを変えたあとは、自分で決めた位置と大きさ
+    private static double winX, winY, winW;
+    private static int mode;                     // 0 = なし、1 = 動かしている、2 = 大きさを変えている
+    private static int lastW, lastH;             // 最後に描いた、映像の大きさ
 
     /** 撮影中のカメラ。撮影中でなければ null */
     public static NpcData capturing() {
@@ -141,8 +147,10 @@ public final class CameraPreview {
         NpcData d = activeCamera(mc);
         if (d == null) return;
         long now = System.nanoTime();
-        if (target != null && now - lastCapture < 1_000_000_000L / RATES[rateIndex]) return;
-        lastCapture = now;
+        long interval = 1_000_000_000L / RATES[rateIndex];
+        if (target != null && now - lastCapture < interval) return;
+        // 間隔を積み上げて、平均が設定の fps になるようにする(遅れすぎたときだけ、いまに合わせ直す)
+        lastCapture = now - lastCapture > interval * 2 ? now : lastCapture + interval;
         GameRenderer renderer = mc.gameRenderer;
         RenderTarget main = renderer.mainRenderTarget();
         if (main.width <= 0 || main.height <= 0 || !main.hasDepth()) return;
@@ -175,10 +183,15 @@ public final class CameraPreview {
             access.cinema$setFogRenderer(previewFog);
             access.cinema$setMainTarget(target);
             sky.cinema$setRenderTarget(target);
-            renderer.update(DeltaTracker.ONE);
-            renderer.extract(DeltaTracker.ONE, true);
+            // 本来の画面と同じ補間(partialTick)で撮る。1.0 固定だと、動くものが tick ごとにしか動かず、カクつく
+            DeltaTracker delta = mc.getDeltaTracker();
+            renderer.update(delta);
+            renderer.extract(delta, true);
             // 何も描かれない部分は、本来の画面と同じ fog の色で埋める(透明のままにしない)
             Vector4f fog = renderer.gameRenderState().levelRenderState.cameraRenderState.fogData.color;
+            // 描かれずに透明のまま残る画素は、表示時に捨てられて背景が透ける。表示側でも、同じ色を下に敷く
+            backdrop = 0xFF000000 | Math.round(Math.clamp(fog.x(), 0f, 1f) * 255) << 16
+                    | Math.round(Math.clamp(fog.y(), 0f, 1f) * 255) << 8 | Math.round(Math.clamp(fog.z(), 0f, 1f) * 255);
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
                     target.getColorTexture(), new Vector4f(fog.x(), fog.y(), fog.z(), 1f),
                     target.getDepthTexture(), 1.0);
@@ -199,7 +212,7 @@ public final class CameraPreview {
             capturing = null;
             renderer.mainCamera().disablePanoramicMode();
             renderer.setRenderBlockOutline(true);
-            renderer.update(DeltaTracker.ONE);   // 自分の視点に戻す
+            renderer.update(mc.getDeltaTracker());   // 自分の視点に戻す
             level.visibleSections().clear();
             level.visibleSections().addAll(visible);
             level.nearbyVisibleSections().clear();
@@ -222,22 +235,45 @@ public final class CameraPreview {
                 state.optionsRenderState.textureFiltering == TextureFilteringMethod.RGSS);
     }
 
-    /** 編集画面で、left〜right の間の上側に、ウィンドウを描く */
+    /** いちばん小さい幅 = 「< カメラ 1/3 >」と「x」が並ぶ幅 */
+    private static int minWidth(Font font, List<NpcData> list) {
+        int pad = Theme.u(4);
+        int bh = Theme.textH() + pad;
+        return bh * 3 + Theme.textWidth(font, label(list, indexIn(list))) + pad * 2;
+    }
+
+    private static int bodyH(List<NpcData> list, int w) {
+        if (list.isEmpty()) return Theme.textH() * 3;
+        return Math.round(w * (target != null ? (float) target.height / target.width : 9f / 16f));
+    }
+
+    /** 編集画面で、left〜right の間の上側に、ウィンドウを描く(動かした・大きさを変えたあとは、その位置と大きさ) */
     public static void draw(GuiGraphicsExtractor g, Font font, int left, int right, int top, int screenWidth,
                             int mx, int my) {
         if (!open) return;
+        int edge = Theme.u(2);   // 縁は細く
         int pad = Theme.u(4);
-        int w = Math.min(right - left - pad * 4, Math.round(screenWidth * 0.4f));
-        if (w < Theme.u(110)) return;
-        int x = left + (right - left - w) / 2;
-
+        int sw = g.guiWidth();
+        int sh = g.guiHeight();
         List<NpcData> list = cameras();
+        int minW = minWidth(font, list);
+        int w = placed ? Math.clamp(Math.round(winW), minW, Math.max(minW, Math.round(sw * 0.9f)))
+                : Math.min(right - left - pad * 4, Math.round(screenWidth * 0.4f));
+        if (w < minW) return;
+
         int index = indexIn(list);
         int bh = Theme.textH() + pad;                        // ボタンの高さ
-        int h = drawFrame(g, font, list, x, top, w, bh);
-        int by = top + pad;
+        int headH = bh + edge * 2;
+        int h = bodyH(list, w);
+        int totalW = w + edge * 2;
+        int totalH = headH + h + edge;
+        int px = placed ? Math.clamp(Math.round(winX), 0, Math.max(0, sw - totalW)) : left + (right - left - w) / 2 - edge;
+        int py = placed ? Math.clamp(Math.round(winY), 0, Math.max(0, sh - totalH)) : top;
+        int x = px + edge;
+        int by = py + edge;
+        drawFrame(g, font, list, x, py, w, h, headH, edge);
 
-        // 左: < カメラ 1/3 >  右: ゲーム中も表示 ×
+        // 左: < カメラ 1/3 >  右: fps  ゲーム中も表示  ×
         String name = label(list, index);
         int nameW = Theme.textWidth(font, name) + pad * 2;
         prevRect = button(g, font, "<", x, by, bh, bh, mx, my, list.size() > 1, false);
@@ -247,49 +283,76 @@ public final class CameraPreview {
         String pin = Tr.get("cinema.ui.camera.pin");
         int pinW = Theme.textWidth(font, pin) + pad * 2;
         int pinX = x + w - bh - pad - pinW;
-        pinRect = button(g, font, pin, pinX, by, pinW, bh, mx, my, true, pinned);
-        String rate = RATES[rateIndex] + " fps";
-        int rateW = Theme.textWidth(font, rate) + pad * 2;
-        rateRect = button(g, font, rate, pinX - pad - rateW, by, rateW, bh, mx, my, true, false);
+        int leftEnd = x + bh + nameW + bh + pad;   // 左のボタンの右端。これより左にはみ出すものは消す
+        pinRect = null;
+        rateRect = null;
+        if (pinX >= leftEnd) {
+            pinRect = button(g, font, pin, pinX, by, pinW, bh, mx, my, true, pinned);
+            String rate = RATES[rateIndex] + " fps";
+            int rateW = Theme.textWidth(font, rate) + pad * 2;
+            int rateX = pinX - pad - rateW;
+            if (rateX >= leftEnd) rateRect = button(g, font, rate, rateX, by, rateW, bh, mx, my, true, false);
+        }
 
-        rect = new int[] {x - pad, top, w + pad * 2, h};
+        // 右下: 引っ張って、大きさを変える持ち手
+        int gs = Theme.u(9);
+        gripRect = new int[] {px + totalW - gs, py + totalH - gs, gs, gs};
+        int dot = Math.max(1, Theme.u(1));
+        int dotColor = mode == 2 || inside(mx, my, gripRect) ? Theme.TEXT : Theme.TEXT_NOTE;
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; i + j < 3; j++) {
+                int dx = gripRect[0] + gs - dot - edge - i * dot * 2;
+                int dy = gripRect[1] + gs - dot - edge - j * dot * 2;
+                Theme.fill(g, dx, dy, dx + dot, dy + dot, dotColor);
+            }
+        }
+
+        headRect = new int[] {px, py, totalW, headH};
+        rect = new int[] {px, py, totalW, totalH};
+        lastW = w;
+        lastH = h;
         drawnAt = System.currentTimeMillis();
     }
 
-    // 編集画面を閉じている間(ゲーム中)の表示。ボタンは出さず、左上に小さく出す
+    // 編集画面を閉じている間(ゲーム中)の表示。ボタンは出さず、同じ位置・大きさで小さく出す
     private static void drawHud(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         if (!open || !pinned || mc.level == null || mc.gui.screen() != null || mc.gui.hud.isHidden()) return;
         List<NpcData> list = cameras();
         if (list.isEmpty()) return;
         int index = indexIn(list);
+        int edge = Theme.u(2);
         int pad = Theme.u(4);
-        int w = Math.round(g.guiWidth() * 0.28f);
-        drawFrame(g, mc.font, list, pad * 2, pad, w, Theme.textH() + pad);
-        Theme.text(g, mc.font, label(list, index), pad * 2, pad * 2 + pad / 2, Theme.TEXT);
+        int sw = g.guiWidth();
+        int sh = g.guiHeight();
+        int minW = minWidth(mc.font, list);
+        int w = placed ? Math.clamp(Math.round(winW), minW, Math.max(minW, Math.round(sw * 0.9f))) : Math.round(sw * 0.28f);
+        int headH = Theme.textH() + pad + edge * 2;
+        int h = bodyH(list, w);
+        int px = placed ? Math.clamp(Math.round(winX), 0, Math.max(0, sw - w - edge * 2)) : pad * 2;
+        int py = placed ? Math.clamp(Math.round(winY), 0, Math.max(0, sh - headH - h - edge)) : pad;
+        drawFrame(g, mc.font, list, px + edge, py, w, h, headH, edge);
+        Theme.text(g, mc.font, label(list, index), px + edge + pad, py + edge + pad / 2, Theme.TEXT);
     }
 
-    // 枠と映像。戻り値は、ウィンドウ全体の高さ
-    private static int drawFrame(GuiGraphicsExtractor g, Font font, List<NpcData> list, int x, int top, int w, int bh) {
-        int pad = Theme.u(4);
-        int headH = bh + pad * 2;
+    // 枠と映像
+    private static void drawFrame(GuiGraphicsExtractor g, Font font, List<NpcData> list, int x, int top, int w, int h,
+                                  int headH, int edge) {
         boolean ready = target != null && !list.isEmpty();
-        int h = list.isEmpty() ? Theme.textH() * 3
-                : Math.round(w * (ready ? (float) target.height / target.width : 9f / 16f));
         int y = top + headH;
-        Theme.panel(g, x - pad, top, w + pad * 2, headH + h + pad);
+        Theme.panel(g, x - edge, top, w + edge * 2, headH + h + edge);
 
         if (list.isEmpty()) {
             Theme.textCentered(g, font, Tr.get("cinema.ui.camera.none"), x + w / 2, y + Theme.textH(), Theme.TEXT_DIM);
         } else if (!ready || !shown.equals(captured)) {
             Theme.fill(g, x, y, x + w, y + h, 0xFF000000);   // 切り替えた直後の、撮り直すまでの間
         } else {
+            Theme.fill(g, x, y, x + w, y + h, backdrop);   // 透明のまま残った画素の下
             // 描画先のテクスチャは、上下が逆なので、v を 1→0 にする
             ((GuiBlitInvoker) (Object) g).cinema$blit(RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND,
                     target.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
                     x, y, x + w, y + h, 0f, 1f, 1f, 0f, -1);
         }
-        return headH + h + pad;
     }
 
     private static String label(List<NpcData> list, int index) {
@@ -319,9 +382,47 @@ public final class CameraPreview {
         else if (inside(mx, my, pinRect)) pinned = !pinned;
         else if (inside(mx, my, rateRect)) rateIndex = (rateIndex + 1) % RATES.length;
         else if (inside(mx, my, closeRect)) setOpen(false);
-        else return Click.INSIDE;
+        else if (inside(mx, my, gripRect)) {
+            place();
+            mode = 2;   // 右下を引っ張って、大きさを変える
+            return Click.INSIDE;
+        } else if (inside(mx, my, headRect)) {
+            place();
+            mode = 1;   // 上の帯を掴んで、動かす
+            return Click.INSIDE;
+        } else return Click.INSIDE;
         UiSounds.click();
         return Click.CHANGED;
+    }
+
+    // 動かす・大きさを変える前に、いまの位置と大きさを、自分で決めたものにする
+    private static void place() {
+        if (placed || rect == null) return;
+        placed = true;
+        winX = rect[0];
+        winY = rect[1];
+        winW = lastW;
+    }
+
+    /** ドラッグ。動かしている・大きさを変えているときは、true */
+    public static boolean drag(double dx, double dy) {
+        if (mode == 0) return false;
+        Window window = Minecraft.getInstance().getWindow();
+        if (mode == 1) {
+            winX += dx;
+            winY += dy;
+        } else {
+            double ratio = lastH / (double) Math.max(1, lastW);   // 縦横比は保つ(横と縦の動きの平均で、大きさを決める)
+            int minW = minWidth(Minecraft.getInstance().font, cameras());
+            winW = Math.clamp(winW + (dx + dy / ratio) / 2, minW, Math.max(minW, window.getGuiScaledWidth() * 0.9));
+        }
+        return true;
+    }
+
+    public static boolean release() {
+        boolean was = mode != 0;
+        mode = 0;
+        return was;
     }
 
     public enum Click { OUTSIDE, INSIDE, CHANGED }

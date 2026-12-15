@@ -560,6 +560,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (sidePanelAnimating) return true;
         if (confirm.isOpen()) return true;
+        if (CameraPreview.drag(dx, dy)) return true;
         if (hasRight && right.gizmo().dragging()) {
             right.gizmo().drag(dx, dy);
             return true;
@@ -575,6 +576,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     public boolean mouseReleased(MouseButtonEvent event) {
         if (sidePanelAnimating) return true;
         if (confirm.isOpen()) return true;
+        if (CameraPreview.release()) return true;
         if (hasRight && right.gizmo().dragging()) {
             right.gizmo().release();
             return true;
