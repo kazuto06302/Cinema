@@ -400,8 +400,8 @@ public final class CameraPreview {
     /** ウィンドウの上のクリック。OUTSIDE なら、ほかの部品や世界へ渡す。CHANGED なら、画面を作り直す */
     public static Click click(double mx, double my, int button) {
         if (!contains(mx, my)) return Click.OUTSIDE;
-        // 上の帯を右クリック: このカメラの設定(右パネル)を開く
-        if (button == 1 && inside(mx, my, headRect) && !inside(mx, my, prevRect) && !inside(mx, my, nextRect)
+        // 右クリック(このプロジェクトでは、ボタン番号 2・3。Theme.isRightClick)(ボタンの上以外): このカメラの設定(右パネル)を開く
+        if (Theme.isRightClick(button) && !inside(mx, my, prevRect) && !inside(mx, my, nextRect)
                 && !inside(mx, my, pinRect) && !inside(mx, my, rateRect) && !inside(mx, my, closeRect)) {
             List<NpcData> list = cameras();
             if (list.isEmpty()) return Click.INSIDE;
@@ -421,11 +421,11 @@ public final class CameraPreview {
             place();
             mode = 2;   // 右下を引っ張って、大きさを変える
             return Click.INSIDE;
-        } else if (inside(mx, my, headRect)) {
+        } else {
             place();
-            mode = 1;   // 上の帯を掴んで、動かす
+            mode = 1;   // 左クリックで掴んで(映像の上も含めて)、動かす
             return Click.INSIDE;
-        } else return Click.INSIDE;
+        }
         UiSounds.click();
         return Click.CHANGED;
     }
