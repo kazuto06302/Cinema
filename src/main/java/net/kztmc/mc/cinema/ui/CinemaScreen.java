@@ -690,10 +690,17 @@ public class CinemaScreen extends Screen implements PanelHost {
                     barHidden.add(widget);
                 }
             }
+            // ギズモの軸は、パネルより先に描く。パネルと一緒に出す(あとから出さない)
+            if (hasRight) right.gizmo().drawAxes(g, layout.rightX(), this.height);
             // 画面を開くとき: 左右とも、スライドの進み具合を、そのまま透明度にする
             extractSide(g, 0, mid, Math.round(fromLeft * (1f - slide)), true, slide, delta);
             extractSide(g, mid, this.width, Math.round(fromRight * (1f - slide)), false, slide, delta);
             for (AbstractWidget widget : barHidden) widget.visible = true;
+            // モードバーも、パネルと同時に、自分の動き(下からスライド)で出す
+            modeBar.extractBackground(g);
+            for (AbstractWidget widget : modeBarWidgets) {
+                if (widget.visible) widget.extractRenderState(g, mouseX, mouseY, delta);
+            }
             return;
         }
 
@@ -706,6 +713,7 @@ public class CinemaScreen extends Screen implements PanelHost {
                 widget.visible = false;
             }
             drawCameraPreview(g, mouseX, mouseY);
+            if (hasRight) right.gizmo().drawAxes(g, layout.rightX(), this.height);   // 軸も、パネルの開閉の間、出し続ける
             // 右パネルなどの開閉: 左は、そのまま。右だけ、フェードする
             extractSide(g, 0, sideStartX, 0, true, 1f, delta);
             extractSide(g, sideStartX, this.width, dx, false, sidePanelProgress, delta);
