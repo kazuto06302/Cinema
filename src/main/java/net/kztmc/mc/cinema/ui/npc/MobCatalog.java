@@ -52,6 +52,7 @@ public final class MobCatalog {
                 .filter(e -> q.isEmpty()
                         || e.name().toLowerCase(Locale.ROOT).contains(q)
                         || e.id().toLowerCase(Locale.ROOT).contains(q))
+                .sorted(Comparator.comparing((Entry e) -> !MobFavorites.is(e.id())))   // お気に入りを先頭に(それぞれの中は、今までの並びのまま)
                 .toList();
     }
 

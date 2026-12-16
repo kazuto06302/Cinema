@@ -70,9 +70,12 @@ public final class UiSounds {
         play(SoundEvents.NOTE_BLOCK_BASS, 1.0f, 0.5f);
     }
 
-    public static void chime() {
+    public static void clear() {
+        play(SoundEvents.ANVIL_LAND, 2.0f, 1f);
         play(SoundEvents.AMETHYST_BLOCK_CHIME, 1.0f, 1f);
     }
+
+    public static void star(){ play (SoundEvents.EXPERIENCE_ORB_PICKUP, 2f, 0.4f);}
 
     public static void equip() {play(SoundEvents.ARMOR_EQUIP_DIAMOND, 1.0f, 0.6f);}
 

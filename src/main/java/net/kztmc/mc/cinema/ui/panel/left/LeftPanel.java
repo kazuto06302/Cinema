@@ -10,6 +10,7 @@ import net.kztmc.mc.cinema.ui.core.Layout;
 import net.kztmc.mc.cinema.ui.core.PanelHost;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.npc.MobCatalog;
+import net.kztmc.mc.cinema.ui.npc.MobFavorites;
 import net.kztmc.mc.cinema.ui.npc.MobIcons;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
@@ -213,6 +214,10 @@ public final class LeftPanel {
                     host.refresh();
                 });
         mobGrid.setHighlight(e -> CinemaState.devMode && e.id().equals(CinemaState.tuneId));
+        mobGrid.setFavorite(e -> MobFavorites.is(e.id()), e -> {
+            MobFavorites.toggle(e.id());
+            mobGrid.setItems(MobCatalog.filter(search, CinemaState.devMode));   // お気に入りが先頭に来るように並べ直す(位置は保つ)
+        });
         mobGrid.setItems(MobCatalog.filter(search, CinemaState.devMode));
         mobGrid.setScroll(mobScroll);
         mobGrid.setLabelScale(0.85f);

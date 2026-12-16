@@ -5,13 +5,17 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
@@ -36,6 +40,45 @@ public class ModernCardGrid<T> extends AbstractWidget {
     /** 条件に合うカードを枠で強調する(調整中のモブの表示用) */
     public void setHighlight(Predicate<T> highlight) {
         this.highlight = highlight;
+    }
+
+    // ---- お気に入り(カードの右上の星) ----
+    private static final Identifier STAR_ON = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/favorite/on.png");
+    private static final Identifier STAR_OFF = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/favorite/off.png");
+    private Predicate<T> favorite;
+    private Consumer<T> onFavorite;
+    private long starCheckedAt;
+    private boolean starPresent;
+
+    /** カードの右上に、お気に入りの印を出す。印を押すと toggle が呼ばれる(選択は呼ばれない) */
+    public ModernCardGrid<T> setFavorite(Predicate<T> isFavorite, Consumer<T> toggle) {
+        this.favorite = isFavorite;
+        this.onFavorite = toggle;
+        return this;
+    }
+
+    private int starSize(int cw) {
+        return Math.max(6, Math.min(16, cw / 3));
+    }
+
+    private int starMargin() {
+        return Math.max(1, gap() / 2);
+    }
+
+    private void drawStar(GuiGraphicsExtractor g, Font font, boolean on, int sx, int sy, int size) {
+        long now = System.currentTimeMillis();
+        if (now - starCheckedAt > 1000) {   // 画像の入れ替えにも、すぐ追従する
+            starCheckedAt = now;
+            var rm = Minecraft.getInstance().getResourceManager();
+            starPresent = rm.getResource(STAR_ON).isPresent() && rm.getResource(STAR_OFF).isPresent();
+        }
+        if (!starPresent) {   // 画像が無いときは、文字で代用する
+            Theme.textCentered(g, font, on ? "★" : "☆", sx + size / 2, sy + (size - Theme.textH()) / 2,
+                    on ? 0xFFFFD34D : Theme.TEXT_DIM);
+            return;
+        }
+        g.blit(RenderPipelines.GUI_TEXTURED, on ? STAR_ON : STAR_OFF, sx, sy, 0f, 0f, size, size, 16, 16, 16, 16,
+                Theme.faded(0xFFFFFFFF));
     }
 
     public ModernCardGrid(int x, int y, int w, int h, int cols, String emptyText,
@@ -146,6 +189,11 @@ public class ModernCardGrid<T> extends AbstractWidget {
             String name = Theme.fit(font, label.apply(item), cw - Theme.u(6), ls);
             Theme.textCentered(g, font, name, cx + cw / 2, cy + gap + icon + Theme.u(3),
                     hov ? 0xFFFFFFFF : Theme.TEXT, ls);
+
+            if (favorite != null) {
+                int ss = starSize(cw);
+                drawStar(g, font, favorite.test(item), cx + cw - ss - starMargin(), cy + starMargin(), ss);
+            }
         }
         g.disableScissor();
 
@@ -175,6 +223,21 @@ public class ModernCardGrid<T> extends AbstractWidget {
         boolean onCard = relX - col * (cw + gap) < cw && relY - row * (ch + gap) < ch;
         int index = row * cols + col;
         if (col < cols && onCard && index >= 0 && index < items.size()) {
+            if (favorite != null) {
+                int ss = starSize(cw);
+                double inX = relX - col * (cw + gap), inY = relY - row * (ch + gap);
+                // 押しやすいように、印の周りも少し含める
+                if (inX >= cw - ss - starMargin() - 1 && inY <= starMargin() + ss + 1) {
+                    if(!favorite.test(items.get(index))){
+                        UiSounds.star();
+                        UiSounds.tab();
+                    } else {
+                        UiSounds.tab();
+                    }
+                    onFavorite.accept(items.get(index));
+                    return true;
+                }
+            }
             playDownSound(Minecraft.getInstance().getSoundManager());
             onSelect.accept(items.get(index));
         }

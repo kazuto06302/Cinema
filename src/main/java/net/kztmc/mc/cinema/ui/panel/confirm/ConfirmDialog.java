@@ -62,8 +62,7 @@ public final class ConfirmDialog {
     }
 
     private void confirm() {
-        UiSounds.deny();
-        UiSounds.chime();
+        UiSounds.clear();
         close();
         onConfirm.run();
     }
