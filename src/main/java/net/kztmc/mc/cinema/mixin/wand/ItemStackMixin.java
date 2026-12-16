@@ -18,8 +18,6 @@ public abstract class ItemStackMixin {
     @Inject(method = "getHoverName", at = @At("RETURN"), cancellable = true)
     private void cinema$updateWandNameColor(CallbackInfoReturnable<Component> cir) {
         ItemStack stack = (ItemStack) (Object) this;
-        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
-        if (customData == null) return;
         if (!CinemaWand.isWand(stack)) return;
 
         cir.setReturnValue(cir.getReturnValue().copy().withStyle(style ->

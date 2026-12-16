@@ -13,36 +13,47 @@ import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Cinema ワンド。
+ * Cinema ワンド(専用アイテム cinema:wand)。
+ *   シングルプレイ(内部サーバー)だけで使える。サーバーには、出せない・使えない。
  *   リーチ内の NPC をクリック → その NPC を選んで、GUI を開く
  *   リーチ外、または何もない所を右クリック → 選択を外して、ワールド設定の GUI を開く
  */
 public final class CinemaWand {
     private CinemaWand() {}
 
-    private static final String TAG = "cinema_wand";
+    /** 専用アイテム。init() で登録する */
+    public static Item ITEM;
 
     /** NpcManager が、NPC への右クリックを FAIL で消費するので、それより前の段階で受ける */
     private static final Identifier EARLY = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "wand");
 
+    /** シングルプレイ(内部サーバーのあるワールド)か。マルチプレイのサーバーでは false */
+    public static boolean available() {
+        return Minecraft.getInstance().hasSingleplayerServer();
+    }
+
     public static void init() {
+        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "wand"));
+        ITEM = Registry.register(BuiltInRegistries.ITEM, key,
+                new Item(new Item.Properties().setId(key).stacksTo(1).overrideDescription("cinema.item.wand")));
         UseItemCallback.EVENT.register(CinemaWand::handle);
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> handle(player, level, hand));
         UseEntityCallback.EVENT.addPhaseOrdering(EARLY, Event.DEFAULT_PHASE);
@@ -50,20 +61,11 @@ public final class CinemaWand {
     }
 
     public static boolean isWand(ItemStack stack) {
-        if (stack.isEmpty() || !stack.is(Items.BREEZE_ROD)) return false;
-        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-        return data != null && data.copyTag().contains(TAG);
+        return ITEM != null && !stack.isEmpty() && stack.is(ITEM);
     }
 
     public static ItemStack create() {
-        ItemStack stack = new ItemStack(Items.BREEZE_ROD);
-        CompoundTag tag = new CompoundTag();
-        tag.putBoolean(TAG, true);
-        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
-        stack.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("cinema", "wand"));
-        stack.set(DataComponents.CUSTOM_NAME, Component.translatable("cinema.item.wand")
-                .withStyle(s -> s.withItalic(false)));
-        return stack;
+        return new ItemStack(ITEM);
     }
 
     /**
@@ -75,6 +77,11 @@ public final class CinemaWand {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null || mc.gameMode == null) return;
+
+        if (!available()) {
+            player.sendOverlayMessage(Component.literal("[Cinema] ワンドは、シングルプレイでだけ使えます"));
+            return;
+        }
 
         if (player.getAbilities().instabuild) {
             int slot = player.getInventory().getSelectedSlot();
@@ -101,15 +108,12 @@ public final class CinemaWand {
         return !(EntityReflect.call(player, "hasPermissions", 2) instanceof Boolean b) || b;
     }
 
-    /** create() と同じ内容のワンドを渡す /give。create() の中身を変えたら、ここも合わせる */
     private static String giveCommand() {
-        return "give @s minecraft:breeze_rod[minecraft:custom_data={" + TAG + ":true},"
-                + "minecraft:item_model=\"cinema:wand\","
-                + "minecraft:custom_name={translate:\"cinema.item.wand\",italic:false}]";
+        return "give @s cinema:wand";
     }
 
     private static InteractionResult handle(Player player, Level level, InteractionHand hand) {
-        if (!level.isClientSide() || hand != InteractionHand.MAIN_HAND || !isWand(player.getItemInHand(hand))) {
+        if (!level.isClientSide() || hand != InteractionHand.MAIN_HAND || !isWand(player.getItemInHand(hand)) || !available()) {
             return InteractionResult.PASS;
         }
         Minecraft mc = Minecraft.getInstance();

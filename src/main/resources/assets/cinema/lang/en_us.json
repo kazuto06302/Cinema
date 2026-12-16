@@ -2,6 +2,7 @@
   "cinema.title.installed": "Cinema installed",
   "cinema.pause.open": "Open Cinema",
   "cinema.item.wand": "Cinema Wand",
+  "cinema.itemGroup.cinema": "Cinema",
 
   "cinema.ui.on": "On",
   "cinema.ui.off": "Off",

@@ -3,7 +3,6 @@ package net.kztmc.mc.cinema;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 
 import net.kztmc.mc.cinema.npc.BlockLights;
 import net.kztmc.mc.cinema.npc.NpcManager;
@@ -15,7 +14,13 @@ import net.kztmc.mc.cinema.ui.panel.UiSettings;
 import net.kztmc.mc.cinema.ui.panel.world.WorldSettings;
 
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.CreativeModeTab;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,8 +50,18 @@ public class Cinema implements ClientModInitializer {
         CameraPreview.init();
         PauseMenuButton.init();
         //item
-        CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> entries.accept(CinemaWand.create()));
         CinemaWand.init();
+        //専用のクリエイティブタブ(位置は、Fabric が空きページへ割り当てる)
+        ResourceKey<CreativeModeTab> tabKey = ResourceKey.create(Registries.CREATIVE_MODE_TAB,
+                Identifier.fromNamespaceAndPath(MOD_ID, "cinema"));
+        Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, tabKey,
+                new CreativeModeTab.Builder(null, -1)
+                        .title(Component.translatable("cinema.itemGroup.cinema"))
+                        .icon(CinemaWand::create)
+                        .displayItems((params, output) -> {
+                            if (CinemaWand.available()) output.accept(CinemaWand.create());   // サーバーでは、出さない
+                        })
+                        .build());
         //log
         LOGGER.info("Cinema initialized");
     }
