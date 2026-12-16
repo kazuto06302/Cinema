@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.ui.core.CinemaState;
 
 /** 画面の設定(テーマカラー・不透明度)を、config/cinema/ui_settings.json に保存する */
 public final class UiSettings {
@@ -17,6 +18,7 @@ public final class UiSettings {
 
     private static class Data {
         int themeColor = Theme.DEFAULT_THEME;
+        boolean npcCompact;
     }
 
     public static void load() {
@@ -25,6 +27,7 @@ public final class UiSettings {
             Data d = GSON.fromJson(Files.readString(FILE), Data.class);
             if (d == null) return;
             Theme.setThemeColor(d.themeColor);
+            CinemaState.npcCompact = d.npcCompact;
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read ui_settings.json", e);
         }
@@ -34,6 +37,7 @@ public final class UiSettings {
         try {
             Data d = new Data();
             d.themeColor = Theme.themeColor();
+            d.npcCompact = CinemaState.npcCompact;
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, GSON.toJson(d));
         } catch (IOException e) {

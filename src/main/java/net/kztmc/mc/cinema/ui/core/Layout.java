@@ -7,7 +7,7 @@ import net.kztmc.mc.cinema.ui.panel.Theme;
  * 左右のパネルと下のパネルが、同じ寸法を使う。
  */
 public record Layout(int m, int pad, int gap, int btnH, int sliderH, int th,
-                     int panelW, int leftW, int leftX, int rightX, int panelY, int panelH) {
+                     int panelW, int leftW, int mainW, int leftX, int rightX, int panelY, int panelH) {
 
     public static Layout of(int screenW, int screenH) {
         int th = Theme.textH();
@@ -30,6 +30,9 @@ public record Layout(int m, int pad, int gap, int btnH, int sliderH, int th,
             panelW = Math.max(1, avail - leftW);
         }
 
-        return new Layout(m, pad, gap, btnH, sliderH, th, panelW, leftW, m, screenW - panelW - m, m, screenH - m * 2);
+        // メインの左パネル: コンパクトのときは、アイコンが一列に並ぶだけの細さ
+        int mainW = CinemaState.npcCompact ? Math.min(leftW, pad * 2 + Theme.u(32)) : leftW;
+
+        return new Layout(m, pad, gap, btnH, sliderH, th, panelW, leftW, mainW, m, screenW - panelW - m, m, screenH - m * 2);
     }
 }

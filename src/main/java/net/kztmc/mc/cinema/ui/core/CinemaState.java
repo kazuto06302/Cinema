@@ -14,6 +14,9 @@ public final class CinemaState {
     public static String tuneId;
     public static String tuneName;
 
+    /** NPC一覧のコンパクト表示(アイコンだけ)。UiSettings に保存される */
+    public static boolean npcCompact;
+
     /** 左パネルを広げているか(画面を開き直しても保持する) */
     public static boolean leftOpen = false;
 

@@ -4,7 +4,6 @@ import java.util.*;
 
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.entity.PartGlow;
-import net.kztmc.mc.cinema.npc.CameraNpc;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcGroups;
@@ -216,6 +215,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     }
     @Override
     protected void init() {
+        left.syncMode();   // 一時的に広げていたコンパクトを、寸法を決める前に戻す
         layout = Layout.of(this.width, this.height);
         hasRight = false;
         hasTuner = false;
@@ -236,7 +236,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         before = children().size();
         selected.ifPresent(d -> parts.build(layout, this, d));
         captureWidgets(before, partsWidgets);
-        if (!partsAvailable()) dropPartsView();
+        if (selected.isEmpty()) dropPartsView();
 
         buildDock();
         Optional<NpcGroups.Group> group = selected.isEmpty() ? Optional.ofNullable(NpcGroups.selected()) : Optional.empty();
@@ -288,9 +288,9 @@ public class CinemaScreen extends Screen implements PanelHost {
         animTo = panelAnim;
     }
 
-    // パーツを開けるのは、カメラ以外の NPC を選んでいるときだけ
-    private boolean partsAvailable() {
-        return NpcManager.selectedData().filter(d -> !CameraNpc.isCamera(d)).isPresent();
+    /** いま出ている左パネルの幅(メインは、コンパクトだと細い) */
+    private int leftWidth() {
+        return shownView == CinemaState.LeftView.PARTS ? layout.leftW() : layout.mainW();
     }
 
     private int dockSize() {
@@ -310,17 +310,17 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     // ワールド: メイン(0)、パーツ(1。NPC選択時のみ)の次
     private int[] worldDockRect() {
-        return slotRect(2);   // パーツは、使えないときも(灰色で)並ぶので、位置は変わらない
+        return slotRect(NpcManager.selectedData().isPresent() ? 2 : 1);
     }
 
     // カメラの視点: ワールドの次
     private int[] cameraDockRect() {
-        return slotRect(3);
+        return slotRect(NpcManager.selectedData().isPresent() ? 3 : 2);
     }
 
     // 設定: カメラの次
     private int[] settingsRect() {
-        return slotRect(4);
+        return slotRect(NpcManager.selectedData().isPresent() ? 4 : 3);
     }
 
     // 左側の四角のボタン。今後、エクスポート・設定などを、ここに足す
@@ -414,10 +414,14 @@ public class CinemaScreen extends Screen implements PanelHost {
             w.active = partsShown;
         }
         for (DockButton b : dock) {
-            b.visible = closed;
-            b.active = closed && (b != partsDock || partsAvailable());   // パーツは、使えないときは、灰色にして、押せなくする
+            boolean show = closed && (b != partsDock || hasRight);   // パーツのボタンは、NPC を選んでいるときだけ
+            b.visible = show;
+            b.active = show;
         }
         if (minimize != null) {
+            int ms = minimize.getWidth();   // コンパクトのときは、細いパネルの真ん中の上
+            boolean narrow = shownView == CinemaState.LeftView.MAIN && CinemaState.npcCompact;
+            minimize.setX(layout.leftX() + (narrow ? (leftWidth() - ms) / 2 : leftWidth() - ms - Theme.u(4)));
             minimize.visible = open;
             minimize.active = open;
         }
@@ -428,7 +432,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         return new int[] {
                 Math.round(Mth.lerp(panelAnim, from[0], layout.leftX())),
                 Math.round(Mth.lerp(panelAnim, from[1], layout.panelY())),
-                Math.round(Mth.lerp(panelAnim, from[2], layout.leftW())),
+                Math.round(Mth.lerp(panelAnim, from[2], leftWidth())),
                 Math.round(Mth.lerp(panelAnim, from[3], layout.panelH()))};
     }
 
@@ -454,8 +458,10 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (panelAnim <= 0.001f && animTo == 0f) {
             int[] m = dockRect(CinemaState.LeftView.MAIN);
             Theme.panel(g, m[0], m[1], m[2], m[3]);
-            int[] p = dockRect(CinemaState.LeftView.PARTS);
-            Theme.panel(g, p[0], p[1], p[2], p[3]);
+            if (hasRight) {
+                int[] p = dockRect(CinemaState.LeftView.PARTS);
+                Theme.panel(g, p[0], p[1], p[2], p[3]);
+            }
             int[] wd = worldDockRect();
             Theme.panel(g, wd[0], wd[1], wd[2], wd[3]);
             int[] cd = cameraDockRect();
@@ -684,7 +690,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         float slide = hasTuner ? 1f : slideProgress();   // 下のパネル(dev)があるときは、アニメーションしない
         if (slide < 1f) {
             int mid = this.width / 2;
-            int fromLeft = -(layout.leftX() + layout.leftW());
+            int fromLeft = -(layout.leftX() + leftWidth());
             int fromRight = this.width - layout.rightX();
             List<AbstractWidget> barHidden = new ArrayList<>();
             for (AbstractWidget widget : modeBarWidgets) {   // 中央付近にあり、背景なしで映り込むため
@@ -708,7 +714,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         }
 
         if (sidePanelAnimating) {
-            int sideStartX = Math.max(layout.leftX() + layout.leftW(), layout.rightX() - Theme.u(32));
+            int sideStartX = Math.max(layout.leftX() + leftWidth(), layout.rightX() - Theme.u(32));
             int dx = Math.round((1f - sidePanelProgress) * (this.width - layout.rightX()));
             List<Boolean> modeBarVisibility = new ArrayList<>(modeBarWidgets.size());
             for (AbstractWidget widget : modeBarWidgets) {
@@ -759,7 +765,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     // 左の dock(またはパネル)と、右に出ているパネルの間に描く
     private void drawCameraPreview(GuiGraphicsExtractor g, int mx, int my) {
-        int left = layout.leftX() + (panelAnim > 0.5f ? layout.leftW() : dockSize());
+        int left = layout.leftX() + (panelAnim > 0.5f ? leftWidth() : dockSize());
         int right = hasRight || hasWorld || hasGroup ? layout.rightX() - Theme.u(32) : this.width;
         CameraPreview.draw(g, this.font, left, right, layout.panelY(), this.width, mx, my);
     }

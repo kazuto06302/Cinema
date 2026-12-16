@@ -13,6 +13,7 @@ import net.kztmc.mc.cinema.ui.npc.MobCatalog;
 import net.kztmc.mc.cinema.ui.npc.MobFavorites;
 import net.kztmc.mc.cinema.ui.npc.MobIcons;
 import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.panel.UiSettings;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.kztmc.mc.cinema.ui.widget.ModernList;
@@ -44,6 +45,7 @@ public final class LeftPanel {
     private PanelHost host;
 
     private NpcTreeList npcTree;
+    private boolean restoreCompact;   // 名前の編集・モブ追加のために、一時的に広げている(終わったら、コンパクトへ戻す)
     private UUID renamingGroup;   // 名前を編集中のグループ
     private UUID revealGroup;     // 作り直したあと、見える位置までスクロールするグループ
 
@@ -65,6 +67,12 @@ public final class LeftPanel {
         mobGrid = null;
         playerGrid = null;
 
+        if (CinemaState.npcCompact) {   // 左パネルごと、アイコンだけの細い形にする(文字は、描かない)
+            tab = Tab.NPCS;
+            buildCompact();
+            return;
+        }
+
         int x = lay.leftX() + lay.pad();
         int w = lay.leftW() - lay.pad() * 2;
         int y = lay.panelY() + Theme.u(8);
@@ -75,12 +83,18 @@ public final class LeftPanel {
 
         // --- タブ行: [NPC一覧] [+](+ を押すと、追加のメニューが開く) ---
         int plusW = lay.btnH() + Theme.u(8);
-        int listW = w - plusW - lay.gap();
+        int compactW = plusW;
+        int listW = w - plusW - compactW - lay.gap() * 2;
         host.add(new ModernButton(x, y, listW, lay.btnH(), Tr.get("cinema.ui.left.npclist"), ModernButton.Style.GHOST, () -> {
             UiSounds.tab();
             select(Tab.NPCS);
         }).setSelected(tab == Tab.NPCS).setSilent(true));
-        int plusX = x + listW + lay.gap();
+        // コンパクト表示(NPC一覧を、アイコンだけにする)
+        host.add(new ModernButton(x + listW + lay.gap(), y, compactW, lay.btnH(), "≡", ModernButton.Style.GHOST, () -> {
+            UiSounds.tab();
+            toggleCompact();
+        }).setSelected(CinemaState.npcCompact).setSilent(true));
+        int plusX = x + listW + compactW + lay.gap() * 2;
         int plusY = y + lay.btnH();
         host.add(new ModernButton(plusX, y, plusW, lay.btnH(), "+", ModernButton.Style.GHOST, () -> {
             UiSounds.tab();
@@ -95,14 +109,53 @@ public final class LeftPanel {
         }
     }
 
+    /** コンパクト: 上から「≡(広げる)」とNPCのアイコンが、縦に一列 */
+    private void buildCompact() {
+        int x = lay.leftX() + lay.pad();
+        int w = lay.mainW() - lay.pad() * 2;
+        int y = lay.panelY() + Theme.u(4) + Theme.u(16) + lay.gap();   // 上の「小さくする」ボタンの下
+        int bottom = lay.panelY() + lay.panelH() - lay.pad();
+        host.add(new ModernButton(x, y, w, lay.btnH(), "≡", ModernButton.Style.GHOST, () -> {
+            UiSounds.tab();
+            toggleCompact();
+        }).setSelected(true).setSilent(true));
+        y += lay.btnH() + lay.gap();
+        buildNpcs(x, y, w, bottom);
+    }
+
+    private void toggleCompact() {
+        CinemaState.npcCompact = !CinemaState.npcCompact;
+        restoreCompact = false;
+        UiSettings.save();
+        tab = Tab.NPCS;
+        host.refresh();
+    }
+
+    /** 画面を作り直す前(寸法を決める前)に呼ぶ。一時的に広げていたのが終わったら、コンパクトへ戻す */
+    public void syncMode() {
+        if (restoreCompact && tab == Tab.NPCS && renamingGroup == null) {
+            restoreCompact = false;
+            CinemaState.npcCompact = true;
+        }
+    }
+
+    /** コンパクトのままでは、名前の入力やモブの一覧が出せないので、そのあいだだけ広げる */
+    private void expandTemporarily() {
+        if (CinemaState.npcCompact) {
+            CinemaState.npcCompact = false;
+            restoreCompact = true;
+        }
+    }
+
     private void select(Tab t) {
+        if (t != Tab.NPCS) expandTemporarily();
         if (tab != t) UiSounds.tab();
         tab = t;
         host.refresh();
     }
 
     public void extractBackground(GuiGraphicsExtractor g) {
-        Theme.panel(g, lay.leftX(), lay.panelY(), lay.leftW(), lay.panelH());
+        Theme.panel(g, lay.leftX(), lay.panelY(), lay.mainW(), lay.panelH());
         for (Label l : labels) {
             Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
         }
@@ -130,6 +183,7 @@ public final class LeftPanel {
                     host.refresh();
                 },
                 this::handleDrop);
+        npcTree.setCompact(CinemaState.npcCompact);
         npcTree.setRows(treeRows());
         npcTree.setScroll(npcScroll);
         if (revealGroup != null) {
@@ -335,6 +389,7 @@ public final class LeftPanel {
             entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.rename"), () -> {
                 renamingGroup = groupId;
                 revealGroup = groupId;
+                expandTemporarily();
                 host.refresh();
             }, false));
             entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.removegroup"), () -> {
@@ -365,6 +420,7 @@ public final class LeftPanel {
         tab = Tab.NPCS;
         renamingGroup = group.id();
         revealGroup = group.id();
+        expandTemporarily();
         host.refresh();
     }
 
@@ -385,6 +441,7 @@ public final class LeftPanel {
             NpcGroups.assign(npc, created.id());
             renamingGroup = created.id();   // すぐ、名前を編集できる
             revealGroup = created.id();
+            expandTemporarily();
             host.refresh();
         }, false));
         host.openContextMenu(mx, my, list);

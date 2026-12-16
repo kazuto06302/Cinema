@@ -11,6 +11,7 @@ import net.kztmc.mc.cinema.ui.core.Draggable;
 import net.kztmc.mc.cinema.ui.core.NpcNames;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.kztmc.mc.cinema.ui.widget.Tooltips;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -51,6 +52,14 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     private double moved;
     private Row pressRow;
 
+    private double shownScroll = Double.NaN;   // コンパクトのスクロールバー: 動いたときだけ出す
+    private long scrollMovedAt;
+    private boolean compact;   // アイコンだけで描く(文字は、乗せたときの説明だけ)
+
+    public void setCompact(boolean compact) {
+        this.compact = compact;
+    }
+
     private UUID editingGroup;   // 名前を編集中のグループ(その行は、名前を描かない。入力欄が重なる)
     private boolean scrollLocked;
 
@@ -76,6 +85,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     // ---- 寸法 ----
 
     private int rowH() {
+        if (compact) return Theme.u(26);   // アイコンだけ: 押しやすいように、大きく
         return Math.max(Theme.textH() + 3, Theme.u(14));
     }
 
@@ -168,6 +178,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             if (ry + rowH < y || ry > y + h) continue;
             Row row = rows.get(i);
             boolean hov = inside && !dragging && my >= ry && my < ry + rowH;
+            if (compact && hov) Tooltips.request(row, ghostName(row));
             if (row instanceof GroupRow gr) {
                 boolean into = dropTarget != null && dropTarget.kind() == DropKind.INTO_GROUP && dropTarget.target() == row;
                 drawGroup(g, font, gr, ry, padL, textRight, hov, into);
@@ -178,15 +189,30 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         if (dropTarget != null && dropTarget.kind() != DropKind.INTO_GROUP) drawInsertLine(g, dropTarget);
         g.disableScissor();
 
-        if (overflow) {
-            int trackX = x + w - bar - Math.max(1, Theme.u(3));
+        float barAlpha = 1f;
+        if (compact) {   // 動かしていないときは消す(消えるときは、フェードアウト)
+            long now = System.currentTimeMillis();
+            if (scroll != shownScroll) {
+                if (!Double.isNaN(shownScroll)) scrollMovedAt = now;
+                shownScroll = scroll;
+            }
+            long idle = now - scrollMovedAt;
+            barAlpha = idle < 700 ? 1f : Math.max(0f, 1f - (idle - 700) / 300f);
+        }
+        if (overflow && barAlpha > 0f) {
+            int trackX = compact ? x + w + Theme.u(1) : x + w - bar - Math.max(1, Theme.u(3));   // コンパクトは、一覧の右の外(パネルの余白)に出す
             int thumbH = Math.max(Theme.u(12), (int) ((double) h * h / (rows.size() * rowH)));
             int thumbY = y + 2 + (int) ((h - 4 - thumbH) * (scroll / maxScroll()));
-            Theme.fill(g, trackX, y + 2, trackX + bar, y + h - 2, Theme.BORDER);
-            Theme.fill(g, trackX, thumbY, trackX + bar, thumbY + thumbH, Theme.ACCENT);
+            Theme.fill(g, trackX, y + 2, trackX + bar, y + h - 2, scaleAlpha(Theme.BORDER, barAlpha));
+            Theme.fill(g, trackX, thumbY, trackX + bar, thumbY + thumbH, scaleAlpha(Theme.ACCENT, barAlpha));
         }
 
         if (dragging && pressRow != null) drawGhost(g, font, ghostName(pressRow), mx, my);
+    }
+
+    private static int scaleAlpha(int argb, float k) {
+        int a = Math.round((argb >>> 24) * k);
+        return (a << 24) | (argb & 0xFFFFFF);
     }
 
     private void drawGroup(GuiGraphicsExtractor g, Font font, GroupRow gr, int ry, int padL, int textRight,
@@ -202,9 +228,27 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             Theme.fill(g, x + 1, ry + 1, x + 1 + bar, ry + rowH - 1, Theme.ACCENT);
         } else if (hov) {
             Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SURFACE_HOVER);
+        } else if (compact) {   // コンパクト: グループの行は、薄い背景でNPCと見分ける
+            Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, scaleAlpha(Theme.SURFACE_HOVER, 0.7f));
         }
 
         int s = Math.max(3, Theme.u(3));
+        if (compact) {   // 左に ▼▶(押すと開閉)、その右にアイコン
+            triangle(g, x + Theme.u(6), ry + rowH / 2, s, gr.group().isOpen(), Theme.SECTION);
+            int zone = Theme.u(11);
+            int size = Math.min(rowH - Theme.u(6), w - zone - Theme.u(3));
+            int gix = x + zone + (w - zone - size) / 2;
+            int giy = ry + (rowH - size) / 2;
+            GroupIcon.paint(g, gix, giy, size, sel ? 0xFFFFFFFF : Theme.SECTION, gr.group().isOpen() || drop);
+            // 人数: アイコンの右上
+            String n = String.valueOf(gr.count());
+            int nw = Theme.textWidth(font, n);
+            int nx = gix + size - nw + 1;
+            int ny = giy - 1;
+            Theme.fill(g, nx - 1, ny - 1, nx + nw + 1, ny + th, Theme.SURFACE);
+            Theme.text(g, font, n, nx, ny, sel ? 0xFFFFFFFF : Theme.TEXT);
+            return;
+        }
         triangle(g, x + padL + s, ry + rowH / 2, s, gr.group().isOpen(), Theme.SECTION);
 
         // アイコン。入れられる状態(ドラッグ中に、この行の上)のときは、開いた形にする
@@ -239,6 +283,13 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SURFACE_HOVER);
         }
 
+        if (compact) {   // アイコンを、大きく一つだけ(グループの中は、左に線を引いて、少し右へ)
+            int size = Math.min(rowH - Theme.u(6), w - Theme.u(6));
+            int shift = nr.member() ? Theme.u(2) : 0;
+            if (nr.member()) Theme.fill(g, x + Theme.u(3), ry, x + Theme.u(3) + 1, ry + rowH, Theme.SECTION_LINE);
+            NpcFaces.paint(g, d, x + (w - size) / 2 + shift, ry + (rowH - size) / 2, size);
+            return;
+        }
         int indent = nr.member() ? Theme.u(12) : 0;
         if (nr.member()) {   // グループの中: 左に、つながりの線
             int gx = x + padL + Theme.u(3);
@@ -380,6 +431,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
 
     /** ▼(▶)を押したと見なす、右端のx。描画の矢印と同じ位置から計算する */
     private int arrowZoneRight() {
+        if (compact) return getX() + Theme.u(11);
         int s = Math.max(3, Theme.u(3));
         return getX() + Theme.u(8) + s * 2 + Theme.u(4);
     }
