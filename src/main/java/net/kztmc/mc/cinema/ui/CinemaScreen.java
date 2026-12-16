@@ -380,7 +380,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (view == CinemaState.LeftView.NONE) {
             animFrom = panelAnim;   // いま開いているものを、四角へ縮める
             animTo = 0f;
-            UiSounds.tab();
         } else {
             shownView = view;
             panelAnim = 0f;         // 前のパネルは、すぐ消えて、新しいものが、四角から広がる

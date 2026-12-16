@@ -170,7 +170,8 @@ public final class GroupPanel {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         NpcGroups.Group group = NpcGroups.find(groupId);
         java.nio.file.Path target = null;
-        if (net.kztmc.mc.cinema.ui.panel.FileDialogs.supported()) {   // OSの保存画面で、場所と名前を選ぶ
+        // Shift を押しながら: OSの保存画面で、場所と名前を選ぶ。ふだんは、config/cinema/groups/ へ
+        if (net.kztmc.mc.cinema.ui.core.Modifiers.shift() && net.kztmc.mc.cinema.ui.panel.FileDialogs.supported()) {
             target = net.kztmc.mc.cinema.ui.panel.FileDialogs.save(Tr.get("cinema.ui.group.export.dialog"),
                     net.kztmc.mc.cinema.npc.GroupTransfer.defaultFile(groupId));
             if (target == null) return;   // キャンセル
