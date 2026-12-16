@@ -5,7 +5,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.Minecraft;
@@ -14,8 +13,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
@@ -43,12 +40,8 @@ public class ModernCardGrid<T> extends AbstractWidget {
     }
 
     // ---- お気に入り(カードの右上の星) ----
-    private static final Identifier STAR_ON = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/favorite/on.png");
-    private static final Identifier STAR_OFF = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/favorite/off.png");
     private Predicate<T> favorite;
     private Consumer<T> onFavorite;
-    private long starCheckedAt;
-    private boolean starPresent;
 
     /** カードの右上に、お気に入りの印を出す。印を押すと toggle が呼ばれる(選択は呼ばれない) */
     public ModernCardGrid<T> setFavorite(Predicate<T> isFavorite, Consumer<T> toggle) {
@@ -66,19 +59,8 @@ public class ModernCardGrid<T> extends AbstractWidget {
     }
 
     private void drawStar(GuiGraphicsExtractor g, Font font, boolean on, int sx, int sy, int size) {
-        long now = System.currentTimeMillis();
-        if (now - starCheckedAt > 1000) {   // 画像の入れ替えにも、すぐ追従する
-            starCheckedAt = now;
-            var rm = Minecraft.getInstance().getResourceManager();
-            starPresent = rm.getResource(STAR_ON).isPresent() && rm.getResource(STAR_OFF).isPresent();
-        }
-        if (!starPresent) {   // 画像が無いときは、文字で代用する
-            Theme.textCentered(g, font, on ? "★" : "☆", sx + size / 2, sy + (size - Theme.textH()) / 2,
-                    on ? 0xFFFFD34D : Theme.TEXT_DIM);
-            return;
-        }
-        g.blit(RenderPipelines.GUI_TEXTURED, on ? STAR_ON : STAR_OFF, sx, sy, 0f, 0f, size, size, 16, 16, 16, 16,
-                Theme.faded(0xFFFFFFFF));
+        Theme.textCentered(g, font, on ? "★" : "☆", sx + size / 2, sy + (size - Theme.textH()) / 2,
+                on ? 0xFFFFD34D : Theme.TEXT_DIM);
     }
 
     public ModernCardGrid(int x, int y, int w, int h, int cols, String emptyText,
