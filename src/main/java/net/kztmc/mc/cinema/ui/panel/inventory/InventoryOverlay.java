@@ -241,7 +241,7 @@ public final class InventoryOverlay {
             rebuild = true;
         } else if (!current.isEmpty()) {   // つかんでいなければ、外す
             EquipmentEdit.set(id, slot, ItemStack.EMPTY);
-            UiSounds.equip();
+            UiSounds.unequip();
             rebuild = true;
         } else {
             say("アイテムをつかんでから、スロットをクリックしてください");

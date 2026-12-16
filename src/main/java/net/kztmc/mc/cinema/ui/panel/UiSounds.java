@@ -58,10 +58,6 @@ public final class UiSounds {
         play(SoundEvents.UI_TOAST_IN, 1.2f, 0.7f);
     }
 
-    public static void drop() {
-        play(SoundEvents.ITEM_PICKUP, 0.8f, 1.0f);
-    }
-
     public static void success() {
         play(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.2f, 0.5f);
     }
@@ -76,6 +72,10 @@ public final class UiSounds {
     }
 
     public static void star(){ play (SoundEvents.EXPERIENCE_ORB_PICKUP, 2f, 0.4f);}
+
+    public static void unequip() {play(SoundEvents.ITEM_PICKUP, 1.0f, 0.8f);}
+
+    public static void inventoryClose() {play(SoundEvents.CHEST_CLOSE, 1.0f, 0.5f);}
 
     public static void equip() {play(SoundEvents.ARMOR_EQUIP_DIAMOND, 1.0f, 0.6f);}
 

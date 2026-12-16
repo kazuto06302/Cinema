@@ -84,7 +84,7 @@ public class CinemaCreativeScreen extends CreativeModeInventoryScreen {
     @Override
     public void onClose() {
         this.getMenu().setCarried(ItemStack.EMPTY);   // 持っているアイテムは、捨てずに消す(クライアント側だけ)
-        UiSounds.drop();
+        UiSounds.inventoryClose();
         super.onClose();
         CinemaScreen.requestOpen();
     }

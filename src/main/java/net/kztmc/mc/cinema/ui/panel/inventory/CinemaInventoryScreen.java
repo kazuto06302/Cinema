@@ -1,6 +1,7 @@
 package net.kztmc.mc.cinema.ui.panel.inventory;
 
 import net.kztmc.mc.cinema.ui.CinemaScreen;
+import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -29,6 +30,7 @@ public class CinemaInventoryScreen extends InventoryScreen {
 
     @Override
     public void onClose() {
+        UiSounds.inventoryClose();
         super.onClose();
         CinemaScreen.requestOpen();
     }
