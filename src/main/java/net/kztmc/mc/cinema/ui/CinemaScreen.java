@@ -272,13 +272,22 @@ public class CinemaScreen extends Screen implements PanelHost {
         updateLeftPanel();
     }
 
-    /** ファイルをウィンドウへドラッグ&ドロップ: グループのjsonなら、そのまま読み込んで、グループごと足す */
+    /** ファイルをウィンドウへドラッグ&ドロップ: jsonなら、確認を出して、グループごと足す */
     @Override
     public void onFilesDrop(List<java.nio.file.Path> files) {
-        for (java.nio.file.Path file : files) {
-            String name = String.valueOf(file.getFileName()).toLowerCase(Locale.ROOT);
-            if (name.endsWith(".json")) left.importGroup(file);
-        }
+        List<java.nio.file.Path> jsons = files.stream()
+                .filter(f -> String.valueOf(f.getFileName()).toLowerCase(Locale.ROOT).endsWith(".json"))
+                .toList();
+        if (jsons.isEmpty()) return;
+        String name = String.valueOf(jsons.get(0).getFileName());
+        if (name.toLowerCase(Locale.ROOT).endsWith(".json")) name = name.substring(0, name.length() - 5);
+        String message = jsons.size() == 1
+                ? Tr.get("cinema.ui.left.import.confirm", name)
+                : Tr.get("cinema.ui.left.import.confirm.multi", jsons.size());
+        menu.close();
+        confirm.open(this.font, layout, this.width, this.height, message, Tr.get("cinema.ui.left.import"), () -> {
+            for (java.nio.file.Path file : jsons) left.importGroup(file);
+        });
     }
 
     private void captureWidgets(int from, List<AbstractWidget> into) {

@@ -19,6 +19,8 @@
   "cinema.ui.left.compact.off": "通常表示に戻す",
   "cinema.ui.left.add": "追加(モブ・プレイヤー・グループなど)",
   "cinema.ui.left.import": "インポート",
+  "cinema.ui.left.import.confirm": "グループ'%s'をインポートしますか?",
+  "cinema.ui.left.import.confirm.multi": "%s個のファイルをインポートしますか?",
   "cinema.ui.left.import.pick": "ファイルを選ぶ…",
   "cinema.ui.left.import.dialog": "グループを読み込む",
   "cinema.ui.group.export.dialog": "グループを書き出す",

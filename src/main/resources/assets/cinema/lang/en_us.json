@@ -19,6 +19,8 @@
   "cinema.ui.left.compact.off": "Back to normal view",
   "cinema.ui.left.add": "Add (mob, player, group, ...)",
   "cinema.ui.left.import": "Import",
+  "cinema.ui.left.import.confirm": "Import group '%s'?",
+  "cinema.ui.left.import.confirm.multi": "Import %s files?",
   "cinema.ui.left.import.pick": "Choose a file...",
   "cinema.ui.left.import.dialog": "Import group",
   "cinema.ui.group.export.dialog": "Export group",
