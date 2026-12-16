@@ -42,6 +42,7 @@ final class ProfileCatalog {
         reg(new GuardianProfile());
         reg(new SquidProfile());
         reg(new FishProfile());
+        reg(new TropicalFishProfile());
         reg(new PufferfishProfile());
         reg(new DolphinProfile());
         reg(new TurtleProfile());
