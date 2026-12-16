@@ -84,6 +84,11 @@ public final class NpcManager {
 
     // ---- public API ----
 
+    /** レジストリ(NPC の読み書きのコーデックに使う)。ワールドに入っていなければ null */
+    public static HolderLookup.Provider registries() {
+        return registries;
+    }
+
     public static List<NpcData> defs() {
         return List.copyOf(DEFS);
     }

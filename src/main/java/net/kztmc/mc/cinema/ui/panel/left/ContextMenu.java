@@ -12,7 +12,16 @@ import net.minecraft.client.input.MouseButtonEvent;
 
 /** 右クリックで開く、小さいメニュー。外をクリックすると閉じる(そのクリックは、そのまま下へ通す)。 */
 public final class ContextMenu {
-    public record Entry(String label, Runnable action, boolean danger) {}
+    public record Entry(String label, Runnable action, boolean danger) {
+        /** 区切りの線(押せない) */
+        public static Entry separator() {
+            return new Entry("", null, false);
+        }
+
+        public boolean isSeparator() {
+            return action == null;
+        }
+    }
 
     private final List<Entry> entries = new ArrayList<>();
     private boolean open;
@@ -33,10 +42,15 @@ public final class ContextMenu {
         int widest = 0;
         for (Entry e : entries) widest = Math.max(widest, Theme.textWidth(font, e.label()));
         w = Math.max(Theme.u(80), widest + Theme.u(20));
-        h = rowH * entries.size() + 2;
+        h = 2;
+        for (int i = 0; i < entries.size(); i++) h += heightOf(i);
         x = Math.max(2, Math.min(mouseX, screenW - w - 2));
         y = Math.max(2, Math.min(mouseY, screenH - h - 2));
         open = true;
+    }
+
+    private int heightOf(int i) {
+        return entries.get(i).isSeparator() ? Theme.u(7) : rowH;
     }
 
     public boolean contains(double mx, double my) {
@@ -47,13 +61,20 @@ public final class ContextMenu {
         if (!open) return;
         Theme.roundRect(g, x - 1, y - 1, w + 2, h + 2, Theme.BORDER);
         Theme.roundRect(g, x, y, w, h, Theme.SURFACE);
+        int ry = y + 1;
         for (int i = 0; i < entries.size(); i++) {
             Entry e = entries.get(i);
-            int ry = y + 1 + i * rowH;
-            boolean hov = mx >= x && mx < x + w && my >= ry && my < ry + rowH;
-            if (hov) Theme.fill(g, x + 1, ry, x + w - 1, ry + rowH, Theme.SURFACE_HOVER);
-            Theme.text(g, font, e.label(), x + Theme.u(10), ry + (rowH - Theme.textH()) / 2,
-                    e.danger() ? 0xFFE5534B : Theme.TEXT);
+            int eh = heightOf(i);
+            if (e.isSeparator()) {   // 区切りの線
+                int ly = ry + eh / 2;
+                Theme.fill(g, x + Theme.u(6), ly, x + w - Theme.u(6), ly + 1, Theme.BORDER);
+            } else {
+                boolean hov = mx >= x && mx < x + w && my >= ry && my < ry + eh;
+                if (hov) Theme.fill(g, x + 1, ry, x + w - 1, ry + eh, Theme.SURFACE_HOVER);
+                Theme.text(g, font, e.label(), x + Theme.u(10), ry + (eh - Theme.textH()) / 2,
+                        e.danger() ? 0xFFE5534B : Theme.TEXT);
+            }
+            ry += eh;
         }
     }
 
@@ -65,12 +86,18 @@ public final class ContextMenu {
             return false;
         }
         if (Theme.isClick(event.button())) {
-            int i = (int) ((event.y() - y - 1) / rowH);
-            if (i >= 0 && i < entries.size()) {
-                Runnable action = entries.get(i).action();
-                close();
-                UiSounds.tab();
-                action.run();
+            int top = y + 1;
+            for (int i = 0; i < entries.size(); i++) {
+                int eh = heightOf(i);
+                if (event.y() >= top && event.y() < top + eh) {
+                    if (entries.get(i).isSeparator()) return true;   // 線は、押せない
+                    Runnable action = entries.get(i).action();
+                    close();
+                    UiSounds.tab();
+                    action.run();
+                    break;
+                }
+                top += eh;
             }
         }
         return true;

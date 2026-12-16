@@ -163,49 +163,7 @@ public final class NpcGroups {
             if (data == null) return;
             for (GroupData gd : data.groups) {
                 try {
-                    Group g = new Group(UUID.fromString(gd.id), gd.name == null ? "" : gd.name);
-                    g.open = gd.open;
-                    try {
-                        if (gd.mode != null) g.mode = Mode.valueOf(gd.mode);
-                    } catch (IllegalArgumentException ignored) {
-                        // 知らないモードは、NORMAL のまま
-                    }
-
-                    if (gd.fill != null) {
-                        Fill f = g.fill;
-                        try {
-                            f.shape = FillShape.valueOf(gd.fill.shape);
-                        } catch (IllegalArgumentException | NullPointerException ignored) {
-                            // 知らない形は、線のまま
-                        }
-                        f.spacingX = clampSpacing(gd.fill.spacing != null ? gd.fill.spacing : gd.fill.spacingX);
-                        f.spacingZ = clampSpacing(gd.fill.spacing != null ? gd.fill.spacing : gd.fill.spacingZ);
-                        f.count = Math.max(1, gd.fill.count);
-                        f.hollow = gd.fill.hollow;
-                        f.snap = gd.fill.snap;
-                        f.seed = gd.fill.seed;
-                        f.linked = gd.fill.linked;
-                        f.countZ = Math.max(1, gd.fill.countZ);
-                        f.radius = Math.clamp(gd.fill.radius, 0.5, 50);
-                        f.hidden = Math.clamp(gd.fill.hidden != null ? gd.fill.hidden : 100 - gd.fill.threshold, 0, 100);
-                        f.jitterX = Math.clamp(gd.fill.jitterX, 0, 20);
-                        f.jitterZ = Math.clamp(gd.fill.jitterZ, 0, 20);
-                        f.lookAt = gd.fill.lookAt;
-                        f.lookX = Math.clamp(gd.fill.lookX, -3.0E7, 3.0E7);
-                        f.lookZ = Math.clamp(gd.fill.lookZ, -3.0E7, 3.0E7);
-                        if (gd.fill.removed != null) f.removed.addAll(gd.fill.removed);
-                        if (gd.fill.mobs != null) {
-                            gd.fill.mobs.forEach((key, md) -> {
-                                try {
-                                    MobFill m = new MobFill();
-                                    m.weight = Math.clamp(md.weight, 0, 1000);
-                                    f.mobs.put(UUID.fromString(key), m);
-                                } catch (IllegalArgumentException ignored) {
-                                    // 壊れたIDは、飛ばす
-                                }
-                            });
-                        }
-                    }
+                    Group g = readGroup(gd, UUID.fromString(gd.id), null);
                     GROUPS.add(g);
                 } catch (IllegalArgumentException ignored) {
                     // 壊れたIDは、飛ばす
@@ -223,6 +181,106 @@ public final class NpcGroups {
         }
     }
 
+    /** 保存形式(GroupData)から、グループを作る。idMap があれば、NPCのIDを付け替える(読み込み用) */
+    private static Group readGroup(GroupData gd, UUID id, Map<UUID, UUID> idMap) {
+        Group g = new Group(id, gd.name == null ? "" : gd.name);
+        g.open = gd.open;
+        try {
+            if (gd.mode != null) g.mode = Mode.valueOf(gd.mode);
+        } catch (IllegalArgumentException ignored) {
+            // 知らないモードは、NORMAL のまま
+        }
+
+        if (gd.fill != null) {
+            Fill f = g.fill;
+            try {
+                f.shape = FillShape.valueOf(gd.fill.shape);
+            } catch (IllegalArgumentException | NullPointerException ignored) {
+                // 知らない形は、線のまま
+            }
+            f.spacingX = clampSpacing(gd.fill.spacing != null ? gd.fill.spacing : gd.fill.spacingX);
+            f.spacingZ = clampSpacing(gd.fill.spacing != null ? gd.fill.spacing : gd.fill.spacingZ);
+            f.count = Math.max(1, gd.fill.count);
+            f.hollow = gd.fill.hollow;
+            f.snap = gd.fill.snap;
+            f.seed = gd.fill.seed;
+            f.linked = gd.fill.linked;
+            f.countZ = Math.max(1, gd.fill.countZ);
+            f.radius = Math.clamp(gd.fill.radius, 0.5, 50);
+            f.hidden = Math.clamp(gd.fill.hidden != null ? gd.fill.hidden : 100 - gd.fill.threshold, 0, 100);
+            f.jitterX = Math.clamp(gd.fill.jitterX, 0, 20);
+            f.jitterZ = Math.clamp(gd.fill.jitterZ, 0, 20);
+            f.lookAt = gd.fill.lookAt;
+            f.lookX = Math.clamp(gd.fill.lookX, -3.0E7, 3.0E7);
+            f.lookZ = Math.clamp(gd.fill.lookZ, -3.0E7, 3.0E7);
+            if (gd.fill.removed != null) f.removed.addAll(gd.fill.removed);
+            if (gd.fill.mobs != null) {
+                gd.fill.mobs.forEach((key, md) -> {
+                    try {
+                        MobFill m = new MobFill();
+                        m.weight = Math.clamp(md.weight, 0, 1000);
+                        UUID npc = UUID.fromString(key);
+                        if (idMap != null) npc = idMap.get(npc);   // 読み込み: 新しいIDへ付け替える
+                        if (npc != null) f.mobs.put(npc, m);
+                    } catch (IllegalArgumentException ignored) {
+                        // 壊れたIDは、飛ばす
+                    }
+                });
+            }
+        }
+        return g;
+    }
+
+    private static GroupData toData(Group g) {
+        GroupData gd = new GroupData();
+        gd.id = g.id.toString();
+        gd.name = g.name;
+        gd.open = g.open;
+        gd.mode = g.mode.name();
+        gd.fill = new FillData();
+        gd.fill.shape = g.fill.shape.name();
+        gd.fill.spacingX = g.fill.spacingX;
+        gd.fill.spacingZ = g.fill.spacingZ;
+        gd.fill.count = g.fill.count;
+        gd.fill.hollow = g.fill.hollow;
+        gd.fill.snap = g.fill.snap;
+        gd.fill.seed = g.fill.seed;
+        gd.fill.linked = g.fill.linked;
+        gd.fill.countZ = g.fill.countZ;
+        gd.fill.radius = g.fill.radius;
+        gd.fill.hidden = g.fill.hidden;
+        gd.fill.jitterX = g.fill.jitterX;
+        gd.fill.jitterZ = g.fill.jitterZ;
+        gd.fill.removed = new ArrayList<>(g.fill.removed);
+        gd.fill.lookAt = g.fill.lookAt;
+        gd.fill.lookX = g.fill.lookX;
+        gd.fill.lookZ = g.fill.lookZ;
+        gd.fill.mobs = new HashMap<>();
+        g.fill.mobs.forEach((npc, m) -> {
+            if (m.weight == 100) return;
+            MobData md = new MobData();
+            md.weight = m.weight;
+            gd.fill.mobs.put(npc.toString(), md);
+        });
+        return gd;
+    }
+
+    /** 書き出し用: グループの設定(名前・モード・複製の設定)。メンバーは含まない */
+    public static com.google.gson.JsonElement toJson(UUID groupId) {
+        Group g = find(groupId);
+        return g == null ? null : GSON.toJsonTree(toData(g));
+    }
+
+    /** 読み込み用: 新しいグループを足す。idMap(元のNPCのID → 新しいID)で、複製の設定のNPCを付け替える。メンバーは、呼び出し側が assign する */
+    public static Group importJson(com.google.gson.JsonElement json, Map<UUID, UUID> idMap) {
+        GroupData gd = GSON.fromJson(json, GroupData.class);
+        if (gd == null) return null;
+        Group g = readGroup(gd, UUID.randomUUID(), idMap);
+        GROUPS.add(g);
+        NpcManager.markDirty();
+        return g;
+    }
+
     public static void save(String worldKey) {
         Path path = file(worldKey);
         if (GROUPS.isEmpty() && !Files.exists(path)) return;   // グループを使っていないワールドには、ファイルを作らない
@@ -230,37 +288,7 @@ public final class NpcGroups {
             Files.createDirectories(path.getParent());
             FileData data = new FileData();
             for (Group g : GROUPS) {
-                GroupData gd = new GroupData();
-                gd.id = g.id.toString();
-                gd.name = g.name;
-                gd.open = g.open;
-                gd.mode = g.mode.name();
-                gd.fill = new FillData();
-                gd.fill.shape = g.fill.shape.name();
-                gd.fill.spacingX = g.fill.spacingX;
-                gd.fill.spacingZ = g.fill.spacingZ;
-                gd.fill.count = g.fill.count;
-                gd.fill.hollow = g.fill.hollow;
-                gd.fill.snap = g.fill.snap;
-                gd.fill.seed = g.fill.seed;
-                gd.fill.linked = g.fill.linked;
-                gd.fill.countZ = g.fill.countZ;
-                gd.fill.radius = g.fill.radius;
-                gd.fill.hidden = g.fill.hidden;
-                gd.fill.jitterX = g.fill.jitterX;
-                gd.fill.jitterZ = g.fill.jitterZ;
-                gd.fill.removed = new ArrayList<>(g.fill.removed);
-                gd.fill.lookAt = g.fill.lookAt;
-                gd.fill.lookX = g.fill.lookX;
-                gd.fill.lookZ = g.fill.lookZ;
-                gd.fill.mobs = new HashMap<>();
-                g.fill.mobs.forEach((npc, m) -> {
-                    if (m.weight == 100) return;
-                    MobData md = new MobData();
-                    md.weight = m.weight;
-                    gd.fill.mobs.put(npc.toString(), md);
-                });
-                data.groups.add(gd);
+                data.groups.add(toData(g));
             }
             MEMBER_OF.forEach((npc, group) -> data.members.put(npc.toString(), group.toString()));
             try (Writer writer = Files.newBufferedWriter(path)) {

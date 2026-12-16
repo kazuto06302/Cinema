@@ -76,9 +76,13 @@ public final class GroupPanel {
         iconY = y;
         nameX = x + iconSize + lay.gap();
         nameY = y + (lay.btnH() - lay.th()) / 2;
-        nameMaxW = w - delW - iconSize - lay.gap() * 2;
+        int exportW = Theme.u(52);
+        nameMaxW = w - delW - exportW - iconSize - lay.gap() * 3;
         host.add(new ModernButton(x + w - delW, y, delW, lay.btnH(), Tr.get("cinema.ui.delete"),
                 ModernButton.Style.DANGER, () -> host.confirmDeleteGroup(groupId)));
+        // 書き出し: グループの中のNPCを、すべて、ファイル(json)へ
+        host.add(new ModernButton(x + w - delW - lay.gap() - exportW, y, exportW, lay.btnH(), Tr.get("cinema.ui.group.export"),
+                ModernButton.Style.DEFAULT, () -> exportGroup(groupId)).setTooltip(Tr.get("cinema.ui.group.export.tip")));
 
         // ← (戻る): 右パネルの左の外に出す
         backW = Theme.u(26);
@@ -160,6 +164,17 @@ public final class GroupPanel {
         pane.setScroll(scroll);              // 作り直しても、位置を保つ
         scroll = pane.scroll();
         pane.setOnScroll(v -> scroll = v);
+    }
+
+    private static void exportGroup(UUID groupId) {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        NpcGroups.Group group = NpcGroups.find(groupId);
+        java.nio.file.Path file = net.kztmc.mc.cinema.npc.GroupTransfer.export(groupId);
+        String message = file == null || group == null
+                ? Tr.get("cinema.ui.group.export.fail")
+                : Tr.get("cinema.ui.group.export.done", file.getFileName().toString(),
+                        net.kztmc.mc.cinema.npc.GroupTransfer.countIn(group));
+        if (mc.player != null) mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(message));
     }
 
     private <T extends AbstractWidget> T add(T widget) {

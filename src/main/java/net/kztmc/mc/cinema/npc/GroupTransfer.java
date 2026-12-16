@@ -1,0 +1,168 @@
+package net.kztmc.mc.cinema.npc;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.serialization.JsonOps;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Stream;
+import net.fabricmc.loader.api.FabricLoader;
+import net.kztmc.mc.cinema.Cinema;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.RegistryOps;
+
+/**
+ * グループの書き出しと読み込み(json)。
+ * 書き出し: グループの設定と、中のNPCすべて(と、文字の設定)を、config/cinema/groups/ に1つのファイルで保存する。
+ * 読み込み: そのファイルを、新しいグループとして足す(NPCのIDは、すべて新しくする。いまのNPCは、そのまま)。
+ */
+public final class GroupTransfer {
+    private GroupTransfer() {}
+
+    private static final String FORMAT = "cinema-group";
+    private static final int VERSION = 1;
+    private static final String[] TEXT_KEYS = {
+            NpcTexts.NAME_TAG, NpcTexts.BELOW_NAME, NpcTexts.CAPE_OWNER, NpcTexts.CAPE_FILE};
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    public static Path dir() {
+        return FabricLoader.getInstance().getConfigDir().resolve("cinema").resolve("groups");
+    }
+
+    /** 置いてあるファイル(新しい順) */
+    public static List<Path> files() {
+        Path dir = dir();
+        if (!Files.isDirectory(dir)) return List.of();
+        try (Stream<Path> s = Files.list(dir)) {
+            return s.filter(p -> p.getFileName().toString().toLowerCase().endsWith(".json"))
+                    .sorted((a, b) -> Long.compare(modified(b), modified(a)))
+                    .toList();
+        } catch (IOException ex) {
+            Cinema.LOGGER.warn("[Cinema] could not list {}", dir, ex);
+            return List.of();
+        }
+    }
+
+    private static long modified(Path p) {
+        try {
+            return Files.getLastModifiedTime(p).toMillis();
+        } catch (IOException ex) {
+            return 0L;
+        }
+    }
+
+    /** グループを書き出す。保存したファイルを返す。失敗したら null */
+    public static Path export(UUID groupId) {
+        NpcGroups.Group group = NpcGroups.find(groupId);
+        var registries = NpcManager.registries();
+        if (group == null || registries == null) return null;
+        try {
+            RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
+            JsonArray npcs = new JsonArray();
+            JsonObject texts = new JsonObject();
+            for (NpcData d : NpcManager.defs()) {
+                NpcGroups.Group g = NpcGroups.groupOf(d.id());
+                if (g == null || !g.id().equals(groupId)) continue;
+                NpcData.CODEC.encodeStart(ops, d)
+                        .resultOrPartial(err -> Cinema.LOGGER.warn("NPC export error: {}", err))
+                        .ifPresent(npcs::add);
+                JsonObject t = new JsonObject();
+                for (String key : TEXT_KEYS) {
+                    String v = NpcTexts.get(d.id(), key);
+                    if (!v.isEmpty()) t.addProperty(key, v);
+                }
+                if (!t.isEmpty()) texts.add(d.id().toString(), t);
+            }
+            JsonObject root = new JsonObject();
+            root.addProperty("format", FORMAT);
+            root.addProperty("version", VERSION);
+            root.add("group", NpcGroups.toJson(groupId));
+            root.add("npcs", npcs);
+            root.add("texts", texts);
+
+            Files.createDirectories(dir());
+            Path file = freeFile(group.displayName());
+            Files.writeString(file, GSON.toJson(root), StandardCharsets.UTF_8);
+            return file;
+        } catch (IOException | RuntimeException ex) {
+            Cinema.LOGGER.warn("[Cinema] could not export the group", ex);
+            return null;
+        }
+    }
+
+    /** ファイル名に使えない文字を除いて、まだ無い名前にする(同じ名前なら _2, _3 ...) */
+    private static Path freeFile(String name) {
+        String base = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        if (base.isEmpty()) base = "group";
+        Path file = dir().resolve(base + ".json");
+        for (int n = 2; Files.exists(file); n++) file = dir().resolve(base + "_" + n + ".json");
+        return file;
+    }
+
+    /** ファイルを読み込んで、新しいグループとして足す。足したグループを返す。読めなければ null */
+    public static NpcGroups.Group importFile(Path file) {
+        Minecraft mc = Minecraft.getInstance();
+        var registries = NpcManager.registries();
+        if (registries == null || mc.level == null) return null;
+        try {
+            JsonObject root = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
+            if (root == null || !FORMAT.equals(root.has("format") ? root.get("format").getAsString() : null)) return null;
+
+            RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
+            String dimension = mc.level.dimension().identifier().toString();
+            JsonObject texts = root.has("texts") ? root.getAsJsonObject("texts") : new JsonObject();
+            Map<UUID, UUID> idMap = new HashMap<>();
+            List<NpcData> loaded = new ArrayList<>();
+            for (JsonElement e : root.getAsJsonArray("npcs")) {
+                // 1体壊れていても、他は読み込む
+                NpcData.CODEC.parse(ops, e)
+                        .resultOrPartial(err -> Cinema.LOGGER.warn("NPC import error: {}", err))
+                        .ifPresent(d -> {
+                            UUID newId = UUID.randomUUID();
+                            idMap.put(d.id(), newId);
+                            loaded.add(d.withId(newId).withDimension(dimension));
+                        });
+            }
+            if (loaded.isEmpty() && !root.has("group")) return null;
+
+            NpcGroups.Group group = NpcGroups.importJson(root.get("group"), idMap);
+            if (group == null) return null;
+            for (NpcData d : loaded) {
+                NpcManager.add(d);
+                NpcGroups.assign(d.id(), group.id());
+            }
+            // 文字の設定は、新しいIDへ
+            idMap.forEach((oldId, newId) -> {
+                if (!texts.has(oldId.toString())) return;
+                JsonObject t = texts.getAsJsonObject(oldId.toString());
+                for (String key : TEXT_KEYS) {
+                    if (t.has(key)) NpcTexts.set(newId, key, t.get(key).getAsString());
+                }
+            });
+            NpcGroups.select(group.id());
+            return group;
+        } catch (IOException | RuntimeException ex) {
+            Cinema.LOGGER.warn("[Cinema] could not import {}", file, ex);
+            return null;
+        }
+    }
+
+    public static int countIn(NpcGroups.Group group) {
+        int n = 0;
+        for (NpcData d : NpcManager.defs()) {
+            NpcGroups.Group g = NpcGroups.groupOf(d.id());
+            if (g != null && g.id().equals(group.id())) n++;
+        }
+        return n;
+    }
+}

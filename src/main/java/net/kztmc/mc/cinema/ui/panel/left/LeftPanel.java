@@ -410,8 +410,62 @@ public final class LeftPanel {
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.player"), () -> select(Tab.PLAYERS), false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.group"), this::addGroup, false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.block"), this::addBlock, false),
-                new ContextMenu.Entry(Tr.get("cinema.ui.npc.camera"), this::addCamera, false))
+                new ContextMenu.Entry(Tr.get("cinema.ui.npc.camera"), this::addCamera, false),
+                new ContextMenu.Entry(Tr.get("cinema.ui.left.import"), () -> openImportMenu(mx, my), false))
         );
+    }
+
+    /** インポート: config/cinema/groups/ のファイルの一覧(新しい順)。選ぶと、グループごと足す */
+    private void openImportMenu(int mx, int my) {
+        List<ContextMenu.Entry> list = new ArrayList<>();
+        List<java.nio.file.Path> files = GroupTransfer.files();
+        for (java.nio.file.Path file : files.subList(0, Math.min(files.size(), 12))) {
+            String name = file.getFileName().toString();
+            list.add(new ContextMenu.Entry(name.substring(0, name.length() - ".json".length()),
+                    () -> importGroup(file), false));
+        }
+        if (files.isEmpty()) list.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.import.empty"), () -> {}, false));
+        list.add(ContextMenu.Entry.separator());   // ファイルと、「フォルダを開く」を、線で分ける
+        list.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.import.folder"), () -> {
+            try {
+                java.nio.file.Files.createDirectories(GroupTransfer.dir());
+            } catch (java.io.IOException ignored) {
+                // 開けなければ、何も起きない
+            }
+            openFolder(GroupTransfer.dir());
+        }, false));
+        host.openContextMenu(mx, my, list);
+    }
+
+    /** フォルダを、OSの標準の方法で開く */
+    private static void openFolder(java.nio.file.Path dir) {
+        try {
+            String path = dir.toAbsolutePath().toString();
+            String[] cmd = switch (net.minecraft.util.Util.getPlatform()) {
+                case WINDOWS -> new String[] {"explorer.exe", path};
+                case OSX -> new String[] {"open", path};
+                default -> new String[] {"xdg-open", path};
+            };
+            new ProcessBuilder(cmd).start();
+        } catch (java.io.IOException ex) {
+            net.kztmc.mc.cinema.Cinema.LOGGER.warn("[Cinema] could not open {}", dir, ex);
+        }
+    }
+
+    private void importGroup(java.nio.file.Path file) {
+        NpcGroups.Group group = GroupTransfer.importFile(file);
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            String message = group == null
+                    ? Tr.get("cinema.ui.left.import.fail", file.getFileName().toString())
+                    : Tr.get("cinema.ui.left.import.done", group.displayName(), GroupTransfer.countIn(group));
+            mc.player.sendOverlayMessage(Component.literal(message));
+        }
+        if (group != null) {
+            tab = Tab.NPCS;
+            revealGroup = group.id();
+        }
+        host.refresh();
     }
 
     /** グループを足して、すぐ名前を編集できるようにする */
