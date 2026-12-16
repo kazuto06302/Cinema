@@ -7,6 +7,7 @@ import java.util.function.Predicate;
 
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.kztmc.mc.cinema.ui.widget.ScrollFade;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -18,6 +19,7 @@ import net.minecraft.util.Mth;
 
 /** カード型のグリッドリスト。各カードは「画像+名前」。縦スクロール対応。 */
 public class ModernCardGrid<T> extends AbstractWidget {
+    private final ScrollFade fade = new ScrollFade();
     /** カードの画像を描く。x, y から size 四方に描くこと */
     public interface IconPainter<T> {
         void paint(GuiGraphicsExtractor g, T item, int x, int y, int size);
@@ -51,7 +53,7 @@ public class ModernCardGrid<T> extends AbstractWidget {
     }
 
     private int starSize(int cw) {
-        return Math.max(6, Math.min(16, cw / 3));
+        return Math.clamp(cw / 3, 6, 16);
     }
 
     private int starMargin() {
@@ -179,13 +181,14 @@ public class ModernCardGrid<T> extends AbstractWidget {
         }
         g.disableScissor();
 
-        if (maxScroll() > 0) {
+        float barAlpha = fade.alpha(scroll);
+        if (maxScroll() > 0 && barAlpha > 0f) {
             int bar = Math.max(1, Theme.u(2));
             int trackX = x + w - bar - Math.max(1, Theme.u(2));
             int thumbH = Math.max(Theme.u(12), (int) ((double) h * h / contentH()));
             int thumbY = y + 2 + (int) ((h - 4 - thumbH) * (scroll / maxScroll()));
-            Theme.fill(g, trackX, y + 2, trackX + bar, y + h - 2, Theme.BORDER);
-            Theme.fill(g, trackX, thumbY, trackX + bar, thumbY + thumbH, Theme.ACCENT);
+            Theme.fill(g, trackX, y + 2, trackX + bar, y + h - 2, ScrollFade.scale(Theme.BORDER, barAlpha));
+            Theme.fill(g, trackX, thumbY, trackX + bar, thumbY + thumbH, ScrollFade.scale(Theme.ACCENT, barAlpha));
         }
     }
 

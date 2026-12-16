@@ -22,6 +22,7 @@ import net.minecraft.util.Mth;
  * 範囲の外のクリックは、中のウィジェットに届かない。
  */
 public class ScrollPane extends AbstractWidget implements Draggable {
+    private final ScrollFade fade = new ScrollFade();
     /** スクロールに合わせて動く背景(セクションの枠・ラベルなど)。切り取りの中で、部品より先に描く */
     @FunctionalInterface
     public interface Painter {
@@ -186,9 +187,10 @@ public class ScrollPane extends AbstractWidget implements Draggable {
         }
         g.disableScissor();
 
-        if (maxScroll > 0) {
-            Theme.fill(g, barX, y, barX + barW, y + h, 0x22FFFFFF);
-            Theme.fill(g, barX, thumbY(), barX + barW, thumbY() + thumbH(), 0x88FFFFFF);
+        float barAlpha = fade.alpha(scroll);   // 動かしていないときは、消す
+        if (maxScroll > 0 && barAlpha > 0f) {
+            Theme.fill(g, barX, y, barX + barW, y + h, ScrollFade.scale(0x22FFFFFF, barAlpha));
+            Theme.fill(g, barX, thumbY(), barX + barW, thumbY() + thumbH(), ScrollFade.scale(0x88FFFFFF, barAlpha));
         }
     }
 

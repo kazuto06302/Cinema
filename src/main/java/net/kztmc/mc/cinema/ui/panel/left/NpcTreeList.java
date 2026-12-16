@@ -11,6 +11,7 @@ import net.kztmc.mc.cinema.ui.core.Draggable;
 import net.kztmc.mc.cinema.ui.core.NpcNames;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.kztmc.mc.cinema.ui.widget.ScrollFade;
 import net.kztmc.mc.cinema.ui.widget.Tooltips;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -52,8 +53,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     private double moved;
     private Row pressRow;
 
-    private double shownScroll = Double.NaN;   // コンパクトのスクロールバー: 動いたときだけ出す
-    private long scrollMovedAt;
+    private final ScrollFade fade = new ScrollFade();
     private boolean compact;   // アイコンだけで描く(文字は、乗せたときの説明だけ)
 
     public void setCompact(boolean compact) {
@@ -189,16 +189,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         if (dropTarget != null && dropTarget.kind() != DropKind.INTO_GROUP) drawInsertLine(g, dropTarget);
         g.disableScissor();
 
-        float barAlpha = 1f;
-        if (compact) {   // 動かしていないときは消す(消えるときは、フェードアウト)
-            long now = System.currentTimeMillis();
-            if (scroll != shownScroll) {
-                if (!Double.isNaN(shownScroll)) scrollMovedAt = now;
-                shownScroll = scroll;
-            }
-            long idle = now - scrollMovedAt;
-            barAlpha = idle < 700 ? 1f : Math.max(0f, 1f - (idle - 700) / 300f);
-        }
+        float barAlpha = fade.alpha(scroll);   // 動かしていないときは消す(消えるときは、フェードアウト)
         if (overflow && barAlpha > 0f) {
             int trackX = compact ? x + w + Theme.u(1) : x + w - bar - Math.max(1, Theme.u(3));   // コンパクトは、一覧の右の外(パネルの余白)に出す
             int thumbH = Math.max(Theme.u(12), (int) ((double) h * h / (rows.size() * rowH)));

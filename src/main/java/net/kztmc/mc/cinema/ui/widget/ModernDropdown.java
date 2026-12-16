@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
  * 開いた選択肢は、他のウィジェットの上に描く必要があるので、画面(CinemaScreen)が、全部の描画のあとで extractPopup を呼ぶ。
  */
 public class ModernDropdown extends AbstractWidget {
+    private final ScrollFade fade = new ScrollFade();
     /** 一度に表示する選択肢の数 */
     private static final int MAX_ROWS = 8;
 
@@ -124,13 +125,14 @@ public class ModernDropdown extends AbstractWidget {
         }
 
         // 選択肢が多いときは、右端に、スクロールの位置を出す
-        if (names.size() > MAX_ROWS) {
+        float barAlpha = fade.alpha(scroll);
+        if (names.size() > MAX_ROWS && barAlpha > 0f) {
             int barW = Math.max(2, Theme.u(3));
             int trackH = ph - 2;
             int thumbH = Math.max(Theme.u(10), trackH * MAX_ROWS / names.size());
             int free = trackH - thumbH;
             int thumbY = py + 1 + free * scroll / (names.size() - MAX_ROWS);
-            Theme.fill(g, px + pw - barW - 1, thumbY, px + pw - 1, thumbY + thumbH, 0x88FFFFFF);
+            Theme.fill(g, px + pw - barW - 1, thumbY, px + pw - 1, thumbY + thumbH, ScrollFade.scale(0x88FFFFFF, barAlpha));
         }
     }
 

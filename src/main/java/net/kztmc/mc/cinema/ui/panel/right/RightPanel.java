@@ -155,15 +155,16 @@ public final class RightPanel{
         contentBottom = lay.panelY() + lay.panelH() - lay.pad();
 
         // スクロールバーの分だけ、中身の幅を狭くする
-        int barW = Theme.u(5);
+        int barW = Theme.u(3);   // 細く
         int fullW = w;
-        w = fullW - barW - Theme.u(2);
+        int barX = lay.rightX() + lay.panelW() - barW - Theme.u(2);   // パネルの右端に寄せる(余白の中)
+        w = barX - Theme.u(2) - x;   // 中身も、右へ広げる
         baseX = x;
         baseW = w;
 
         // スクロールする部分は、ScrollPane が切り取りも入力も受け持つ(左パネルのリストと同じ作り)
         pane = new ScrollPane(lay.rightX(), contentTop, lay.panelW(), contentBottom - contentTop);
-        pane.setScrollbar(x + fullW - barW, barW);
+        pane.setScrollbar(barX, barW);
         pane.setBackground(this::paintScrollBackground);
         pane.setLocked(locked);
         pane.setLockExempt(w -> w instanceof SectionHeader);   // セクションの開閉は、ロック中でも使える

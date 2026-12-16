@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.ui.core;
 
+import net.kztmc.mc.cinema.ui.widget.ScrollFade;
 import java.util.ArrayList;
 import java.util.List;
 import net.kztmc.mc.cinema.ui.panel.Theme;
@@ -162,6 +163,8 @@ public final class ScrollArea implements ScrollPanel {
     // ---- 右端のスクロールバー(つまみをドラッグできる) ----
 
     private final class ScrollBar extends AbstractWidget implements Draggable {
+        private final ScrollFade fade = new ScrollFade();
+
         ScrollBar(int bx, int by, int bw, int bh) {
             super(bx, by, bw, bh, Component.empty());
         }
@@ -179,9 +182,10 @@ public final class ScrollArea implements ScrollPanel {
 
         @Override
         protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-            if (maxScroll <= 0) return;
-            Theme.fill(g, getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0x22FFFFFF);
-            Theme.fill(g, getX(), thumbY(), getX() + getWidth(), thumbY() + thumbH(), 0x88FFFFFF);
+            float a = fade.alpha(scroll);   // 動かしていないときは、消す
+            if (maxScroll <= 0 || a <= 0f) return;
+            Theme.fill(g, getX(), getY(), getX() + getWidth(), getY() + getHeight(), ScrollFade.scale(0x22FFFFFF, a));
+            Theme.fill(g, getX(), thumbY(), getX() + getWidth(), thumbY() + thumbH(), ScrollFade.scale(0x88FFFFFF, a));
         }
 
         @Override

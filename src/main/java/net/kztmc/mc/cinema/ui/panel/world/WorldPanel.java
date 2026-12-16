@@ -89,9 +89,10 @@ public final class WorldPanel {
         int bandBottom = lay.panelY() + lay.panelH() - lay.pad();
         scroll.setBand(bandTop, bandBottom);
 
-        int barW = Theme.u(5);
+        int barW = Theme.u(3);
+        int barX = lay.rightX() + lay.panelW() - barW - Theme.u(2);
         baseX = fullX;
-        baseW = fullW - barW - Theme.u(2);
+        baseW = barX - Theme.u(2) - fullX;
         x = baseX;
         w = baseW;
         y += Theme.u(3);
@@ -103,7 +104,7 @@ public final class WorldPanel {
         y = section("texture", Tr.get("cinema.ui.world.section.texture"), this::sectionTexture, y);
         y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
 
-        scroll.end(y, fullX + fullW - barW, barW);
+        scroll.end(y, barX, barW);
     }
 
     /**
