@@ -53,7 +53,7 @@ public class LockButton extends AbstractWidget {
         }
         if (present) {
             // 16 の整数倍で描く(ぼやけないように)。ボタンが小さいときだけ、縮める。色は、ボタンの色(ロック中は黄色)を掛ける
-            int size = Math.min(s, 13);   // 画像(16)を、少し縮めて描く
+            int size = Math.min(s, 10);   // 画像(16)を、少し縮めて描く
             g.blit(RenderPipelines.GUI_TEXTURED, on ? LOCKED : UNLOCKED,
                     getX() + (getWidth() - size) / 2, getY() + (getHeight() - size) / 2, 0f, 0f,
                     size, size, 16, 16, 16, 16, Theme.faded(color));

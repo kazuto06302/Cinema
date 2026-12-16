@@ -8,8 +8,7 @@
     "entity.EntityCollisionMixin",
     "entity.TickRateManagerMixin",
     "wand.ItemStackMixin",
-    "wand.WandMenuGuardMixin",
-    "wand.WandTooltipMixin"
+    "wand.WandMenuGuardMixin"
   ],
   "client": [
     "bugfix.MinimizedSurfaceMixin",

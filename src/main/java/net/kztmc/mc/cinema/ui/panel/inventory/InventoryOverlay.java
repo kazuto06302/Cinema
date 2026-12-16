@@ -25,6 +25,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.kztmc.mc.cinema.ui.core.Modifiers;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -228,10 +229,11 @@ public final class InventoryOverlay {
 
         ItemStack in = carried.get();
         if (!in.isEmpty()) {   // つかんでいれば、入れる(合わないアイテムは、入れない)
-            boolean ok = isBlock ? in.getItem() instanceof BlockItem
-                    : EquipmentRules.accepts(slot, in, animalGear, EntityProfiles.of(entityType));
+            boolean ok = Modifiers.shift()   // Shift を押しながらなら、本来入らないアイテムも入れられる
+                    || (isBlock ? in.getItem() instanceof BlockItem
+                    : EquipmentRules.accepts(slot, in, animalGear, EntityProfiles.of(entityType)));
             if (!ok) {
-                say(label + "には入れられません: " + in.getHoverName().getString());
+                say(label + "には入れられません(Shiftで強制): " + in.getHoverName().getString());
                 return;
             }
             EquipmentEdit.set(id, slot, in.copy());
