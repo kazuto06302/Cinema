@@ -30,6 +30,9 @@ public final class ConfirmDialog {
     private ModernButton confirmButton;
     private ModernButton cancelButton;
     private Runnable onConfirm = () -> {};
+    private String message = "";
+    private String confirmLabel = "";
+    private boolean danger = true;
 
     public boolean isOpen() {
         return open;
@@ -41,8 +44,30 @@ public final class ConfirmDialog {
 
     public void open(Font font, Layout lay, int screenW, int screenH, String message, String confirmLabel,
                      Runnable onConfirm) {
+        open(font, lay, screenW, screenH, message, confirmLabel, true, onConfirm);
+    }
+
+    /** danger が false なら、実行ボタンを、赤ではなく、テーマ色にする(削除ではない確認用) */
+    public void open(Font font, Layout lay, int screenW, int screenH, String message, String confirmLabel,
+                     boolean danger, Runnable onConfirm) {
         this.font = font;
         this.onConfirm = onConfirm;
+        this.message = message;
+        this.confirmLabel = confirmLabel;
+        this.danger = danger;
+        place(lay, screenW, screenH);
+        open = true;
+        UiSounds.open();
+    }
+
+    /** 画面の大きさが変わったとき(ウィンドウのリサイズ): 中央に置き直す */
+    public void reposition(Font font, Layout lay, int screenW, int screenH) {
+        if (!open) return;
+        this.font = font;
+        place(lay, screenW, screenH);
+    }
+
+    private void place(Layout lay, int screenW, int screenH) {
         this.pad = lay.pad() + Theme.u(4);
         this.lineH = lay.th() + Theme.u(3);
 
@@ -54,11 +79,10 @@ public final class ConfirmDialog {
 
         int bw = (w - pad * 2 - lay.gap()) / 2;
         int by = y + h - pad - lay.btnH();
-        confirmButton = new ModernButton(x + pad, by, bw, lay.btnH(), confirmLabel, ModernButton.Style.DANGER, this::confirm);
+        confirmButton = new ModernButton(x + pad, by, bw, lay.btnH(), confirmLabel,
+                danger ? ModernButton.Style.DANGER : ModernButton.Style.PRIMARY, this::confirm);
         cancelButton = new ModernButton(x + pad + bw + lay.gap(), by, bw, lay.btnH(), Tr.get("cinema.ui.cancel"),
                 ModernButton.Style.DEFAULT, this::close);
-        open = true;
-        UiSounds.open();
     }
 
     private void confirm() {

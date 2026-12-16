@@ -25,6 +25,9 @@ public interface PanelHost {
     void confirmDelete(UUID id);
     void confirmDeleteGroup(UUID id);
 
+    /** 確認ダイアログ(削除ではない確認用: 実行ボタンは、テーマ色) */
+    void confirm(String message, String confirmLabel, Runnable action);
+
     Font font();
     Screen screen();
 

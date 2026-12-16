@@ -82,7 +82,13 @@ public final class GroupPanel {
                 ModernButton.Style.DANGER, () -> host.confirmDeleteGroup(groupId)));
         // 書き出し: グループの中のNPCを、すべて、ファイル(json)へ
         host.add(new ModernButton(x + w - delW - lay.gap() - exportW, y, exportW, lay.btnH(), Tr.get("cinema.ui.group.export"),
-                ModernButton.Style.DEFAULT, () -> exportGroup(groupId)).setTooltip(Tr.get("cinema.ui.group.export.tip")));
+                ModernButton.Style.DEFAULT, () -> {
+                    boolean choose = net.kztmc.mc.cinema.ui.core.Modifiers.shift();   // 押した時点の Shift
+                    NpcGroups.Group g = NpcGroups.find(groupId);
+                    host.confirm(Tr.get("cinema.ui.group.export.confirm", g == null ? "" : g.displayName(),
+                                    g == null ? 0 : net.kztmc.mc.cinema.npc.GroupTransfer.countIn(g)),
+                            Tr.get("cinema.ui.group.export"), () -> exportGroup(groupId, choose));
+                }).setTooltip(Tr.get("cinema.ui.group.export.tip")));
 
         // ← (戻る): 右パネルの左の外に出す
         backW = Theme.u(26);
@@ -166,12 +172,12 @@ public final class GroupPanel {
         pane.setOnScroll(v -> scroll = v);
     }
 
-    private static void exportGroup(UUID groupId) {
+    private static void exportGroup(UUID groupId, boolean choose) {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         NpcGroups.Group group = NpcGroups.find(groupId);
         java.nio.file.Path target = null;
         // Shift を押しながら: OSの保存画面で、場所と名前を選ぶ。ふだんは、config/cinema/groups/ へ
-        if (net.kztmc.mc.cinema.ui.core.Modifiers.shift() && net.kztmc.mc.cinema.ui.panel.FileDialogs.supported()) {
+        if (choose && net.kztmc.mc.cinema.ui.panel.FileDialogs.supported()) {
             target = net.kztmc.mc.cinema.ui.panel.FileDialogs.save(Tr.get("cinema.ui.group.export.dialog"),
                     net.kztmc.mc.cinema.npc.GroupTransfer.defaultFile(groupId));
             if (target == null) return;   // キャンセル

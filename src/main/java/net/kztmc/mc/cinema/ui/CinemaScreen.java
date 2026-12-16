@@ -198,6 +198,12 @@ public class CinemaScreen extends Screen implements PanelHost {
     }
 
     @Override
+    public void confirm(String message, String confirmLabel, Runnable action) {
+        menu.close();
+        confirm.open(this.font, layout, this.width, this.height, message, confirmLabel, false, action);
+    }
+
+    @Override
     public void confirmDeleteGroup(UUID id) {
         NpcGroups.Group group = NpcGroups.find(id);
         String name = group == null ? "" : group.displayName();
@@ -217,6 +223,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     protected void init() {
         left.syncMode();   // 一時的に広げていたコンパクトを、寸法を決める前に戻す
         layout = Layout.of(this.width, this.height);
+        confirm.reposition(this.font, layout, this.width, this.height);   // リサイズしても、確認画面は、中央に置き直す
         hasRight = false;
         hasTuner = false;
         openDropdown = null;
@@ -285,7 +292,7 @@ public class CinemaScreen extends Screen implements PanelHost {
                 ? Tr.get("cinema.ui.left.import.confirm", name)
                 : Tr.get("cinema.ui.left.import.confirm.multi", jsons.size());
         menu.close();
-        confirm.open(this.font, layout, this.width, this.height, message, Tr.get("cinema.ui.left.import"), () -> {
+        confirm.open(this.font, layout, this.width, this.height, message, Tr.get("cinema.ui.left.import"), false, () -> {
             for (java.nio.file.Path file : jsons) left.importGroup(file);
         });
     }
