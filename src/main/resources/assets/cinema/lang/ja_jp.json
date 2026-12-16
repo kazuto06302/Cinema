@@ -12,7 +12,7 @@
   "cinema.ui.item": "アイテム",
 
   "cinema.ui.confirm.delete": "'%s'を削除しますか?",
-  "cinema.ui.confirm.delete.group": "グループ'%s'を削除しますか?(中のNPCは残ります)",
+  "cinema.ui.confirm.delete.group": "グループ'%s'を削除しますか?(中のNPCも消えます)",
 
   "cinema.ui.left.npclist": "NPC一覧",
   "cinema.ui.left.compact.on": "コンパクト表示(アイコンだけ)",
@@ -41,7 +41,7 @@
   "cinema.ui.left.tptonpc": "NPCの位置にテレポート",
   "cinama.ui.left.addtogroup": "グループに追加",
   "cinema.ui.left.removefromgroup": "グループから出す",
-  "cinema.ui.left.removegroup": "グループを削除(中のNPCは残ります)",
+  "cinema.ui.left.removegroup": "グループを削除(中のNPCも消えます)",
   "cinema.ui.left.newgroup": "+ 新しいグループ",
 
   "cinema.ui.right.basic": "基本",

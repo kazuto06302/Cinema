@@ -393,9 +393,8 @@ public final class LeftPanel {
                 host.refresh();
             }, false));
             entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.removegroup"), () -> {
-                NpcGroups.remove(groupId);
                 renamingGroup = null;
-                host.refresh();
+                host.confirmDeleteGroup(groupId);   // 中のNPCも消えるので、確認を出す
             }, true));
         }
         UiSounds.tab();

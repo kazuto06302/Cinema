@@ -204,7 +204,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         menu.close();
         confirm.open(this.font, layout, this.width, this.height,
                 Tr.get("cinema.ui.confirm.delete.group", name), Tr.get("cinema.ui.delete"), () -> {
-                    NpcGroups.remove(id);
+                    NpcManager.removeGroup(id);   // 中のNPCも、消す
                     refresh();
                 });
     }

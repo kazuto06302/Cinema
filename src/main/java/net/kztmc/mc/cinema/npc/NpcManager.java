@@ -153,6 +153,19 @@ public final class NpcManager {
 
     public static void remove(UUID id) {
         if (isLocked(id)) return;
+        forceRemove(id);
+    }
+
+    /** グループを消す。中のNPCも、すべて消す(ロック中でも) */
+    public static void removeGroup(UUID groupId) {
+        for (NpcData d : List.copyOf(DEFS)) {
+            NpcGroups.Group g = NpcGroups.groupOf(d.id());
+            if (g != null && g.id().equals(groupId)) forceRemove(d.id());
+        }
+        NpcGroups.remove(groupId);
+    }
+
+    private static void forceRemove(UUID id) {
         DEFS.removeIf(d -> d.id().equals(id));
         NpcTexts.remove(id);
         NpcGroups.forgetNpc(id);

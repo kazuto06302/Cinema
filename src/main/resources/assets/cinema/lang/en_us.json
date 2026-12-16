@@ -12,7 +12,7 @@
   "cinema.ui.item": "Item",
 
   "cinema.ui.confirm.delete": "Do you want to delete '%s?'",
-  "cinema.ui.confirm.delete.group": "Delete group '%s'? (NPCs inside are kept)",
+  "cinema.ui.confirm.delete.group": "Delete group '%s'? (NPCs inside are deleted too)",
 
   "cinema.ui.left.npclist": "NPC List",
   "cinema.ui.left.compact.on": "Compact view (icons only)",
@@ -41,7 +41,7 @@
   "cinema.ui.left.tptonpc": "Teleport to the NPC's location",
   "cinama.ui.left.addtogroup": "Add to group",
   "cinema.ui.left.removefromgroup": "Remove from the group",
-  "cinema.ui.left.removegroup": "Delete group (NPCs inside are kept)",
+  "cinema.ui.left.removegroup": "Delete group (NPCs inside are deleted too)",
   "cinema.ui.left.newgroup": "+ New group",
 
   "cinema.ui.right.basic": "Basic",
