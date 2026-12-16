@@ -22,6 +22,7 @@
     "ui.GameRendererAccessor",
     "ui.GuiBlitInvoker",
     "ui.PreviewFrameMixin",
+    "ui.RecipeToastMixin",
     "ui.SkyRendererAccessor",
     "ui.inventory.CreativeScreenMixin",
     "ui.inventory.LocalPlayerInfiniteMixin",
