@@ -93,13 +93,13 @@ public final class LeftPanel {
         host.add(new ModernButton(x + listW + lay.gap(), y, compactW, lay.btnH(), "≡", ModernButton.Style.GHOST, () -> {
             UiSounds.tab();
             toggleCompact();
-        }).setSelected(CinemaState.npcCompact).setSilent(true));
+        }).setSelected(CinemaState.npcCompact).setSilent(true).setTooltip(Tr.get("cinema.ui.left.compact.on")));
         int plusX = x + listW + compactW + lay.gap() * 2;
         int plusY = y + lay.btnH();
         host.add(new ModernButton(plusX, y, plusW, lay.btnH(), "+", ModernButton.Style.GHOST, () -> {
             UiSounds.tab();
             openAddMenu(plusX + plusW - Theme.u(80), plusY);
-        }).setSelected(tab != Tab.NPCS).setSilent(true));
+        }).setSelected(tab != Tab.NPCS).setSilent(true).setTooltip(Tr.get("cinema.ui.left.add")));
         y += lay.btnH() + lay.gap();
 
         switch (tab) {
@@ -118,7 +118,7 @@ public final class LeftPanel {
         host.add(new ModernButton(x, y, w, lay.btnH(), "≡", ModernButton.Style.GHOST, () -> {
             UiSounds.tab();
             toggleCompact();
-        }).setSelected(true).setSilent(true));
+        }).setSelected(true).setSilent(true).setTooltip(Tr.get("cinema.ui.left.compact.off")));
         y += lay.btnH() + lay.gap();
         buildNpcs(x, y, w, bottom);
     }

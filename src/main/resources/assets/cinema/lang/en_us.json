@@ -15,6 +15,9 @@
   "cinema.ui.confirm.delete.group": "Delete group '%s'? (NPCs inside are kept)",
 
   "cinema.ui.left.npclist": "NPC List",
+  "cinema.ui.left.compact.on": "Compact view (icons only)",
+  "cinema.ui.left.compact.off": "Back to normal view",
+  "cinema.ui.left.add": "Add (mob, player, group, ...)",
   "cinema.ui.left.search": "Search for mobs...",
   "cinema.ui.left.nohit": "No matching mob found",
   "cinema.ui.left.nonpc": "There are no NPCs yet",

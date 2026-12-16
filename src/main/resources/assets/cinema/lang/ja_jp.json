@@ -15,6 +15,9 @@
   "cinema.ui.confirm.delete.group": "グループ'%s'を削除しますか?(中のNPCは残ります)",
 
   "cinema.ui.left.npclist": "NPC一覧",
+  "cinema.ui.left.compact.on": "コンパクト表示(アイコンだけ)",
+  "cinema.ui.left.compact.off": "通常表示に戻す",
+  "cinema.ui.left.add": "追加(モブ・プレイヤー・グループなど)",
   "cinema.ui.left.search": "mobを検索...",
   "cinema.ui.left.nohit": "該当するmobがいません",
   "cinema.ui.left.nonpc": "NPCはまだいません",

@@ -21,6 +21,7 @@ public class ModernButton extends AbstractWidget {
     private boolean disabled;
 
     private boolean silent;
+    private String tooltip;   // カーソルを乗せたときの説明(なければ出さない)
 
     public ModernButton(int x, int y, int w, int h, String label, Style style, Runnable onPress) {
         super(x, y, w, h, Component.literal(label));
@@ -30,6 +31,11 @@ public class ModernButton extends AbstractWidget {
 
     public ModernButton setSelected(boolean selected) {
         this.selected = selected;
+        return this;
+    }
+
+    public ModernButton setTooltip(String tooltip) {
+        this.tooltip = tooltip;
         return this;
     }
 
@@ -45,6 +51,7 @@ public class ModernButton extends AbstractWidget {
         boolean hov = this.active && !disabled && mx >= getX() && mx < getX() + getWidth()
                 && my >= getY() && my < getY() + getHeight();
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
+        if (hov && tooltip != null) Tooltips.request(this, tooltip);
 
         int base, hot, textBase, textHot;
         switch (style) {
