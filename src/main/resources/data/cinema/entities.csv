@@ -80,7 +80,7 @@ minecraft:jungle_boat,y,y,n,n,y,n,none,,,ジャングルのボート,MISC,y,Boat
 minecraft:jungle_chest_boat,y,y,n,n,y,n,none,,,チェスト付きのジャングルのボート,MISC,y,BoatProfile,
 minecraft:leash_knot,y,y,y,n,y,y,none,,,リードの結び目,MISC,y,EntityProfile,
 minecraft:lightning_bolt,y,n,y,n,y,y,none,,,雷,MISC,y,EntityProfile,
-minecraft:lingering_potion,y,y,y,n,y,y,none,,,残留ポーション,MISC,y,EntityProfile,
+minecraft:lingering_potion,y,y,y,n,y,y,main,cinema.entity.potion.setting.label,,残留ポーション,MISC,y,EntityProfile,
 minecraft:llama,y,y,y,n,y,y,animal,,,ラマ,CREATURE,y,LlamaProfile,毛色(DROPDOWN)
 minecraft:llama_spit,y,y,y,n,y,y,none,,,ラマの唾,MISC,y,EntityProfile,
 minecraft:magma_cube,y,y,n,n,y,y,none,,,マグマキューブ,MONSTER,y,SlimeProfile,サイズ(SLIDER)
@@ -129,7 +129,7 @@ minecraft:snowball,y,y,y,n,y,y,none,,,雪玉,MISC,y,EntityProfile,
 minecraft:spawner_minecart,y,y,y,n,y,y,none,,,モンスタースポナー付きのトロッコ,MISC,y,EntityProfile,
 minecraft:spectral_arrow,y,y,y,n,y,y,none,,,光の矢,MISC,y,EntityProfile,
 minecraft:spider,y,y,y,n,y,y,none,,,クモ,MONSTER,y,EntityProfile,
-minecraft:splash_potion,y,y,y,n,y,y,none,,,スプラッシュポーション,MISC,y,EntityProfile,
+minecraft:splash_potion,y,y,y,n,y,y,main,cinema.entity.potion.setting.label,,スプラッシュポーション,MISC,y,EntityProfile,
 minecraft:spruce_boat,y,y,n,n,y,n,none,,,トウヒのボート,MISC,y,BoatProfile,
 minecraft:spruce_chest_boat,y,y,n,n,y,n,none,,,チェスト付きのトウヒのボート,MISC,y,BoatProfile,
 minecraft:squid,y,y,n,n,y,y,none,,,イカ,WATER_CREATURE,y,SquidProfile,

@@ -15,6 +15,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -42,6 +44,12 @@ public class EquipmentMenuScreen extends Screen {
     private static final List<String> MATERIAL_ITEMS = List.of("quartz", "iron_ingot", "netherite_ingot", "redstone",
             "copper_ingot", "gold_ingot", "emerald", "diamond", "lapis_lazuli", "amethyst_shard", "resin_brick");
 
+    /** ポーションの種類(延長・強化は、別に選ぶ) */
+    private static final List<String> POTIONS = List.of("water", "mundane", "thick", "awkward", "night_vision",
+            "invisibility", "leaping", "fire_resistance", "swiftness", "slowness", "turtle_master", "water_breathing",
+            "healing", "harming", "poison", "regeneration", "strength", "weakness", "luck", "slow_falling",
+            "wind_charged", "weaving", "oozing", "infested");
+
     private static final int COLS = 6;
 
     private final Screen parent;
@@ -51,6 +59,8 @@ public class EquipmentMenuScreen extends Screen {
 
     private String pattern;    // 選択中の模様(なければ null)
     private String material;   // 選択中の素材(なければ null)
+    private String potionBase;      // 選択中のポーション(なければ null)
+    private String potionVariant = "";   // ""(通常)・"long"(延長)・"strong"(強化)
 
     /** 入力欄の中身は、スロットごとに覚えておく(画面を閉じても残る) */
     private static final java.util.Map<String, String> SAVED = new java.util.HashMap<>();
@@ -67,6 +77,22 @@ public class EquipmentMenuScreen extends Screen {
         this.setter = setter;
         this.nbtText = SAVED.getOrDefault(slotLabel, "");
         UiSounds.tab();   // 開く音
+
+        // いまのポーションを、選択状態にする
+        var contents = getter.get().get(DataComponents.POTION_CONTENTS);
+        if (contents != null) {
+            contents.potion().flatMap(h -> h.unwrapKey()).map(k -> k.identifier().getPath()).ifPresent(path -> {
+                if (path.startsWith("long_")) {
+                    potionVariant = "long";
+                    potionBase = path.substring(5);
+                } else if (path.startsWith("strong_")) {
+                    potionVariant = "strong";
+                    potionBase = path.substring(7);
+                } else {
+                    potionBase = path;
+                }
+            });
+        }
 
         // いまのトリムを、選択状態にする
         var trim = getter.get().get(DataComponents.TRIM);
@@ -122,6 +148,33 @@ public class EquipmentMenuScreen extends Screen {
             setter.accept(s);
         }));
         y += btnH + gap * 3;
+
+        if (stack.has(DataComponents.POTION_CONTENTS)) {
+            y = addGrid(x, y, w, cell, gap, Tr.get("cinema.ui.equip.potion.section"), POTIONS.size(),
+                    i -> potionIcon(stack, POTIONS.get(i)),
+                    i -> Tr.get("cinema.ui.equip.potion." + POTIONS.get(i)), i -> POTIONS.get(i).equals(potionBase), i -> {
+                        potionBase = POTIONS.get(i);
+                        if (!potionExists(potionId(potionBase, potionVariant))) potionVariant = "";
+                        UiSounds.click();
+                        applyPotion();
+                    });
+            int vw = (w - gap) / 2;
+            for (int k = 0; k < 2; k++) {
+                final String variant = k == 0 ? "long" : "strong";
+                boolean available = potionBase != null && potionExists(variant + "_" + potionBase);
+                ModernButton vb = new ModernButton(x + k * (vw + gap), y, vw, btnH, Tr.get("cinema.ui.equip.potion." + variant),
+                        ModernButton.Style.DEFAULT, () -> {
+                            potionVariant = potionVariant.equals(variant) ? "" : variant;
+                            UiSounds.click();
+                            applyPotion();
+                            rebuildWidgets();
+                        });
+                vb.setSelected(potionVariant.equals(variant));
+                vb.active = available;
+                addRenderableWidget(vb);
+            }
+            y += btnH + gap * 3;
+        }
 
         if (stack.is(ItemTags.TRIMMABLE_ARMOR)) {
             y = addGrid(x, y, w, cell, gap, Tr.get("cinema.ui.equip.trim.pattern"), PATTERNS.size(),
@@ -222,6 +275,37 @@ public class EquipmentMenuScreen extends Screen {
         titles.clear();
         titleTexts.clear();
         super.rebuildWidgets();
+    }
+
+    private static String potionId(String base, String variant) {
+        return variant.isEmpty() ? base : variant + "_" + base;
+    }
+
+    private static boolean potionExists(String path) {
+        var level = Minecraft.getInstance().level;
+        if (level == null) return false;
+        return level.registryAccess().lookupOrThrow(Registries.POTION)
+                .get(ResourceKey.create(Registries.POTION, Identifier.withDefaultNamespace(path))).isPresent();
+    }
+
+    /** 一覧のアイコン: 持っているアイテムと同じ種類で、そのポーションが入ったもの */
+    private static ItemStack potionIcon(ItemStack like, String base) {
+        ItemStack icon = new ItemStack(like.getItem());
+        var holder = RegistryHolders.get(Minecraft.getInstance().level.registryAccess(), Registries.POTION, base);
+        if (holder != null) icon.set(DataComponents.POTION_CONTENTS, new PotionContents(holder));
+        return icon;
+    }
+
+    /** 選んだ種類と、延長・強化を、アイテムへ入れる(色の指定や追加の効果は、そのまま残す) */
+    private void applyPotion() {
+        if (potionBase == null) return;
+        var holder = RegistryHolders.get(Minecraft.getInstance().level.registryAccess(), Registries.POTION,
+                potionId(potionBase, potionVariant));
+        if (holder == null) return;
+        ItemStack s = getter.get().copy();
+        PotionContents cur = s.get(DataComponents.POTION_CONTENTS);
+        s.set(DataComponents.POTION_CONTENTS, cur == null ? new PotionContents(holder) : cur.withPotion(holder));
+        setter.accept(s);
     }
 
     /** 入力欄のNBT(コンポーネントのパッチ)を、アイテムへ適用する。失敗したら、理由を出す */

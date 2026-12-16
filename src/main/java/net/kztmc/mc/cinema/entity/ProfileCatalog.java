@@ -76,6 +76,7 @@ final class ProfileCatalog {
         reg(new EndCrystalProfile());
         reg(new CushionProfile());
         reg(new FallingBlockProfile());
+        reg(new PotionProfile());
     }
 
     private static void hanging() {

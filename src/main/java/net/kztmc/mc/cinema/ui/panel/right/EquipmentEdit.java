@@ -3,6 +3,7 @@ package net.kztmc.mc.cinema.ui.panel.right;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -47,12 +48,12 @@ public final class EquipmentEdit {
     /** 動物の装備があるモブでは、胴は動物の胴(防具・カーペット)、脚は鞍として扱う */
     public static String label(EquipmentSlot slot, boolean animalGear) {
         return switch (slot) {
-            case MAINHAND -> "メイン";
-            case OFFHAND -> "オフ";
-            case HEAD -> "頭";
-            case CHEST -> animalGear ? "胴(防具)" : "胴";
-            case LEGS -> animalGear ? "脚(鞍)" : "脚";
-            case FEET -> "足";
+            case MAINHAND -> Tr.get("cinema.ui.equip.slot.mainhand");
+            case OFFHAND -> Tr.get("cinema.ui.equip.slot.offhand");
+            case HEAD -> Tr.get("cinema.ui.equip.slot.head");
+            case CHEST -> Tr.get(animalGear ? "cinema.ui.equip.slot.chest.animal" : "cinema.ui.equip.slot.chest");
+            case LEGS -> Tr.get(animalGear ? "cinema.ui.equip.slot.legs.animal" : "cinema.ui.equip.slot.legs");
+            case FEET -> Tr.get("cinema.ui.equip.slot.feet");
             default -> slot.getName();
         };
     }
