@@ -659,7 +659,9 @@ public final class RightPanel{
                 return;
             }
             if (b == 0) openInventory();
-            else UiSounds.deny();
+            else if (current.isEmpty()) UiSounds.deny();   // 右クリック: 装飾(空のときは、できない)
+            else Minecraft.getInstance().gui.setScreen(new EquipmentMenuScreen(host.screen(), heldLabel,
+                    () -> currentStack(npcId, EquipmentSlot.MAINHAND), s -> EquipmentEdit.set(npcId, EquipmentSlot.MAINHAND, s)));
         });
         slot.tip(stack.isEmpty() ? heldLabel + Tr.get("cinema.ui.right.equipment.click.none")
                 : heldLabel + ": " + stack.getHoverName().getString() + Tr.get("cinema.ui.right.equipment.click.held.item"));

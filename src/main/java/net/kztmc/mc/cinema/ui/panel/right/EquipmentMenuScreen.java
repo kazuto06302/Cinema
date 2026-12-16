@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.widget.ModernTextField;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
@@ -35,16 +36,11 @@ import net.kztmc.mc.cinema.entity.RegistryHolders;
 public class EquipmentMenuScreen extends Screen {
     private static final List<String> PATTERNS = List.of("sentry", "dune", "coast", "wild", "ward", "eye", "vex",
             "tide", "snout", "rib", "spire", "wayfinder", "shaper", "silence", "raiser", "host", "flow", "bolt");
-    private static final List<String> PATTERN_NAMES = List.of("歩哨", "砂丘", "海岸", "ワイルド", "守護者", "目", "ヴェックス",
-            "潮", "鼻", "あばら骨", "尖塔", "道しるべ", "造形者", "沈黙", "召集者", "宿主", "流れ", "稲妻");
-
     /** トリム素材のID、アイコンにするアイテムのID、表示名 */
     private static final List<String> MATERIALS = List.of("quartz", "iron", "netherite", "redstone", "copper", "gold",
             "emerald", "diamond", "lapis", "amethyst", "resin");
     private static final List<String> MATERIAL_ITEMS = List.of("quartz", "iron_ingot", "netherite_ingot", "redstone",
             "copper_ingot", "gold_ingot", "emerald", "diamond", "lapis_lazuli", "amethyst_shard", "resin_brick");
-    private static final List<String> MATERIAL_NAMES = List.of("石英", "鉄", "ネザライト", "レッドストーン", "銅", "金",
-            "エメラルド", "ダイヤモンド", "ラピスラズリ", "アメジスト", "樹脂");
 
     private static final int COLS = 6;
 
@@ -64,12 +60,13 @@ public class EquipmentMenuScreen extends Screen {
     private int nbtErrorY = -1;     // エラー行の位置
 
     public EquipmentMenuScreen(Screen parent, String slotLabel, Supplier<ItemStack> getter, Consumer<ItemStack> setter) {
-        super(Component.literal("装備の装飾"));
+        super(Component.literal(Tr.get("cinema.ui.equip.title")));
         this.parent = parent;
         this.slotLabel = slotLabel;
         this.getter = getter;
         this.setter = setter;
         this.nbtText = SAVED.getOrDefault(slotLabel, "");
+        UiSounds.tab();   // 開く音
 
         // いまのトリムを、選択状態にする
         var trim = getter.get().get(DataComponents.TRIM);
@@ -96,17 +93,27 @@ public class EquipmentMenuScreen extends Screen {
 
     @Override
     protected void init() {
+        titles.clear();
+        titleTexts.clear();
         ItemStack stack = getter.get();
+        int pad = Theme.u(10);
         int w = Theme.u(240);
         int x = (width - w) / 2;
-        int y = Math.max(Theme.u(10), height / 2 - Theme.u(150));
+        int y = 0;   // いったん 0 から並べて、最後に、画面の中央へ寄せる
         int btnH = Math.max(Theme.u(22), 22);
         int gap = Math.max(1, Theme.u(3));
-        int cell = Math.max(Theme.u(24), 24);
+        int cell = Math.max(Theme.u(26), 26);
+        panelW = w + pad * 2;
 
-        y += cell + gap;   // 見出し(アイテムの名前)の分
+        // 見出し(アイテムのアイコンと名前)
+        headerY = y;
+        y += Theme.u(28) + gap * 2;
 
-        addRenderableWidget(new ModernCheckbox(x, y, w, btnH, "エンチャント(光る)",
+        titles.add(new int[] {x, y, w});
+        titleTexts.add(Tr.get("cinema.ui.equip.glint.section"));
+        y += Theme.textH() + Theme.u(4);
+
+        addRenderableWidget(new ModernCheckbox(x, y, w, btnH, Tr.get("cinema.ui.equip.glint"),
                 stack.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE) != null, on -> {
             ItemStack s = getter.get().copy();
             if (on) s.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
@@ -114,19 +121,19 @@ public class EquipmentMenuScreen extends Screen {
             UiSounds.click();
             setter.accept(s);
         }));
-        y += btnH + gap * 2;
+        y += btnH + gap * 3;
 
         if (stack.is(ItemTags.TRIMMABLE_ARMOR)) {
-            y = addGrid(x, y, w, cell, gap, "トリムの模様(鍛冶型)", PATTERNS.size(),
+            y = addGrid(x, y, w, cell, gap, Tr.get("cinema.ui.equip.trim.pattern"), PATTERNS.size(),
                     i -> itemOf(PATTERNS.get(i) + "_armor_trim_smithing_template"),
-                    i -> PATTERN_NAMES.get(i), i -> PATTERNS.get(i).equals(pattern), i -> {
+                    i -> Tr.get("cinema.ui.equip.pattern." + PATTERNS.get(i)), i -> PATTERNS.get(i).equals(pattern), i -> {
                         pattern = PATTERNS.get(i).equals(pattern) ? null : PATTERNS.get(i);
                         UiSounds.click();
                         applyTrim();
                     });
-            y = addGrid(x, y, w, cell, gap, "トリムの素材(鉱石など)", MATERIALS.size(),
+            y = addGrid(x, y, w, cell, gap, Tr.get("cinema.ui.equip.trim.material"), MATERIALS.size(),
                     i -> itemOf(MATERIAL_ITEMS.get(i)),
-                    i -> MATERIAL_NAMES.get(i), i -> MATERIALS.get(i).equals(material), i -> {
+                    i -> Tr.get("cinema.ui.equip.material." + MATERIALS.get(i)), i -> MATERIALS.get(i).equals(material), i -> {
                         material = MATERIALS.get(i).equals(material) ? null : MATERIALS.get(i);
                         UiSounds.click();
                         applyTrim();
@@ -134,8 +141,8 @@ public class EquipmentMenuScreen extends Screen {
         }
 
         // コンポーネントを、NBTで直接設定する。例: {"custom_model_data":{floats:[1]}}  外すときは "!名前":{}
-        titles.add(new int[] {x, y});
-        titleTexts.add("コンポーネント(NBT)  例: {\"custom_model_data\":{floats:[1]}}");
+        titles.add(new int[] {x, y, w});
+        titleTexts.add(Tr.get("cinema.ui.equip.nbt"));
         y += Theme.textH() + Theme.u(4);
         int applyW = Theme.u(52);
         ModernTextField nbt = new ModernTextField(x, y, w - applyW - gap, btnH);
@@ -153,19 +160,44 @@ public class EquipmentMenuScreen extends Screen {
         });
         addRenderableWidget(nbt);
         nbtBox = new int[] {x, y, w - applyW - gap, btnH};
-        addRenderableWidget(new ModernButton(x + w - applyW, y, applyW, btnH, "適用", ModernButton.Style.PRIMARY, this::applyNbt));
+        addRenderableWidget(new ModernButton(x + w - applyW, y, applyW, btnH, Tr.get("cinema.ui.equip.nbt.apply"), ModernButton.Style.PRIMARY, this::applyNbt));
         y += btnH + gap;
         nbtErrorY = y;
-        y += Theme.textH() + gap * 2;
+        y += Theme.textH() + gap * 3;
 
-        addRenderableWidget(new ModernButton(x, y, w, btnH, "閉じる", ModernButton.Style.DEFAULT, this::onClose));
+        addRenderableWidget(new ModernButton(x, y, w, btnH, Tr.get("cinema.ui.equip.close"), ModernButton.Style.DEFAULT, this::onClose));
+        y += btnH;
+
+        // 画面の中央へ寄せる(高さが足りなければ、上に詰める)
+        int dy = Math.max(pad, (height - y) / 2);
+        for (var child : children()) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractWidget aw) aw.setY(aw.getY() + dy);
+        }
+        for (int[] t : titles) t[1] += dy;
+        headerY += dy;
+        nbtErrorY += dy;
+        nbtBox[1] += dy;
+        panelX = x - pad;
+        panelY = dy - pad;
+        panelH = y + pad * 2;
+        contentX = x;
+        contentW = w;
+    }
+
+    private int panelX, panelY, panelW, panelH, headerY, contentX, contentW;
+
+    /** 背景: 画面全体を少し暗くして、中央にパネルを敷く */
+    @Override
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        Theme.fill(g, 0, 0, width, height, 0x66000000);   // 確認ダイアログと同じ暗さ
+        Theme.panel(g, panelX, panelY, panelW, panelH);
     }
 
     /** アイコンの格子を、見出しつきで追加して、次の y を返す */
     private int addGrid(int x, int y, int w, int cell, int gap, String title, int count,
                         java.util.function.IntFunction<ItemStack> icon, java.util.function.IntFunction<String> name,
                         java.util.function.IntPredicate selected, java.util.function.IntConsumer onPick) {
-        titles.add(new int[] {x, y});
+        titles.add(new int[] {x, y, w});
         titleTexts.add(title);
         y += Theme.textH() + Theme.u(4);
         int cw = (w - gap * (COLS - 1)) / COLS;
@@ -179,7 +211,7 @@ public class EquipmentMenuScreen extends Screen {
             }).setSelected(selected.test(i)).tip(name.apply(i)));
         }
         int rows = (count + COLS - 1) / COLS;
-        return y + rows * (cell + gap) + gap;
+        return y + rows * (cell + gap) + gap * 2;
     }
 
     private final java.util.List<int[]> titles = new java.util.ArrayList<>();
@@ -228,22 +260,34 @@ public class EquipmentMenuScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         super.extractRenderState(g, mouseX, mouseY, delta);
-        int w = Theme.u(240);
-        int x = (width - w) / 2;
-        int y = Math.max(Theme.u(10), height / 2 - Theme.u(150));
+        int x = contentX;
 
-        // 見出し: アイテムのアイコンと名前
+        // 見出し: アイテムのアイコン(枠つき)と、名前・スロット名
         ItemStack stack = getter.get();
-        g.item(stack, x, y + 4);
-        Theme.text(g, font, slotLabel + ": " + stack.getHoverName().getString(), x + 22, y + 8, Theme.TEXT);
+        int box = Theme.u(28);
+        Theme.roundRect(g, x, headerY, box, box, Theme.SLOT);
+        Theme.outline(g, x, headerY, box, box, Theme.BORDER);
+        g.item(stack, x + (box - 16) / 2, headerY + (box - 16) / 2);
+        int tx = x + box + Theme.u(7);
+        int maxW = contentW - box - Theme.u(7);
+        Theme.text(g, font, Theme.fit(font, stack.getHoverName().getString(), maxW), tx, headerY + Theme.u(5), Theme.TEXT);
+        Theme.text(g, font, slotLabel, tx, headerY + box - Theme.textH() - Theme.u(4), Theme.TEXT_DIM);
 
-        if (nbtBox != null) Theme.outline(g, nbtBox[0], nbtBox[1], nbtBox[2], nbtBox[3], 0xFF000000);
-        if (nbtError != null && nbtErrorY >= 0) {
-            Theme.text(g, font, nbtError, x, nbtErrorY, 0xFFFF6B6B);
+        // 区切りの見出し: 文字と、その下の線
+        for (int i = 0; i < titles.size(); i++) {
+            int[] t = titles.get(i);
+            Theme.text(g, font, titleTexts.get(i), t[0], t[1], Theme.SECTION);
+            int ly = t[1] + Theme.textH() + Theme.u(1);
+            Theme.fill(g, t[0], ly, t[0] + t[2], ly + 1, Theme.SECTION_LINE);
         }
 
-        for (int i = 0; i < titles.size(); i++) {
-            Theme.text(g, font, titleTexts.get(i), titles.get(i)[0], titles.get(i)[1], Theme.TEXT_DIM);
+        // NBT 入力欄: 黒い枠、下に、書き方かエラー
+        if (nbtBox != null) Theme.outline(g, nbtBox[0], nbtBox[1], nbtBox[2], nbtBox[3], 0xFF000000);
+        if (nbtError != null) {
+            Theme.text(g, font, Theme.fit(font, nbtError, contentW), x, nbtErrorY, 0xFFFF6B6B);
+        } else {
+            Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.equip.nbt.example", "{\"custom_model_data\":{floats:[1]}}"), contentW),
+                    x, nbtErrorY, Theme.TEXT_DIM);
         }
     }
 }
