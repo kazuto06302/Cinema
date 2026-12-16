@@ -67,7 +67,7 @@ public final class ContextMenu {
             int eh = heightOf(i);
             if (e.isSeparator()) {   // 区切りの線
                 int ly = ry + eh / 2;
-                Theme.fill(g, x + Theme.u(6), ly, x + w - Theme.u(6), ly + 1, Theme.BORDER);
+                Theme.fill(g, x + Theme.u(6), ly, x + w - Theme.u(6), ly + 1, 0x88FFFFFF);   // 見えるように、白っぽい半透明
             } else {
                 boolean hov = mx >= x && mx < x + w && my >= ry && my < ry + eh;
                 if (hov) Theme.fill(g, x + 1, ry, x + w - 1, ry + eh, Theme.SURFACE_HOVER);

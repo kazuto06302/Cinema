@@ -169,7 +169,13 @@ public final class GroupPanel {
     private static void exportGroup(UUID groupId) {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         NpcGroups.Group group = NpcGroups.find(groupId);
-        java.nio.file.Path file = net.kztmc.mc.cinema.npc.GroupTransfer.export(groupId);
+        java.nio.file.Path target = null;
+        if (net.kztmc.mc.cinema.ui.panel.FileDialogs.supported()) {   // OSの保存画面で、場所と名前を選ぶ
+            target = net.kztmc.mc.cinema.ui.panel.FileDialogs.save(Tr.get("cinema.ui.group.export.dialog"),
+                    net.kztmc.mc.cinema.npc.GroupTransfer.defaultFile(groupId));
+            if (target == null) return;   // キャンセル
+        }
+        java.nio.file.Path file = net.kztmc.mc.cinema.npc.GroupTransfer.export(groupId, target);
         String message = file == null || group == null
                 ? Tr.get("cinema.ui.group.export.fail")
                 : Tr.get("cinema.ui.group.export.done", file.getFileName().toString(),

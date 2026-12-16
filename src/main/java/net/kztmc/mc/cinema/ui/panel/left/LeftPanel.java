@@ -418,6 +418,14 @@ public final class LeftPanel {
     /** インポート: config/cinema/groups/ のファイルの一覧(新しい順)。選ぶと、グループごと足す */
     private void openImportMenu(int mx, int my) {
         List<ContextMenu.Entry> list = new ArrayList<>();
+        if (net.kztmc.mc.cinema.ui.panel.FileDialogs.supported()) {   // OSの「開く」画面で、ファイルを選ぶ
+            list.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.import.pick"), () -> {
+                java.nio.file.Path picked = net.kztmc.mc.cinema.ui.panel.FileDialogs.open(
+                        Tr.get("cinema.ui.left.import.dialog"), GroupTransfer.dir());
+                if (picked != null) importGroup(picked);
+            }, false));
+            list.add(ContextMenu.Entry.separator());
+        }
         List<java.nio.file.Path> files = GroupTransfer.files();
         for (java.nio.file.Path file : files.subList(0, Math.min(files.size(), 12))) {
             String name = file.getFileName().toString();
@@ -452,7 +460,8 @@ public final class LeftPanel {
         }
     }
 
-    private void importGroup(java.nio.file.Path file) {
+    /** ファイルを読み込んで、グループごと足す(メニュー・OSの画面・ドラッグ&ドロップ共通) */
+    public void importGroup(java.nio.file.Path file) {
         NpcGroups.Group group = GroupTransfer.importFile(file);
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {

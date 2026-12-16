@@ -71,7 +71,7 @@ public final class UiSounds {
     }
 
     public static void clear() {
-        play(SoundEvents.ANVIL_LAND, 2.0f, 1f);
+        play(SoundEvents.ANVIL_LAND, 2.0f, 0.4f);
         play(SoundEvents.AMETHYST_BLOCK_CHIME, 1.0f, 1f);
     }
 

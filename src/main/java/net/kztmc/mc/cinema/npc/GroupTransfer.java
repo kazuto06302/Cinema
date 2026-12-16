@@ -62,7 +62,14 @@ public final class GroupTransfer {
     }
 
     /** グループを書き出す。保存したファイルを返す。失敗したら null */
-    public static Path export(UUID groupId) {
+    /** 書き出す先の初めの候補(config/cinema/groups/<グループ名>.json。同じ名前があれば番号を付ける) */
+    public static Path defaultFile(UUID groupId) {
+        NpcGroups.Group group = NpcGroups.find(groupId);
+        return freeFile(group == null ? "group" : group.displayName());
+    }
+
+    /** target に書き出す。null なら、defaultFile へ */
+    public static Path export(UUID groupId, Path target) {
         NpcGroups.Group group = NpcGroups.find(groupId);
         var registries = NpcManager.registries();
         if (group == null || registries == null) return null;
@@ -90,8 +97,8 @@ public final class GroupTransfer {
             root.add("npcs", npcs);
             root.add("texts", texts);
 
-            Files.createDirectories(dir());
-            Path file = freeFile(group.displayName());
+            Path file = target != null ? target : freeFile(group.displayName());
+            if (file.getParent() != null) Files.createDirectories(file.getParent());
             Files.writeString(file, GSON.toJson(root), StandardCharsets.UTF_8);
             return file;
         } catch (IOException | RuntimeException ex) {
