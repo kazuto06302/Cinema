@@ -663,8 +663,8 @@ public final class RightPanel{
             else Minecraft.getInstance().gui.setScreen(new EquipmentMenuScreen(host.screen(), heldLabel,
                     () -> currentStack(npcId, EquipmentSlot.MAINHAND), s -> EquipmentEdit.set(npcId, EquipmentSlot.MAINHAND, s)));
         });
-        slot.tip(stack.isEmpty() ? heldLabel + Tr.get("cinema.ui.right.equipment.click.none")
-                : heldLabel + ": " + stack.getHoverName().getString() + Tr.get("cinema.ui.right.equipment.click.held.item"));
+        slot.tip(stack.isEmpty() ? heldLabel + "\n" + Tr.get("cinema.ui.right.equipment.click.none")
+                : heldLabel + ": " + stack.getHoverName().getString() + "\n" + Tr.get("cinema.ui.right.equipment.click.held.item"));
         add(slot);
         y += ch + lay.gap();
 
@@ -733,8 +733,8 @@ public final class RightPanel{
             }
         });
         button.tip(stack.isEmpty() ?
-                slotName + Tr.get("cinema.ui.right.equipment.click.none") :
-                slotName + ": " + stack.getHoverName().getString() + Tr.get("cinema.ui.right.equipment.click.equip.item")
+                slotName + "\n" + Tr.get("cinema.ui.right.equipment.click.none") :
+                slotName + ": " + stack.getHoverName().getString() + "\n" + Tr.get("cinema.ui.right.equipment.click.equip.item")
         );
         add(button);
     }

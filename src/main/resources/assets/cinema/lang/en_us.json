@@ -154,9 +154,9 @@
   "cinema.ui.right.movement.ready": "Ready",
   "cinema.ui.right.movement.swing": "Swing arms",
   "cinema.ui.right.equipment": "Equipment",
-  "cinema.ui.right.equipment.click.none": "(Left: Edit)",
-  "cinema.ui.right.equipment.click.held.item": "(Left: Edit / ShiftClick: Remove)",
-  "cinema.ui.right.equipment.click.equip.item": "(Left: Edit / Right: Style / ShiftClick: Remove)",
+  "cinema.ui.right.equipment.click.none": "{lmb} Edit",
+  "cinema.ui.right.equipment.click.held.item": "{lmb} Edit  {rmb} Style  {shift}{lmb} Remove",
+  "cinema.ui.right.equipment.click.equip.item": "{lmb} Edit  {rmb} Style  {shift}{lmb} Remove",
 
   "cinema.ui.right.handmovements": "Hand movements",
   "cinema.ui.right.handmovements.mainhand.motion": "MainHand motion",

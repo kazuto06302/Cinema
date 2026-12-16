@@ -1,8 +1,13 @@
 package net.kztmc.mc.cinema.ui.widget;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 
 // 独自のツールチップ(角丸なしの四角と、縁の線だけ)
 //   部品が request() で文字を頼み、画面が、描画の最後に draw() で、まとめて1つだけ描く
@@ -14,6 +19,42 @@ public final class Tooltips {
     private static long since;       // その部品に乗り始めた時刻
     private static String text;
     private static boolean requested;
+
+    // 文字の中の {lmb} {rmb} {shift} は、16x16 の画像(textures/gui/click/*.png)に置き換えて描く
+    private static final Pattern ICON = Pattern.compile("\\{(lmb|rmb|shift)\\}");
+
+    private static int iconSize() {
+        return Theme.u(12);   // 画像(16)を、文字の高さに合わせて縮めて描く
+    }
+
+    private static int lineWidth(Font font, String line) {
+        Matcher m = ICON.matcher(line);
+        int w = 0;
+        int last = 0;
+        while (m.find()) {
+            w += Theme.textWidth(font, line.substring(last, m.start())) + iconSize() + Theme.u(1);
+            last = m.end();
+        }
+        return w + Theme.textWidth(font, line.substring(last));
+    }
+
+    private static void drawLine(GuiGraphicsExtractor g, Font font, String line, int x, int y, int lineH) {
+        Matcher m = ICON.matcher(line);
+        int last = 0;
+        int ty = y + (lineH - Theme.textH()) / 2;
+        int size = iconSize();
+        while (m.find()) {
+            String before = line.substring(last, m.start());
+            Theme.text(g, font, before, x, ty, Theme.TEXT);
+            x += Theme.textWidth(font, before);
+            Identifier id = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/click/" + m.group(1) + ".png");
+            g.blit(RenderPipelines.GUI_TEXTURED, id, x, y + (lineH - size) / 2, 0f, 0f, size, size, 16, 16, 16, 16,
+                    Theme.faded(0xFFFFFFFF));
+            x += size + Theme.u(1);
+            last = m.end();
+        }
+        Theme.text(g, font, line.substring(last), x, ty, Theme.TEXT);
+    }
 
     // 部品が、マウスが乗っている間、毎フレーム呼ぶ
     public static void request(Object source, String tip) {
@@ -37,8 +78,9 @@ public final class Tooltips {
         String[] lines = tip.split("\n");
         int pad = Theme.u(5);
         int lineH = Theme.textH() + Theme.u(2);
+        if (ICON.matcher(tip).find()) lineH = Math.max(lineH, iconSize() + Theme.u(2));   // 画像のある行は、少し高く
         int width = 0;
-        for (String line : lines) width = Math.max(width, Theme.textWidth(font, line));
+        for (String line : lines) width = Math.max(width, lineWidth(font, line));
         int w = width + pad * 2;
         int h = lines.length * lineH - Theme.u(2) + pad * 2;
 
@@ -51,7 +93,7 @@ public final class Tooltips {
         Theme.fill(g, x, y, x + w, y + h, Theme.TOOLTIP_BG);
         Theme.outline(g, x, y, w, h, Theme.TOOLTIP_BORDER);
         for (int i = 0; i < lines.length; i++) {
-            Theme.text(g, font, lines[i], x + pad, y + pad + i * lineH, Theme.TEXT);
+            drawLine(g, font, lines[i], x + pad, y + pad + i * lineH, lineH);
         }
     }
 }

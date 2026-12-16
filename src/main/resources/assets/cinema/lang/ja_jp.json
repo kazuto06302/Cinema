@@ -154,9 +154,9 @@
   "cinema.ui.right.movement.ready": "構える",
   "cinema.ui.right.movement.swing": "腕を振る",
   "cinema.ui.right.equipment": "装備",
-  "cinema.ui.right.equipment.click.none": "(左: 編集)",
-  "cinema.ui.right.equipment.click.held.item": "(左: 編集 / シフトクリック: 外す)",
-  "cinema.ui.right.equipment.click.equip.item": "(左: 編集 / 右: 装飾 / シフトクリック: 外す)",
+  "cinema.ui.right.equipment.click.none": "{lmb} 編集",
+  "cinema.ui.right.equipment.click.held.item": "{lmb} 編集  {rmb} 装飾  {shift}{lmb} 外す",
+  "cinema.ui.right.equipment.click.equip.item": "{lmb} 編集  {rmb} 装飾  {shift}{lmb} 外す",
 
   "cinema.ui.right.handmovements": "手の動作",
   "cinema.ui.right.handmovements.mainhand.motion": "メインハンドのモーション",
