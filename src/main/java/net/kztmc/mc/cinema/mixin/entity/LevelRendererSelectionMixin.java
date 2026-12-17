@@ -21,6 +21,7 @@ import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.npc.BlockProps;
 import net.kztmc.mc.cinema.npc.CameraNpc;
+import net.kztmc.mc.cinema.npc.ParticleNpc;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
 import net.kztmc.mc.cinema.ui.panel.Theme;
@@ -74,6 +75,7 @@ public abstract class LevelRendererSelectionMixin {
         try (var scope = ((LevelRenderer) (Object) this).collectPerFrameRenderThreadGizmos()) {
             PartAxes.emit();
             CameraNpc.emitGizmos();
+            ParticleNpc.emitGizmos();
         }
         UUID blockSelected = BlockProps.selectedBlock();   // 選んでいるのがブロックなら、その輪郭も出す
         if (selected.isEmpty() && blockSelected == null) return;

@@ -14,12 +14,25 @@ public final class NpcFaces {
     public static void paint(GuiGraphicsExtractor g, NpcData d, int x, int y, int size) {
         if (NpcData.CAMERA.equals(d.kind())) {
             paintCamera(g, x, y, size);
+        } else if (NpcData.PARTICLE.equals(d.kind())) {
+            paintParticle(g, x, y, size);
         } else if (NpcData.BLOCK.equals(d.kind())) {
             BlockProps.paintIcon(g, BlockProps.idOf(d), x, y, size);
         } else if (NpcData.PLAYER.equals(d.kind())) {
             MobIcons.paintPlayer(g, Minecraft.getInstance().font, d.skin().orElse(""), x, y, size);
         } else {
             MobIcons.paint(g, Minecraft.getInstance().font, d.entityType(), "", x, y, size);
+        }
+    }
+
+    // 散らばった、大小の点
+    private static void paintParticle(GuiGraphicsExtractor g, int x, int y, int size) {
+        int[][] dots = {{3, 4, 2}, {10, 2, 1}, {7, 7, 3}, {13, 9, 2}, {4, 12, 1}, {11, 13, 2}};   // x, y, 大きさ(16 のマス目)
+        for (int[] dot : dots) {
+            int s = Math.max(1, dot[2] * size / 16);
+            int px = x + dot[0] * size / 16;
+            int py = y + dot[1] * size / 16;
+            Theme.fill(g, px, py, px + s, py + s, Theme.TEXT);
         }
     }
 

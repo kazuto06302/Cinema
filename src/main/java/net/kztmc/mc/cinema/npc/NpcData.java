@@ -28,6 +28,7 @@ public record NpcData(
     public static final String MOB = "mob";
     public static final String BLOCK = "block";
     public static final String CAMERA = "camera";
+    public static final String PARTICLE = "particle";
 
     public static final Codec<NpcData> CODEC = RecordCodecBuilder.create(i -> i.group(
             UUIDUtil.CODEC.fieldOf("id").forGetter(NpcData::id),
@@ -116,6 +117,10 @@ public record NpcData(
 
     public NpcData withOption(String key, int value) {
         return withStyle(style.withOption(key, value));
+    }
+
+    public NpcData withEntityType(String type) {
+        return new NpcData(id, kind, type, skin, dimension, x, y, z, yRot, xRot, headYRot, bodyYRot, equipment, style);
     }
 
     public NpcData withCoords(double x, double y, double z) {

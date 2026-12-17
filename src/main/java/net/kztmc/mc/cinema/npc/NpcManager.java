@@ -59,6 +59,7 @@ public final class NpcManager {
             LIVE.clear();
             NpcFill.reset();
             BlockProps.reset();
+            ParticleNpc.reset();
             SceneFreeze.clearRegistry();
             liveLevel = null;
             selected = null;
@@ -69,6 +70,7 @@ public final class NpcManager {
             LIVE.clear();
             NpcFill.reset();
             BlockProps.reset();
+            ParticleNpc.reset();
             SceneFreeze.clearRegistry();
             DEFS.clear();
             NpcTexts.clear();
@@ -138,6 +140,7 @@ public final class NpcManager {
                 if (isLocked(old) && isLocked(data) && !old.equals(data)) return;
                 DEFS.set(i, data);
                 if (NpcData.BLOCK.equals(data.kind()) && liveLevel != null) BlockProps.sync(liveLevel, data);
+                if (ParticleNpc.is(data) && liveLevel != null) ParticleNpc.sync(liveLevel, data);
                 Entity e = LIVE.get(data.id());
                 if (e != null && !e.isRemoved()) applyState(e, data);
                 dirty = true;
@@ -200,6 +203,7 @@ public final class NpcManager {
             LIVE.clear();
             NpcFill.reset();
             BlockProps.reset();
+            ParticleNpc.reset();
             liveLevel = level;
             SceneFreeze.clearRegistry();
         }
@@ -212,6 +216,11 @@ public final class NpcManager {
                 continue;
             }
             if (CameraNpc.isCamera(def)) continue;   // 定点カメラは、エンティティを作らない
+            if (ParticleNpc.is(def)) {   // パーティクルも、エンティティにせず、パーティクルを置くだけ
+                if (def.dimension().equals(dim)) ParticleNpc.sync(level, def);
+                else ParticleNpc.remove(def.id());
+                continue;
+            }
             if (!def.dimension().equals(dim)) {
                 despawn(def.id());
                 continue;
@@ -260,6 +269,7 @@ public final class NpcManager {
 
     private static void despawn(UUID id) {
         BlockProps.remove(id);
+        ParticleNpc.remove(id);
         Entity e = LIVE.remove(id);
         if (e != null) SceneFreeze.unregister(e);
         if (e != null && liveLevel != null) {
@@ -294,7 +304,7 @@ public final class NpcManager {
     }
 
     private static Entity createEntity(ClientLevel level, NpcData def) {
-        if (NpcData.BLOCK.equals(def.kind()) || CameraNpc.isCamera(def)) return null;
+        if (NpcData.BLOCK.equals(def.kind()) || CameraNpc.isCamera(def) || ParticleNpc.is(def)) return null;
         if (NpcData.PLAYER.equals(def.kind())) {
             String name = def.skin().orElse("");
             GameProfile profile = new GameProfile(def.id(), name.isBlank() ? "NPC" : name);
@@ -461,6 +471,19 @@ public final class NpcManager {
                 mc.level.dimension().identifier().toString(), 0, 0, 0, 0f), p));
     }
 
+    /** パーティクルのNPCを、自分の少し前に足す(範囲の中心は、目の高さ) */
+    public static void spawnParticle() {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) return;
+        add(NpcData.create(NpcData.PARTICLE, ParticleNpc.DEFAULT_TYPE, null,
+                mc.level.dimension().identifier().toString(), p.getX(), p.getY() + 1.0, p.getZ(), 0f)
+                .withOption(ParticleNpc.COUNT, ParticleNpc.DEFAULT_COUNT)
+                .withOption(ParticleNpc.SIZE_X, ParticleNpc.DEFAULT_SIZE)
+                .withOption(ParticleNpc.SIZE_Y, ParticleNpc.DEFAULT_SIZE)
+                .withOption(ParticleNpc.SIZE_Z, ParticleNpc.DEFAULT_SIZE));
+    }
+
     public static void faceToPlayer(UUID id) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
@@ -548,6 +571,8 @@ public final class NpcManager {
         Entity e = LIVE.get(id);
         if (e != null) return e.getBoundingBox();
         NpcData d = get(id).orElse(null);
-        return d != null && CameraNpc.isCamera(d) ? CameraNpc.bounds(d) : BlockProps.bounds(id);
+        if (d != null && CameraNpc.isCamera(d)) return CameraNpc.bounds(d);
+        if (d != null && ParticleNpc.is(d)) return ParticleNpc.bounds(d);
+        return BlockProps.bounds(id);
     }
 }

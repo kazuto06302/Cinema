@@ -95,7 +95,7 @@ public final class RightPanel{
             PartSelection.select(null);
         }
         // ブロックとカメラには、パーツがない
-        boolean block = NpcData.BLOCK.equals(d.kind()) || NpcData.CAMERA.equals(d.kind());
+        boolean block = NpcData.BLOCK.equals(d.kind()) || NpcData.CAMERA.equals(d.kind()) || NpcData.PARTICLE.equals(d.kind());
         if (block) tab = RightTab.MAIN;
         PartGlow.setActive(tab == RightTab.POSE);
         PartGlow.setBodyActive(tab == RightTab.MAIN);
@@ -197,7 +197,7 @@ public final class RightPanel{
 
     // 左側のパーツのボタンから、パーツのタブを開く
     public void showPartsTab() {
-        if (NpcManager.get(id).map(n -> NpcData.BLOCK.equals(n.kind()) || NpcData.CAMERA.equals(n.kind())).orElse(false)) return;
+        if (NpcManager.get(id).map(n -> NpcData.BLOCK.equals(n.kind()) || NpcData.CAMERA.equals(n.kind()) || NpcData.PARTICLE.equals(n.kind())).orElse(false)) return;
         if (tab == RightTab.POSE) {
             CinemaState.leftRequest = CinemaState.LeftView.PARTS;   // タブは、そのまま。左のパネルだけ開く
             host.refresh();
@@ -274,6 +274,11 @@ public final class RightPanel{
             y = run("camera", yy -> sectionCamera(d, yy), y);
             return y;
         }
+        if (NpcData.PARTICLE.equals(d.kind())) {   // パーティクル: 位置と、種類・数・範囲
+            y = run("transform", yy -> sectionTransform(d, yy), y);
+            y = run("particle", yy -> sectionParticle(d, yy), y);
+            return y;
+        }
         if (NpcData.BLOCK.equals(d.kind())) {   // ブロック: 位置・回転・大きさと、アニメーションだけ
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("blockanim", yy -> sectionBlock(d, yy), y);
@@ -314,13 +319,14 @@ public final class RightPanel{
         y = numberRow(y, position, 0.05, 0.1, this::changePosition, null, null, locked);
         y += lay.gap();
 
-        // 回転
-        y = rotationRows(d, y);
+        // 回転(パーティクルには、向きがない)
+        boolean particle = NpcData.PARTICLE.equals(d.kind());
+        if (!particle) y = rotationRows(d, y);
 
         // サイズ(生き物だけ)
         Entity live = NpcManager.entityOf(id);
         boolean camera = NpcData.CAMERA.equals(d.kind());
-        boolean living = !camera && (live == null || live instanceof LivingEntity);
+        boolean living = !camera && !particle && (live == null || live instanceof LivingEntity);
         if (living && !EntityProfiles.of(d.entityType()).hasNoScale()) {
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.size"), "%", 10, 400, 5,
                     d.option(EntityFlags.SCALE, 100),
@@ -328,13 +334,13 @@ public final class RightPanel{
             y += sh + lay.gap();
         }
 
-        int bw = (w - lay.gap()) / 2;
+        int bw = particle ? w : (w - lay.gap()) / 2;
         add(new ModernButton(x, y, bw, lay.btnH(), Tr.get("cinema.ui.right.movetomyself"),
                 ModernButton.Style.DEFAULT, () -> {
             NpcManager.moveToPlayer(id);   // カメラは、自分の視点の位置と向きになる
             host.refresh();   // 位置欄の表示も、新しい値にする
         }).setDisabled(locked));
-        add(new ModernButton(x + bw + lay.gap(), y, w - bw - lay.gap(), lay.btnH(),
+        if (!particle) add(new ModernButton(x + bw + lay.gap(), y, w - bw - lay.gap(), lay.btnH(),
                 Tr.get("cinema.ui.right.facetome"), ModernButton.Style.DEFAULT, () -> {
             NpcManager.faceToPlayer(id);
             host.refresh();   // 向きの欄も、新しい値にする
@@ -378,6 +384,45 @@ public final class RightPanel{
             if (out != null) out[i] = field;
         }
         return y + labelH + lay.sliderH();
+    }
+
+    // ---- パーティクル(種類・数・範囲) ----
+    private int sectionParticle(NpcData d, int y) {
+        int sh = lay.sliderH();
+        label(Tr.get("cinema.ui.right.particle"), x, y, Theme.SECTION);
+        y += lay.th() + Theme.u(3);
+
+        List<String> types = net.kztmc.mc.cinema.npc.ParticleNpc.types();
+        List<String> names = new ArrayList<>();
+        for (String type : types) names.add(net.kztmc.mc.cinema.npc.ParticleNpc.shortName(type));
+        int current = Math.max(0, types.indexOf(d.entityType()));
+        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.particle.type"), names, current,
+                i -> edit(id, cur -> cur.withEntityType(types.get(i))), host::onDropdownOpen));
+        y += sh;
+
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.particle.count"), "", 1, net.kztmc.mc.cinema.npc.ParticleNpc.MAX_COUNT,
+                net.kztmc.mc.cinema.npc.ParticleNpc.count(d),
+                v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.COUNT, (int) v)))
+                .setDefault(net.kztmc.mc.cinema.npc.ParticleNpc.DEFAULT_COUNT));
+        y += sh + lay.gap();
+
+        note(Tr.get("cinema.ui.particle.range"), x, y);
+        y += lay.th() + Theme.u(2);
+        String[] keys = {net.kztmc.mc.cinema.npc.ParticleNpc.SIZE_X, net.kztmc.mc.cinema.npc.ParticleNpc.SIZE_Y,
+                net.kztmc.mc.cinema.npc.ParticleNpc.SIZE_Z};
+        double[] size = new double[3];
+        for (int i = 0; i < 3; i++) size[i] = net.kztmc.mc.cinema.npc.ParticleNpc.size(d, keys[i]);
+        y = numberRow(y, size, 0.1, 0.5, (axis, v) -> edit(id, cur -> cur.withOption(keys[axis],
+                (int) Math.clamp(Math.round(v * 10), 1, net.kztmc.mc.cinema.npc.ParticleNpc.MAX_SIZE))),
+                null, new double[] {net.kztmc.mc.cinema.npc.ParticleNpc.DEFAULT_SIZE / 10.0,
+                        net.kztmc.mc.cinema.npc.ParticleNpc.DEFAULT_SIZE / 10.0,
+                        net.kztmc.mc.cinema.npc.ParticleNpc.DEFAULT_SIZE / 10.0}, false);
+        y += lay.gap();
+
+        add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.particle.reroll"), ModernButton.Style.DEFAULT,
+                () -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.SEED,
+                        java.util.concurrent.ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)))));
+        return y + lay.btnH() + lay.gap();
     }
 
     // ---- カメラ(画角と、プレビュー) ----

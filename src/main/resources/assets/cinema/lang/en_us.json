@@ -299,6 +299,12 @@
   "cinema.ui.camera.resolution": "Resolution (long side)",
   "cinema.ui.right.camera": "Camera",
   "cinema.ui.npc.camera": "Camera",
+  "cinema.ui.npc.particle": "Particle",
+  "cinema.ui.right.particle": "Particle",
+  "cinema.ui.particle.type": "Type",
+  "cinema.ui.particle.count": "Count",
+  "cinema.ui.particle.range": "Range (blocks)",
+  "cinema.ui.particle.reroll": "Reshuffle",
   "cinema.block.open": "Open (%%)",
   "cinema.block.swing": "Swing (ticks)",
 

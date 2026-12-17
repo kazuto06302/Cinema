@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.mixin.world;
 
+import net.kztmc.mc.cinema.npc.ParticleNpc;
 import net.kztmc.mc.cinema.ui.panel.world.TextureAnimations;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
@@ -24,7 +25,7 @@ public abstract class ParticleEngineFreezeMixin {
     /** 止めている間に出たパーティクルが、出た場所に溜まっていくのを防ぐ */
     @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$blockNew(Particle particle, CallbackInfo ci) {
-        if (BLOCK_NEW && TextureAnimations.isFixed()) ci.cancel();
+        if (BLOCK_NEW && TextureAnimations.isFixed() && !ParticleNpc.spawning()) ci.cancel();
     }
 
     /** 描画の補間値(1tick の中の位置)を固定する。これが無いと、止めた1tickの中で行き来して、揺れて見える */

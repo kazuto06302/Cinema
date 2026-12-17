@@ -1,0 +1,18 @@
+package net.kztmc.mc.cinema.mixin.world;
+
+import net.kztmc.mc.cinema.npc.ParticleNpc;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleGroup;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** パーティクルのNPCが置いたパーティクルは、tick しない(動かず、寿命も進まず、消えない) */
+@Mixin(ParticleGroup.class)
+public abstract class ParticleGroupFreezeMixin {
+    @Inject(method = "tickParticle", at = @At("HEAD"), cancellable = true, require = 0)
+    private void cinema$keepStill(Particle particle, CallbackInfo ci) {
+        if (ParticleNpc.isFrozen(particle)) ci.cancel();
+    }
+}
