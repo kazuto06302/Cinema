@@ -17,6 +17,7 @@
     "entity.ItemInHandEditMixin",
     "entity.LevelRendererSelectionMixin",
     "entity.ModelPartEditMixin",
+    "entity.ProjectileNearRenderMixin",
     "entity.MultiPlayerGameModeMixin",
     "ui.GameRendererAccessor",
     "ui.GuiBlitInvoker",
