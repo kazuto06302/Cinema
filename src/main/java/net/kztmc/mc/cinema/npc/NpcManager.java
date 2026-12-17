@@ -412,6 +412,46 @@ public final class NpcManager {
         });
     }
 
+    /** グループを、中のNPC・入れ子のグループごと複製する(位置は、そのまま。名前は「元の名前_copied」)。新しいグループを返す。元の、すぐ後ろに並ぶ */
+    public static NpcGroups.Group duplicateGroup(UUID groupId) {
+        NpcGroups.Group g = duplicateGroupInner(groupId);
+        if (g == null) return null;
+        NpcGroups.Group parent = NpcGroups.parentOf(groupId);
+        NpcGroups.setParent(g.id(), parent == null ? null : parent.id());
+        NpcGroups.move(g.id(), groupId, false);
+        return g;
+    }
+
+    private static NpcGroups.Group duplicateGroupInner(UUID groupId) {
+        NpcGroups.Group src = NpcGroups.find(groupId);
+        if (src == null) return null;
+        List<NpcData> members = new java.util.ArrayList<>();
+        java.util.Map<UUID, UUID> idMap = new java.util.HashMap<>();
+        for (NpcData d : DEFS) {
+            NpcGroups.Group mg = NpcGroups.groupOf(d.id());
+            if (mg != null && mg.id().equals(groupId)) {
+                members.add(d);
+                idMap.put(d.id(), UUID.randomUUID());
+            }
+        }
+        NpcGroups.Group g = NpcGroups.importJson(NpcGroups.toJson(groupId), idMap);
+        if (g == null) return null;
+        NpcGroups.rename(g.id(), src.displayName() + "_copied");
+        for (NpcData d : members) {
+            UUID newId = idMap.get(d.id());
+            NpcData copy = d.withId(newId).withOption(LOCK, 0);   // 位置は、元と同じ(重ねる)
+            NpcTexts.copy(d.id(), newId);
+            add(copy);
+            NpcGroups.assign(newId, g.id());
+        }
+        for (NpcGroups.Group child : NpcGroups.childrenOf(groupId)) {
+            NpcGroups.Group sub = duplicateGroupInner(child.id());
+            if (sub != null) NpcGroups.setParent(sub.id(), g.id());
+        }
+        NpcGroups.select(g.id());
+        return g;
+    }
+
     /** コピーしたNPCを、指定の場所へ貼る(向きは、元のまま。ロックは外す。グループには入れない) */
     public static void paste(NpcData src, UUID srcId, String dimension, double x, double y, double z) {
         UUID newId = UUID.randomUUID();

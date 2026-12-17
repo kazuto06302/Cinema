@@ -139,6 +139,18 @@ public final class NpcGroups {
         return false;
     }
 
+    /** 外側(親・祖先)に、モードが NORMAL 以外(Fill・Ride)のグループがあるか。あれば、このグループのモードは、無視される */
+    public static boolean isIgnored(UUID group) {
+        UUID cur = PARENT_OF.get(group);
+        int guard = 0;
+        while (cur != null && guard++ < 16) {
+            Group p = find(cur);
+            if (p != null && p.mode != Mode.NORMAL) return true;
+            cur = PARENT_OF.get(cur);
+        }
+        return false;
+    }
+
     private static int height(UUID group) {
         int h = 0;
         for (Group c : childrenOf(group)) h = Math.max(h, 1 + height(c.id));

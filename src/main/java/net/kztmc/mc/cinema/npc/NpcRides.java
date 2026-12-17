@@ -41,7 +41,7 @@ public final class NpcRides {
             Map<Entity, Entity> want = new IdentityHashMap<>();   // 乗る側 → 乗られる側
             List<List<Entity>> chains = new ArrayList<>();
             for (NpcGroups.Group group : NpcGroups.groups()) {
-                if (group.mode() != NpcGroups.Mode.RIDE || NpcGroups.parentOf(group.id()) != null) continue;   // 入れ子のグループは、無視
+                if (group.mode() != NpcGroups.Mode.RIDE || NpcGroups.isIgnored(group.id())) continue;   // Fill・Ride のグループの中のグループは、無視(Normal の中なら、そのまま)
                 List<Entity> chain = new ArrayList<>();
                 for (NpcData d : NpcManager.defs()) {
                     NpcGroups.Group g = NpcGroups.groupOf(d.id());
@@ -135,7 +135,7 @@ public final class NpcRides {
     /** このNPCは、Ride のグループの乗り手(いちばん下の土台ではない)か */
     public static boolean isRider(UUID npc) {
         NpcGroups.Group group = NpcGroups.groupOf(npc);
-        if (group == null || group.mode() != NpcGroups.Mode.RIDE || NpcGroups.parentOf(group.id()) != null || CameraNpc.isCamera(npc)) return false;
+        if (group == null || group.mode() != NpcGroups.Mode.RIDE || NpcGroups.isIgnored(group.id()) || CameraNpc.isCamera(npc)) return false;
         UUID base = null;
         int count = 0;
         for (NpcData d : NpcManager.defs()) {

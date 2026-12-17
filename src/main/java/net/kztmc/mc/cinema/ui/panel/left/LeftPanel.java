@@ -446,6 +446,14 @@ public final class LeftPanel {
                 expandTemporarily();
                 host.refresh();
             }, false));
+            entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.duplication"), () -> {   // 中のNPC・入れ子のグループごと
+                NpcGroups.Group copy = NpcManager.duplicateGroup(groupId);
+                if (copy != null) {
+                    revealGroup = copy.id();
+                    expandTemporarily();
+                }
+                host.refresh();
+            }, false));
             if (NpcGroups.depthOf(groupId) < NpcGroups.MAX_DEPTH) {   // 入れ子のグループ(深さの上限まで)
                 entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.newsubgroup"), () -> {
                     NpcGroups.Group sub = NpcGroups.add(NpcGroups.nextDefaultName());
