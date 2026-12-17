@@ -143,6 +143,7 @@
   "cinama.ui.left.addtogroup": "グループに追加",
   "cinema.ui.left.removefromgroup": "グループから出す",
   "cinema.ui.left.removegroup": "グループを削除(中のNPCも消えます)",
+  "cinema.ui.left.newsubgroup": "サブグループを追加",
   "cinema.ui.left.newgroup": "+ 新しいグループ",
 
   "cinema.ui.right.basic": "基本",

@@ -29,10 +29,21 @@ import net.minecraft.util.Mth;
 public class NpcTreeList extends AbstractWidget implements Draggable {
     public sealed interface Row permits GroupRow, NpcRow {}
 
-    public record GroupRow(NpcGroups.Group group, int count) implements Row {}
+    /** depth: 入れ子の深さ(いちばん外 = 0) */
+    public record GroupRow(NpcGroups.Group group, int count, int depth) implements Row {
+        public GroupRow(NpcGroups.Group group, int count) {
+            this(group, count, 0);
+        }
+    }
 
     /** member が true なら、グループの中(字下げして出す) */
-    public record NpcRow(NpcData data, boolean member) implements Row {}
+    public record NpcRow(NpcData data, boolean member, int depth) implements Row {
+        public NpcRow(NpcData data, boolean member) {
+            this(data, member, member ? 1 : 0);
+        }
+    }
+
+    private static final int INDENT = 12;   // 入れ子1段ぶんの字下げ(u)
 
     /** この距離(ドット)以内なら、ドラッグではなくクリックとして扱う */
     private static final double CLICK_SLOP = 6.0;
@@ -133,9 +144,9 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     }
 
     /** NPCの名前の左端のx(drawNpc と同じ式。名前の入力欄を重ねる位置) */
-    public int npcNameX(boolean member) {
+    public int npcNameX(int depth) {
         int size = rowH() - Theme.u(4);
-        return getX() + Theme.u(8) + (member ? Theme.u(12) : 0) + size + Theme.u(3);
+        return getX() + Theme.u(8) + depth * Theme.u(INDENT) + size + Theme.u(3);
     }
 
     /** y の位置の行。なければ null */
@@ -249,11 +260,14 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         }
 
         int s = Math.max(3, Theme.u(3));
+        int off = gr.depth() * Theme.u(INDENT);
         if (compact) {   // 左に ▼▶(押すと開閉)、その右にアイコン
-            triangle(g, x + Theme.u(6), ry + rowH / 2, s, gr.group().isOpen(), Theme.SECTION);
+            off = gr.depth() * Theme.u(3);
+            if (gr.depth() > 0) Theme.fill(g, x + Theme.u(3), ry, x + Theme.u(3) + 1, ry + rowH, Theme.SECTION_LINE);
+            triangle(g, x + Theme.u(6) + off, ry + rowH / 2, s, gr.group().isOpen(), Theme.SECTION);
             int zone = Theme.u(11);
             int size = Math.min(rowH - Theme.u(6), w - zone - Theme.u(3));
-            int gix = x + zone + (w - zone - size) / 2;
+            int gix = x + zone + (w - zone - size) / 2 + off;
             int giy = ry + (rowH - size) / 2;
             GroupIcon.paint(g, gix, giy, size, sel ? 0xFFFFFFFF : Theme.SECTION, gr.group().isOpen() || drop);
             // 人数: アイコンの右上
@@ -265,10 +279,11 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             Theme.text(g, font, n, nx, ny, sel ? 0xFFFFFFFF : Theme.TEXT);
             return;
         }
-        triangle(g, x + padL + s, ry + rowH / 2, s, gr.group().isOpen(), Theme.SECTION);
+        drawGuides(g, ry, gr.depth(), padL);
+        triangle(g, x + padL + s + off, ry + rowH / 2, s, gr.group().isOpen(), Theme.SECTION);
 
         // アイコン。入れられる状態(ドラッグ中に、この行の上)のときは、開いた形にする
-        int ix = x + padL + s * 2 + Theme.u(4);
+        int ix = x + padL + s * 2 + Theme.u(4) + off;
         int iconSize = rowH - Theme.u(4);
         GroupIcon.paint(g, ix, ry + (rowH - iconSize) / 2, iconSize, sel ? 0xFFFFFFFF : Theme.SECTION,
                 gr.group().isOpen() || drop);
@@ -287,15 +302,23 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         }
     }
 
-    private static final int GROUP_TINT = 0x384A7BE0;      // 青
-    private static final int CAMERA_TINT = 0x38E6B800;     // 黄色
-    private static final int PARTICLE_TINT = 0x384CAF50;   // 緑
+    private static final int GROUP_TINT = 0x244A7BE0;      // 青
+    private static final int CAMERA_TINT = 0x24E6B800;     // 黄色
+    private static final int PARTICLE_TINT = 0x244CAF50;   // 緑
 
     /** 種類ごとの背景色。ふつうのNPCは 0(なし) */
     private static int kindTint(NpcData d) {
         if (NpcData.CAMERA.equals(d.kind())) return CAMERA_TINT;
         if (NpcData.PARTICLE.equals(d.kind())) return PARTICLE_TINT;
         return 0;
+    }
+
+    /** 入れ子の線(1段ごとに、左に1本) */
+    private void drawGuides(GuiGraphicsExtractor g, int ry, int depth, int padL) {
+        for (int k = 1; k <= depth; k++) {
+            int gx = getX() + padL + Theme.u(3) + (k - 1) * Theme.u(INDENT);
+            Theme.fill(g, gx, ry, gx + 1, ry + rowH(), Theme.SECTION_LINE);
+        }
     }
 
     private void drawNpc(GuiGraphicsExtractor g, Font font, NpcRow nr, int ry, int padL, int textRight,
@@ -314,16 +337,13 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
 
         if (compact) {   // アイコンを、大きく一つだけ(グループの中は、左に線を引いて、少し右へ)
             int size = Math.min(rowH - Theme.u(6), w - Theme.u(6));
-            int shift = nr.member() ? Theme.u(2) : 0;
+            int shift = nr.depth() * Theme.u(3);
             if (nr.member()) Theme.fill(g, x + Theme.u(3), ry, x + Theme.u(3) + 1, ry + rowH, Theme.SECTION_LINE);
             NpcFaces.paint(g, d, x + (w - size) / 2 + shift, ry + (rowH - size) / 2, size);
             return;
         }
-        int indent = nr.member() ? Theme.u(12) : 0;
-        if (nr.member()) {   // グループの中: 左に、つながりの線
-            int gx = x + padL + Theme.u(3);
-            Theme.fill(g, gx, ry, gx + 1, ry + rowH, Theme.SECTION_LINE);
-        }
+        int indent = nr.depth() * Theme.u(INDENT);
+        drawGuides(g, ry, nr.depth(), padL);   // グループの中: 左に、つながりの線
 
         int size = rowH - Theme.u(4);
         int textX = x + padL + indent;
@@ -368,7 +388,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
                     // グループは、グループの並びの、いちばん後ろ(グループに入っていないNPCの上)
                     int last = -1;
                     for (int i = 0; i < rows.size(); i++) {
-                        if (rows.get(i) instanceof GroupRow) last = blockEnd(i);
+                        if (rows.get(i) instanceof GroupRow gr0 && gr0.depth() == 0) last = blockEnd(i);
                     }
                     lineIndex = last + 1;
                 } else {
@@ -416,10 +436,14 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
 
     /** グループの行から、その中のNPCの行まで(開いているときだけ並んでいる)の、最後の番号 */
     private int blockEnd(int index) {
-        if (!(rows.get(index) instanceof GroupRow)) return index;
+        if (!(rows.get(index) instanceof GroupRow top)) return index;
         int i = index;
-        while (i + 1 < rows.size() && rows.get(i + 1) instanceof NpcRow nr && nr.member()) i++;
+        while (i + 1 < rows.size() && depthOfRow(rows.get(i + 1)) > top.depth()) i++;   // 中のNPC・入れ子のグループ
         return i;
+    }
+
+    private static int depthOfRow(Row row) {
+        return row instanceof GroupRow gr ? gr.depth() : ((NpcRow) row).depth();
     }
 
     private GroupRow groupRowOf(NpcRow npc) {
@@ -452,7 +476,15 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             if (over instanceof GroupRow gr) target = gr;
             else if (over instanceof NpcRow nr && nr.member()) target = groupRowOf(nr);   // 中のNPCの上: そのグループの後ろ
             if (target == null) return new Drop(DropKind.END, null);
-            if (target.group().id().equals(dg.group().id())) return null;
+            UUID did = dg.group().id();
+            UUID tid = target.group().id();
+            if (tid.equals(did) || NpcGroups.isDescendant(tid, did)) return null;   // 自分・自分の中には、動かせない
+            double frac = (my - rowTop) / rowH();
+            if (over instanceof GroupRow && frac >= 0.25 && frac <= 0.75 && NpcGroups.canNest(did, tid)) {
+                return new Drop(DropKind.INTO_GROUP, target);   // 行の真ん中: グループの中へ(入れ子)
+            }
+            NpcGroups.Group parent = NpcGroups.parentOf(tid);
+            if (!NpcGroups.canNest(did, parent == null ? null : parent.id())) return null;
             boolean before = over instanceof GroupRow && upper;
             return new Drop(before ? DropKind.BEFORE : DropKind.AFTER, target);
         }
@@ -460,10 +492,10 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     }
 
     /** ▼(▶)を押したと見なす、右端のx。描画の矢印と同じ位置から計算する */
-    private int arrowZoneRight() {
-        if (compact) return getX() + Theme.u(11);
+    private int arrowZoneRight(int depth) {
+        if (compact) return getX() + Theme.u(11) + depth * Theme.u(3);
         int s = Math.max(3, Theme.u(3));
-        return getX() + Theme.u(8) + s * 2 + Theme.u(4);
+        return getX() + Theme.u(8) + s * 2 + Theme.u(4) + depth * Theme.u(INDENT);
     }
 
     @Override
@@ -507,7 +539,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             onSelectNpc.accept(nr.data());
         } else if (row instanceof GroupRow gr) {
             UiSounds.click();
-            if (pressX < arrowZoneRight()) onToggleGroup.accept(gr.group());   // ▼ を押したときだけ、開閉する
+            if (pressX < arrowZoneRight(gr.depth())) onToggleGroup.accept(gr.group());   // ▼ を押したときだけ、開閉する
             else onSelectGroup.accept(gr.group());                              // それ以外は、グループを選ぶ
         }
     }
@@ -523,8 +555,8 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     protected void updateWidgetNarration(NarrationElementOutput output) {}
 
     /** グループの名前の左端のx(描画と同じ式。名前の入力欄を重ねる位置) */
-    public int groupNameX() {
+    public int groupNameX(int depth) {
         int s = Math.max(3, Theme.u(3));
-        return getX() + Theme.u(8) + s * 2 + Theme.u(4) + (rowH() - Theme.u(4)) + Theme.u(3);
+        return getX() + Theme.u(8) + depth * Theme.u(INDENT) + s * 2 + Theme.u(4) + (rowH() - Theme.u(4)) + Theme.u(3);
     }
 }

@@ -63,11 +63,15 @@ public final class NpcGroups {
     private static class FileData {
         List<GroupData> groups = new ArrayList<>();
         Map<String, String> members = new HashMap<>();   // NPCのID -> グループのID
+        Map<String, String> parents = new HashMap<>();   // 入れ子のグループのID -> 親のグループのID
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final List<Group> GROUPS = new ArrayList<>();
     private static final Map<UUID, UUID> MEMBER_OF = new HashMap<>();
+    private static final Map<UUID, UUID> PARENT_OF = new HashMap<>();   // グループ → 親のグループ(入れ子)
+
+    public static final int MAX_DEPTH = 1;
 
     // ---- 読み取り ----
 
@@ -86,6 +90,76 @@ public final class NpcGroups {
     public static Group groupOf(UUID npc) {
         UUID group = MEMBER_OF.get(npc);
         return group == null ? null : find(group);
+    }
+
+    /** 親のグループ。入れ子でなければ null */
+    public static Group parentOf(UUID group) {
+        UUID p = PARENT_OF.get(group);
+        return p == null ? null : find(p);
+    }
+
+    /** 入れ子の深さ(いちばん外 = 0) */
+    public static int depthOf(UUID group) {
+        int d = 0;
+        UUID cur = PARENT_OF.get(group);
+        while (cur != null && d < 16) {
+            d++;
+            cur = PARENT_OF.get(cur);
+        }
+        return d;
+    }
+
+    /** 直下の子グループ(並びは、グループの並び) */
+    public static List<Group> childrenOf(UUID parent) {
+        List<Group> out = new ArrayList<>();
+        for (Group g : GROUPS) {
+            if (parent.equals(PARENT_OF.get(g.id))) out.add(g);
+        }
+        return out;
+    }
+
+    /** 子・孫すべて(浅い順) */
+    public static List<Group> descendantsOf(UUID parent) {
+        List<Group> out = new ArrayList<>();
+        for (Group c : childrenOf(parent)) {
+            out.add(c);
+            out.addAll(descendantsOf(c.id));
+        }
+        return out;
+    }
+
+    /** group は、ancestor の子孫か */
+    public static boolean isDescendant(UUID group, UUID ancestor) {
+        UUID cur = PARENT_OF.get(group);
+        int guard = 0;
+        while (cur != null && guard++ < 16) {
+            if (cur.equals(ancestor)) return true;
+            cur = PARENT_OF.get(cur);
+        }
+        return false;
+    }
+
+    private static int height(UUID group) {
+        int h = 0;
+        for (Group c : childrenOf(group)) h = Math.max(h, 1 + height(c.id));
+        return h;
+    }
+
+    /** child を parent の中へ入れられるか(null は、いちばん外へ出す = 常に可)。深さの上限・自分や子孫の中への入れ子は不可 */
+    public static boolean canNest(UUID child, UUID parent) {
+        if (find(child) == null) return false;
+        if (parent == null) return true;
+        if (find(parent) == null || child.equals(parent) || isDescendant(parent, child)) return false;
+        return depthOf(parent) + 1 + height(child) <= MAX_DEPTH;
+    }
+
+    /** child を、parent の子にする(null で、いちばん外へ)。できなければ false */
+    public static boolean setParent(UUID child, UUID parent) {
+        if (!canNest(child, parent)) return false;
+        if (parent == null) PARENT_OF.remove(child);
+        else PARENT_OF.put(child, parent);
+        NpcManager.markDirty();
+        return true;
     }
 
     public static String nextDefaultName() {
@@ -117,6 +191,12 @@ public final class NpcGroups {
 
     /** グループを消す。入っていたNPCは、消さずに、グループの外へ出る */
     public static void remove(UUID id) {
+        UUID grand = PARENT_OF.get(id);
+        for (Map.Entry<UUID, UUID> en : PARENT_OF.entrySet()) {   // 子グループは、ひとつ外へ出る
+            if (id.equals(en.getValue())) en.setValue(grand);
+        }
+        PARENT_OF.values().removeIf(java.util.Objects::isNull);
+        PARENT_OF.remove(id);
         GROUPS.removeIf(g -> g.id.equals(id));
         MEMBER_OF.values().removeIf(id::equals);
         if (id.equals(selectedGroup)) selectedGroup = null;
@@ -145,6 +225,7 @@ public final class NpcGroups {
     public static void clear() {
         GROUPS.clear();
         MEMBER_OF.clear();
+        PARENT_OF.clear();
         selectedGroup = null;
     }
 
@@ -168,6 +249,17 @@ public final class NpcGroups {
                 } catch (IllegalArgumentException ignored) {
                     // 壊れたIDは、飛ばす
                 }
+            }
+            if (data.parents != null) {
+                data.parents.forEach((child, parent) -> {
+                    try {
+                        UUID c = UUID.fromString(child);
+                        UUID p = UUID.fromString(parent);
+                        if (find(c) != null && find(p) != null && !c.equals(p)) PARENT_OF.put(c, p);
+                    } catch (IllegalArgumentException ignored) {
+                        // 壊れたIDは、飛ばす
+                    }
+                });
             }
             data.members.forEach((npc, group) -> {
                 try {
@@ -291,6 +383,7 @@ public final class NpcGroups {
                 data.groups.add(toData(g));
             }
             MEMBER_OF.forEach((npc, group) -> data.members.put(npc.toString(), group.toString()));
+            PARENT_OF.forEach((child, parent) -> data.parents.put(child.toString(), parent.toString()));
             try (Writer writer = Files.newBufferedWriter(path)) {
                 GSON.toJson(data, writer);
             }

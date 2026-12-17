@@ -134,7 +134,7 @@ public final class NpcFill {
         REMOVED.clear();
 
         for (NpcGroups.Group g : NpcGroups.groups()) {
-            if (g.mode() != NpcGroups.Mode.FILL) continue;
+            if (g.mode() != NpcGroups.Mode.FILL || NpcGroups.parentOf(g.id()) != null) continue;   // 入れ子のグループは、無視
             List<NpcData> members = membersOf(g.id());
             if (members.isEmpty()) continue;
             NpcData base = members.getLast();   // 一覧のいちばん後ろ(下)が基準

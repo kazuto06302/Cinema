@@ -204,7 +204,7 @@ public final class LeftPanel {
             } else {
                 UUID groupId = group.id();
                 npcTree.setEditingGroup(groupId);
-                int fx = npcTree.groupNameX();   // アイコンのあと(矢印とアイコンの分を、一覧と揃える)
+                int fx = npcTree.groupNameX(NpcGroups.depthOf(groupId));   // アイコンのあと(矢印とアイコンの分を、一覧と揃える)
                 ModernTextField box = new ModernTextField(fx, r[1], r[0] + r[2] - fx, r[3]);
                 box.setMaxLength(32);
                 box.setValue(group.name());
@@ -231,7 +231,8 @@ public final class LeftPanel {
         }
         UUID id = cam.id();
         npcTree.setEditingNpc(id);
-        int fx = npcTree.npcNameX(NpcGroups.groupOf(id) != null);
+        NpcGroups.Group og = NpcGroups.groupOf(id);
+        int fx = npcTree.npcNameX(og == null ? 0 : NpcGroups.depthOf(og.id()) + 1);
         ModernTextField box = new ModernTextField(fx, r[1], r[0] + r[2] - fx, r[3]);
         box.setMaxLength(32);
         box.setHint(Tr.get("cinema.ui.npc.camera"));
@@ -245,19 +246,32 @@ public final class LeftPanel {
         host.focus(box);
     }
 
+    /** グループの行と、中の行(入れ子のグループ → NPC。開いているときだけ) */
+    private static void addGroupRows(List<NpcTreeList.Row> rows, NpcGroups.Group group, List<NpcData> all, int depth) {
+        int total = 0;
+        List<NpcData> direct = new ArrayList<>();
+        for (NpcData d : all) {
+            NpcGroups.Group g = NpcGroups.groupOf(d.id());
+            if (g == null) continue;
+            if (g.id().equals(group.id())) {
+                direct.add(d);
+                total++;
+            } else if (NpcGroups.isDescendant(g.id(), group.id())) {
+                total++;
+            }
+        }
+        rows.add(new NpcTreeList.GroupRow(group, total, depth));
+        if (!group.isOpen()) return;
+        for (NpcGroups.Group child : NpcGroups.childrenOf(group.id())) addGroupRows(rows, child, all, depth + 1);
+        for (NpcData d : direct) rows.add(new NpcTreeList.NpcRow(d, true, depth + 1));
+    }
+
     /** 一覧の行: グループ(作った順)と、その中のNPC(開いているときだけ)→ グループに入っていないカメラ → グループに入っていないNPC */
     private static List<NpcTreeList.Row> treeRows() {
         List<NpcData> all = NpcManager.defs();
         List<NpcTreeList.Row> rows = new ArrayList<>();
         for (NpcGroups.Group group : NpcGroups.groups()) {
-            List<NpcData> members = all.stream().filter(d -> {
-                NpcGroups.Group g = NpcGroups.groupOf(d.id());
-                return g != null && g.id().equals(group.id());
-            }).toList();
-            rows.add(new NpcTreeList.GroupRow(group, members.size()));
-            if (group.isOpen()) {
-                for (NpcData d : members) rows.add(new NpcTreeList.NpcRow(d, true));
-            }
+            if (NpcGroups.parentOf(group.id()) == null) addGroupRows(rows, group, all, 0);
         }
         for (NpcData d : all) {   // カメラは、グループの下・NPCの上に、決まった位置で並べる
             if (NpcData.CAMERA.equals(d.kind()) && NpcGroups.groupOf(d.id()) == null) rows.add(new NpcTreeList.NpcRow(d, false));
@@ -432,6 +446,23 @@ public final class LeftPanel {
                 expandTemporarily();
                 host.refresh();
             }, false));
+            if (NpcGroups.depthOf(groupId) < NpcGroups.MAX_DEPTH) {   // 入れ子のグループ(深さの上限まで)
+                entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.newsubgroup"), () -> {
+                    NpcGroups.Group sub = NpcGroups.add(NpcGroups.nextDefaultName());
+                    NpcGroups.setParent(sub.id(), groupId);
+                    NpcGroups.setOpen(groupId, true);
+                    renamingGroup = sub.id();
+                    revealGroup = sub.id();
+                    expandTemporarily();
+                    host.refresh();
+                }, false));
+            }
+            if (NpcGroups.parentOf(groupId) != null) {
+                entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.removefromgroup"), () -> {
+                    NpcGroups.setParent(groupId, null);
+                    host.refresh();
+                }, false));
+            }
             entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.removegroup"), () -> {
                 renamingGroup = null;
                 host.confirmDeleteGroup(groupId);   // 中のNPCも消えるので、確認を出す
@@ -596,8 +627,23 @@ public final class LeftPanel {
                 }
             }
         } else if (dragged instanceof NpcTreeList.GroupRow gr) {
+            UUID did = gr.group().id();
             UUID targetId = target == null ? null : ((NpcTreeList.GroupRow) target).group().id();
-            NpcGroups.move(gr.group().id(), targetId, drop.kind() == NpcTreeList.DropKind.BEFORE);
+            switch (drop.kind()) {
+                case INTO_GROUP -> {   // 入れ子にする
+                    if (NpcGroups.setParent(did, targetId)) NpcGroups.setOpen(targetId, true);
+                }
+                case BEFORE, AFTER -> {   // 相手と同じ階層で、前・後ろへ
+                    NpcGroups.Group parent = NpcGroups.parentOf(targetId);
+                    if (NpcGroups.setParent(did, parent == null ? null : parent.id())) {
+                        NpcGroups.move(did, targetId, drop.kind() == NpcTreeList.DropKind.BEFORE);
+                    }
+                }
+                case END -> {
+                    NpcGroups.setParent(did, null);
+                    NpcGroups.move(did, null, false);
+                }
+            }
         }
         host.refresh();
     }

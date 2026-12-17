@@ -163,10 +163,15 @@ public final class NpcManager {
 
     /** グループを消す。中のNPCも、すべて消す(ロック中でも) */
     public static void removeGroup(UUID groupId) {
+        List<NpcGroups.Group> subs = NpcGroups.descendantsOf(groupId);   // 入れ子のグループ(と、その中のNPC)も、いっしょに消す
+        java.util.Set<UUID> ids = new java.util.HashSet<>();
+        ids.add(groupId);
+        for (NpcGroups.Group s : subs) ids.add(s.id());
         for (NpcData d : List.copyOf(DEFS)) {
             NpcGroups.Group g = NpcGroups.groupOf(d.id());
-            if (g != null && g.id().equals(groupId)) forceRemove(d.id());
+            if (g != null && ids.contains(g.id())) forceRemove(d.id());
         }
+        for (int i = subs.size() - 1; i >= 0; i--) NpcGroups.remove(subs.get(i).id());
         NpcGroups.remove(groupId);
     }
 

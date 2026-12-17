@@ -143,6 +143,7 @@
   "cinama.ui.left.addtogroup": "Add to group",
   "cinema.ui.left.removefromgroup": "Remove from the group",
   "cinema.ui.left.removegroup": "Delete group (NPCs inside are deleted too)",
+  "cinema.ui.left.newsubgroup": "Add subgroup",
   "cinema.ui.left.newgroup": "+ New group",
 
   "cinema.ui.right.basic": "Basic",
