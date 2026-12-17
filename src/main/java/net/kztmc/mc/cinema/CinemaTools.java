@@ -17,11 +17,15 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.panel.confirm.ToolConfirmScreen;
 import net.minecraft.client.Minecraft;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
@@ -36,7 +40,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Cinema の道具(シングルプレイだけ。ワンドと同じ)。NPCは、ワンドと同じ選び方(視線上・リーチ内)で選ぶ。
- *   向きの道具   NPCを右クリック → そのNPCを選んで、自分の向きに合わせて(自分の方を向くように)、なめらかに回転し続ける。
+ *   向きの道具   NPCを右クリック → そのNPCを選んで、自分の方を向き続ける(なめらかに回る)。
  *                もう一度右クリック(どこでも) → 終わる。シフト+右クリック → 自分の位置の方を、すぐ向かせる
  *   削除の道具   NPCを右クリック → 確認ダイアログのあとで消す。シフト+右クリックは、確認なしで消す(ロック中は消えない)
  *   コピーの道具 NPCを右クリック → コピー / 地面を右クリック → 貼り付け / シフト+右クリック → コピーを空にする
@@ -54,16 +58,41 @@ public final class CinemaTools {
     private static NpcData copied;
     private static UUID copiedFrom;
 
-    private static Item register(String name) {
+    private static Item register(String name, int loreLines) {
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(Cinema.MOD_ID, name));
         return Registry.register(BuiltInRegistries.ITEM, key,
-                new Item(new Item.Properties().setId(key).stacksTo(1).overrideDescription("cinema.item." + name)));
+                new Item(new Item.Properties().setId(key).stacksTo(1).overrideDescription("cinema.item." + name)
+                        .component(DataComponents.LORE, lore("cinema.item." + name + ".lore", loreLines))));
+    }
+
+    /** クリックの画像(font/click.json の文字)。説明の中では、%1$s = 左クリック / %2$s = 右クリック / %3$s = シフト */
+    private static Component clickIcon(char glyph) {
+        return Component.literal(String.valueOf(glyph)).withStyle(style -> style
+                .withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "click")))
+                .withColor(0xFFFFFF).withItalic(false));
+    }
+
+    /** 概要と使い方の説明(ロア)。キーは prefix.1 から prefix.n まで。1行目が概要で、残りが操作。クリックは、画像で出す */
+    public static ItemLore lore(String prefix, int lines) {
+        List<Component> out = new ArrayList<>();
+        for (int i = 1; i <= lines; i++) {
+            out.add(Component.translatable(prefix + "." + i, clickIcon('\uE000'), clickIcon('\uE001'), clickIcon('\uE002'))
+                    .withStyle(style -> style.withItalic(false).withColor(ChatFormatting.GRAY)));
+        }
+        return new ItemLore(out);
+    }
+
+    /** Cinema の道具(ワンドは含まない)か */
+    public static boolean isTool(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        Item item = stack.getItem();
+        return item == ORIENT || item == DELETE || item == COPY;
     }
 
     public static void init() {
-        ORIENT = register("orient_tool");
-        DELETE = register("delete_tool");
-        COPY = register("copy_tool");
+        ORIENT = register("orient_tool", 4);
+        DELETE = register("delete_tool", 3);
+        COPY = register("copy_tool", 4);
         UseItemCallback.EVENT.register((player, level, hand) -> handle(player, level, hand, null));
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> handle(player, level, hand, hit));
         UseEntityCallback.EVENT.addPhaseOrdering(EARLY, Event.DEFAULT_PHASE);
@@ -118,7 +147,7 @@ public final class CinemaTools {
         UiSounds.click();
     }
 
-    // 追従中のNPC。自分の向きの、反対向き(自分の方を向く向き)へ、なめらかに回す
+    // 追従中のNPC。自分の位置の方へ、なめらかに向き続ける
     private static UUID tracking;
 
     private static void stopTracking(boolean announce) {
@@ -147,8 +176,15 @@ public final class CinemaTools {
         double dt = Math.min(0.1, (now - lastNanos) / 1.0E9);
         lastNanos = now;
         float ease = (float) (1.0 - Math.exp(-dt * TRACK_RATE));   // 経過時間で決めるので、fpsが違っても、同じ速さ
-        float targetYaw = Mth.wrapDegrees(player.getYRot() + 180f);
-        float targetPitch = CameraNpc.isCamera(cur) ? Mth.clamp(-player.getXRot(), -90f, 90f) : cur.xRot();
+        // 自分の位置の方を向く(自分の視点を動かしても、NPCは、自分の方を向いたまま)
+        double dx = player.getX() - cur.x();
+        double dz = player.getZ() - cur.z();
+        double horizontal = Math.sqrt(dx * dx + dz * dz);
+        if (horizontal < 1.0E-3) return;   // 真上・真下: 向きが決まらない
+        float targetYaw = Mth.wrapDegrees((float) (Mth.atan2(dz, dx) * 57.29577951308232) - 90.0f);
+        float targetPitch = CameraNpc.isCamera(cur)
+                ? (float) (-Mth.atan2(player.getEyeY() - cur.y(), horizontal) * 57.29577951308232)   // カメラは、上下も自分の方へ
+                : cur.xRot();
         float dYaw = Mth.wrapDegrees(targetYaw - cur.yRot());
         float dPitch = targetPitch - cur.xRot();
         if (Math.abs(dYaw) < 0.05f && Math.abs(dPitch) < 0.05f) return;

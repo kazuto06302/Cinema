@@ -53,7 +53,8 @@ public final class CinemaWand {
     public static void init() {
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "wand"));
         ITEM = Registry.register(BuiltInRegistries.ITEM, key,
-                new Item(new Item.Properties().setId(key).stacksTo(1).overrideDescription("cinema.item.wand")));
+                new Item(new Item.Properties().setId(key).stacksTo(1).overrideDescription("cinema.item.wand")
+                        .component(net.minecraft.core.component.DataComponents.LORE, CinemaTools.lore("cinema.item.wand.lore", 3))));
         UseItemCallback.EVENT.register(CinemaWand::handle);
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> handle(player, level, hand));
         UseEntityCallback.EVENT.addPhaseOrdering(EARLY, Event.DEFAULT_PHASE);
