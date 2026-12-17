@@ -262,11 +262,23 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         }
     }
 
+    private static final int CAMERA_TINT = 0x38E6B800;     // 黄色
+    private static final int PARTICLE_TINT = 0x384CAF50;   // 緑
+
+    /** 種類ごとの背景色。ふつうのNPCは 0(なし) */
+    private static int kindTint(NpcData d) {
+        if (NpcData.CAMERA.equals(d.kind())) return CAMERA_TINT;
+        if (NpcData.PARTICLE.equals(d.kind())) return PARTICLE_TINT;
+        return 0;
+    }
+
     private void drawNpc(GuiGraphicsExtractor g, Font font, NpcRow nr, int ry, int padL, int textRight,
                          boolean hov, int bar) {
         int x = getX(), w = getWidth(), rowH = rowH(), th = Theme.textH();
         NpcData d = nr.data();
         boolean sel = isSelected.test(d);
+        int tint = kindTint(d);   // カメラは黄色・パーティクルは緑の、うすい背景(グループの行のように、種類を見分ける)
+        if (tint != 0) Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, tint);
         if (sel) {
             Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SELECTED);
             Theme.fill(g, x + 1, ry + 1, x + 1 + bar, ry + rowH - 1, Theme.ACCENT);
