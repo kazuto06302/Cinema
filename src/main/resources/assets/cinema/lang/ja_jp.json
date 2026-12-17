@@ -144,6 +144,12 @@
   "cinema.ui.left.removefromgroup": "グループから出す",
   "cinema.ui.left.removegroup": "グループを削除(中のNPCも消えます)",
   "cinema.ui.left.newsubgroup": "サブグループを追加",
+  "key.category.cinema.cinema": "Cinema",
+  "key.cinema.open_gui": "Cinemaを開く",
+  "key.cinema.camera_prev": "前のカメラ",
+  "key.cinema.camera_next": "次のカメラ",
+  "cinema.msg.nocamera": "カメラがありません",
+  "key.cinema.camera_toggle": "カメラ視点の切り替え",
   "cinema.ui.left.newgroup": "+ 新しいグループ",
 
   "cinema.ui.right.basic": "基本",

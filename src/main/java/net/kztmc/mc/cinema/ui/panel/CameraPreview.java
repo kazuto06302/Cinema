@@ -116,6 +116,38 @@ public final class CameraPreview {
         }
     }
 
+    /** キー操作: 前(-1)・次(+1)のカメラへ。プレビューを開いている・ゲーム画面をカメラの視点にしているときだけ */
+    public static void stepByKey(int direction) {
+        if (open || viewing) step(direction);
+    }
+
+    private static boolean viewing;   // ゲーム画面を、カメラの視点にしているか
+
+    /** ゲーム画面を、カメラの視点にしているとき、そのカメラ。していなければ null(CameraViewMixin が使う) */
+    public static NpcData viewed() {
+        if (!viewing) return null;
+        List<NpcData> list = cameras();
+        if (list.isEmpty()) {
+            viewing = false;
+            return null;
+        }
+        return list.get(indexIn(list));
+    }
+
+    /** キー操作: ゲーム画面を、映すカメラの視点にする・自分の視点へ戻す */
+    public static void toggleView() {
+        if (viewing) {
+            viewing = false;
+            return;
+        }
+        if (cameras().isEmpty()) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player != null) mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("cinema.msg.nocamera"));
+            return;
+        }
+        viewing = true;
+    }
+
     // 前後のカメラへ。右パネルでカメラを編集中なら、選択も一緒に移す
     private static void step(int direction) {
         List<NpcData> list = cameras();
@@ -130,6 +162,7 @@ public final class CameraPreview {
 
     // 毎tick、選択に合わせる。撮影そのものは、フレームの中(captureInFrame)で行う
     public static void tick(Minecraft mc) {
+        if (mc.level == null) viewing = false;
         followSelection();
         if (activeCamera(mc) == null) captured = null;
     }

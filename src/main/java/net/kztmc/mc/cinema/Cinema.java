@@ -46,6 +46,7 @@ public class Cinema implements ClientModInitializer {
         //hud
         ClientTickEvents.END_CLIENT_TICK.register(CinemaScreen::tickOpen);
         ClientTickEvents.END_CLIENT_TICK.register(CameraPreview::tick);
+        CinemaKeys.init();
         CinemaHud.init();
         CameraPreview.init();
         PauseMenuButton.init();

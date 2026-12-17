@@ -144,6 +144,12 @@
   "cinema.ui.left.removefromgroup": "Remove from the group",
   "cinema.ui.left.removegroup": "Delete group (NPCs inside are deleted too)",
   "cinema.ui.left.newsubgroup": "Add subgroup",
+  "key.category.cinema.cinema": "Cinema",
+  "key.cinema.open_gui": "Open Cinema",
+  "key.cinema.camera_prev": "Previous camera",
+  "key.cinema.camera_next": "Next camera",
+  "cinema.msg.nocamera": "No camera",
+  "key.cinema.camera_toggle": "Toggle camera view",
   "cinema.ui.left.newgroup": "+ New group",
 
   "cinema.ui.right.basic": "Basic",
