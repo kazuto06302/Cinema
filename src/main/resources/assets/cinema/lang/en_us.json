@@ -6,6 +6,8 @@
   "cinema.item.delete_tool": "Cinema Delete Tool",
   "cinema.item.copy_tool": "Cinema Copy Tool",
   "cinema.tool.locked": "[Cinema] Locked",
+  "cinema.tool.orient.start": "[Cinema] Following (click again to stop)",
+  "cinema.tool.orient.end": "[Cinema] Stopped following",
   "cinema.tool.copy.copied": "[Cinema] Copied",
   "cinema.tool.copy.pasted": "[Cinema] Pasted",
   "cinema.tool.copy.reset": "[Cinema] Copy cleared",

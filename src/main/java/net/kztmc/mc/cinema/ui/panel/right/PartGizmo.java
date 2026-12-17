@@ -83,15 +83,14 @@ public final class PartGizmo {
         g.disableScissor();
     }
 
-    /** 軸が交わる中心の、オレンジの点(細い黒の縁つき) */
+    /** 軸が交わる中心の、オレンジの点。線と同じ太さの、小さな四角(縁なし) */
     private static void drawCenterDot(GuiGraphicsExtractor g) {
         double[] c = ViewProjection.toScreen(PartAxes.origin());
         if (c == null) return;
-        int r = Math.max(2, Theme.u(3));
-        int x = (int) Math.round(c[0]);
-        int y = (int) Math.round(c[1]);
-        Theme.fill(g, x - r - 1, y - r - 1, x + r + 1, y + r + 1, 0xFF000000);
-        Theme.fill(g, x - r, y - r, x + r, y + r, 0xFFFF9A1F);
+        int side = Math.max(2, Theme.u(1) * 2);
+        int x = (int) Math.round(c[0]) - side / 2;
+        int y = (int) Math.round(c[1]) - side / 2;
+        Theme.fill(g, x, y, x + side, y + side, 0xFFFF9A1F);
     }
 
     // axis まわりの輪の、角度 t の点。輪の半径は、矢印の長さと同じ(他の2軸が、輪の面を張る)

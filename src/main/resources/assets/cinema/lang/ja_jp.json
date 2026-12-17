@@ -6,6 +6,8 @@
   "cinema.item.delete_tool": "Cinema削除ツール",
   "cinema.item.copy_tool": "Cinemaコピーツール",
   "cinema.tool.locked": "[Cinema] ロック中です",
+  "cinema.tool.orient.start": "[Cinema] 追従を始めました(もう一度クリックで終了)",
+  "cinema.tool.orient.end": "[Cinema] 追従を終えました",
   "cinema.tool.copy.copied": "[Cinema] コピーしました",
   "cinema.tool.copy.pasted": "[Cinema] 貼り付けました",
   "cinema.tool.copy.reset": "[Cinema] コピーを空にしました",

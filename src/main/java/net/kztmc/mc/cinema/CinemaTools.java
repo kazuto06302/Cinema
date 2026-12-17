@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -33,7 +34,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Cinema の道具(シングルプレイだけ。ワンドと同じ)。NPCは、ワンドと同じ選び方(視線上・リーチ内)で選ぶ。
- *   向きの道具   NPCを右クリック → 自分の向いている方向へ回転。シフト+右クリック → 自分の方を向かせる
+ *   向きの道具   NPCを右クリック → そのNPCを選んで、自分の向きに合わせて(自分の方を向くように)、なめらかに回転し続ける。
+ *                もう一度右クリック(どこでも) → 終わる。シフト+右クリック → 自分の位置の方を、すぐ向かせる
  *   削除の道具   NPCを右クリック → 消す(ロック中は消えない)
  *   コピーの道具 NPCを右クリック → コピー / 地面を右クリック → 貼り付け / シフト+右クリック → コピーを空にする
  */
@@ -60,6 +62,7 @@ public final class CinemaTools {
         ORIENT = register("orient_tool");
         DELETE = register("delete_tool");
         COPY = register("copy_tool");
+        ClientTickEvents.END_CLIENT_TICK.register(CinemaTools::trackTick);
         UseItemCallback.EVENT.register((player, level, hand) -> handle(player, level, hand, null));
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> handle(player, level, hand, hit));
         UseEntityCallback.EVENT.addPhaseOrdering(EARLY, Event.DEFAULT_PHASE);
@@ -80,6 +83,10 @@ public final class CinemaTools {
         if (mc.gui.screen() != null) return InteractionResult.PASS;
 
         if (item == COPY) return copyTool(player, hit);
+        if (item == ORIENT && tracking != null) {   // 追従中は、もう一度クリックで終わる(どこをクリックしても)
+            stopTracking(true);
+            return InteractionResult.SUCCESS;
+        }
         UUID target = CinemaWand.pick(player, true);
         if (target == null) return InteractionResult.PASS;
         if (item == ORIENT) orient(player, target);
@@ -99,13 +106,49 @@ public final class CinemaTools {
         }
         if (player.isShiftKeyDown()) {
             NpcManager.faceToPlayer(id);
-        } else {
-            float yaw = Mth.wrapDegrees(player.getYRot());
-            float pitch = CameraNpc.isCamera(cur) ? player.getXRot() : cur.xRot();   // カメラは、上下も合わせる
-            NpcManager.replace(cur.withTransform(cur.x(), cur.y(), cur.z(), yaw, pitch, yaw, yaw));
+            UiSounds.click();
+            return;
         }
+        // 1回目のクリック: 選んで、追従を始める
+        NpcManager.select(id);
+        tracking = id;
+        say("cinema.tool.orient.start");
         UiSounds.click();
     }
+
+    // 追従中のNPC。自分の向きの、反対向き(自分の方を向く向き)へ、なめらかに回す
+    private static UUID tracking;
+
+    private static void stopTracking(boolean announce) {
+        if (tracking == null) return;
+        tracking = null;
+        if (announce) {
+            say("cinema.tool.orient.end");
+            UiSounds.click();
+        }
+    }
+
+    private static void trackTick(Minecraft mc) {
+        if (tracking == null) return;
+        Player player = mc.player;
+        NpcData cur = NpcManager.get(tracking).orElse(null);
+        // NPCが消えた・手から道具が外れた・ワールドを出た: 終わる
+        if (player == null || cur == null || player.getMainHandItem().getItem() != ORIENT) {
+            stopTracking(false);
+            return;
+        }
+        float targetYaw = Mth.wrapDegrees(player.getYRot() + 180f);
+        float targetPitch = CameraNpc.isCamera(cur) ? Mth.clamp(-player.getXRot(), -90f, 90f) : cur.xRot();
+        float dYaw = Mth.wrapDegrees(targetYaw - cur.yRot());
+        float dPitch = targetPitch - cur.xRot();
+        if (Math.abs(dYaw) < 0.05f && Math.abs(dPitch) < 0.05f) return;
+        float yaw = Mth.wrapDegrees(cur.yRot() + dYaw * TRACK_EASE);
+        float pitch = cur.xRot() + dPitch * TRACK_EASE;
+        NpcManager.replace(cur.withTransform(cur.x(), cur.y(), cur.z(), yaw, pitch, yaw, yaw));
+    }
+
+    /** 1tickで、残りの角度のどれだけを進めるか(小さいほど、ゆっくり・なめらか) */
+    private static final float TRACK_EASE = 0.25f;
 
     // ---- 削除 ----
 
@@ -164,6 +207,7 @@ public final class CinemaTools {
 
     /** ワールドの出入りで、コピーを空にする */
     public static void reset() {
+        tracking = null;
         copied = null;
         copiedFrom = null;
     }
