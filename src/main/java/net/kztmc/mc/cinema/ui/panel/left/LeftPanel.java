@@ -47,6 +47,7 @@ public final class LeftPanel {
     private NpcTreeList npcTree;
     private boolean restoreCompact;   // 名前の編集・モブ追加のために、一時的に広げている(終わったら、コンパクトへ戻す)
     private UUID renamingGroup;   // 名前を編集中のグループ
+    private UUID renamingCamera;  // 名前を編集中のカメラ
     private UUID revealGroup;     // 作り直したあと、見える位置までスクロールするグループ
 
     public boolean isMobsTab() {
@@ -133,7 +134,7 @@ public final class LeftPanel {
 
     /** 画面を作り直す前(寸法を決める前)に呼ぶ。一時的に広げていたのが終わったら、コンパクトへ戻す */
     public void syncMode() {
-        if (restoreCompact && tab == Tab.NPCS && renamingGroup == null) {
+        if (restoreCompact && tab == Tab.NPCS && renamingGroup == null && renamingCamera == null) {
             restoreCompact = false;
             CinemaState.npcCompact = true;
         }
@@ -168,6 +169,7 @@ public final class LeftPanel {
                 d -> d.id().equals(NpcManager.selectedId()),
                 d -> {   // NPCの選択(トグル)。グループの選択は、NpcManager.select が外す
                     renamingGroup = null;
+                    renamingCamera = null;
                     NpcManager.select(d.id().equals(NpcManager.selectedId()) ? null : d.id());
                     host.refresh();
                 },
@@ -191,6 +193,7 @@ public final class LeftPanel {
             revealGroup = null;
         }
         host.add(npcTree);
+        buildCameraRename();
 
         // 名前の編集中: そのグループの行の上に、入力欄を重ねる(入力は、その場で反映する。Enter で閉じる)
         if (renamingGroup != null) {
@@ -217,7 +220,32 @@ public final class LeftPanel {
         }
     }
 
-    /** 一覧の行: グループ(作った順)と、その中のNPC(開いているときだけ)→ グループに入っていないNPC */
+    /** カメラの名前の編集中は、その行の上に入力欄を重ねる(グループの名前と同じ。入力はその場で反映して、Enter で閉じる) */
+    private void buildCameraRename() {
+        if (renamingCamera == null) return;
+        NpcData cam = NpcManager.get(renamingCamera).orElse(null);
+        int[] r = cam == null ? null : npcTree.rectOfNpc(cam.id());
+        if (r == null) {
+            renamingCamera = null;   // 行が無い・見えない: 編集を終える
+            return;
+        }
+        UUID id = cam.id();
+        npcTree.setEditingNpc(id);
+        int fx = npcTree.npcNameX(NpcGroups.groupOf(id) != null);
+        ModernTextField box = new ModernTextField(fx, r[1], r[0] + r[2] - fx, r[3]);
+        box.setMaxLength(32);
+        box.setHint(Tr.get("cinema.ui.npc.camera"));
+        box.setValue(NpcTexts.get(id, NpcTexts.NAME));
+        box.setOnChange(s -> NpcTexts.set(id, NpcTexts.NAME, s));
+        box.setOnEnter(s -> {
+            renamingCamera = null;
+            host.refresh();
+        });
+        host.add(box);
+        host.focus(box);
+    }
+
+    /** 一覧の行: グループ(作った順)と、その中のNPC(開いているときだけ)→ グループに入っていないカメラ → グループに入っていないNPC */
     private static List<NpcTreeList.Row> treeRows() {
         List<NpcData> all = NpcManager.defs();
         List<NpcTreeList.Row> rows = new ArrayList<>();
@@ -231,7 +259,11 @@ public final class LeftPanel {
                 for (NpcData d : members) rows.add(new NpcTreeList.NpcRow(d, true));
             }
         }
+        for (NpcData d : all) {   // カメラは、グループの下・NPCの上に、決まった位置で並べる
+            if (NpcData.CAMERA.equals(d.kind()) && NpcGroups.groupOf(d.id()) == null) rows.add(new NpcTreeList.NpcRow(d, false));
+        }
         for (NpcData d : all) {
+            if (NpcData.CAMERA.equals(d.kind())) continue;
             if (NpcGroups.groupOf(d.id()) == null) rows.add(new NpcTreeList.NpcRow(d, false));
         }
         return rows;
@@ -363,6 +395,14 @@ public final class LeftPanel {
             host.refresh();
             int mx = (int) event.x();
             int my = (int) event.y();
+            if (NpcData.CAMERA.equals(nr.data().kind())) {   // カメラ: 名前をつけられる
+                entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.rename"), () -> {
+                    renamingGroup = null;
+                    renamingCamera = id;
+                    expandTemporarily();
+                    host.refresh();
+                }, false));
+            }
             entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.duplication"), () -> {
                 NpcManager.duplicate(id);
                 host.refresh();

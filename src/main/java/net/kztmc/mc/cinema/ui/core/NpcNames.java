@@ -9,7 +9,10 @@ public final class NpcNames {
     private NpcNames() {}
 
     public static String of(NpcData d) {
-        if (NpcData.CAMERA.equals(d.kind())) return Tr.get("cinema.ui.npc.camera");
+        if (NpcData.CAMERA.equals(d.kind())) {
+            String name = net.kztmc.mc.cinema.npc.NpcTexts.get(d.id(), net.kztmc.mc.cinema.npc.NpcTexts.NAME);
+            return name.isBlank() ? Tr.get("cinema.ui.npc.camera") : name;
+        }
         if (NpcData.PARTICLE.equals(d.kind())) return Tr.get("cinema.ui.npc.particle") + ": " + net.kztmc.mc.cinema.npc.ParticleNpc.shortName(d.entityType());
         if (NpcData.BLOCK.equals(d.kind())) return BlockProps.nameOf(BlockProps.idOf(d));
         return NpcData.PLAYER.equals(d.kind()) ? d.skin().orElse("NPC") : MobCatalog.nameOf(d.entityType());

@@ -61,6 +61,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     }
 
     private UUID editingGroup;   // 名前を編集中のグループ(その行は、名前を描かない。入力欄が重なる)
+    private UUID editingNpc;     // 名前を編集中のカメラ(同じ)
     private boolean scrollLocked;
 
     /** 離したときの動き。INTO_GROUP: グループの中へ / BEFORE・AFTER: target の前・後ろへ / END: いちばん後ろへ */
@@ -112,6 +113,29 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     public void setEditingGroup(UUID id) {
         this.editingGroup = id;
         this.scrollLocked = id != null;
+    }
+
+    public void setEditingNpc(UUID id) {
+        this.editingNpc = id;
+        this.scrollLocked = id != null || editingGroup != null;
+    }
+
+    /** NPCの行の、{ x, y, w, h }。画面に完全に見えていなければ null */
+    public int[] rectOfNpc(UUID npcId) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i) instanceof NpcRow nr && nr.data().id().equals(npcId)) {
+                int ry = getY() + i * rowH() - (int) scroll;
+                if (ry < getY() || ry + rowH() > getY() + getHeight()) return null;
+                return new int[] {getX() + 1, ry, getWidth() - 2, rowH()};
+            }
+        }
+        return null;
+    }
+
+    /** NPCの名前の左端のx(drawNpc と同じ式。名前の入力欄を重ねる位置) */
+    public int npcNameX(boolean member) {
+        int size = rowH() - Theme.u(4);
+        return getX() + Theme.u(8) + (member ? Theme.u(12) : 0) + size + Theme.u(3);
     }
 
     /** y の位置の行。なければ null */
@@ -211,6 +235,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         int x = getX(), w = getWidth(), rowH = rowH(), th = Theme.textH();
         int bar = Math.max(1, Theme.u(2));
         boolean sel = isGroupSelected.test(gr.group());
+        Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, GROUP_TINT);   // 青いうすい背景(カメラの黄・パーティクルの緑と同じ)
         if (drop) {
             Theme.fill(g, x + 1, ry + 1, x + w - 1, ry + rowH - 1, Theme.SELECTED);
             Theme.outline(g, x + 1, ry + 1, w - 2, rowH - 2, Theme.ACCENT);
@@ -262,6 +287,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         }
     }
 
+    private static final int GROUP_TINT = 0x384A7BE0;      // 青
     private static final int CAMERA_TINT = 0x38E6B800;     // 黄色
     private static final int PARTICLE_TINT = 0x384CAF50;   // 緑
 
@@ -309,6 +335,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         int ty = ry + (rowH - th) / 2;
         boolean ghosted = dragging && pressRow == nr;   // ドラッグ中の行は、薄くする
         int color = ghosted ? Theme.TEXT_DIM : (sel ? 0xFFFFFFFF : Theme.TEXT);
+        if (d.id().equals(editingNpc)) return;   // 名前の入力欄が重なるので、名前は描かない
         Theme.text(g, font, Theme.fit(font, NpcNames.of(d), textRight - textX - subW), textX, ty, color);
         Theme.textRight(g, font, sub, textRight, ty, Theme.TEXT_DIM);
     }

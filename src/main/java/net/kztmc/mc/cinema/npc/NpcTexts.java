@@ -23,6 +23,7 @@ public final class NpcTexts {
     private NpcTexts() {}
 
     public static final String NAME_TAG = "nametag";
+    public static final String NAME = "name";   // カメラの名前(一覧と、ワールドの枠の上に出る)
     public static final String BELOW_NAME = "belowname";
     public static final String CAPE_OWNER = "cape";
     public static final String CAPE_FILE = "capefile";

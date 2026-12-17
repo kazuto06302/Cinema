@@ -4,6 +4,7 @@ import java.util.UUID;
 import net.kztmc.mc.cinema.entity.EntityRotation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -121,6 +122,13 @@ public final class CameraNpc {
         line(left, right, color);
         line(right, top, color);
         line(top, left, color);
+
+        // 名前: 枠(視界の四角)の上の、三角のさらに上。名前をつけたカメラだけ。編集用の表示なので、プレビューには映らない
+        String name = NpcTexts.get(d.id(), NpcTexts.NAME);
+        if (!name.isBlank()) {
+            Vec3 above = point(d, q, 0f, hh * 1.4f + 0.25f, -VIEW_DEPTH);
+            Gizmos.billboardText(name, above, TextGizmo.Style.forColorAndCentered(color));
+        }
     }
 
     private static Vec3 point(NpcData d, Quaternionf q, float x, float y, float z) {
