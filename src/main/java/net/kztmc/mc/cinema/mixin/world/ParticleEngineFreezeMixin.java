@@ -16,11 +16,8 @@ public abstract class ParticleEngineFreezeMixin {
     /** 固定中に、新しいパーティクルを出すか(false なら出さない。固定した瞬間の状態が、そのまま残る) */
     private static final boolean BLOCK_NEW = true;
 
-    /** 位置・寿命の更新を止める。寿命が進まないので、消えもしない */
-    @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
-    private void cinema$freezeTick(CallbackInfo ci) {
-        if (TextureAnimations.isFixed()) ci.cancel();
-    }
+    // tick 自体は止めない(止めると、追加待ちのパーティクルが描画の列に移らず、見えない)。
+    // 固定中の動き・寿命の更新は、ParticleGroupFreezeMixin が1つずつ止める
 
     /** 止めている間に出たパーティクルが、出た場所に溜まっていくのを防ぐ */
     @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V", at = @At("HEAD"), cancellable = true, require = 0)
