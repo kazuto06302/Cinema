@@ -75,27 +75,11 @@ public final class GroupTransfer {
         if (group == null || registries == null) return null;
         try {
             RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
-            JsonArray npcs = new JsonArray();
-            JsonObject texts = new JsonObject();
-            for (NpcData d : NpcManager.defs()) {
-                NpcGroups.Group g = NpcGroups.groupOf(d.id());
-                if (g == null || !g.id().equals(groupId)) continue;
-                NpcData.CODEC.encodeStart(ops, d)
-                        .resultOrPartial(err -> Cinema.LOGGER.warn("NPC export error: {}", err))
-                        .ifPresent(npcs::add);
-                JsonObject t = new JsonObject();
-                for (String key : TEXT_KEYS) {
-                    String v = NpcTexts.get(d.id(), key);
-                    if (!v.isEmpty()) t.addProperty(key, v);
-                }
-                if (!t.isEmpty()) texts.add(d.id().toString(), t);
-            }
             JsonObject root = new JsonObject();
             root.addProperty("format", FORMAT);
             root.addProperty("version", VERSION);
-            root.add("group", NpcGroups.toJson(groupId));
-            root.add("npcs", npcs);
-            root.add("texts", texts);
+            JsonObject node = exportNode(groupId, ops);
+            node.entrySet().forEach(en -> root.add(en.getKey(), en.getValue()));
 
             Path file = target != null ? target : freeFile(group.displayName());
             if (file.getParent() != null) Files.createDirectories(file.getParent());
@@ -105,6 +89,33 @@ public final class GroupTransfer {
             Cinema.LOGGER.warn("[Cinema] could not export the group", ex);
             return null;
         }
+    }
+
+    /** グループ1つぶん(設定・NPC・文字の設定)と、入れ子のグループ(children)を、まとめて JSON にする */
+    private static JsonObject exportNode(UUID groupId, RegistryOps<JsonElement> ops) {
+        JsonArray npcs = new JsonArray();
+        JsonObject texts = new JsonObject();
+        for (NpcData d : NpcManager.defs()) {
+            NpcGroups.Group g = NpcGroups.groupOf(d.id());
+            if (g == null || !g.id().equals(groupId)) continue;
+            NpcData.CODEC.encodeStart(ops, d)
+                    .resultOrPartial(err -> Cinema.LOGGER.warn("NPC export error: {}", err))
+                    .ifPresent(npcs::add);
+            JsonObject t = new JsonObject();
+            for (String key : TEXT_KEYS) {
+                String v = NpcTexts.get(d.id(), key);
+                if (!v.isEmpty()) t.addProperty(key, v);
+            }
+            if (!t.isEmpty()) texts.add(d.id().toString(), t);
+        }
+        JsonObject node = new JsonObject();
+        node.add("group", NpcGroups.toJson(groupId));
+        node.add("npcs", npcs);
+        node.add("texts", texts);
+        JsonArray children = new JsonArray();
+        for (NpcGroups.Group child : NpcGroups.childrenOf(groupId)) children.add(exportNode(child.id(), ops));
+        if (!children.isEmpty()) node.add("children", children);
+        return node;
     }
 
     /** ファイル名に使えない文字を除いて、まだ無い名前にする(同じ名前なら _2, _3 ...) */
@@ -127,6 +138,19 @@ public final class GroupTransfer {
 
             RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
             String dimension = mc.level.dimension().identifier().toString();
+            NpcGroups.Group group = importNode(root, ops, dimension, null);
+            if (group == null) return null;
+            NpcGroups.select(group.id());
+            return group;
+        } catch (IOException | RuntimeException ex) {
+            Cinema.LOGGER.warn("[Cinema] could not import {}", file, ex);
+            return null;
+        }
+    }
+
+    /** グループ1つぶんと、入れ子のグループ(children)を、新しいIDで足す。parent が null でなければ、その中へ入れる */
+    private static NpcGroups.Group importNode(JsonObject root, RegistryOps<JsonElement> ops, String dimension, UUID parent) {
+        {
             JsonObject texts = root.has("texts") ? root.getAsJsonObject("texts") : new JsonObject();
             Map<UUID, UUID> idMap = new HashMap<>();
             List<NpcData> loaded = new ArrayList<>();
@@ -144,6 +168,7 @@ public final class GroupTransfer {
 
             NpcGroups.Group group = NpcGroups.importJson(root.get("group"), idMap);
             if (group == null) return null;
+            if (parent != null) NpcGroups.setParent(group.id(), parent);
             for (NpcData d : loaded) {
                 NpcManager.add(d);
                 NpcGroups.assign(d.id(), group.id());
@@ -156,19 +181,20 @@ public final class GroupTransfer {
                     if (t.has(key)) NpcTexts.set(newId, key, t.get(key).getAsString());
                 }
             });
-            NpcGroups.select(group.id());
+            if (root.has("children")) {
+                for (JsonElement c : root.getAsJsonArray("children")) {
+                    if (c.isJsonObject()) importNode(c.getAsJsonObject(), ops, dimension, group.id());   // 1つ壊れていても、他は読み込む
+                }
+            }
             return group;
-        } catch (IOException | RuntimeException ex) {
-            Cinema.LOGGER.warn("[Cinema] could not import {}", file, ex);
-            return null;
         }
     }
 
     public static int countIn(NpcGroups.Group group) {
-        int n = 0;
+        int n = 0;   // 入れ子のグループの中も含める
         for (NpcData d : NpcManager.defs()) {
             NpcGroups.Group g = NpcGroups.groupOf(d.id());
-            if (g != null && g.id().equals(group.id())) n++;
+            if (g != null && (g.id().equals(group.id()) || NpcGroups.isDescendant(g.id(), group.id()))) n++;
         }
         return n;
     }
