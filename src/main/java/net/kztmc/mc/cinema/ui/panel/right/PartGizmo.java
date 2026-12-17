@@ -79,7 +79,19 @@ public final class PartGizmo {
             if (s == null) continue;
             drawLine(g, s[0], s[1], s[2], s[3], color, width);
         }
+        drawCenterDot(g);   // 軸の交点。見た目だけで、役割はない。いちばん上に描く
         g.disableScissor();
+    }
+
+    /** 軸が交わる中心の、オレンジの点(細い黒の縁つき) */
+    private static void drawCenterDot(GuiGraphicsExtractor g) {
+        double[] c = ViewProjection.toScreen(PartAxes.origin());
+        if (c == null) return;
+        int r = Math.max(2, Theme.u(3));
+        int x = (int) Math.round(c[0]);
+        int y = (int) Math.round(c[1]);
+        Theme.fill(g, x - r - 1, y - r - 1, x + r + 1, y + r + 1, 0xFF000000);
+        Theme.fill(g, x - r, y - r, x + r, y + r, 0xFFFF9A1F);
     }
 
     // axis まわりの輪の、角度 t の点。輪の半径は、矢印の長さと同じ(他の2軸が、輪の面を張る)

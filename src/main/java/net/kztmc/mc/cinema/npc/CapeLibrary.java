@@ -1,8 +1,5 @@
 package net.kztmc.mc.cinema.npc;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,21 +8,18 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
-import net.kztmc.mc.cinema.entity.EntityReflect;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -87,7 +81,7 @@ public final class CapeLibrary {
 
     /** ボタンなどに出す名前。空は「なし」 */
     public static String labelOf(String id) {
-        if (id == null || id.isEmpty()) return "なし";
+        if (id == null || id.isEmpty()) return Tr.get("cinema.ui.cape.none");
         return CapeCatalog.find(id).map(CapeCatalog.Entry::name).orElse(id);
     }
 
@@ -207,56 +201,6 @@ public final class CapeLibrary {
                 BUSY.remove(name);
             }
         });
-    }
-
-    /** /cinema cape <id> <プレイヤー名>: そのプレイヤーのケープを、<id>.png として取り込む */
-    public static void importFromPlayer(String id, String player, Consumer<String> report) {
-        Minecraft mc = Minecraft.getInstance();
-        Consumer<String> say = msg -> mc.execute(() -> report.accept(msg));
-        CompletableFuture.runAsync(() -> {
-            try {
-                Optional<GameProfile> found = mc.services().profileResolver().fetchByName(player);
-                if (found.isEmpty()) {
-                    say.accept("プレイヤーが見つかりません: " + player);
-                    return;
-                }
-                String url = capeUrl(found.get());
-                if (url == null) {
-                    say.accept(player + " は、ケープを持っていません(または、情報を取得できませんでした)");
-                    return;
-                }
-                UNAVAILABLE.remove(id);
-                download(id, url.replace("http://", "https://"));
-                // capes.csv の hash 列に貼れる
-                say.accept("取り込みます: " + id + "  hash=" + url.substring(url.lastIndexOf('/') + 1));
-            } catch (Throwable t) {
-                Cinema.LOGGER.warn("[Cinema] cape import failed", t);
-                say.accept("取り込みに失敗しました(ログを見てください)");
-            }
-        });
-    }
-
-    private static String capeUrl(GameProfile profile) {
-        String value = texturesValue(profile);
-        if (value == null) return null;
-        JsonObject root = JsonParser.parseString(new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8)).getAsJsonObject();
-        JsonObject textures = root.getAsJsonObject("textures");
-        if (textures == null || !textures.has("CAPE")) return null;
-        return textures.getAsJsonObject("CAPE").get("url").getAsString();
-    }
-
-    /** プロフィールの textures プロパティの値。authlib の版で名前が違うので、両方の名前を試す */
-    private static String texturesValue(GameProfile profile) {
-        Object props = EntityReflect.call(profile, "properties");
-        if (props == null) props = EntityReflect.call(profile, "getProperties");
-        if (props == null) return null;
-        if (!(EntityReflect.call(props, "get", "textures") instanceof Iterable<?> list)) return null;
-        for (Object p : list) {
-            Object v = EntityReflect.call(p, "value");
-            if (v == null) v = EntityReflect.call(p, "getValue");
-            if (v instanceof String s) return s;
-        }
-        return null;
     }
 
     /** DynamicTexture を、コンストラクタの形(Supplier + 画像 / 画像のみ)に合わせて作る */

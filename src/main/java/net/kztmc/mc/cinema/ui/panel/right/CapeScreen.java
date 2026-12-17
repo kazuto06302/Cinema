@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import net.kztmc.mc.cinema.npc.CapeLibrary;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.panel.left.ModernCardGrid;
@@ -18,7 +19,10 @@ import net.minecraft.network.chat.Component;
 /** ケープを、画像と名前のカードから選ぶ画面。検索もできる。選ぶと、すぐ閉じて、元の画面へ戻る。 */
 public class CapeScreen extends Screen {
     private static final int COLS = 5;
-    private static final CapeLibrary.Item NONE = new CapeLibrary.Item("", "なし(スキンのケープ)", "なし none");
+    /** 先頭の「なし」。言語を変えたときに追従するよう、毎回作る */
+    private static CapeLibrary.Item none() {
+        return new CapeLibrary.Item("", Tr.get("cinema.ui.cape.none_skin"), Tr.get("cinema.ui.cape.none_skin") + " none");
+    }
 
     private final Screen parent;
     private final String current;
@@ -31,7 +35,7 @@ public class CapeScreen extends Screen {
     private long statusUntil;
 
     public CapeScreen(Screen parent, String current, Consumer<String> onPick) {
-        super(Component.literal("ケープを選ぶ"));
+        super(Component.literal(Tr.get("cinema.ui.cape.title")));
         this.parent = parent;
         this.current = current == null ? "" : current;
         this.onPick = onPick;
@@ -55,7 +59,7 @@ public class CapeScreen extends Screen {
     private List<CapeLibrary.Item> filtered() {
         String q = search.trim().toLowerCase(Locale.ROOT);
         List<CapeLibrary.Item> out = new ArrayList<>();
-        out.add(NONE);   // 先頭は、常に「なし」
+        out.add(none());   // 先頭は、常に「なし」
         for (CapeLibrary.Item item : CapeLibrary.items()) {
             if (q.isEmpty() || item.searchKey().contains(q)) out.add(item);
         }
@@ -78,7 +82,7 @@ public class CapeScreen extends Screen {
         int btnH = Math.max(Theme.u(22), 22);
 
         ModernTextField box = new ModernTextField(x, y, w, boxH);
-        box.setHint("ケープを検索...");
+        box.setHint(Tr.get("cinema.ui.cape.search"));
         box.setMaxLength(40);
         box.setValue(search);
         addRenderableWidget(box);
@@ -88,7 +92,7 @@ public class CapeScreen extends Screen {
         hintY = closeY - gap - Theme.textH();
         int gridH = hintY - gap - y;
 
-        grid = new ModernCardGrid<>(x, y, w, gridH, COLS, "該当するケープがありません",
+        grid = new ModernCardGrid<>(x, y, w, gridH, COLS, Tr.get("cinema.ui.cape.empty"),
                 CapeLibrary.Item::label, this::paint, this::pick);
         grid.setHighlight(item -> item.id().equals(current));
         grid.setLabelScale(0.85f);
@@ -101,13 +105,13 @@ public class CapeScreen extends Screen {
             grid.setScroll(0);
         });
 
-        addRenderableWidget(new ModernButton(x, closeY, w, btnH, "閉じる", ModernButton.Style.DEFAULT, this::onClose));
+        addRenderableWidget(new ModernButton(x, closeY, w, btnH, Tr.get("cinema.ui.cape.close"), ModernButton.Style.DEFAULT, this::onClose));
     }
 
     /** カードの絵: ケープの背中側の面。画像が無いものは「?」 */
     private void paint(GuiGraphicsExtractor g, CapeLibrary.Item item, int x, int y, int size) {
         if (item.id().isEmpty()) {
-            Theme.textCentered(g, font, "なし", x + size / 2, y + (size - Theme.textH()) / 2, Theme.TEXT_DIM);
+            Theme.textCentered(g, font, Tr.get("cinema.ui.cape.none"), x + size / 2, y + (size - Theme.textH()) / 2, Theme.TEXT_DIM);
             return;
         }
         CapeLibrary.Loaded cape = CapeLibrary.get(item.id());
@@ -130,7 +134,7 @@ public class CapeScreen extends Screen {
 
     private void pick(CapeLibrary.Item item) {
         if (!item.id().isEmpty() && CapeLibrary.get(item.id()) == null) {
-            status = "このケープは、まだ画像がありません: " + item.id();
+            status = Tr.get("cinema.ui.cape.no_image", item.id());
             statusUntil = System.currentTimeMillis() + 4000;
             UiSounds.deny();
             return;
@@ -148,10 +152,10 @@ public class CapeScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         super.extractRenderState(g, mouseX, mouseY, delta);
-        Theme.text(g, font, "ケープを選ぶ", panelX + pad, panelY + pad, Theme.ACCENT);
+        Theme.text(g, font, Tr.get("cinema.ui.cape.title"), panelX + pad, panelY + pad, Theme.ACCENT);
 
         boolean show = System.currentTimeMillis() < statusUntil;
-        String text = show ? status : "? は画像が未取得です。/cinema cape <id> <プレイヤー名> で取り込めます";
+        String text = show ? status : Tr.get("cinema.ui.cape.hint");
         Theme.text(g, font, Theme.fit(font, text, panelW - pad * 2), panelX + pad, hintY,
                 show ? 0xFFE5A04B : Theme.TEXT_DIM);
     }

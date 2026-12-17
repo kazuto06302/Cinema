@@ -789,12 +789,12 @@ public final class RightPanel{
         if (!NpcData.PLAYER.equals(d.kind())) return y;
         int lh = lay.th() + Theme.u(3);
 
-        label("ネームタグ・ケープ", x, y, Theme.SECTION);
+        label(Tr.get("cinema.ui.player.texts"), x, y, Theme.SECTION);
         y += lh;
 
         // 表示名(空欄: ユーザー名)
         ModernTextField nameField = new ModernTextField(x, y, w, lay.btnH());
-        nameField.setHint("表示名(空欄 = ユーザー名)");
+        nameField.setHint(Tr.get("cinema.ui.player.name_hint"));
         nameField.setMaxLength(48);
         nameField.setValue(NpcTexts.get(id, NpcTexts.NAME_TAG));
         nameField.setOnChange(s -> {
@@ -806,7 +806,7 @@ public final class RightPanel{
 
         // BelowName(名前の下に出る文字)
         ModernTextField belowField = new ModernTextField(x, y, w, lay.btnH());
-        belowField.setHint("BelowName(名前の下の文字)");
+        belowField.setHint(Tr.get("cinema.ui.player.below_hint"));
         belowField.setMaxLength(48);
         belowField.setValue(NpcTexts.get(id, NpcTexts.BELOW_NAME));
         belowField.setOnChange(s -> {
@@ -818,7 +818,7 @@ public final class RightPanel{
 
         // ケープ: 画像と名前から選ぶ画面を開く
         String capeName = NpcTexts.get(id, NpcTexts.CAPE_FILE);
-        add(new ModernButton(x, y, w, lay.btnH(), "ケープ: " + CapeLibrary.labelOf(capeName),
+        add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.player.cape", CapeLibrary.labelOf(capeName)),
                 ModernButton.Style.DEFAULT, () -> Minecraft.getInstance().gui.setScreen(
                 new CapeScreen(host.screen(), capeName, picked -> {
                     NpcTexts.set(id, NpcTexts.CAPE_FILE, picked);
