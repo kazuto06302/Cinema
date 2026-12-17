@@ -60,6 +60,7 @@ public final class NpcManager {
             NpcFill.reset();
             BlockProps.reset();
             ParticleNpc.reset();
+            net.kztmc.mc.cinema.CinemaTools.reset();
             SceneFreeze.clearRegistry();
             liveLevel = null;
             selected = null;
@@ -71,6 +72,7 @@ public final class NpcManager {
             NpcFill.reset();
             BlockProps.reset();
             ParticleNpc.reset();
+            net.kztmc.mc.cinema.CinemaTools.reset();
             SceneFreeze.clearRegistry();
             DEFS.clear();
             NpcTexts.clear();
@@ -403,6 +405,16 @@ public final class NpcManager {
             NpcGroups.copyMembership(id, newId);
             add(copy);   // 定義に追加して、選択して、保存対象にする。エンティティは、次の tick で自動で出る
         });
+    }
+
+    /** コピーしたNPCを、指定の場所へ貼る(向きは、元のまま。ロックは外す。グループには入れない) */
+    public static void paste(NpcData src, UUID srcId, String dimension, double x, double y, double z) {
+        UUID newId = UUID.randomUUID();
+        NpcData copy = new NpcData(newId, src.kind(), src.entityType(), src.skin(), dimension, x, y, z,
+                src.yRot(), src.xRot(), src.headYRot(), src.bodyYRot(), src.equipment(), src.style())
+                .withOption(LOCK, 0);
+        NpcTexts.copy(srcId, newId);
+        add(copy);
     }
 
     public static void markDirty() {

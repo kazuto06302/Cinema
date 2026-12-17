@@ -119,7 +119,7 @@ public final class CinemaWand {
         Minecraft mc = Minecraft.getInstance();
         if (mc.gui.screen() != null) return InteractionResult.PASS;
 
-        UUID target = pick(player);
+        UUID target = pick(player, true);
         NpcManager.select(target);   // リーチ外・何もない所は null: 選択を外す(=ワールド設定)
         CinemaState.worldOpen = target == null;
         mc.gui.setScreen(new CinemaScreen());
@@ -132,7 +132,7 @@ public final class CinemaWand {
     }
 
     /** 視線上で、リーチ内にいる、いちばん近い NPC。なければ null */
-    private static UUID pick(Player player) {
+    static UUID pick(Player player, boolean allowInside) {
         Vec3 from = player.getEyePosition();
         Vec3 to = from.add(player.getLookAngle().scale(reach(player)));
         UUID best = null;
@@ -160,6 +160,6 @@ public final class CinemaWand {
             }
         }
         // 視線の先に別のNPCがあればそちらを、なければ、中にいるNPCを選ぶ
-        return best != null ? best : inside;
+        return best != null ? best : (allowInside ? inside : null);
     }
 }

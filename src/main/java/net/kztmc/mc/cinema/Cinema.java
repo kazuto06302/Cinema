@@ -51,6 +51,7 @@ public class Cinema implements ClientModInitializer {
         PauseMenuButton.init();
         //item
         CinemaWand.init();
+        CinemaTools.init();
         //専用のクリエイティブタブ(位置は、Fabric が空きページへ割り当てる)
         ResourceKey<CreativeModeTab> tabKey = ResourceKey.create(Registries.CREATIVE_MODE_TAB,
                 Identifier.fromNamespaceAndPath(MOD_ID, "cinema"));
@@ -59,7 +60,10 @@ public class Cinema implements ClientModInitializer {
                         .title(Component.translatable("cinema.itemGroup.cinema"))
                         .icon(CinemaWand::create)
                         .displayItems((params, output) -> {
-                            if (CinemaWand.available()) output.accept(CinemaWand.create());   // サーバーでは、出さない
+                            if (CinemaWand.available()) {   // サーバーでは、出さない
+                                output.accept(CinemaWand.create());
+                                CinemaTools.displayItems(output::accept);
+                            }
                         })
                         .build());
         //log
