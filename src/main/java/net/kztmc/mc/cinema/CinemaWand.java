@@ -137,10 +137,20 @@ public final class CinemaWand {
         Vec3 to = from.add(player.getLookAngle().scale(reach(player)));
         UUID best = null;
         double bestDist = Double.MAX_VALUE;
+        UUID inside = null;   // 視点が、当たり判定の中にあるNPC(エンダードラゴンなど、大きいモブの中)
+        double insideSize = Double.MAX_VALUE;
         for (NpcData d : NpcManager.defs()) {
             net.minecraft.world.phys.AABB bounds = NpcManager.boundsOf(d.id());
             if (bounds == null) continue;
             AABB box = bounds.inflate(0.2);
+            if (box.contains(from)) {   // 中にいると clip は空になるので、別に扱う。いちばん小さいものを選ぶ
+                double size = box.getXsize() * box.getYsize() * box.getZsize();
+                if (size < insideSize) {
+                    insideSize = size;
+                    inside = d.id();
+                }
+                continue;
+            }
             Optional<Vec3> hit = box.clip(from, to);
             if (hit.isEmpty()) continue;
             double dist = from.distanceToSqr(hit.get());
@@ -149,6 +159,7 @@ public final class CinemaWand {
                 best = d.id();
             }
         }
-        return best;
+        // 視線の先に別のNPCがあればそちらを、なければ、中にいるNPCを選ぶ
+        return best != null ? best : inside;
     }
 }
