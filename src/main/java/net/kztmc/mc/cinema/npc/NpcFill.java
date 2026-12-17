@@ -51,12 +51,14 @@ public final class NpcFill {
         LayoutKey key;
         List<Slot> slots = List.of();
         final Map<UUID, Clone> clones = new LinkedHashMap<>();
+        final Set<UUID> blockClones = new HashSet<>();   // ブロックNPCの複製(エンティティではなく、BlockProps が描く)
     }
 
     private static final Map<UUID, State> STATES = new HashMap<>();
     private static final Set<Entity> OWNED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final Map<Entity, UUID> HIDDEN = Collections.synchronizedMap(new IdentityHashMap<>());
     private static final Map<UUID, double[]> ARRANGED = new HashMap<>();   // 2体目以降 → { x, y, z }
+    private static final Set<UUID> HIDDEN_BLOCKS = new HashSet<>();   // 描かないブロックのNPC(基準・削除した位置)
     private static final Set<Entity> REMOVED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
 
     private static UUID selectedGroup;
@@ -77,6 +79,11 @@ public final class NpcFill {
     /** 描かない基準の本体なら、そのグループのID。違えば null(赤い輪郭を出すかの判定に使う) */
     public static UUID groupOfHiddenBase(Entity e) {
         return HIDDEN.get(e);
+    }
+
+    /** 描かないブロックのNPCか(Fill の基準・削除した位置の本物)。BlockProps が描画で使う */
+    public static boolean isHiddenBlock(UUID id) {
+        return HIDDEN_BLOCKS.contains(id);
     }
 
     public static void markHidden(Entity e, EntityRenderState state) {
@@ -106,6 +113,7 @@ public final class NpcFill {
         STATES.clear();
         OWNED.clear();
         HIDDEN.clear();
+        HIDDEN_BLOCKS.clear();
         REMOVED.clear();
         ARRANGED.clear();
         NpcTexts.clearAliases();
@@ -122,6 +130,7 @@ public final class NpcFill {
         Set<UUID> alive = new HashSet<>();
         Map<UUID, double[]> arranged = new HashMap<>();
         HIDDEN.clear();
+        HIDDEN_BLOCKS.clear();
         REMOVED.clear();
 
         for (NpcGroups.Group g : NpcGroups.groups()) {
@@ -132,6 +141,7 @@ public final class NpcFill {
             if (!base.dimension().equals(dim)) continue;
 
             alive.add(g.id());
+            if (NpcData.BLOCK.equals(base.kind())) HIDDEN_BLOCKS.add(base.id());   // ブロックの基準も、描かない(複製が入る)
             Entity baseEntity = NpcManager.entityOf(base.id());
             if (baseEntity != null) {   // 基準の本体は、描かない
                 HIDDEN.put(baseEntity, g.id());
@@ -160,6 +170,7 @@ public final class NpcFill {
             Map.Entry<UUID, State> en = it.next();
             if (alive.contains(en.getKey())) continue;
             for (Clone c : en.getValue().clones.values()) remove(c);
+            for (UUID id : en.getValue().blockClones) BlockProps.remove(id);
             it.remove();
         }
         // 選んでいるクローン・本物のNPCの、実体(描画の輪郭用)
@@ -212,12 +223,15 @@ public final class NpcFill {
         for (NpcData m : members) byId.put(m.id(), m);
 
         Set<UUID> wanted = new HashSet<>();
+        Set<UUID> wantedBlocks = new HashSet<>();
         for (Slot s : st.slots) {
             if (s.memberId() != null) {   // 本物のNPC: 位置を決める。削除した位置では、描かない
                 Float lookYaw = lookYaw(f, s.x(), s.z());
                 arranged.put(s.memberId(), new double[] {s.x(), base.y(), s.z(),
                         lookYaw == null ? Double.NaN : lookYaw});
                 if (s.removed()) {
+                    NpcData mb = byId.get(s.memberId());
+                    if (mb != null && NpcData.BLOCK.equals(mb.kind())) HIDDEN_BLOCKS.add(mb.id());
                     Entity me = NpcManager.entityOf(s.memberId());
                     if (me != null) {
                         REMOVED.add(me);
@@ -230,6 +244,14 @@ public final class NpcFill {
             NpcData tpl = byId.get(s.templateId());
             if (tpl == null) continue;
             NpcData def = defOf(tpl, base.y(), s, dim, lookYaw(f, s.x(), s.z()));
+
+            if (NpcData.BLOCK.equals(tpl.kind())) {   // ブロック: エンティティを作らず、描画だけ(毎tick、位置と元の編集に追従)
+                Clone old = st.clones.remove(s.cloneId());   // 前は、別の種類だった
+                if (old != null) remove(old);
+                wantedBlocks.add(s.cloneId());
+                BlockProps.sync(level, def);
+                continue;
+            }
 
             Clone c = st.clones.get(s.cloneId());
             if (c != null && (!c.slot.templateId().equals(s.templateId()) || c.entity.isRemoved())) {
@@ -264,6 +286,17 @@ public final class NpcFill {
             remove(en.getValue());
             it.remove();
         }
+        removeStaleBlocks(st, wantedBlocks);
+    }
+
+    private static void removeStaleBlocks(State st, Set<UUID> wantedBlocks) {
+        for (Iterator<UUID> it = st.blockClones.iterator(); it.hasNext(); ) {
+            UUID id = it.next();
+            if (wantedBlocks.contains(id)) continue;
+            BlockProps.remove(id);
+            it.remove();
+        }
+        st.blockClones.addAll(wantedBlocks);
     }
 
     private static void remove(Clone c) {

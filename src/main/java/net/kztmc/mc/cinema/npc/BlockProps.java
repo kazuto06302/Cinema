@@ -252,6 +252,7 @@ public final class BlockProps {
         BlockEntityRenderDispatcher disp = dispatcherOf(renderer);
         if (disp == null) return;
         for (Prop p : PROPS.values()) {
+            if (NpcFill.isHiddenBlock(p.def.id())) continue;   // Fill の基準・削除した位置は、描かない
             draw(disp, p, ps, levelState, out, 0);
             drawShadow(p, ps, levelState, out);
         }
