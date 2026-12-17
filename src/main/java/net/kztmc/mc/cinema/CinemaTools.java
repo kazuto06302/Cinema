@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -13,7 +12,10 @@ import net.kztmc.mc.cinema.npc.CameraNpc;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.npc.ParticleNpc;
+import net.kztmc.mc.cinema.ui.core.NpcNames;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.kztmc.mc.cinema.ui.panel.confirm.ToolConfirmScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
@@ -36,7 +38,7 @@ import net.minecraft.world.phys.Vec3;
  * Cinema の道具(シングルプレイだけ。ワンドと同じ)。NPCは、ワンドと同じ選び方(視線上・リーチ内)で選ぶ。
  *   向きの道具   NPCを右クリック → そのNPCを選んで、自分の向きに合わせて(自分の方を向くように)、なめらかに回転し続ける。
  *                もう一度右クリック(どこでも) → 終わる。シフト+右クリック → 自分の位置の方を、すぐ向かせる
- *   削除の道具   NPCを右クリック → 消す(ロック中は消えない)
+ *   削除の道具   NPCを右クリック → 確認ダイアログのあとで消す。シフト+右クリックは、確認なしで消す(ロック中は消えない)
  *   コピーの道具 NPCを右クリック → コピー / 地面を右クリック → 貼り付け / シフト+右クリック → コピーを空にする
  */
 public final class CinemaTools {
@@ -62,7 +64,6 @@ public final class CinemaTools {
         ORIENT = register("orient_tool");
         DELETE = register("delete_tool");
         COPY = register("copy_tool");
-        ClientTickEvents.END_CLIENT_TICK.register(CinemaTools::trackTick);
         UseItemCallback.EVENT.register((player, level, hand) -> handle(player, level, hand, null));
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> handle(player, level, hand, hit));
         UseEntityCallback.EVENT.addPhaseOrdering(EARLY, Event.DEFAULT_PHASE);
@@ -112,6 +113,7 @@ public final class CinemaTools {
         // 1回目のクリック: 選んで、追従を始める
         NpcManager.select(id);
         tracking = id;
+        lastNanos = System.nanoTime();
         say("cinema.tool.orient.start");
         UiSounds.click();
     }
@@ -128,8 +130,12 @@ public final class CinemaTools {
         }
     }
 
-    private static void trackTick(Minecraft mc) {
+    private static long lastNanos;
+
+    /** 毎フレーム、描画の直前に呼ぶ(LevelRendererSelectionMixin から)。フレームごとに回すので、なめらかに回る */
+    public static void frame() {
         if (tracking == null) return;
+        Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         NpcData cur = NpcManager.get(tracking).orElse(null);
         // NPCが消えた・手から道具が外れた・ワールドを出た: 終わる
@@ -137,18 +143,22 @@ public final class CinemaTools {
             stopTracking(false);
             return;
         }
+        long now = System.nanoTime();
+        double dt = Math.min(0.1, (now - lastNanos) / 1.0E9);
+        lastNanos = now;
+        float ease = (float) (1.0 - Math.exp(-dt * TRACK_RATE));   // 経過時間で決めるので、fpsが違っても、同じ速さ
         float targetYaw = Mth.wrapDegrees(player.getYRot() + 180f);
         float targetPitch = CameraNpc.isCamera(cur) ? Mth.clamp(-player.getXRot(), -90f, 90f) : cur.xRot();
         float dYaw = Mth.wrapDegrees(targetYaw - cur.yRot());
         float dPitch = targetPitch - cur.xRot();
         if (Math.abs(dYaw) < 0.05f && Math.abs(dPitch) < 0.05f) return;
-        float yaw = Mth.wrapDegrees(cur.yRot() + dYaw * TRACK_EASE);
-        float pitch = cur.xRot() + dPitch * TRACK_EASE;
+        float yaw = Mth.wrapDegrees(cur.yRot() + dYaw * ease);
+        float pitch = cur.xRot() + dPitch * ease;
         NpcManager.replace(cur.withTransform(cur.x(), cur.y(), cur.z(), yaw, pitch, yaw, yaw));
     }
 
-    /** 1tickで、残りの角度のどれだけを進めるか(小さいほど、ゆっくり・なめらか) */
-    private static final float TRACK_EASE = 0.25f;
+    /** 追従の速さ(1秒あたり)。大きいほど、自分の向きにすばやく追いつく */
+    private static final double TRACK_RATE = 14.0;
 
     // ---- 削除 ----
 
@@ -158,8 +168,17 @@ public final class CinemaTools {
             UiSounds.deny();
             return;
         }
-        NpcManager.remove(id);
-        UiSounds.unequip();
+        if (player.isShiftKeyDown()) {   // シフト: 確認なしで消す
+            NpcManager.remove(id);
+            UiSounds.unequip();
+            return;
+        }
+        String name = NpcManager.get(id).map(NpcNames::of).orElse("NPC");
+        Minecraft.getInstance().gui.setScreen(new ToolConfirmScreen(
+                Tr.get("cinema.ui.confirm.delete", name), Tr.get("cinema.ui.delete"), () -> {
+                    NpcManager.remove(id);
+                    UiSounds.unequip();
+                }));
     }
 
     // ---- コピー ----

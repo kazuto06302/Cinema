@@ -66,6 +66,7 @@ public abstract class LevelRendererSelectionMixin {
     @Inject(method = "submitEntities", at = @At("TAIL"))
     private void cinema$submitSelected(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector output, CallbackInfo ci) {
         boolean preview = CameraPreview.capturing() != null;   // カメラのプレビューの撮影中は、編集用の表示を出さない
+        if (!preview) net.kztmc.mc.cinema.CinemaTools.frame();   // 向きツールの追従(フレームごと)
         if (!preview) ViewProjection.capture(levelRenderState.cameraRenderState);
         BlockProps.submit((LevelRenderer) (Object) this, poseStack, levelRenderState, output);
         cinema$storage = null;
