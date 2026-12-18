@@ -2,7 +2,9 @@ package net.kztmc.mc.cinema.ui.panel.right;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 import net.kztmc.mc.cinema.npc.NpcData;
@@ -21,6 +23,9 @@ import net.kztmc.mc.cinema.ui.widget.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.player.LocalPlayer;
 
 /**
@@ -45,6 +50,7 @@ public final class GroupPanel {
     private ScrollPane pane;
     private int contentTop, contentBottom;
     private static int scroll;   // 作り直しても保持する
+    private static final Set<String> collapsed = new HashSet<>();   // 畳んでいるセクション("fill" / "mob")
     private UUID lastGroup;      // グループが変わったら、先頭に戻す
 
     private record MobRow(UUID npc, int x, int y, boolean base) {}
@@ -161,9 +167,9 @@ public final class GroupPanel {
         int end = y;
         if (group.mode() == NpcGroups.Mode.FILL) {
             y += sectionGap;
-            y = buildFill(group, y, cx, cw, gap);
+            y = collapsible("fill", y, () -> buildFill(group, y0(), cx, cw, gap));
             y += sectionGap;
-            end = buildMobs(group, y, cx, cw, gap);   // mob ごとの設定
+            end = collapsible("mob", y, () -> buildMobs(group, y0(), cx, cw, gap));   // mob ごとの設定
         }
 
         pane.setContentEnd(end + Theme.u(4));
@@ -202,7 +208,7 @@ public final class GroupPanel {
         boolean rect = f.shape == NpcGroups.FillShape.RECT;
         boolean circle = f.shape == NpcGroups.FillShape.CIRCLE;
         int top = y;
-        labels.add(new Label(Tr.get("cinema.ui.group.fill"), x, y, Theme.SECTION));
+        add(new SectionHeader(x, y, w, "fill", Tr.get("cinema.ui.group.fill")));
         y += lay.th() + Theme.u(3);
 
         // 配置中の数(毎フレーム描く)
@@ -358,9 +364,6 @@ public final class GroupPanel {
         // 削除と復元: 左が削除、右の数字(削除した数)が復元
         labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.group.fill.clone.hint"), cw),
                 cx, y, Theme.TEXT_NOTE));
-        y += lay.th() + Theme.u(2);
-        labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.group.fill.clone.hint.restore"), cw),
-                cx, y, Theme.TEXT_NOTE));
         y += lay.th() + Theme.u(3);
 
         int removed = NpcFill.removedCount(groupId);
@@ -389,7 +392,7 @@ public final class GroupPanel {
         if (members.isEmpty()) return y;
 
         int top = y;
-        labels.add(new Label(Tr.get("cinema.ui.group.fill.mob"), x, y, Theme.SECTION));
+        add(new SectionHeader(x, y, w, "mob", Tr.get("cinema.ui.group.fill.mob")));
         y += lay.th() + Theme.u(3);
         labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.group.fill.mob.hint"), cw),
                 cx, y, Theme.TEXT_NOTE));
@@ -500,6 +503,69 @@ public final class GroupPanel {
                 Theme.textRight(g, host.font(), pct, r.x() + mobW, ty, Theme.TEXT_DIM);
             }
         }
+    }
+
+    // --- 畳めるセクション ---
+    private int pendingY;
+    private int y0() { return pendingY; }
+
+    /** セクションを組み立てる。畳んでいるときは、見出し以外を隠して、そのぶん詰める */
+    private int collapsible(String key, int y, java.util.function.IntSupplier build) {
+        int itemsBefore = pane.count();
+        int labelsBefore = labels.size(), cardsBefore = cards.size(), mobsBefore = mobRows.size();
+        pendingY = y;
+        int next = build.getAsInt();
+        if (collapsed.contains(key) && pane.count() > itemsBefore) {
+            for (int i = itemsBefore + 1; i < pane.count(); i++) pane.setHidden(i, true);
+            labels.subList(labelsBefore, labels.size()).clear();
+            cards.subList(cardsBefore, cards.size()).clear();
+            mobRows.subList(mobsBefore, mobRows.size()).clear();
+            if (key.equals("fill")) infoY = -1;
+            next = y + lay.th() + Theme.u(3);
+            cards.add(new int[] {y, next});
+        }
+        return next;
+    }
+
+    // クリックで畳める見出し(▼ 開いている / ▶ 畳んでいる)
+    private final class SectionHeader extends AbstractWidget {
+        private final String key;
+        private final String text;
+
+        SectionHeader(int hx, int hy, int hw, String key, String text) {
+            super(hx, hy, hw, lay.th() + Theme.u(3), Component.literal(text));
+            this.key = key;
+            this.text = text;
+        }
+
+        @Override
+        protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+            boolean hov = active && isMouseOver(mx, my);
+            int color = hov ? 0xFFFFFFFF : Theme.SECTION;
+            int s = Math.max(3, Theme.u(4));
+            int cy = getY() + lay.th() / 2;
+            boolean down = !collapsed.contains(key);
+            for (int i = 0; i < s; i++) {
+                int half = s - i;
+                if (down) Theme.fill(g, getX() + s - half + 1, cy - s / 2 + i, getX() + s + half, cy - s / 2 + i + 1, color);
+                else Theme.fill(g, getX() + s - s / 2 + i, cy - half + 1, getX() + s - s / 2 + i + 1, cy + half, color);
+            }
+            int tx = getX() + s * 2 + Theme.u(4);
+            String shown = Theme.fit(host.font(), text, getWidth() - (tx - getX()));
+            Theme.text(g, host.font(), shown, tx, getY(), color);
+        }
+
+        @Override
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
+            if (!collapsed.remove(key)) collapsed.add(key);
+            UiSounds.tab();
+            host.refresh();
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {}
     }
 
     public boolean contains(double mx, double my) {
