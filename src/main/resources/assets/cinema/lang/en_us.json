@@ -321,6 +321,7 @@
   "cinema.ui.npc.block": "Block",
 
   "cinema.block.light": "Emit light",
+  "cinema.ui.camera.grid": "Rule-of-thirds grid",
   "cinema.ui.camera.preview": "Camera view",
   "cinema.dock.camera": "Camera view",
   "cinema.ui.camera.pin": "Keep in game",

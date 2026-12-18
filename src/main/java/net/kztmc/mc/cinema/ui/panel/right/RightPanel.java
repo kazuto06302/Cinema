@@ -442,6 +442,9 @@ public final class RightPanel{
         add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.camera.resolution"), sizes,
                 CameraNpc.resolution(d), i -> edit(id, cur -> cur.withOption(CameraNpc.RES, i)), host::onDropdownOpen));
         y += sh;
+        add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.grid"), CameraNpc.grid(d),
+                on -> edit(id, cur -> cur.withOption(CameraNpc.GRID, on ? 1 : 0))));   // このカメラだけ
+        y += sh;
         add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.preview"), CameraPreview.isOpen(),
                 CameraPreview::setOpen));
         return y + sh + lay.gap();

@@ -22,6 +22,7 @@ public final class CameraNpc {
     public static final int DEFAULT_FOV = 70;
     public static final String RATIO = "ratio";
     public static final String RES = "res";
+    public static final String GRID = "grid";   // 3分割のグリッドを出すか(1 = 出す)
     // 比率(横:縦)と、解像度(長辺のピクセル数)の選択肢。番号をオプションに保存する
     public static final String[] RATIO_NAMES = {"16:9", "16:10", "4:3", "3:2", "1:1", "9:16", "21:9"};
     private static final int[][] RATIOS = {{16, 9}, {16, 10}, {4, 3}, {3, 2}, {1, 1}, {9, 16}, {21, 9}};
@@ -41,6 +42,11 @@ public final class CameraNpc {
 
     public static boolean isCamera(UUID id) {
         return NpcManager.get(id).map(CameraNpc::isCamera).orElse(false);
+    }
+
+    /** 3分割のグリッド(映像・カメラの視点の上に重ねる線)を出すか */
+    public static boolean grid(NpcData d) {
+        return d.option(GRID, 0) == 1;
     }
 
     /** 画角(度) */

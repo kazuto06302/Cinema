@@ -75,6 +75,8 @@ public final class CameraPreview {
     public static void init() {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "camera_preview"),
                 (g, delta) -> drawHud(g));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "camera_view_grid"),
+                (g, delta) -> drawViewGrid(g));
     }
 
     public static boolean isOpen() {
@@ -413,7 +415,29 @@ public final class CameraPreview {
                     target.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR),
                     x, y, x + w, y + h, 0f, 1f, 1f, 0f,
                     fading ? (Math.round(Math.max(0f, Theme.fade) * 255) << 24) | 0xFFFFFF : -1);
+            NpcData shownCamera = list.get(indexIn(list));
+            if (CameraNpc.grid(shownCamera)) drawGrid(g, x, y, w, h);   // カメラごとの設定
         }
+    }
+
+    /** 3分割のグリッド(縦横2本ずつの細い線)。x, y, w, h の範囲に重ねる */
+    private static void drawGrid(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        int color = 0x99FFFFFF;
+        int t = Math.max(1, Theme.u(1) / 2);
+        for (int i = 1; i <= 2; i++) {
+            int vx = x + w * i / 3;
+            int hy = y + h * i / 3;
+            Theme.fill(g, vx - t / 2, y, vx - t / 2 + t, y + h, color);
+            Theme.fill(g, x, hy - t / 2, x + w, hy - t / 2 + t, color);
+        }
+    }
+
+    /** ゲーム画面をカメラの視点にしているとき、そのカメラがグリッドをオンにしていれば、画面全体に重ねる */
+    private static void drawViewGrid(GuiGraphicsExtractor g) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.gui.hud.isHidden()) return;
+        NpcData d = viewed();
+        if (d != null && CameraNpc.grid(d)) drawGrid(g, 0, 0, g.guiWidth(), g.guiHeight());
     }
 
     private static String label(List<NpcData> list, int index) {
