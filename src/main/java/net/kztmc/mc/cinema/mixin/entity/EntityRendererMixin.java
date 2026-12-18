@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.mixin.entity;
 
+import net.kztmc.mc.cinema.entity.EntityFlags;
 import net.kztmc.mc.cinema.entity.EntityRotation;
 import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.npc.EntityTweaks;
@@ -37,6 +38,7 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
             float pinned = SceneFreeze.partialTickOf(entity);
             S state = self.createRenderState(entity, pinned);
             EntityTweaks.adjustRenderState(entity, state, pinned);
+            if (NpcManager.isNpc(entity)) EntityFlags.adjustState(entity, state);
             if (NpcManager.isNpc(entity)) NpcManager.registerState(state);
             if (SelectionOutline.isSelected(entity)) {
                 state.outlineColor = 0;
@@ -62,6 +64,7 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
         S state = cir.getReturnValue();
         if (state == null || !NpcManager.isNpc(entity)) return;
         NpcManager.registerState(state);
+        EntityFlags.adjustState(entity, state);
         EntityRotation.attach(entity, state);
         PartEdits.attach(entity, state);
         NpcFill.markHidden(entity, state);

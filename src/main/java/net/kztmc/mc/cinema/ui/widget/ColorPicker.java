@@ -1,6 +1,7 @@
 package net.kztmc.mc.cinema.ui.widget;
 
 import java.util.function.IntConsumer;
+import net.kztmc.mc.cinema.ui.core.Draggable;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -11,13 +12,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /** カラーパレット: 色の面(彩度×明るさ)+ 色相バー + 見本の行。onChange には RGB(0xRRGGBB)が渡る */
-public class ColorPicker extends AbstractWidget {
+public class ColorPicker extends AbstractWidget implements Draggable {
     private enum Drag { NONE, AREA, HUE }
 
     private final int[] presets;
     private final IntConsumer onChange;
     private float hue, sat, val;
     private Drag drag = Drag.NONE;
+    private double lastX, lastY;   // Draggable で使う、いまのマウス位置
 
     private int[] columns = new int[0];   // 色の面の、列ごとの上端の色(明るさ100%)
     private float columnsHue = -1f;       // その色を計算したときの色相
@@ -151,6 +153,8 @@ public class ColorPicker extends AbstractWidget {
         else if (mx >= getX() + areaW() + gap()) drag = Drag.HUE;
         else return true;
         UiSounds.click();
+        lastX = mx;
+        lastY = my;
         drag(mx, my);
         return true;
     }
@@ -171,6 +175,19 @@ public class ColorPicker extends AbstractWidget {
             return;
         }
         onChange.accept(rgb());
+    }
+
+    /** パネルの中に置いたとき用: 画面から、ドラッグの移動量が届く */
+    @Override
+    public void dragBy(double dx, double dy) {
+        lastX += dx;
+        lastY += dy;
+        drag(lastX, lastY);
+    }
+
+    @Override
+    public void dragEnd(double mouseX, double mouseY) {
+        release();
     }
 
     public void release() {

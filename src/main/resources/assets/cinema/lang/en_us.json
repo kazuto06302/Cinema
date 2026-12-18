@@ -164,6 +164,8 @@
   "cinema.ui.right.glow": "☀ Glow",
   "cinema.ui.right.child": "☺ Child",
   "cinema.ui.right.damage": "🗡 Damage",
+  "cinema.ui.right.ghost": "Transparent",
+  "cinema.ui.right.glowcolor": "Glow color",
   "cinema.ui.right.modifier": "Modifier",
   "cinema.ui.right.state": "State",
   "cinema.ui.right.entityoption": "EntityOption",

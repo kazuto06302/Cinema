@@ -227,6 +227,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         hasRight = false;
         hasTuner = false;
         openDropdown = null;
+        ColorPopup.close();
         pressed = null;
         hasWorld = false;
         hasGroup = false;
@@ -528,6 +529,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (sidePanelAnimating) return true;
         if (isSliding()) return true;
         if (confirm.isOpen()) return confirm.mouseClicked(event);
+        if (ColorPopup.isOpen()) return ColorPopup.mouseClicked(event);
 
         if (menu.isOpen() && menu.mouseClicked(event)) return true;
         if (Theme.isRightClick(event.button()) && left.rightClick(event)) return true;
@@ -593,6 +595,10 @@ public class CinemaScreen extends Screen implements PanelHost {
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (sidePanelAnimating) return true;
         if (confirm.isOpen()) return true;
+        if (ColorPopup.dragging()) {
+            ColorPopup.drag(event.x(), event.y());
+            return true;
+        }
         if (CameraPreview.drag(dx, dy)) return true;
         if (hasRight && right.gizmo().dragging()) {
             right.gizmo().drag(dx, dy);
@@ -609,6 +615,10 @@ public class CinemaScreen extends Screen implements PanelHost {
     public boolean mouseReleased(MouseButtonEvent event) {
         if (sidePanelAnimating) return true;
         if (confirm.isOpen()) return true;
+        if (ColorPopup.dragging()) {
+            ColorPopup.release();
+            return true;
+        }
         if (CameraPreview.release()) return true;
         if (hasRight && right.gizmo().dragging()) {
             right.gizmo().release();
@@ -629,6 +639,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (sidePanelAnimating) return true;
         if (isSliding()) return true;
         if (confirm.isOpen()) return true;
+        if (ColorPopup.isOpen()) return true;
         if (modeBar.contains(mouseX, mouseY)) return true;
         if (openDropdown != null && openDropdown.isOpen() && openDropdown.popupScrolled(mouseX, mouseY, scrollY)) return true;
 
@@ -642,6 +653,10 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (confirm.isOpen()) return confirm.keyPressed(event);
 
         int key = event.shortcutKey();
+        if (ColorPopup.isOpen() && key == 27) {   // Esc: パレットだけ閉じる
+            ColorPopup.close();
+            return true;
+        }
         if (menu.isOpen() && key == 27) {   // Esc: メニューを閉じる
             menu.close();
             return true;
@@ -711,6 +726,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         boolean modal = confirm.isOpen();
         // メニュー・ドロップダウンの選択肢の上にカーソルがあるときは、下の部品に、ホバーを出さない
         boolean covered = modal
+                || ColorPopup.contains(mouseX, mouseY)
                 || (menu.isOpen() && menu.contains(mouseX, mouseY))
                 || (openDropdown != null && openDropdown.isOpen() && openDropdown.popupContains(mouseX, mouseY));
         int mx = covered ? -1 : mouseX;   // 下の部品に渡す座標
@@ -791,6 +807,7 @@ public class CinemaScreen extends Screen implements PanelHost {
             openDropdown.extractPopup(g, popupX, popupY);
         }
         menu.extract(g, this.font, popupX, popupY);
+        ColorPopup.extract(g, popupX, popupY, delta);
         confirm.extract(g, this.width, this.height, mouseX, mouseY, delta);
         if (hasRight) {
             right.gizmo().hover(mouseX, mouseY, !covered && overWorld(mouseX, mouseY));
@@ -810,6 +827,7 @@ public class CinemaScreen extends Screen implements PanelHost {
                               int popupX, int popupY, boolean covered, float delta) {
         if (openDropdown != null && openDropdown.isOpen()) openDropdown.extractPopup(g, popupX, popupY);
         menu.extract(g, this.font, popupX, popupY);
+        ColorPopup.extract(g, popupX, popupY, delta);
         confirm.extract(g, this.width, this.height, mouseX, mouseY, delta);
         if (hasRight) {
             right.gizmo().hover(mouseX, mouseY, !covered && overWorld(mouseX, mouseY));

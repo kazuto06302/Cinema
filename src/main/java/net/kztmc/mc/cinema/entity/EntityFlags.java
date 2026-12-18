@@ -3,6 +3,8 @@ package net.kztmc.mc.cinema.entity;
 import java.util.List;
 import java.util.Map;
 
+import net.kztmc.mc.cinema.npc.SceneFreeze;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
@@ -24,6 +26,9 @@ public final class EntityFlags {
     public static final String GLOW = "glow";
     public static final String BABY = "baby";
     public static final String DAMAGE = "damage";
+    public static final String GHOST = "ghost";             // 透明化(半透明で描く)
+    public static final String GLOW_COLOR = "glow_color";   // 発光の色(RGB)
+    public static final int GLOW_COLOR_DEFAULT = 0xFFFFFF;
 
     /** NPCの状態に反映する(位置を決める前に呼ぶ。大きさと子どもは、当たり判定の大きさが変わるため) */
     public static void apply(Entity e, Map<String, Integer> options) {
@@ -56,6 +61,19 @@ public final class EntityFlags {
             boolean hurt = options.getOrDefault(DAMAGE, 0) == 1;
             living.hurtDuration = hurt ? 10 : 0;
             living.hurtTime = hurt ? 10 : 0;
+        }
+    }
+
+    /** 描画情報ができた直後に呼ぶ(mixin から): 発光の色と、透明化を反映する */
+    public static void adjustState(Entity e, EntityRenderState state) {
+        Map<String, Integer> options = SceneFreeze.optionsOf(e);
+        if (options.getOrDefault(GLOW, 0) == 1) {
+            state.outlineColor = 0xFF000000 | (options.getOrDefault(GLOW_COLOR, GLOW_COLOR_DEFAULT) & 0xFFFFFF);
+        }
+        // 透明化: 「見えない」ことにして、「見る側には見える」ことにすると、バニラが半透明で描く(スペクテイターの見え方)
+        if (options.getOrDefault(GHOST, 0) == 1 && e instanceof LivingEntity) {
+            EntityReflect.setBoolean(state, "isInvisible", true);
+            EntityReflect.setBoolean(state, "isInvisibleToPlayer", false);
         }
     }
 

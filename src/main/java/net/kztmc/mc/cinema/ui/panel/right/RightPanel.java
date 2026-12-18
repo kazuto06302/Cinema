@@ -476,6 +476,9 @@ public final class RightPanel{
         return y + sh + lay.gap();
     }
 
+    private static final int[] GLOW_PRESETS = {0xFFFFFF, 0xFF5555, 0xFFAA00, 0xFFFF55, 0x55FF55,
+            0x55FFFF, 0x5555FF, 0xFF55FF, 0xAAAAAA, 0x000000};
+
     // ---- 修飾(状態 + エンティティ固有の設定) ----
     private int sectionModifier(NpcData d, int y) {
         Entity live = NpcManager.entityOf(id);
@@ -488,6 +491,7 @@ public final class RightPanel{
         if (!profile.isStateHidden(EntityFlags.GLOW)) flags.add(new String[] {EntityFlags.GLOW, Tr.get("cinema.ui.right.glow")});
         if (canBaby) flags.add(new String[] {EntityFlags.BABY, Tr.get("cinema.ui.right.child")});
         if (living) flags.add(new String[] {EntityFlags.DAMAGE, Tr.get("cinema.ui.right.damage")});
+        if (living && !profile.isStateHidden(EntityFlags.GHOST)) flags.add(new String[] {EntityFlags.GHOST, Tr.get("cinema.ui.right.ghost")});
         List<EntityOption> specs = profile.options();
         List<NpcPose> poses = NpcData.PLAYER.equals(d.kind())
                 ? NpcPose.PLAYER : profile.poses();
@@ -502,11 +506,39 @@ public final class RightPanel{
             note(Tr.get("cinema.ui.right.state"), x, y);
             y += lay.th();
         }
-        for (String[] flag : flags) {
-            String key = flag[0];
-            add(new ModernCheckbox(x, y, w, lay.sliderH(), flag[1], d.option(key, 0) == 1,
-                    on -> edit(id, cur -> cur.withOption(key, on ? 1 : 0))));//.setDefault(false));
-            y += lay.sliderH();
+        if (!flags.isEmpty()) {
+            // アイコンだけの正方形のボタンを、左から並べる(入らなければ、次の行へ)。オンのときは、枠の色が変わる
+            int g = Math.max(2, lay.gap());
+            int side = lay.sliderH() + Theme.u(6);
+            int cx = x;
+            for (String[] flag : flags) {
+                String key = flag[0];
+                String tip = flag[1].replaceFirst("^\\S+\\s+", "");   // 先頭の絵文字は、ホバーの文字から除く
+                boolean glowOn = EntityFlags.GLOW.equals(key) && d.option(key, 0) == 1;
+                int cells = glowOn ? 2 : 1;
+                if (cx > x && cx + side * cells + g * (cells - 1) > x + w) {
+                    cx = x;
+                    y += side + g;
+                }
+                add(new ToggleIconButton(cx, y, side, side, key, tip, d.option(key, 0) == 1, on -> {
+                    edit(id, cur -> cur.withOption(key, on ? 1 : 0));
+                    if (EntityFlags.GLOW.equals(key)) host.refresh();   // 色の四角を、出す・隠す
+                }));
+                cx += side + g;
+                if (glowOn) {
+                    // 発光の右: いまの色の四角。押すと、パレットが手前に開く
+                    int sx = cx, sy = y;
+                    add(new ColorSwatch(sx, sy, side, side,
+                            () -> NpcManager.get(id).map(n -> n.option(EntityFlags.GLOW_COLOR, EntityFlags.GLOW_COLOR_DEFAULT))
+                                    .orElse(EntityFlags.GLOW_COLOR_DEFAULT),
+                            () -> ColorPopup.toggle(this, sx, sy, side, side, host.screen().width, host.screen().height,
+                                    NpcManager.get(id).map(n -> n.option(EntityFlags.GLOW_COLOR, EntityFlags.GLOW_COLOR_DEFAULT))
+                                            .orElse(EntityFlags.GLOW_COLOR_DEFAULT),
+                                    GLOW_PRESETS, rgb -> edit(id, cur -> cur.withOption(EntityFlags.GLOW_COLOR, rgb)))));
+                    cx += side + g;
+                }
+            }
+            y += side + g;
         }
 
         // エンティティ固有の設定(色・種類など。プロフィールが宣言したものだけ)

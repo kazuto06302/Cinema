@@ -164,6 +164,8 @@
   "cinema.ui.right.glow": "☀ 発光",
   "cinema.ui.right.child": "☺ 子供",
   "cinema.ui.right.damage": "🗡 ダメージ",
+  "cinema.ui.right.ghost": "透明化",
+  "cinema.ui.right.glowcolor": "発光の色",
   "cinema.ui.right.modifier": "状態",
   "cinema.ui.right.state": "特性",
   "cinema.ui.right.entityoption": "個別設定",
