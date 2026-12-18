@@ -486,12 +486,17 @@ public final class RightPanel{
         boolean canBaby = live != null && EntityReflect.hasMethodBefore(live, "setBaby", Mob.class);
 
         EntityProfile profile = EntityProfiles.of(d.entityType());
+        // {キー, 名前, 対応しているか("1"/"0")}。対応していないものも、灰色で並べる。発光は、一番うしろ(色の四角が、その右に付く)
         List<String[]> flags = new ArrayList<>();
-        if (!profile.isStateHidden(EntityFlags.FIRE) && !EntityFlags.isFireImmune(d.entityType())) {flags.add(new String[] {EntityFlags.FIRE, Tr.get("cinema.ui.right.fire")});}
-        if (!profile.isStateHidden(EntityFlags.GLOW)) flags.add(new String[] {EntityFlags.GLOW, Tr.get("cinema.ui.right.glow")});
-        if (canBaby) flags.add(new String[] {EntityFlags.BABY, Tr.get("cinema.ui.right.child")});
-        if (living) flags.add(new String[] {EntityFlags.DAMAGE, Tr.get("cinema.ui.right.damage")});
-        if (living && !profile.isStateHidden(EntityFlags.GHOST)) flags.add(new String[] {EntityFlags.GHOST, Tr.get("cinema.ui.right.ghost")});
+        flags.add(new String[] {EntityFlags.FIRE, Tr.get("cinema.ui.right.fire"),
+                !profile.isStateHidden(EntityFlags.FIRE) && !EntityFlags.isFireImmune(d.entityType()) ? "1" : "0"});
+        flags.add(new String[] {EntityFlags.BABY, Tr.get("cinema.ui.right.child"), canBaby ? "1" : "0"});
+        flags.add(new String[] {EntityFlags.DAMAGE, Tr.get("cinema.ui.right.damage"), living ? "1" : "0"});
+        flags.add(new String[] {EntityFlags.GHOST, Tr.get("cinema.ui.right.ghost"),
+                !profile.isStateHidden(EntityFlags.GHOST) ? "1" : "0"});
+        flags.add(new String[] {EntityFlags.GLOW, Tr.get("cinema.ui.right.glow"),
+                !profile.isStateHidden(EntityFlags.GLOW) ? "1" : "0"});
+        if (flags.stream().noneMatch(f -> "1".equals(f[2]))) flags.clear();   // 1つも対応していなければ、欄ごと出さない
         List<EntityOption> specs = profile.options();
         List<NpcPose> poses = NpcData.PLAYER.equals(d.kind())
                 ? NpcPose.PLAYER : profile.poses();
@@ -501,41 +506,62 @@ public final class RightPanel{
         label(Tr.get("cinema.ui.right.modifier"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
 
-        // 状態(縦に並べる)
-        if(!flags.isEmpty()){
-            note(Tr.get("cinema.ui.right.state"), x, y);
-            y += lay.th();
-        }
         if (!flags.isEmpty()) {
-            // アイコンだけの正方形のボタンを、左から並べる(入らなければ、次の行へ)。オンのときは、枠の色が変わる
+            // 正方形のボタンを並べる(入らなければ、次の行へ)。各行は、パネルの中央にそろえる。オンのときは、枠の色が変わる
             int g = Math.max(2, lay.gap());
-            int side = lay.sliderH() + Theme.u(6);
-            int cx = x;
+            int side = Theme.u(40) & ~1;   // 正方形(偶数にして、中身を、ぴったり中央に置く)
+            int sw = Theme.u(20);          // 色の四角
+
+            // 1回目: どの行に入るか、各行の幅を調べる
+            List<Integer> rowWidths = new ArrayList<>();
+            int rowW = 0;
+            for (String[] flag : flags) {
+                boolean glowOn = EntityFlags.GLOW.equals(flag[0]) && "1".equals(flag[2]) && d.option(flag[0], 0) == 1;
+                int need = side + (glowOn ? g + sw : 0);
+                if (rowW > 0 && rowW + g + need > w) {
+                    rowWidths.add(rowW);
+                    rowW = 0;
+                }
+                rowW += (rowW > 0 ? g : 0) + need;
+            }
+            rowWidths.add(rowW);
+
+            // 2回目: 置く
+            int row = 0;
+            int cx = x + (w - rowWidths.get(0)) / 2;
+            int used = 0;
             for (String[] flag : flags) {
                 String key = flag[0];
+                boolean supported = "1".equals(flag[2]);
                 String tip = flag[1].replaceFirst("^\\S+\\s+", "");   // 先頭の絵文字は、ホバーの文字から除く
-                boolean glowOn = EntityFlags.GLOW.equals(key) && d.option(key, 0) == 1;
-                int cells = glowOn ? 2 : 1;
-                if (cx > x && cx + side * cells + g * (cells - 1) > x + w) {
-                    cx = x;
+                boolean on0 = supported && d.option(key, 0) == 1;
+                boolean glowOn = EntityFlags.GLOW.equals(key) && on0;
+                int need = side + (glowOn ? g + sw : 0);
+                if (used > 0 && used + g + need > w) {   // 1回目と同じ判定で、次の行へ
+                    row++;
+                    cx = x + (w - rowWidths.get(row)) / 2;
+                    used = 0;
                     y += side + g;
                 }
-                add(new ToggleIconButton(cx, y, side, side, key, tip, d.option(key, 0) == 1, on -> {
+                used += (used > 0 ? g : 0) + need;
+                ToggleIconButton button = new ToggleIconButton(cx, y, side, side, key, tip, on0, on -> {
                     edit(id, cur -> cur.withOption(key, on ? 1 : 0));
                     if (EntityFlags.GLOW.equals(key)) host.refresh();   // 色の四角を、出す・隠す
-                }));
+                });
+                button.active = supported;
+                add(button);
                 cx += side + g;
                 if (glowOn) {
                     // 発光の右: いまの色の四角。押すと、パレットが手前に開く
-                    int sx = cx, sy = y;
-                    add(new ColorSwatch(sx, sy, side, side,
+                    int sx = cx, sy = y + (side - sw) / 2;
+                    add(new ColorSwatch(sx, sy, sw, sw,
                             () -> NpcManager.get(id).map(n -> n.option(EntityFlags.GLOW_COLOR, EntityFlags.GLOW_COLOR_DEFAULT))
                                     .orElse(EntityFlags.GLOW_COLOR_DEFAULT),
-                            () -> ColorPopup.toggle(this, sx, sy, side, side, host.screen().width, host.screen().height,
+                            () -> ColorPopup.toggle(this, sx, sy, sw, sw, host.screen().width, host.screen().height,
                                     NpcManager.get(id).map(n -> n.option(EntityFlags.GLOW_COLOR, EntityFlags.GLOW_COLOR_DEFAULT))
                                             .orElse(EntityFlags.GLOW_COLOR_DEFAULT),
                                     GLOW_PRESETS, rgb -> edit(id, cur -> cur.withOption(EntityFlags.GLOW_COLOR, rgb)))));
-                    cx += side + g;
+                    cx += sw + g;
                 }
             }
             y += side + g;

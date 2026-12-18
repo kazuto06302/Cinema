@@ -193,7 +193,7 @@ public class DockButton extends AbstractWidget {
     }
 
     // 透明でない部分の外枠を調べて、その中心が、画像の中心(8, 8)に来るように、ずらす量を求める
-    private static void centering(Resource resource, int[] shift) {
+    static void centering(Resource resource, int[] shift) {
         try (InputStream in = resource.open()) {
             BufferedImage image = ImageIO.read(in);
             if (image == null) return;

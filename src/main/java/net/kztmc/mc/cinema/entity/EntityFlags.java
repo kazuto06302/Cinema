@@ -3,6 +3,7 @@ package net.kztmc.mc.cinema.entity;
 import java.util.List;
 import java.util.Map;
 
+import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.SceneFreeze;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -26,7 +27,7 @@ public final class EntityFlags {
     public static final String GLOW = "glow";
     public static final String BABY = "baby";
     public static final String DAMAGE = "damage";
-    public static final String GHOST = "ghost";             // 透明化(半透明で描く)
+    public static final String GHOST = "ghost";             // 透明化(完全に描かない)
     public static final String GLOW_COLOR = "glow_color";   // 発光の色(RGB)
     public static final int GLOW_COLOR_DEFAULT = 0xFFFFFF;
 
@@ -70,11 +71,8 @@ public final class EntityFlags {
         if (options.getOrDefault(GLOW, 0) == 1) {
             state.outlineColor = 0xFF000000 | (options.getOrDefault(GLOW_COLOR, GLOW_COLOR_DEFAULT) & 0xFFFFFF);
         }
-        // 透明化: 「見えない」ことにして、「見る側には見える」ことにすると、バニラが半透明で描く(スペクテイターの見え方)
-        if (options.getOrDefault(GHOST, 0) == 1 && e instanceof LivingEntity) {
-            EntityReflect.setBoolean(state, "isInvisible", true);
-            EntityReflect.setBoolean(state, "isInvisibleToPlayer", false);
-        }
+        // 透明化: 完全に描かない(装備・影も含めて)。選択中は、選択の輪郭だけが出る
+        if (options.getOrDefault(GHOST, 0) == 1) state.setData(NpcFill.HIDDEN_KEY, Boolean.TRUE);
     }
 
     /** もともと耐火のモブか(ガスト・ブレイズなど)。炎の表示は、意味がないので出さない */

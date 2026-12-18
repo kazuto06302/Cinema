@@ -1,10 +1,15 @@
 package net.kztmc.mc.cinema.ui.widget;
 
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.function.Consumer;
+import javax.imageio.ImageIO;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -12,62 +17,107 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.Resource;
 
 /**
- * アイコンだけのオン・オフボタン(文字なし)。横に伸ばした四角の中央に、画像(16x16)を描く。
- * オンのときは、枠と画像の色を変えて、わかりやすくする。
+ * 正方形のオン・オフボタン。上に画像(16x16)、下に短い名前を描く。
+ * オンのときは、枠と画像の色を変えて、わかりやすくする。対応していないとき(active = false)は、灰色にして押せなくする。
  * 画像: assets/cinema/textures/gui/state/<name>.png(白で描いた絵。色は、ここで掛ける)。無いときは「?」を出す。
  */
 public class ToggleIconButton extends AbstractWidget {
+    private static final float LABEL_SCALE = 0.65f;
+
     private final Identifier image;
-    private final String tip;
+    private final String label;
     private final Consumer<Boolean> onChange;
     private boolean checked;
     private float hover;
     private long checkedAt;
     private boolean present;
+    private int shiftX2, shiftY2;   // 絵の描かれた範囲を中央に置くための、ずらし(画像のピクセルの半分単位)
 
-    public ToggleIconButton(int x, int y, int w, int h, String iconName, String tip, boolean checked,
+    public ToggleIconButton(int x, int y, int w, int h, String iconName, String label, boolean checked,
                             Consumer<Boolean> onChange) {
-        super(x, y, w, h, Component.literal(tip));
+        super(x, y, w, h, Component.literal(label));
         this.image = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/state/" + iconName + ".png");
-        this.tip = tip;
+        this.label = label;
         this.checked = checked;
         this.onChange = onChange;
     }
 
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        Font font = Minecraft.getInstance().font;
         boolean hov = active && mx >= getX() && mx < getX() + getWidth() && my >= getY() && my < getY() + getHeight();
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
-        if (hov) net.kztmc.mc.cinema.ui.widget.Tooltips.request(this, tip);
 
         // 面: オンのときは、アクセント色をうっすら混ぜる
         int face = Theme.lerp(Theme.SURFACE, Theme.SURFACE_HOVER, hover);
-        if (checked) face = Theme.lerp(face, Theme.ACCENT, 0.22f);
+        if (!active) face = Theme.lerp(Theme.SURFACE, Theme.PANEL, 0.5f);
+        else if (checked) face = Theme.lerp(face, Theme.ACCENT, 0.22f);
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), face);
 
-        // 枠: オンは、アクセント色で太く(2px)。オフは、ふつうの枠
-        int frame = checked ? Theme.ACCENT : Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover);
+        // 枠: オンは、アクセント色で太く(2px)。オフは、ふつうの枠。対応していないときは、沈める
+        int frame = !active ? Theme.lerp(Theme.BORDER, Theme.SURFACE, 0.5f)
+                : checked ? Theme.ACCENT : Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover);
         Theme.outline(g, getX(), getY(), getWidth(), getHeight(), frame);
-        if (checked) Theme.outline(g, getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2, frame);
+        if (checked && active) Theme.outline(g, getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2, frame);
 
-        // 画像(16 の整数倍で描く。小さいときだけ縮める)
-        int color = checked ? Theme.TEXT_TITLE : Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover);
+        int color = !active ? Theme.lerp(Theme.TEXT_DIM, Theme.SURFACE, 0.55f)
+                : checked ? Theme.TEXT_TITLE : Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover);
+
         long now = System.currentTimeMillis();
         if (now - checkedAt > 1000) {   // リソースパックの入れ替えにも、すぐ追従する
             checkedAt = now;
-            present = Minecraft.getInstance().getResourceManager().getResource(image).isPresent();
+            var resource = Minecraft.getInstance().getResourceManager().getResource(image);
+            present = resource.isPresent();
+            shiftX2 = 0;
+            shiftY2 = 0;
+            if (present) measure(resource.get());
         }
-        int s = Math.min(getWidth(), getHeight());
-        if (!present) {
-            Theme.textCentered(g, Minecraft.getInstance().font, "?", getX() + getWidth() / 2,
-                    getY() + (getHeight() - Theme.textH()) / 2, color);
-            return;
+
+        // 縦の並び: 画像(16の整数倍)・すき間・名前。全体を、四角の中央に置く
+        int textH = Math.round(Theme.textH() * LABEL_SCALE);
+        int gap = Math.max(2, Theme.u(3));
+        int room = getHeight() - textH - gap - Theme.u(6);
+        int size = Math.max(8, room >= 32 ? 32 : room >= 16 ? 16 : room);
+        int total = size + gap + textH;
+        int top = getY() + (getHeight() - total) / 2;
+        int cx = getX() + getWidth() / 2;
+
+        if (present) {
+            int ox = Math.round(shiftX2 * size / 32f);
+            int oy = Math.round(shiftY2 * size / 32f);
+            g.blit(RenderPipelines.GUI_TEXTURED, image, cx - size / 2 + ox, top + oy,
+                    0f, 0f, size, size, 16, 16, 16, 16, Theme.faded(color));
+        } else {   // 画像が見つからないときは、「?」を出す
+            Theme.textCentered(g, font, "?", cx, top + (size - Theme.textH()) / 2, color);
         }
-        int size = s < 16 ? s : 16 * Math.max(1, (int) (s * 0.7f) / 16);
-        g.blit(RenderPipelines.GUI_TEXTURED, image, getX() + (getWidth() - size) / 2, getY() + (getHeight() - size) / 2,
-                0f, 0f, size, size, 16, 16, 16, 16, Theme.faded(color));
+        String shown = Theme.fit(font, label, getWidth() - Theme.u(4), LABEL_SCALE);
+        Theme.textCentered(g, font, shown, cx, top + size + gap, color, LABEL_SCALE);
+    }
+
+    // 透明でない部分の外枠を調べて、その中心が、画像の中心(8, 8)に来るようにする量を求める(半ピクセル単位)
+    private void measure(Resource resource) {
+        try (InputStream in = resource.open()) {
+            BufferedImage img = ImageIO.read(in);
+            if (img == null) return;
+            int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = -1, maxY = -1;
+            for (int py = 0; py < img.getHeight(); py++) {
+                for (int px = 0; px < img.getWidth(); px++) {
+                    if ((img.getRGB(px, py) >>> 24) < 24) continue;   // ほぼ透明な点は、無視する
+                    minX = Math.min(minX, px);
+                    minY = Math.min(minY, py);
+                    maxX = Math.max(maxX, px);
+                    maxY = Math.max(maxY, py);
+                }
+            }
+            if (maxX < 0) return;
+            shiftX2 = img.getWidth() - (minX + maxX + 1);
+            shiftY2 = img.getHeight() - (minY + maxY + 1);
+        } catch (IOException | RuntimeException ignored) {
+            // 読めなければ、ずらさない
+        }
     }
 
     @Override
