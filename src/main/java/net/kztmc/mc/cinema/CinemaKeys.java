@@ -7,6 +7,7 @@ import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.resources.Identifier;
 
 /** キー操作(設定のコントロールで、変えられる)。画面を開いている間は、効かない */
@@ -29,6 +30,28 @@ public final class CinemaKeys {
         ClientTickEvents.END_CLIENT_TICK.register(CinemaKeys::tick);
     }
 
+    /** Cinema の画面の中で、「Cinema を開く」のキーか(画面を閉じる) */
+    public static boolean isOpenKey(KeyEvent event) {
+        return OPEN_GUI.matches(event);
+    }
+
+    /** Cinema の画面の中で、カメラのキー(前・次・プレビューの表示)を処理する。処理したら true */
+    public static boolean handleCameraKeys(KeyEvent event) {
+        if (CAMERA_PREV.matches(event)) {
+            CameraPreview.stepByKey(-1);
+            return true;
+        }
+        if (CAMERA_NEXT.matches(event)) {
+            CameraPreview.stepByKey(1);
+            return true;
+        }
+        if (CAMERA_TOGGLE.matches(event)) {
+            CameraPreview.togglePreviewByKey();
+            return true;
+        }
+        return false;
+    }
+
     private static void tick(Minecraft mc) {
         if (mc.level == null || mc.player == null || mc.gui.screen() != null) return;
         while (OPEN_GUI.consumeClick()) {
@@ -37,6 +60,6 @@ public final class CinemaKeys {
         }
         while (CAMERA_PREV.consumeClick()) CameraPreview.stepByKey(-1);
         while (CAMERA_NEXT.consumeClick()) CameraPreview.stepByKey(1);
-        while (CAMERA_TOGGLE.consumeClick()) CameraPreview.toggleView();
+        while (CAMERA_TOGGLE.consumeClick()) CameraPreview.togglePreviewByKey();
     }
 }

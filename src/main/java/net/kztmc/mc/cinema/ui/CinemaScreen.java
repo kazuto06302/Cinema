@@ -654,6 +654,18 @@ public class CinemaScreen extends Screen implements PanelHost {
             return true;
         }
 
+        // Cinema のキー(設定のコントロールで変えられる)。文字を入力している間は、使わない
+        if (!textFieldFocused()) {
+            if (net.kztmc.mc.cinema.CinemaKeys.isOpenKey(event)) {   // 開くキーで、閉じる
+                onClose();
+                return true;
+            }
+            if (net.kztmc.mc.cinema.CinemaKeys.handleCameraKeys(event)) {
+                refresh();   // 右パネルのチェックも合わせる
+                return true;
+            }
+        }
+
         // Del / Backspace: 選択中のNPCを削除する(確認ダイアログを出す)。文字入力中は、文字の削除に使う
         if ((key == 8 || key == 127) && !textFieldFocused()) {
             if (hasGroup && NpcFill.hasSelection(NpcGroups.selectedId()) && NpcFill.deleteSelected()) {

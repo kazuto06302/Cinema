@@ -148,8 +148,7 @@
   "key.cinema.open_gui": "Cinemaを開く",
   "key.cinema.camera_prev": "前のカメラ",
   "key.cinema.camera_next": "次のカメラ",
-  "cinema.msg.nocamera": "カメラがありません",
-  "key.cinema.camera_toggle": "カメラ視点の切り替え",
+  "key.cinema.camera_toggle": "カメラのプレビューを表示・非表示",
   "cinema.ui.left.newgroup": "+ 新しいグループ",
 
   "cinema.ui.right.basic": "基本",

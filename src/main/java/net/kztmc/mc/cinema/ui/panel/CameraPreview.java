@@ -75,8 +75,6 @@ public final class CameraPreview {
     public static void init() {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "camera_preview"),
                 (g, delta) -> drawHud(g));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "camera_view_grid"),
-                (g, delta) -> drawViewGrid(g));
     }
 
     public static boolean isOpen() {
@@ -118,36 +116,19 @@ public final class CameraPreview {
         }
     }
 
-    /** キー操作: 前(-1)・次(+1)のカメラへ。プレビューを開いている・ゲーム画面をカメラの視点にしているときだけ */
+    /** キー操作: 前(-1)・次(+1)のカメラへ。プレビューを開いているときだけ */
     public static void stepByKey(int direction) {
-        if (open || viewing) step(direction);
+        if (open) step(direction);
     }
 
-    private static boolean viewing;   // ゲーム画面を、カメラの視点にしているか
-
-    /** ゲーム画面を、カメラの視点にしているとき、そのカメラ。していなければ null(CameraViewMixin が使う) */
-    public static NpcData viewed() {
-        if (!viewing) return null;
-        List<NpcData> list = cameras();
-        if (list.isEmpty()) {
-            viewing = false;
-            return null;
+    /** キー操作: カメラのプレビューを、ゲーム画面の上に出す・閉じる(編集画面を閉じていても出る) */
+    public static void togglePreviewByKey() {
+        if (open && pinned) {
+            setOpen(false);
+        } else {
+            setOpen(true);
+            pinned = true;
         }
-        return list.get(indexIn(list));
-    }
-
-    /** キー操作: ゲーム画面を、映すカメラの視点にする・自分の視点へ戻す */
-    public static void toggleView() {
-        if (viewing) {
-            viewing = false;
-            return;
-        }
-        if (cameras().isEmpty()) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.player != null) mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("cinema.msg.nocamera"));
-            return;
-        }
-        viewing = true;
     }
 
     // 前後のカメラへ。右パネルでカメラを編集中なら、選択も一緒に移す
@@ -164,7 +145,6 @@ public final class CameraPreview {
 
     // 毎tick、選択に合わせる。撮影そのものは、フレームの中(captureInFrame)で行う
     public static void tick(Minecraft mc) {
-        if (mc.level == null) viewing = false;
         followSelection();
         if (activeCamera(mc) == null) captured = null;
     }
@@ -430,14 +410,6 @@ public final class CameraPreview {
             Theme.fill(g, vx - t / 2, y, vx - t / 2 + t, y + h, color);
             Theme.fill(g, x, hy - t / 2, x + w, hy - t / 2 + t, color);
         }
-    }
-
-    /** ゲーム画面をカメラの視点にしているとき、そのカメラがグリッドをオンにしていれば、画面全体に重ねる */
-    private static void drawViewGrid(GuiGraphicsExtractor g) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.gui.hud.isHidden()) return;
-        NpcData d = viewed();
-        if (d != null && CameraNpc.grid(d)) drawGrid(g, 0, 0, g.guiWidth(), g.guiHeight());
     }
 
     private static String label(List<NpcData> list, int index) {

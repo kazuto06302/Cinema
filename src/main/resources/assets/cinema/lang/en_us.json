@@ -148,8 +148,7 @@
   "key.cinema.open_gui": "Open Cinema",
   "key.cinema.camera_prev": "Previous camera",
   "key.cinema.camera_next": "Next camera",
-  "cinema.msg.nocamera": "No camera",
-  "key.cinema.camera_toggle": "Toggle camera view",
+  "key.cinema.camera_toggle": "Show / hide camera preview",
   "cinema.ui.left.newgroup": "+ New group",
 
   "cinema.ui.right.basic": "Basic",
