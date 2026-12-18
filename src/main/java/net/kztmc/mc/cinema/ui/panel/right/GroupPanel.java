@@ -308,17 +308,18 @@ public final class GroupPanel {
         // 一点を向く: スロットの mob 全員が、注視点のほうを向く
         add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.look"), f.lookAt, on -> {
             NpcGroups.updateFill(groupId, fl -> fl.lookAt = on);
-            host.refresh();   // 欄の無効・有効を切り替えるため
+            host.refresh();   // 注視点の欄を、出す・隠すため
         }));
         y += sh;
+        if (f.lookAt) {   // オンのときだけ、注視点の座標と、自分の位置のボタンを出す
         labels.add(new Label(Tr.get("cinema.ui.group.fill.look.point"), cx, y, Theme.TEXT_NOTE));
         y += lay.th() + Theme.u(2);
         add(new ModernNumberField(cx, y, half, sh, "X", 0xFFE5534B, f.lookX,
                 v -> NpcGroups.updateFill(groupId, fl -> fl.lookX = Math.clamp(v, -3.0E7, 3.0E7)))
-                .framed().range(-3.0E7, 3.0E7).dragSpeed(0.05, 0.5).setDefault(0).setDisabled(!f.lookAt));
+                .framed().range(-3.0E7, 3.0E7).dragSpeed(0.05, 0.5).setDefault(0));
         add(new ModernNumberField(cx + half + gap, y, cw - half - gap, sh, "Z", 0xFF539BF5, f.lookZ,
                 v -> NpcGroups.updateFill(groupId, fl -> fl.lookZ = Math.clamp(v, -3.0E7, 3.0E7)))
-                .framed().range(-3.0E7, 3.0E7).dragSpeed(0.05, 0.5).setDefault(0).setDisabled(!f.lookAt));
+                .framed().range(-3.0E7, 3.0E7).dragSpeed(0.05, 0.5).setDefault(0));
         y += sh + gap;
         add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.look.me"),
                 ModernButton.Style.DEFAULT, () -> {
@@ -332,6 +333,7 @@ public final class GroupPanel {
             host.refresh();   // 欄の表示も、新しい値にする
         }));
         y += lay.btnH() + gap;
+        }
 
         if (!line) {   // 線には、中空がない
             add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.hollow"), f.hollow,
