@@ -188,6 +188,8 @@ public final class NpcManager {
     public static void clear() {
         for (NpcData d : List.copyOf(DEFS)) despawn(d.id());
         DEFS.clear();
+        NpcTexts.clear();
+        NpcGroups.clearMembers();
         selected = null;
         dirty = true;
     }
@@ -244,10 +246,10 @@ public final class NpcManager {
         NpcRides.refresh();
         NpcFill.refresh(level);
 
-        if (dirty && --saveCooldown <= 0) {
-            saveNow();
+        if (dirty) {   // 2秒デバウンス: 最初の変更から40tick後にまとめて保存する
+            if (saveCooldown <= 0) saveCooldown = 40;
+            if (--saveCooldown <= 0) saveNow();
         }
-        if (dirty && saveCooldown < 0) saveCooldown = 40; // 2秒デバウンス
     }
 
     private static void saveNow() {

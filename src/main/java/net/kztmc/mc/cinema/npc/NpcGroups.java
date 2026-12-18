@@ -234,6 +234,11 @@ public final class NpcGroups {
     }
 
     /** 切断時 */
+    /** NPCを全部消したとき: グループは残して、所属だけ消す */
+    public static void clearMembers() {
+        MEMBER_OF.clear();
+    }
+
     public static void clear() {
         GROUPS.clear();
         MEMBER_OF.clear();
