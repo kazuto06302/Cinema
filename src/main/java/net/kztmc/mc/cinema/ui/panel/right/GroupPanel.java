@@ -108,12 +108,12 @@ public final class GroupPanel {
         // ここから下が、スクロールする部分(切り取りも、入力も、ScrollPane が受け持つ)
         contentTop = y;
         contentBottom = lay.panelY() + lay.panelH() - lay.pad();
-        int barW = Theme.u(5);
-        int fullW = w;
-        w = fullW - barW - Theme.u(2);   // スクロールバーの分だけ、中身を狭くする
+        int barW = Theme.u(3);   // 細く(NPCの右パネルと同じ)
+        int barX = lay.rightX() + lay.panelW() - barW - Theme.u(2);   // パネルの右端に寄せる
+        w = barX - Theme.u(2) - x;   // スクロールバーの分だけ、中身を狭くする
 
         pane = new ScrollPane(lay.rightX(), contentTop, lay.panelW(), contentBottom - contentTop);
-        pane.setScrollbar(x + fullW - barW, barW);
+        pane.setScrollbar(barX, barW);
         pane.setBackground(this::paintScrollBackground);
         host.add(pane);
 
@@ -311,12 +311,26 @@ public final class GroupPanel {
                 .framed().range(0, 20).dragSpeed(0.02, 0.1).setDefault(0));
         y += sh + gap;
 
+        if (!line) {   // 線には、中空がない
+            add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.hollow"), f.hollow,
+                    on -> NpcGroups.updateFill(groupId, fl -> {
+                        fl.hollow = on;
+                        fl.removed.clear();
+                    })));
+            y += sh;
+        }
+        add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.snap"), f.snap, on -> {
+            NpcGroups.updateFill(groupId, fl -> fl.snap = on);
+            if (on) NpcManager.snapBase(groupId);
+        }));
+        y += sh + gap;
+
         // 一点を向く: スロットの mob 全員が、注視点のほうを向く
         add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.look"), f.lookAt, on -> {
             NpcGroups.updateFill(groupId, fl -> fl.lookAt = on);
             host.refresh();   // 注視点の欄を、出す・隠すため
         }));
-        y += sh;
+        y += sh + (f.lookAt ? 0 : gap);
         if (f.lookAt) {   // オンのときだけ、注視点の座標と、自分の位置のボタンを出す
         labels.add(new Label(Tr.get("cinema.ui.group.fill.look.point"), cx, y, Theme.TEXT_NOTE));
         y += lay.th() + Theme.u(2);
@@ -340,20 +354,6 @@ public final class GroupPanel {
         }));
         y += lay.btnH() + gap;
         }
-
-        if (!line) {   // 線には、中空がない
-            add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.hollow"), f.hollow,
-                    on -> NpcGroups.updateFill(groupId, fl -> {
-                        fl.hollow = on;
-                        fl.removed.clear();
-                    })));
-            y += sh;
-        }
-        add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.snap"), f.snap, on -> {
-            NpcGroups.updateFill(groupId, fl -> fl.snap = on);
-            if (on) NpcManager.snapBase(groupId);
-        }));
-        y += sh + gap;
 
         add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.shuffle"),
                 ModernButton.Style.DEFAULT,
