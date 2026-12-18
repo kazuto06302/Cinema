@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.ui.panel.settings;
 
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSettings;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
@@ -32,7 +33,7 @@ public class SettingsScreen extends Screen {
     private int popX, popY, popW, popH;
 
     public SettingsScreen(Screen parent) {
-        super(Component.literal("設定"));
+        super(Component.literal(Tr.get("cinema.ui.settings.title")));
         this.parent = parent;
     }
 
@@ -89,7 +90,7 @@ public class SettingsScreen extends Screen {
 
         hexLabelX = x + boxH + gap;
         hexLabelY = swatchY + (boxH - th) / 2;
-        int fx = hexLabelX + Theme.u(30);
+        int fx = hexLabelX;   // 「HEX」の文字は出さない
         hexBox = new ModernTextField(fx, swatchY, x + w - fx, boxH);
         hexBox.setHint("RRGGBB");
         hexBox.setMaxLength(7);
@@ -101,11 +102,11 @@ public class SettingsScreen extends Screen {
 
         // ボタン
         int half = (w - gap) / 2;
-        addRenderableWidget(new ModernButton(x, y, half, btnH, "初期値に戻す", ModernButton.Style.DEFAULT, () -> {
+        addRenderableWidget(new ModernButton(x, y, half, btnH, Tr.get("cinema.ui.settings.reset"), ModernButton.Style.DEFAULT, () -> {
             Theme.setThemeColor(Theme.DEFAULT_THEME);
             rebuildWidgets();
         }));
-        addRenderableWidget(new ModernButton(x + half + gap, y, w - half - gap, btnH, "閉じる",
+        addRenderableWidget(new ModernButton(x + half + gap, y, w - half - gap, btnH, Tr.get("cinema.ui.settings.close"),
                 ModernButton.Style.PRIMARY, this::onClose));
 
         // パレットの小画面: 色の四角の下。入らなければ、四角の上
@@ -211,9 +212,8 @@ public class SettingsScreen extends Screen {
         int my = popupOpen ? -1 : mouseY;
         super.extractRenderState(g, mx, my, delta);
 
-        Theme.text(g, font, "設定", panelX + pad, titleY, Theme.ACCENT);
-        Theme.text(g, font, "テーマカラー", panelX + pad, headingY, Theme.SECTION);
-        Theme.text(g, font, "HEX", hexLabelX, hexLabelY, Theme.TEXT_DIM);
+        Theme.text(g, font, Tr.get("cinema.ui.settings.title"), panelX + pad, titleY, Theme.ACCENT);
+        Theme.text(g, font, Tr.get("cinema.ui.settings.theme"), panelX + pad, headingY, Theme.SECTION);
 
         if (popupOpen) {
             g.nextStratum();   // ほかの部品より、手前に描く
