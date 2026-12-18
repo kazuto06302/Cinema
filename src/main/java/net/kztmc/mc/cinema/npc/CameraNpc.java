@@ -22,13 +22,18 @@ public final class CameraNpc {
     public static final int DEFAULT_FOV = 70;
     public static final String RATIO = "ratio";
     public static final String RES = "res";
+    // 「カスタム」(比率も解像度も、ふたつ同時にカスタム)のときの、映像の横・縦(ピクセル)
+    public static final String CUSTOM_W = "cw";
+    public static final String CUSTOM_H = "ch";
+    public static final int MIN_PIXELS = 16;
+    public static final int MAX_PIXELS = 7680;
     public static final String GRID = "grid";   // 3分割のグリッドを出すか(1 = 出す)
     // 比率(横:縦)と、解像度(長辺のピクセル数)の選択肢。番号をオプションに保存する
     public static final String[] RATIO_NAMES = {"16:9", "16:10", "4:3", "3:2", "1:1", "9:16", "21:9"};
     private static final int[][] RATIOS = {{16, 9}, {16, 10}, {4, 3}, {3, 2}, {1, 1}, {9, 16}, {21, 9}};
     public static final int[] RES_LONG_SIDE = {640, 960, 1280, 1920, 2560, 3840};
     public static final int DEFAULT_RATIO = 0;
-    public static final int DEFAULT_RES = 2;
+    public static final int DEFAULT_RES = 3;   // 1920 px
 
     private static final int COLOR = 0xFFE8EEF7;
     private static final int SELECTED_COLOR = 0xFFFFD83D;
@@ -54,16 +59,42 @@ public final class CameraNpc {
         return Math.clamp(d.option(FOV, DEFAULT_FOV), 10, 110);
     }
 
+    /** 比率か解像度の、どちらかがカスタム = ふたつとも、カスタム(映像の横・縦を、ピクセル数で決める) */
+    public static boolean custom(NpcData d) {
+        return d.option(RATIO, DEFAULT_RATIO) >= RATIOS.length || d.option(RES, DEFAULT_RES) >= RES_LONG_SIDE.length;
+    }
+
+    /** 比率の番号。RATIOS.length は「カスタム」 */
     public static int ratio(NpcData d) {
-        return Math.clamp(d.option(RATIO, DEFAULT_RATIO), 0, RATIOS.length - 1);
+        return custom(d) ? RATIOS.length : Math.clamp(d.option(RATIO, DEFAULT_RATIO), 0, RATIOS.length - 1);
     }
 
+    /** 解像度の番号。RES_LONG_SIDE.length は「カスタム」 */
     public static int resolution(NpcData d) {
-        return Math.clamp(d.option(RES, DEFAULT_RES), 0, RES_LONG_SIDE.length - 1);
+        return custom(d) ? RES_LONG_SIDE.length : Math.clamp(d.option(RES, DEFAULT_RES), 0, RES_LONG_SIDE.length - 1);
     }
 
-    /** 映像の大きさ { 横, 縦 }(ピクセル)。長辺が解像度で、短辺は比率から決める */
+    /** カスタムの映像の大きさ { 横, 縦 }(ピクセル。偶数) */
+    public static int[] customSize(NpcData d) {
+        return new int[] {Math.clamp(d.option(CUSTOM_W, 1920) & ~1, MIN_PIXELS, MAX_PIXELS),
+                Math.clamp(d.option(CUSTOM_H, 1080) & ~1, MIN_PIXELS, MAX_PIXELS)};
+    }
+
+    /** いまの大きさのまま、カスタムにする(入力欄が、いまの値から始まる) */
+    public static NpcData toCustom(NpcData d) {
+        int[] size = size(d);
+        return d.withOption(CUSTOM_W, size[0]).withOption(CUSTOM_H, size[1])
+                .withOption(RATIO, RATIOS.length).withOption(RES, RES_LONG_SIDE.length);
+    }
+
+    /** カスタムから、プリセットへ戻す。選ばなかったほうは、初期値になる */
+    public static NpcData fromCustom(NpcData d, String key, int index) {
+        return d.withOption(RATIO, DEFAULT_RATIO).withOption(RES, DEFAULT_RES).withOption(key, index);
+    }
+
+    /** 映像の大きさ { 横, 縦 }(ピクセル)。カスタムならその値。そうでなければ、長辺が解像度で、短辺は比率から決める */
     public static int[] size(NpcData d) {
+        if (custom(d)) return customSize(d);
         int[] r = RATIOS[ratio(d)];
         int longSide = RES_LONG_SIDE[resolution(d)];
         int w = r[0] >= r[1] ? longSide : Math.round(longSide * (float) r[0] / r[1]);

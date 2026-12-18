@@ -434,14 +434,40 @@ public final class RightPanel{
                 CameraNpc.fov(d),
                 v -> edit(id, cur -> cur.withOption(CameraNpc.FOV, (int) v))).setDefault(CameraNpc.DEFAULT_FOV));
         y += sh;
-        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.camera.ratio"), List.of(CameraNpc.RATIO_NAMES),
-                CameraNpc.ratio(d), i -> edit(id, cur -> cur.withOption(CameraNpc.RATIO, i)), host::onDropdownOpen));
+        // 比率か解像度の、どちらかを「カスタム」にすると、ふたつとも、カスタムになる(ピクセル数を、入力して決める)
+        List<String> ratios = new ArrayList<>(List.of(CameraNpc.RATIO_NAMES));
+        ratios.add(Tr.get("cinema.ui.camera.custom"));
+        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.camera.ratio"), ratios,
+                CameraNpc.ratio(d), i -> {
+                    edit(id, cur -> i == CameraNpc.RATIO_NAMES.length ? CameraNpc.toCustom(cur)
+                            : CameraNpc.custom(cur) ? CameraNpc.fromCustom(cur, CameraNpc.RATIO, i)
+                            : cur.withOption(CameraNpc.RATIO, i));
+                    host.refresh();   // 「カスタム」の入力欄を、出す・隠す
+                }, host::onDropdownOpen));
         y += sh;
         List<String> sizes = new ArrayList<>();
         for (int px : CameraNpc.RES_LONG_SIDE) sizes.add(px + " px");
+        sizes.add(Tr.get("cinema.ui.camera.custom"));
         add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.camera.resolution"), sizes,
-                CameraNpc.resolution(d), i -> edit(id, cur -> cur.withOption(CameraNpc.RES, i)), host::onDropdownOpen));
+                CameraNpc.resolution(d), i -> {
+                    edit(id, cur -> i == CameraNpc.RES_LONG_SIDE.length ? CameraNpc.toCustom(cur)
+                            : CameraNpc.custom(cur) ? CameraNpc.fromCustom(cur, CameraNpc.RES, i)
+                            : cur.withOption(CameraNpc.RES, i));
+                    host.refresh();
+                }, host::onDropdownOpen));
         y += sh;
+        if (CameraNpc.custom(d)) {   // カスタム: 映像の横・縦を、ピクセル数で入力する
+            int[] size = CameraNpc.customSize(d);
+            int gap = Theme.u(4);
+            int half = (w - gap) / 2;
+            add(new ModernNumberField(x, y, half, sh, Tr.get("cinema.ui.camera.width"), Theme.TEXT_DIM, size[0],
+                    v -> edit(id, cur -> cur.withOption(CameraNpc.CUSTOM_W, (int) v))).integer()
+                    .range(CameraNpc.MIN_PIXELS, CameraNpc.MAX_PIXELS).framed().dragSpeed(2.0, 16.0));
+            add(new ModernNumberField(x + half + gap, y, w - half - gap, sh, Tr.get("cinema.ui.camera.height"), Theme.TEXT_DIM, size[1],
+                    v -> edit(id, cur -> cur.withOption(CameraNpc.CUSTOM_H, (int) v))).integer()
+                    .range(CameraNpc.MIN_PIXELS, CameraNpc.MAX_PIXELS).framed().dragSpeed(2.0, 16.0));
+            y += sh;
+        }
         add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.grid"), CameraNpc.grid(d),
                 on -> edit(id, cur -> cur.withOption(CameraNpc.GRID, on ? 1 : 0))));   // このカメラだけ
         y += sh;

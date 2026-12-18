@@ -320,6 +320,9 @@
   "cinema.ui.npc.block": "ブロック",
 
   "cinema.block.light": "周りを照らす",
+  "cinema.ui.camera.custom": "カスタム",
+  "cinema.ui.camera.width": "横(px)",
+  "cinema.ui.camera.height": "縦(px)",
   "cinema.ui.camera.grid": "3分割グリッド",
   "cinema.ui.camera.preview": "カメラの視点",
   "cinema.dock.camera": "カメラの視点",

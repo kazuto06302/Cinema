@@ -320,6 +320,9 @@
   "cinema.ui.npc.block": "Block",
 
   "cinema.block.light": "Emit light",
+  "cinema.ui.camera.custom": "Custom",
+  "cinema.ui.camera.width": "Width (px)",
+  "cinema.ui.camera.height": "Height (px)",
   "cinema.ui.camera.grid": "Rule-of-thirds grid",
   "cinema.ui.camera.preview": "Camera view",
   "cinema.dock.camera": "Camera view",

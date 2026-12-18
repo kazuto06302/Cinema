@@ -5,6 +5,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -140,6 +141,7 @@ public class ModernDropdown extends AbstractWidget {
     public boolean popupClicked(MouseButtonEvent event) {
         if (!open || !Theme.isClick(event.button())) return false;
         if (!popupContains(event.x(), event.y())) return false;
+        UiSounds.click();   // 選択肢を選ぶ
 
         int index = scroll + (int) ((event.y() - popupY() - 1) / getHeight());
         if (index >= 0 && index < names.size()) {
@@ -162,7 +164,7 @@ public class ModernDropdown extends AbstractWidget {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
-        playDownSound(Minecraft.getInstance().getSoundManager());
+        UiSounds.click();   // 開閉
         open = !open;
         if (open) {
             // 選択中の項目が、見える位置から始める
