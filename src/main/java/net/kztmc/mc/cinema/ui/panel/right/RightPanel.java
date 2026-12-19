@@ -567,7 +567,7 @@ public final class RightPanel{
                     edit(id, cur -> cur.withOption(key, on ? 1 : 0));
                     if (EntityFlags.GLOW.equals(key)) host.refresh();   // 色の四角を、出す・隠す
                 });
-                button.active = supported;
+                button.setSupported(supported);   // active は、ScrollPane に戻されるので、使わない
                 add(button);
                 cx += side + g;
                 if (glowOn) {

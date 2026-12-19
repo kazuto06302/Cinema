@@ -48,22 +48,22 @@ public class ToggleIconButton extends AbstractWidget {
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         Font font = Minecraft.getInstance().font;
-        boolean hov = active && mx >= getX() && mx < getX() + getWidth() && my >= getY() && my < getY() + getHeight();
+        boolean hov = usable() && mx >= getX() && mx < getX() + getWidth() && my >= getY() && my < getY() + getHeight();
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
 
         // 面: オンのときは、アクセント色をうっすら混ぜる
         int face = Theme.lerp(Theme.SURFACE, Theme.SURFACE_HOVER, hover);
-        if (!active) face = Theme.lerp(Theme.SURFACE, Theme.PANEL, 0.5f);
+        if (!usable()) face = Theme.lerp(Theme.SURFACE, Theme.PANEL, 0.5f);
         else if (checked) face = Theme.lerp(face, Theme.ACCENT, 0.22f);
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), face);
 
         // 枠: オンは、アクセント色で太く(2px)。オフは、ふつうの枠。対応していないときは、沈める
-        int frame = !active ? Theme.lerp(Theme.BORDER, Theme.SURFACE, 0.5f)
+        int frame = !usable() ? Theme.lerp(Theme.BORDER, Theme.SURFACE, 0.5f)
                 : checked ? Theme.ACCENT : Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover);
         Theme.outline(g, getX(), getY(), getWidth(), getHeight(), frame);
-        if (checked && active) Theme.outline(g, getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2, frame);
+        if (checked && usable()) Theme.outline(g, getX() + 1, getY() + 1, getWidth() - 2, getHeight() - 2, frame);
 
-        int color = !active ? Theme.lerp(Theme.TEXT_DIM, Theme.SURFACE, 0.55f)
+        int color = !usable() ? Theme.lerp(Theme.TEXT_DIM, Theme.SURFACE, 0.55f)
                 : checked ? Theme.TEXT_TITLE : Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover);
 
         long now = System.currentTimeMillis();
@@ -122,7 +122,7 @@ public class ToggleIconButton extends AbstractWidget {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
+        if (!usable() || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
         checked = !checked;
         UiSounds.click();
         onChange.accept(checked);
@@ -131,6 +131,18 @@ public class ToggleIconButton extends AbstractWidget {
 
     @Override
     protected void updateWidgetNarration(NarrationElementOutput output) {}
+
+    private boolean unsupported;
+
+    /** 対応していない(灰色で、押せない)。active は、ScrollPane が、表示のたびに true に戻すので、別に持つ */
+    public ToggleIconButton setSupported(boolean supported) {
+        this.unsupported = !supported;
+        return this;
+    }
+
+    private boolean usable() {
+        return active && !unsupported;
+    }
 
     public ToggleIconButton setChecked(boolean checked) {
         this.checked = checked;
