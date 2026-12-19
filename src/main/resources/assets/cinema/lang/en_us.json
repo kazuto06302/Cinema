@@ -399,6 +399,7 @@
   "cinema.ui.hud.all": "HUD",
   "cinema.ui.gui.hint.hud": "{rmb}Show/hide HUD part   {wheel}HUD value",
   "cinema.ui.hud.level": "Level (0 = hidden)",
+  "cinema.ui.hud.show": "Show",
   "cinema.ui.gui.hint.text": "Click where you want the text",
   "cinema.ui.gui.pos.title": "Top-left",
   "cinema.ui.gui.pos.inventory": "Inventory",

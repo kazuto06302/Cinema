@@ -88,12 +88,15 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     private boolean integer;
     private double min = -Double.MAX_VALUE;
     private double max = Double.MAX_VALUE;
+    private double step;     // 0 でなければ、この単位(0.5 など)に揃えて進む
+    private double raw;      // 揃える前の値(ドラッグの途中で、細かい動きが消えないように)
 
     public ModernNumberField(int x, int y, int w, int h, String label, int labelColor, double value, DoubleConsumer onChange) {
         super(x, y, w, h, Component.literal(label));
         this.label = label;
         this.labelColor = labelColor;
         this.value = value;
+        this.raw = value;
         this.onChange = onChange;
     }
 
@@ -115,7 +118,10 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     }
 
     private void change(double v) {
-        value = Math.round(Math.max(min, Math.min(max, v)) * 10000.0) / 10000.0;
+        double c = Math.max(min, Math.min(max, v));
+        raw = c;
+        if (step > 0) c = Math.max(min, Math.min(max, Math.round(c / step) * step));
+        value = Math.round(c * 10000.0) / 10000.0;
         onChange.accept(integer ? (double) Math.round(value) : value);
     }
 
@@ -170,6 +176,12 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     /** 整数の欄(表示は、小数なし。ドラッグ中の小数は、内部で保つ) */
     public ModernNumberField integer() {
         this.integer = true;
+        return this;
+    }
+
+    /** 0.5 などの単位に揃えて、値が進むようにする(入力・ドラッグ・ホイールのどれも) */
+    public ModernNumberField step(double step) {
+        this.step = step;
         return this;
     }
 
@@ -287,7 +299,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         if (moved <= CLICK_SLOP) return;
         cancelEditing();
         double oldValue = value;
-        change(value + dx * dragPerPixel * Modifiers.factor());
+        change((step > 0 ? raw : value) + dx * dragPerPixel * Modifiers.factor());
 
         if (value != oldValue) {
             UiSounds.drag();
@@ -414,6 +426,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         double rounded = Math.round(v * 10000.0) / 10000.0;
         if (rounded == value) return;
         value = rounded;
+        raw = rounded;
         if (!editing) return;
 
         if (!dirty) {

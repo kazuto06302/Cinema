@@ -399,6 +399,7 @@
   "cinema.ui.hud.all": "HUD",
   "cinema.ui.gui.hint.hud": "{rmb}HUD部品の 出す/消す   {wheel}HUD部品の値",
   "cinema.ui.hud.level": "レベル(0で非表示)",
+  "cinema.ui.hud.show": "表示",
   "cinema.ui.gui.hint.text": "置きたい位置をクリックしてください",
   "cinema.ui.gui.pos.title": "左上",
   "cinema.ui.gui.pos.inventory": "持ち物",

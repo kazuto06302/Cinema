@@ -489,72 +489,74 @@ public final class RightPanel{
     }
 
     // ---- GUI画面の上の、アイテム・文字 ----
-    /** ゲーム画面(HUD)の設定。部品ごとに、出す/出さないと値。変えると、画像の指定(entityType)を作り直す */
+    /** ゲーム画面(HUD)の設定。部品ごとに、小さい見出しでまとめる。値を変えるたびに、今の画像の指定から作り直す */
     private int sectionHud(NpcData d, int y) {
         int sh = lay.sliderH();
         net.kztmc.mc.cinema.npc.HudTextures.Hud h = net.kztmc.mc.cinema.npc.HudTextures.parse(d.entityType());
-        java.util.function.Consumer<net.kztmc.mc.cinema.npc.HudTextures.Hud> apply =
-                nh -> edit(id, cur -> cur.withEntityType(net.kztmc.mc.cinema.npc.HudTextures.ref(nh)));
+        // 変えるときは、その時点の指定を読み直す(別の欄で先に変えた値を、古い値で上書きしないため)
+        java.util.function.Consumer<UnaryOperator<net.kztmc.mc.cinema.npc.HudTextures.Hud>> apply = fn -> edit(id, cur -> cur.withEntityType(
+                net.kztmc.mc.cinema.npc.HudTextures.ref(fn.apply(net.kztmc.mc.cinema.npc.HudTextures.parse(cur.entityType())))));
+        int headH = (int) Math.ceil(Theme.textH() * NOTE_SCALE) + Theme.u(2);
         for (String part : net.kztmc.mc.cinema.npc.HudTextures.PARTS) {
+            note(Tr.get("cinema.ui.hud." + part), x, y);   // 他の注釈(note)と同じ大きさ
+            y += headH;
             boolean on = h.on(part);
-            add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud." + part), on, v -> {
-                apply.accept(h.toggle(part));
+            add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.show"), on, v -> {
+                apply.accept(hh -> hh.toggle(part));
                 host.refresh();   // 出す/出さないで、下の値の欄も変える
             }));
             y += sh + lay.gap();
-            if (!on) continue;
-            switch (part) {
-                case "hotbar" -> {
-                    add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.hud.sel"), "", 0, 9, 1.0, h.sel(),
-                            v -> apply.accept(h.withSel((int) Math.round(v)))));
-                    y += sh + lay.gap();
-                }
-                case "health" -> {
-                    add(new ModernNumberField(x, y, w, sh, Tr.get("cinema.ui.hud.max"), Theme.ACCENT, h.hm(),
-                            v -> apply.accept(h.withHm((int) Math.round(v)))));   // 10個ごとに段が重なる(最大20個)
-                    y += sh + lay.gap();
-                    add(new ModernNumberField(x, y, w, sh, Tr.get("cinema.ui.hud.value"), Theme.ACCENT, h.hp(),
-                            v -> apply.accept(h.withHp((int) Math.round(v)))));   // 半ハート単位。ハートの数×2まで
-                    y += sh + lay.gap();
-                    String[] styles = {"normal", "poison", "wither", "frozen"};
-                    List<String> names = new ArrayList<>();
-                    for (String st : styles) names.add(Tr.get("cinema.ui.hud.style." + st));
-                    add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.hud.style"), names, Math.max(0, List.of(styles).indexOf(h.style())),
-                            i -> apply.accept(h.withStyle(styles[i])), host::onDropdownOpen));
-                    y += sh + lay.gap();
-                    add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.hardcore"), h.hc(), v -> apply.accept(h.withHc(v))));
-                    y += sh + lay.gap();
-                    add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.blink"), h.bl(), v -> apply.accept(h.withBl(v))));
-                    y += sh + lay.gap();
-                }
-                case "armor" -> {
-                    add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.hud.value"), "", 0, 20, 1.0, h.ar(),
-                            v -> apply.accept(h.withAr((int) Math.round(v)))));
-                    y += sh + lay.gap();
-                }
-                case "food" -> {
-                    add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.hud.value"), "", 0, 20, 1.0, h.fd(),
-                            v -> apply.accept(h.withFd((int) Math.round(v)))));
-                    y += sh + lay.gap();
-                    add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.style.hunger"), h.hunger(), v -> apply.accept(h.withHunger(v))));
-                    y += sh + lay.gap();
-                }
-                case "air" -> {
-                    add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.hud.value"), "", 0, 10, 1.0, h.ai(),
-                            v -> apply.accept(h.withAi((int) Math.round(v)))));
-                    y += sh + lay.gap();
-                }
-                default -> {   // xp
-                    add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.hud.value"), "%", 0, 100, 1.0, h.xp(),
-                            v -> apply.accept(h.withXp((int) Math.round(v)))));
-                    y += sh + lay.gap();
-                    add(new ModernNumberField(x, y, w, sh, Tr.get("cinema.ui.hud.level"), Theme.ACCENT, h.lv(),
-                            v -> apply.accept(h.withLv((int) Math.round(v)))));   // 0 なら、数字は出さない
-                    y += sh + lay.gap();
+            if (on) {
+                switch (part) {
+                    case "hotbar" -> y = hudNumber(y, sh, "cinema.ui.hud.sel", h.sel(), 0, 9, 1, 1,
+                            v -> apply.accept(hh -> hh.withSel((int) Math.round(v))));
+                    case "health" -> {
+                        y = hudNumber(y, sh, "cinema.ui.hud.max", h.hm(), 1, 20, 1, 1,   // 10個ごとに段が重なる
+                                v -> apply.accept(hh -> hh.withHm((int) Math.round(v))));
+                        y = hudNumber(y, sh, "cinema.ui.hud.value", h.hp() / 2.0, 0, 20, 0.5, 0.5,   // ハート単位(半ハートまで)
+                                v -> apply.accept(hh -> hh.withHp((int) Math.round(v * 2))));
+                        String[] styles = {"normal", "poison", "wither", "frozen"};
+                        List<String> names = new ArrayList<>();
+                        for (String st : styles) names.add(Tr.get("cinema.ui.hud.style." + st));
+                        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.hud.style"), names, Math.max(0, List.of(styles).indexOf(h.style())),
+                                i -> apply.accept(hh -> hh.withStyle(styles[i])), host::onDropdownOpen));
+                        y += sh + lay.gap();
+                        add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.hardcore"), h.hc(), v -> apply.accept(hh -> hh.withHc(v))));
+                        y += sh + lay.gap();
+                        add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.blink"), h.bl(), v -> apply.accept(hh -> hh.withBl(v))));
+                        y += sh + lay.gap();
+                    }
+                    case "armor" -> y = hudNumber(y, sh, "cinema.ui.hud.value", h.ar() / 2.0, 0, 10, 0.5, 0.5,
+                            v -> apply.accept(hh -> hh.withAr((int) Math.round(v * 2))));
+                    case "food" -> {
+                        y = hudNumber(y, sh, "cinema.ui.hud.value", h.fd() / 2.0, 0, 10, 0.5, 0.5,
+                                v -> apply.accept(hh -> hh.withFd((int) Math.round(v * 2))));
+                        add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.style.hunger"), h.hunger(), v -> apply.accept(hh -> hh.withHunger(v))));
+                        y += sh + lay.gap();
+                    }
+                    case "air" -> y = hudNumber(y, sh, "cinema.ui.hud.value", h.ai(), 0, 10, 1, 1,
+                            v -> apply.accept(hh -> hh.withAi((int) Math.round(v))));
+                    default -> {   // xp
+                        y = hudNumber(y, sh, "cinema.ui.hud.value", h.xp(), 0, 100, 1, 1,
+                                v -> apply.accept(hh -> hh.withXp((int) Math.round(v))));
+                        y = hudNumber(y, sh, "cinema.ui.hud.level", h.lv(), 0, 9999, 1, 1,   // 0 なら、数字は出さない
+                                v -> apply.accept(hh -> hh.withLv((int) Math.round(v))));
+                    }
                 }
             }
+            y += Theme.u(3);
         }
         return y;
+    }
+
+    /** 数値の欄(最小・最大・進む単位つき)。次の y を返す */
+    private int hudNumber(int y, int sh, String labelKey, double value, double min, double max, double step, double wheel,
+            java.util.function.DoubleConsumer onChange) {
+        ModernNumberField field = new ModernNumberField(x, y, w, sh, Tr.get(labelKey), Theme.ACCENT, value, onChange)
+                .range(min, max).step(step).dragSpeed(step * 0.2, wheel);
+        if (step >= 1) field.integer();   // 整数の欄は、小数を出さない
+        add(field);
+        return y + sh + lay.gap();
     }
 
     private int sectionGuiItems(NpcData d, int y) {
@@ -767,8 +769,12 @@ public final class RightPanel{
         if (!flags.isEmpty()) {
             // 正方形のボタンを並べる(入らなければ、次の行へ)。各行は、パネルの中央にそろえる。オンのときは、枠の色が変わる
             int g = Math.max(2, lay.gap());
-            int side = Theme.u(40) & ~1;   // 正方形(偶数にして、中身を、ぴったり中央に置く)
             int sw = Theme.u(15);          // 色の四角
+            // 正方形(偶数にして、中身を、ぴったり中央に置く)。画面が小さいときは、全部が1行に入るまで、枠を小さくする
+            boolean glowShown = flags.stream().anyMatch(f -> EntityFlags.GLOW.equals(f[0]) && "1".equals(f[2]) && d.option(f[0], 0) == 1);
+            int count = flags.size();
+            int fit = (w - (count - 1) * g - (glowShown ? g + sw : 0)) / Math.max(1, count);
+            int side = Math.max(Theme.u(16), Math.min(Theme.u(40), fit)) & ~1;
 
             // 1回目: どの行に入るか、各行の幅を調べる
             List<Integer> rowWidths = new ArrayList<>();
