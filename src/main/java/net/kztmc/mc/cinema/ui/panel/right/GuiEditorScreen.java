@@ -372,6 +372,27 @@ public class GuiEditorScreen extends Screen {
 
             double gx = (mouseX - x0) / k;
             double gy = (mouseY - y0) / k;
+            if (net.kztmc.mc.cinema.npc.HudTextures.is(ref)) {   // 出していない部品は、薄い枠で位置を示す(右クリックで出せる)
+                var hud = net.kztmc.mc.cinema.npc.HudTextures.parse(ref);
+                for (String part : net.kztmc.mc.cinema.npc.HudTextures.PARTS) {
+                    if (hud.on(part)) continue;
+                    int[] r = net.kztmc.mc.cinema.npc.HudTextures.rect(hud, part);
+                    Theme.outline(g, r[0], r[1], r[2], r[3], 0x80FFFFFF);
+                }
+            }
+            if (net.kztmc.mc.cinema.npc.HudTextures.is(ref)) {   // 経験値のレベル
+                var hud = net.kztmc.mc.cinema.npc.HudTextures.parse(ref);
+                if (hud.on("xp") && hud.lv() > 0) {
+                    String lvText = Integer.toString(hud.lv());
+                    int lx = 92 - font.width(lvText) / 2;
+                    int ly = net.kztmc.mc.cinema.npc.HudTextures.HOTBAR_Y - 13;
+                    g.text(font, lvText, lx + 1, ly, 0xFF000000, false);
+                    g.text(font, lvText, lx - 1, ly, 0xFF000000, false);
+                    g.text(font, lvText, lx, ly + 1, 0xFF000000, false);
+                    g.text(font, lvText, lx, ly - 1, 0xFF000000, false);
+                    g.text(font, lvText, lx, ly, 0xFF80FF20, false);
+                }
+            }
             int[] fr = GuiNpc.fieldRect(ref);   // 赤く塗られた入力欄を、スプライトで隠す
             Identifier sprite = GuiNpc.textureId(GuiNpc.SPRITE_FIELD);
             int[] ss = GuiNpc.textureSize(GuiNpc.SPRITE_FIELD);
@@ -419,6 +440,8 @@ public class GuiEditorScreen extends Screen {
 
         // 案内
         String hint = Tr.get("cinema.ui.gui.hint");
+        NpcData hudData = data();
+        if (hudData != null && net.kztmc.mc.cinema.npc.HudTextures.is(hudData.entityType())) hint += "   " + Tr.get("cinema.ui.gui.hint.hud");
         int lineH = Math.max(Theme.textH(), net.kztmc.mc.cinema.ui.widget.Tooltips.iconSize()) + Theme.u(3);
         int hintW = net.kztmc.mc.cinema.ui.widget.Tooltips.lineWidth(font, hint) + Theme.u(8);
         int hintX = viewX + 3;
@@ -474,9 +497,21 @@ public class GuiEditorScreen extends Screen {
         double mx = event.x();
         double my = event.y();
         // このプロジェクトでは、右クリックはボタン番号 2・3(左は 0・1)。必ず Theme の判定を使う
-        if (!Theme.isClick(event.button())) return false;   // 右クリックは何もしない
         NpcData d = data();
         if (d == null) return false;
+        if (Theme.isRightClick(event.button())) {   // HUD: 右クリックで、部品を出す/出さない
+            if (net.kztmc.mc.cinema.npc.HudTextures.is(d.entityType()) && inView(mx, my)) {
+                String part = net.kztmc.mc.cinema.npc.HudTextures.partAt(d.entityType(), (mx - x0) / k, (my - y0) / k);
+                if (part != null) {
+                    var hud = net.kztmc.mc.cinema.npc.HudTextures.parse(d.entityType());
+                    NpcManager.replace(d.withEntityType(net.kztmc.mc.cinema.npc.HudTextures.ref(hud.toggle(part))));
+                    UiSounds.click();
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (!Theme.isClick(event.button())) return false;
 
         if (mx >= txtX && mx < txtX + txtW && my >= listY && my < listY + listH) {   // 文字の一覧: 選ぶ
             int n = textScroll + (int) ((my - listY) / rowH);
@@ -668,6 +703,19 @@ public class GuiEditorScreen extends Screen {
                     scrollSound();
                 }
                 return true;
+            }
+            NpcData hd = data();
+            if (hd != null && net.kztmc.mc.cinema.npc.HudTextures.is(hd.entityType())) {   // HUD: ホイールで、部品の値を変える
+                String part = net.kztmc.mc.cinema.npc.HudTextures.partAt(hd.entityType(), gx, gy);
+                if (part != null) {
+                    var hud = net.kztmc.mc.cinema.npc.HudTextures.parse(hd.entityType());
+                    String next = net.kztmc.mc.cinema.npc.HudTextures.ref(hud.step(part, step));
+                    if (!next.equals(net.kztmc.mc.cinema.npc.HudTextures.ref(hud))) {
+                        NpcManager.replace(hd.withEntityType(next));
+                        scrollSound();
+                    }
+                    return true;
+                }
             }
         }
         return super.mouseScrolled(mx, my, scrollX, scrollY);

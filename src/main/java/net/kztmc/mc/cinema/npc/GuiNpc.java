@@ -76,7 +76,7 @@ public final class GuiNpc {
                 int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = -1, maxY = -1, count = 0;
                 for (int y = 0; y < image.getHeight(); y++) {
                     for (int x = 0; x < image.getWidth(); x++) {
-                        if (image.getPixel(x, y) != 0xFF0000FF) continue;   // ABGR で、不透明な赤
+                        if (image.getPixel(x, y) != 0xFFFF0000) continue;   // getPixel は ARGB。不透明な、真っ赤
                         count++;
                         minX = Math.min(minX, x);
                         minY = Math.min(minY, y);
@@ -94,6 +94,33 @@ public final class GuiNpc {
         if (FIELDS.size() > 100) FIELDS.clear();
         FIELDS.put(ref, rect);
         return rect;
+    }
+
+    /** HUDの経験値のレベル(緑の数字。バニラと同じく、黒でふちどる)。経験値バーの上、画像の中央 */
+    private static void drawHudLevel(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh) {
+        if (!HudTextures.is(d.entityType())) return;
+        HudTextures.Hud h = HudTextures.parse(d.entityType());
+        if (!h.on("xp") || h.lv() <= 0) return;
+        Font font = Minecraft.getInstance().font;
+        String text = Integer.toString(h.lv());
+        float s = (float) (width(d) / regionW(d));
+        float x = 92f - font.width(text) / 2f;
+        float y = HudTextures.HOTBAR_Y - 13f;
+        int[][] around = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int i = 0; i < 5; i++) {
+            float ox = i < 4 ? around[i][0] : 0f;
+            float oy = i < 4 ? around[i][1] : 0f;
+            ps.pushPose();
+            try {
+                ps.translate(hw - (x + ox) * s, hh - (y + oy) * s, i < 4 ? -0.012f : -0.0125f);
+                ps.rotate(new Quaternionf().rotateY((float) Math.PI));
+                ps.scale(s, -s, s);
+                out.submitText(ps, 0f, 0f, Component.literal(text).getVisualOrderText(), false, Font.DisplayMode.POLYGON_OFFSET,
+                        FULL_BRIGHT, i < 4 ? 0xFF000000 : 0xFF80FF20, 0, 0);
+            } finally {
+                ps.popPose();
+            }
+        }
     }
 
     /** 赤い所を、入力欄のスプライトで隠して、文字を出す */
@@ -250,7 +277,7 @@ public final class GuiNpc {
     }
 
     public static String shortName(String ref) {
-        if (HudTextures.is(ref)) return net.kztmc.mc.cinema.ui.core.Tr.get("cinema.ui.hud." + HudTextures.parse(ref).part());
+        if (HudTextures.is(ref)) return net.kztmc.mc.cinema.ui.core.Tr.get("cinema.ui.hud.all");
         int slash = ref.lastIndexOf('/');
         return slash >= 0 ? ref.substring(slash + 1) : ref;
     }
@@ -271,7 +298,7 @@ public final class GuiNpc {
             Cinema.LOGGER.warn("[Cinema] could not list the GUI textures", ex);
         }
         List<String> all = new ArrayList<>(out);
-        for (String part : HudTextures.PARTS) all.add(HudTextures.preset(part));   // ゲーム画面の部品(ホットバーなど)
+        all.add(HudTextures.preset());   // ゲーム画面(HUD): ホットバー・体力・満腹度など
         listed = List.copyOf(all);
         return listed;
     }
@@ -279,9 +306,8 @@ public final class GuiNpc {
     /** 一覧の中の位置。ゲーム画面の部品は、設定が違っても、同じ部品の位置を返す */
     public static int indexOfRef(List<String> list, String ref) {
         if (HudTextures.is(ref)) {
-            String part = HudTextures.parse(ref).part();
             for (int i = 0; i < list.size(); i++) {
-                if (HudTextures.is(list.get(i)) && HudTextures.parse(list.get(i)).part().equals(part)) return i;
+                if (HudTextures.is(list.get(i))) return i;
             }
         }
         return Math.max(0, list.indexOf(ref));
@@ -455,6 +481,7 @@ public final class GuiNpc {
                 ps.rotate(rotationOf(d));
                 out.submitCustomGeometry(ps, RenderTypes.entityTranslucent(id), (pose, vc) -> quad(pose, vc, hw, hh, u1, v1));
                 drawField(ps, out, d, hw, hh);
+                drawHudLevel(ps, out, d, hw, hh);
                 drawPlayer(ps, out, levelState, d, hw, hh);
                 drawOverlay(ps, out, d, hw, hh);
             } catch (RuntimeException ex) {

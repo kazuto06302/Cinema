@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import net.kztmc.mc.cinema.Cinema;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -17,13 +19,14 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 
 /**
- * ゲーム画面の部品(ホットバー・ハート・防具・満腹度・呼吸・経験値)を、1枚の画像にまとめて作る。
+ * ゲーム画面(HUD)を、バニラと同じ並びで、1枚の画像にまとめて作る。
+ * ホットバー・経験値バー・体力・防具・満腹度・呼吸が、それぞれ、出す/出さない、値を持つ。
  * 作った画像は GUI画面NPC の画像として使うので、置いたアイテム・文字の編集も、そのまま使える。
  *
- * 画像の指定(ref)は「cinema:hud/部品/設定」。設定は「_」でつなぐ:
- *   v数字=値  m数字=ハートの数  s数字=ホットバーの選択(1〜9、0でなし)
- *   poison / wither / frozen=ハートの種類  hunger=満腹度の「空腹」  hc=ハードコア  bl=点滅
- * 例: cinema:hud/health/v15_m10_poison
+ * 画像の指定(ref)は「cinema:hud/all/設定」。設定は「_」でつなぐ:
+ *   hp=体力(半ハート単位) hm=ハートの数 ar=防具 fd=満腹度 ai=呼吸(泡の数) xp=経験値(%) sl=ホットバーの選択(0でなし)
+ *   poison / wither / frozen=ハートの種類  hunger=空腹  hc=ハードコア  bl=点滅
+ *   noXXX=その部品を出さない(例: noarmor)
  */
 public final class HudTextures {
     private HudTextures() {}
@@ -31,86 +34,140 @@ public final class HudTextures {
     public static final String PREFIX = "cinema:hud/";
     public static final List<String> PARTS = List.of("hotbar", "health", "armor", "food", "air", "xp");
 
-    public record Hud(String part, int v, int m, String style, boolean hc, boolean bl, int sel) {
-        public Hud withPart(String p) { return new Hud(p, v, m, style, hc, bl, sel); }
-        public Hud withV(int n) { return new Hud(part, n, m, style, hc, bl, sel); }
-        public Hud withM(int n) { return new Hud(part, v, n, style, hc, bl, sel); }
-        public Hud withStyle(String s) { return new Hud(part, v, m, s, hc, bl, sel); }
-        public Hud withHc(boolean b) { return new Hud(part, v, m, style, b, bl, sel); }
-        public Hud withBl(boolean b) { return new Hud(part, v, m, style, hc, b, sel); }
-        public Hud withSel(int n) { return new Hud(part, v, m, style, hc, bl, n); }
+    private static final int W = 184;    // ホットバーの左右に、選択の枠ぶんの1px
+    private static final int H = 60;     // 体力は2段まで(上に重なるので、上に余白がある)
+    public static final int HOTBAR_Y = 38;
+
+    public record Hud(int hp, int hm, int ar, int fd, int ai, int xp, int lv, int sel, String style, boolean hunger, boolean hc, boolean bl,
+            Set<String> off) {
+        public boolean on(String part) { return !off.contains(part); }
+
+        public Hud toggle(String part) {
+            Set<String> o = new TreeSet<>(off);
+            if (!o.remove(part)) o.add(part);
+            return new Hud(hp, hm, ar, fd, ai, xp, lv, sel, style, hunger, hc, bl, o);
+        }
+
+        public Hud withHp(int n) { return new Hud(n, hm, ar, fd, ai, xp, lv, sel, style, hunger, hc, bl, off); }
+        public Hud withHm(int n) { return new Hud(hp, n, ar, fd, ai, xp, lv, sel, style, hunger, hc, bl, off); }
+        public Hud withAr(int n) { return new Hud(hp, hm, n, fd, ai, xp, lv, sel, style, hunger, hc, bl, off); }
+        public Hud withFd(int n) { return new Hud(hp, hm, ar, n, ai, xp, lv, sel, style, hunger, hc, bl, off); }
+        public Hud withAi(int n) { return new Hud(hp, hm, ar, fd, n, xp, lv, sel, style, hunger, hc, bl, off); }
+        public Hud withXp(int n) { return new Hud(hp, hm, ar, fd, ai, n, lv, sel, style, hunger, hc, bl, off); }
+        public Hud withLv(int n) { return new Hud(hp, hm, ar, fd, ai, xp, n, sel, style, hunger, hc, bl, off); }
+        public Hud withSel(int n) { return new Hud(hp, hm, ar, fd, ai, xp, lv, n, style, hunger, hc, bl, off); }
+        public Hud withStyle(String s) { return new Hud(hp, hm, ar, fd, ai, xp, lv, sel, s, hunger, hc, bl, off); }
+        public Hud withHunger(boolean b) { return new Hud(hp, hm, ar, fd, ai, xp, lv, sel, style, b, hc, bl, off); }
+        public Hud withHc(boolean b) { return new Hud(hp, hm, ar, fd, ai, xp, lv, sel, style, hunger, b, bl, off); }
+        public Hud withBl(boolean b) { return new Hud(hp, hm, ar, fd, ai, xp, lv, sel, style, hunger, hc, b, off); }
+
+        /** ホイールでの、値の変更。部品が出ていなければ、そのまま返す */
+        public Hud step(String part, int delta) {
+            if (!on(part)) return this;
+            return switch (part) {
+                case "health" -> withHp(hp + delta);
+                case "armor" -> withAr(ar + delta);
+                case "food" -> withFd(fd + delta);
+                case "air" -> withAi(ai + delta);
+                case "xp" -> withXp(xp + delta * 5);
+                default -> withSel(sel + delta);
+            };
+        }
     }
 
     public static boolean is(String ref) {
         return ref != null && ref.startsWith(PREFIX);
     }
 
-    /** 部品ごとの、最初の設定 */
-    public static String preset(String part) {
-        return ref(new Hud(part, switch (part) {
-            case "health", "armor", "food" -> 20;
-            case "air" -> 10;
-            case "xp" -> 50;
-            default -> 0;
-        }, 10, "normal", false, false, 1));
+    public static String preset() {
+        return ref(clamp(new Hud(20, 10, 20, 20, 10, 50, 0, 1, "normal", false, false, false, Set.of("armor", "air"))));
     }
 
-    /** 設定のうち、その部品で意味があるものだけ、範囲に収める */
     private static Hud clamp(Hud h) {
-        int m = Math.clamp(h.m(), 1, 10);
-        int max = switch (h.part()) {
-            case "health" -> m * 2;
-            case "armor", "food" -> 20;
-            case "air" -> 10;
-            case "xp" -> 100;
-            default -> 0;
-        };
-        return new Hud(h.part(), Math.clamp(h.v(), 0, max), m, h.style(), h.hc(), h.bl(), Math.clamp(h.sel(), 0, 9));
+        int m = Math.clamp(h.hm(), 1, 20);   // 10個ごとに、段を重ねる(最大2段)
+        return new Hud(Math.clamp(h.hp(), 0, m * 2), m, Math.clamp(h.ar(), 0, 20), Math.clamp(h.fd(), 0, 20), Math.clamp(h.ai(), 0, 10),
+                Math.clamp(h.xp(), 0, 100), Math.clamp(h.lv(), 0, 9999), Math.clamp(h.sel(), 0, 9), h.style(), h.hunger(), h.hc(), h.bl(), h.off());
     }
 
     public static Hud parse(String ref) {
         String rest = is(ref) ? ref.substring(PREFIX.length()) : "";
         int slash = rest.indexOf('/');
-        String part = slash >= 0 ? rest.substring(0, slash) : rest;
-        if (!PARTS.contains(part)) part = "hotbar";
         String tokens = slash >= 0 ? rest.substring(slash + 1) : "";
-        int v = 0, m = 10, sel = 1;
+        int hp = 20, hm = 10, ar = 20, fd = 20, ai = 10, xp = 50, lv = 0, sl = 1;
         String style = "normal";
-        boolean hc = false, bl = false;
+        boolean hunger = false, hc = false, bl = false;
+        Set<String> off = new TreeSet<>();
+        boolean any = false;
         for (String t : tokens.split("_")) {
             if (t.isEmpty()) continue;
+            any = true;
             try {
-                if (t.startsWith("v")) v = Integer.parseInt(t.substring(1));
-                else if (t.startsWith("m")) m = Integer.parseInt(t.substring(1));
-                else if (t.startsWith("s")) sel = Integer.parseInt(t.substring(1));
+                if (t.startsWith("hp")) hp = Integer.parseInt(t.substring(2));
+                else if (t.startsWith("hm")) hm = Integer.parseInt(t.substring(2));
+                else if (t.startsWith("ar")) ar = Integer.parseInt(t.substring(2));
+                else if (t.startsWith("fd")) fd = Integer.parseInt(t.substring(2));
+                else if (t.startsWith("ai")) ai = Integer.parseInt(t.substring(2));
+                else if (t.startsWith("xp")) xp = Integer.parseInt(t.substring(2));
+                else if (t.startsWith("lv")) lv = Integer.parseInt(t.substring(2));
+                else if (t.startsWith("sl")) sl = Integer.parseInt(t.substring(2));
+                else if (t.startsWith("no") && PARTS.contains(t.substring(2))) off.add(t.substring(2));
+                else if (t.equals("poison") || t.equals("wither") || t.equals("frozen")) style = t;
+                else if (t.equals("hunger")) hunger = true;
                 else if (t.equals("hc")) hc = true;
                 else if (t.equals("bl")) bl = true;
-                else if (t.equals("poison") || t.equals("wither") || t.equals("frozen") || t.equals("hunger")) style = t;
             } catch (NumberFormatException ignored) {
                 // 読めない設定は、飛ばす
             }
         }
-        return clamp(new Hud(part, v, m, style, hc, bl, sel));
+        if (!any) off.addAll(Set.of("armor", "air"));
+        return clamp(new Hud(hp, hm, ar, fd, ai, xp, lv, sl, style, hunger, hc, bl, off));
     }
 
     public static String ref(Hud raw) {
         Hud h = clamp(raw);
-        StringBuilder sb = new StringBuilder(PREFIX).append(h.part()).append('/');
-        switch (h.part()) {
-            case "hotbar" -> sb.append('s').append(h.sel());
-            case "health" -> {
-                sb.append('v').append(h.v()).append("_m").append(h.m());
-                if (!h.style().equals("normal") && !h.style().equals("hunger")) sb.append('_').append(h.style());
-                if (h.hc()) sb.append("_hc");
-                if (h.bl()) sb.append("_bl");
-            }
-            case "food" -> {
-                sb.append('v').append(h.v());
-                if (h.style().equals("hunger")) sb.append("_hunger");
-            }
-            default -> sb.append('v').append(h.v());
-        }
+        StringBuilder sb = new StringBuilder(PREFIX).append("all/");
+        sb.append("hp").append(h.hp()).append("_hm").append(h.hm()).append("_ar").append(h.ar()).append("_fd").append(h.fd())
+                .append("_ai").append(h.ai()).append("_xp").append(h.xp()).append("_lv").append(h.lv()).append("_sl").append(h.sel());
+        if (!h.style().equals("normal")) sb.append('_').append(h.style());
+        if (h.hunger()) sb.append("_hunger");
+        if (h.hc()) sb.append("_hc");
+        if (h.bl()) sb.append("_bl");
+        for (String o : h.off()) sb.append("_no").append(o);
         return sb.toString();
+    }
+
+    private static int rows(Hud h) {
+        return (h.hm() + 9) / 10;
+    }
+
+    /** 各部品の、画像の中の位置(x, y, 幅, 高さ)。バニラの並びと同じ */
+    public static int[] rect(Hud h, String part) {
+        return switch (part) {
+            case "hotbar" -> new int[] {1, HOTBAR_Y, 182, 22};
+            case "xp" -> new int[] {1, HOTBAR_Y - 7, 182, 5};
+            case "health" -> new int[] {1, HOTBAR_Y - 17 - (rows(h) - 1) * 10, Math.min(h.hm(), 10) * 8 + 1, 9 + (rows(h) - 1) * 10};
+            case "armor" -> new int[] {1, HOTBAR_Y - 27 - (rows(h) - 1) * 10, 81, 9};
+            case "food" -> new int[] {102, HOTBAR_Y - 17, 81, 9};
+            default -> new int[] {102, HOTBAR_Y - 27, 81, 9};   // air
+        };
+    }
+
+    /** 画像の座標にある部品(出ていなくても、位置が合えば返す)。なければ null */
+    public static String partAt(String ref, double gx, double gy) {
+        Hud h = parse(ref);
+        for (String part : List.of("hotbar", "health", "armor", "food", "air", "xp")) {
+            int[] r = rect(h, part);
+            if (gx >= r[0] && gx < r[0] + r[2] && gy >= r[1] && gy < r[1] + r[3]) return part;
+        }
+        return null;
+    }
+
+    /** ホットバーの、アイテムを置く位置(左上) */
+    public static List<int[]> hotbarSlots(String ref) {
+        List<int[]> out = new ArrayList<>();
+        if (!parse(ref).on("hotbar")) return out;
+        for (int i = 0; i < 9; i++) out.add(new int[] {4 + i * 20, HOTBAR_Y + 3});
+        return out;
     }
 
     // ---- 画像を作る ----
@@ -132,25 +189,15 @@ public final class HudTextures {
         return t == null ? null : new int[] {t.width(), t.height()};
     }
 
-    /** ホットバーの、アイテムを置く位置(左上): 画像の左右に1pxずつ、選択の枠のための余白がある */
-    public static List<int[]> hotbarSlots(String ref) {
-        List<int[]> out = new ArrayList<>();
-        if (!"hotbar".equals(parse(ref).part())) return out;
-        for (int i = 0; i < 9; i++) out.add(new int[] {4 + i * 20, 4});
-        return out;
-    }
-
     private static synchronized Tex texOf(String ref) {
         Tex cached = CACHE.get(ref);
         if (cached != null) return cached;
         Hud h = parse(ref);
         try {
             NativeImage image = compose(h);
-            int w = image.getWidth();
-            int hh = image.getHeight();
             Identifier id = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "dynamic/hud_" + (counter++));
             Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "cinema_hud_" + id.getPath(), image));
-            Tex tex = new Tex(id, w, hh);
+            Tex tex = new Tex(id, W, H);
             CACHE.put(ref, tex);
             while (CACHE.size() > MAX_CACHE) {   // スライダーで動かすと増えるので、古いものから捨てる
                 Iterator<Map.Entry<String, Tex>> it = CACHE.entrySet().iterator();
@@ -174,62 +221,60 @@ public final class HudTextures {
     }
 
     private static NativeImage compose(Hud h) {
-        switch (h.part()) {
-            case "health" -> {
-                int n = h.m();
-                NativeImage img = new NativeImage(n * 8 + 1, 9, true);
-                String style = switch (h.style()) {
-                    case "poison" -> "poisoned_";
-                    case "wither" -> "withered_";
-                    case "frozen" -> "frozen_";
-                    default -> "";
-                };
-                String blink = h.bl() ? "_blinking" : "";
-                String hard = h.hc() ? "hardcore_" : "";
-                for (int i = 0; i < n; i++) {
-                    put(img, "heart/container" + (h.hc() ? "_hardcore" : "") + blink, i * 8, 0);
-                    if (h.v() >= i * 2 + 2) put(img, "heart/" + style + hard + "full" + blink, i * 8, 0);
-                    else if (h.v() == i * 2 + 1) put(img, "heart/" + style + hard + "half" + blink, i * 8, 0);
-                }
-                return img;
-            }
-            case "armor" -> {
-                NativeImage img = new NativeImage(81, 9, true);
-                for (int i = 0; i < 10; i++) {
-                    String name = h.v() >= i * 2 + 2 ? "armor_full" : h.v() == i * 2 + 1 ? "armor_half" : "armor_empty";
-                    put(img, name, i * 8, 0);
-                }
-                return img;
-            }
-            case "food" -> {
-                NativeImage img = new NativeImage(81, 9, true);
-                String suffix = h.style().equals("hunger") ? "_hunger" : "";
-                for (int i = 0; i < 10; i++) {   // 満腹度は、右から減る(右が最初)
-                    String name = h.v() >= i * 2 + 2 ? "food_full" : h.v() == i * 2 + 1 ? "food_half" : "food_empty";
-                    put(img, name + suffix, (9 - i) * 8, 0);
-                }
-                return img;
-            }
-            case "air" -> {
-                NativeImage img = new NativeImage(81, 9, true);
-                for (int i = 0; i < 10; i++) {   // 泡も、右から
-                    put(img, i < h.v() ? "air" : "air_empty", (9 - i) * 8, 0);
-                }
-                return img;
-            }
-            case "xp" -> {
-                NativeImage img = new NativeImage(182, 5, true);
-                put(img, "experience_bar_background", 0, 0);
-                putCropped(img, "experience_bar_progress", 0, 0, Math.min(182, (int) (h.v() / 100.0 * 183.0)));
-                return img;
-            }
-            default -> {
-                NativeImage img = new NativeImage(184, 24, true);
-                put(img, "hotbar", 1, 1);
-                if (h.sel() >= 1) put(img, "hotbar_selection", (h.sel() - 1) * 20, 0);
-                return img;
+        NativeImage img = new NativeImage(W, H, true);
+        if (h.on("xp")) {
+            int[] r = rect(h, "xp");
+            put(img, "experience_bar_background", r[0], r[1]);
+            putCropped(img, "experience_bar_progress", r[0], r[1], Math.min(182, (int) (h.xp() / 100.0 * 183.0)));
+        }
+        if (h.on("health")) {
+            int[] r = rect(h, "health");
+            int baseY = HOTBAR_Y - 17;
+            String style = switch (h.style()) {
+                case "poison" -> "poisoned_";
+                case "wither" -> "withered_";
+                case "frozen" -> "frozen_";
+                default -> "";
+            };
+            String blink = h.bl() ? "_blinking" : "";
+            String hard = h.hc() ? "hardcore_" : "";
+            for (int i = 0; i < h.hm(); i++) {
+                int x = r[0] + (i % 10) * 8;
+                int y = baseY - (i / 10) * 10;
+                put(img, "heart/container" + (h.hc() ? "_hardcore" : "") + blink, x, y);
+                if (h.hp() >= i * 2 + 2) put(img, "heart/" + style + hard + "full" + blink, x, y);
+                else if (h.hp() == i * 2 + 1) put(img, "heart/" + style + hard + "half" + blink, x, y);
             }
         }
+        if (h.on("armor")) {
+            int[] r = rect(h, "armor");
+            for (int i = 0; i < 10; i++) {
+                String name = h.ar() >= i * 2 + 2 ? "armor_full" : h.ar() == i * 2 + 1 ? "armor_half" : "armor_empty";
+                put(img, name, r[0] + i * 8, r[1]);
+            }
+        }
+        if (h.on("food")) {
+            int[] r = rect(h, "food");
+            String suffix = h.hunger() ? "_hunger" : "";
+            for (int i = 0; i < 10; i++) {   // 満腹度は、右から減る(右が最初)
+                int fx = r[0] + (9 - i) * 8;
+                put(img, "food_empty" + suffix, fx, r[1]);   // 先に、縁取り(空の枠)を敷いて、その上に中身を重ねる(バニラと同じ)
+                if (h.fd() >= i * 2 + 2) put(img, "food_full" + suffix, fx, r[1]);
+                else if (h.fd() == i * 2 + 1) put(img, "food_half" + suffix, fx, r[1]);
+            }
+        }
+        if (h.on("air")) {
+            int[] r = rect(h, "air");
+            for (int i = 0; i < 10; i++) {   // 泡も、右から
+                put(img, i < h.ai() ? "air" : "air_empty", r[0] + (9 - i) * 8, r[1]);
+            }
+        }
+        if (h.on("hotbar")) {
+            int[] r = rect(h, "hotbar");
+            put(img, "hotbar", r[0], r[1]);
+            if (h.sel() >= 1) put(img, "hotbar_selection", r[0] - 1 + (h.sel() - 1) * 20, r[1] - 1);
+        }
+        return img;
     }
 
     private static NativeImage sprite(String name) {
@@ -258,7 +303,7 @@ public final class HudTextures {
         if (src != null) putCropped(dst, src, x, y, width);
     }
 
-    /** 重ねる(半透明も混ぜる)。幅 width までだけ使う */
+    /** 重ねる(半透明も混ぜる)。幅 width までだけ使う。色は、getPixel・setPixel とも ARGB */
     private static void putCropped(NativeImage dst, NativeImage src, int x, int y, int width) {
         for (int sy = 0; sy < src.getHeight(); sy++) {
             for (int sx = 0; sx < Math.min(width, src.getWidth()); sx++) {
@@ -271,7 +316,7 @@ public final class HudTextures {
                 int d = dst.getPixel(dx, dy);
                 int da = d >>> 24;
                 if (sa == 255 || da == 0) {
-                    dst.setPixelABGR(dx, dy, s);
+                    dst.setPixel(dx, dy, s);
                     continue;
                 }
                 int oa = sa + da * (255 - sa) / 255;
@@ -282,7 +327,7 @@ public final class HudTextures {
                     int c = (sc * sa + dc * da * (255 - sa) / 255) / Math.max(1, oa);
                     out |= (Math.min(255, c) & 255) << shift;
                 }
-                dst.setPixelABGR(dx, dy, out);
+                dst.setPixel(dx, dy, out);
             }
         }
     }
