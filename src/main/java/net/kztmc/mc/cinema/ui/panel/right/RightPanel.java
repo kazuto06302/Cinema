@@ -465,6 +465,10 @@ public final class RightPanel{
         label(Tr.get("cinema.ui.gui.items"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
 
+        add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.gui.open_editor"), ModernButton.Style.PRIMARY,
+                () -> Minecraft.getInstance().gui.setScreen(new GuiEditorScreen(host.screen(), id))));
+        y += lay.btnH() + lay.gap();
+
         int bw = (w - lay.gap() * 2) / 3;
         add(new ModernButton(x, y, bw, lay.btnH(), Tr.get("cinema.ui.gui.add_item"), ModernButton.Style.DEFAULT, () -> {
             List<net.kztmc.mc.cinema.npc.GuiNpc.Entry> next = new ArrayList<>(list);

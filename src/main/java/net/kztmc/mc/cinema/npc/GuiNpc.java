@@ -71,6 +71,7 @@ public final class GuiNpc {
     /** ワールドを出入りしたとき・リソースを読み直したとき */
     public static void reset() {
         SIZES.clear();
+        SLOTS.clear();
         listed = null;
     }
 
@@ -133,6 +134,56 @@ public final class GuiNpc {
         if (SIZES.size() > 200) SIZES.clear();
         SIZES.put(ref, size);
         return size;
+    }
+
+    /** 画像の大きさ(横, 縦)。読めなければ null */
+    public static int[] textureSize(String ref) {
+        Size s = sizeOf(ref);
+        return s == null ? null : new int[] {s.width(), s.height()};
+    }
+
+    private static final Map<String, List<int[]>> SLOTS = new HashMap<>();
+
+    /**
+     * 画像の中の、バニラ風のスロット(18x18の枠: 左上が濃い灰色、右下が白、中が灰色)を探して、
+     * アイテムを置く位置(枠の1ピクセル内側の左上)の一覧を返す。切り出しの範囲の中だけを見る。
+     */
+    public static synchronized List<int[]> slots(String ref, int rw, int rh) {
+        String key = ref + "|" + rw + "|" + rh;
+        List<int[]> cached = SLOTS.get(key);
+        if (cached != null) return cached;
+        List<int[]> out = new ArrayList<>();
+        Identifier id = textureId(ref);
+        Optional<Resource> r = id == null ? Optional.empty() : Minecraft.getInstance().getResourceManager().getResource(id);
+        if (r.isPresent()) {
+            try (InputStream in = r.get().open(); NativeImage image = NativeImage.read(in)) {
+                int maxX = Math.min(rw, image.getWidth()) - 18;
+                int maxY = Math.min(rh, image.getHeight()) - 18;
+                for (int y = 0; y <= maxY; y++) {
+                    for (int x = 0; x <= maxX; x++) {
+                        if (isSlot(image, x, y)) out.add(new int[] {x + 1, y + 1});
+                    }
+                }
+            } catch (IOException | RuntimeException ex) {
+                Cinema.LOGGER.warn("[Cinema] could not scan the GUI slots {}", id, ex);
+            }
+        }
+        if (SLOTS.size() > 100) SLOTS.clear();
+        List<int[]> result = List.copyOf(out);
+        SLOTS.put(key, result);
+        return result;
+    }
+
+    private static boolean isSlot(NativeImage img, int x, int y) {
+        return near(img.getPixel(x + 8, y), 55) && near(img.getPixel(x, y + 8), 55)
+                && near(img.getPixel(x + 9, y + 17), 255) && near(img.getPixel(x + 17, y + 9), 255)
+                && near(img.getPixel(x + 9, y + 9), 139) && near(img.getPixel(x + 4, y + 4), 139);
+    }
+
+    /** 色(ABGR)が、不透明で、R・G・B のどれも v に近い */
+    private static boolean near(int abgr, int v) {
+        if ((abgr >>> 24) < 200) return false;
+        return Math.abs((abgr & 255) - v) <= 6 && Math.abs(((abgr >> 8) & 255) - v) <= 6 && Math.abs(((abgr >> 16) & 255) - v) <= 6;
     }
 
     public static boolean isFailed(String ref) {
@@ -279,7 +330,7 @@ public final class GuiNpc {
         SELECTED.put(id, index);
     }
 
-    private static ItemStack stackOf(Entry e) {
+    public static ItemStack stackOf(Entry e) {
         String key = e.id() + "*" + e.count();
         ItemStack cached = STACKS.get(key);
         if (cached != null) return cached;
