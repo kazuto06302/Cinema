@@ -372,6 +372,14 @@ public class GuiEditorScreen extends Screen {
 
             double gx = (mouseX - x0) / k;
             double gy = (mouseY - y0) / k;
+            int[] fr = GuiNpc.fieldRect(ref);   // 赤く塗られた入力欄を、スプライトで隠す
+            Identifier sprite = GuiNpc.textureId(GuiNpc.SPRITE_FIELD);
+            int[] ss = GuiNpc.textureSize(GuiNpc.SPRITE_FIELD);
+            if (fr != null && sprite != null && ss != null) {
+                g.blit(RenderPipelines.GUI_TEXTURED, sprite, fr[0], fr[1], 0f, 0f, fr[2], fr[3], fr[2], fr[3], ss[0], ss[1]);
+                String ft = net.kztmc.mc.cinema.npc.NpcTexts.get(npcId, GuiNpc.FIELD_KEY);
+                if (!ft.isEmpty()) g.text(font, ft, fr[0] + 4, fr[1] + (fr[3] - 8) / 2, 0xFFFFFFFF, true);
+            }
             int[] slot = slotAt(ref, gx, gy);
             if (slot != null) Theme.fill(g, slot[0], slot[1], slot[0] + 16, slot[1] + 16, 0x80FFFFFF);
 

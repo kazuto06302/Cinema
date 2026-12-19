@@ -454,6 +454,16 @@ public final class RightPanel{
                 .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_H));
         y += sh + lay.gap();
 
+        if (net.kztmc.mc.cinema.npc.GuiNpc.fieldRect(d.entityType()) != null) {   // 金床の名前欄など、文字を入れる欄がある画像
+            ModernTextField field = new ModernTextField(x, y, w, lay.btnH());
+            field.setHint(Tr.get("cinema.ui.gui.field_text"));
+            field.setMaxLength(50);
+            field.setValue(net.kztmc.mc.cinema.npc.NpcTexts.get(id, net.kztmc.mc.cinema.npc.GuiNpc.FIELD_KEY));
+            field.setOnChange(s -> net.kztmc.mc.cinema.npc.NpcTexts.set(id, net.kztmc.mc.cinema.npc.GuiNpc.FIELD_KEY, s));
+            add(field);
+            y += lay.btnH() + lay.gap();
+        }
+
         if (net.kztmc.mc.cinema.npc.GuiNpc.isInventory(d)) {   // インベントリのときだけ: プレイヤーを出すか、誰を出すか
             boolean show = net.kztmc.mc.cinema.npc.GuiNpc.showPlayer(d);
             add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.gui.show_player"), show, on -> {

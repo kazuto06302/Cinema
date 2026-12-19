@@ -59,6 +59,77 @@ public final class GuiNpc {
 
     private static final int FULL_BRIGHT = 0xF000F0;
 
+    // ---- 文字入力欄(金床の名前欄): 画像では、真っ赤(255,0,0)に塗られていて、本物は別のスプライトを重ねている ----
+
+    public static final String SPRITE_FIELD = "minecraft:gui/sprites/container/anvil/text_field";
+    public static final String FIELD_KEY = "guifield";   // 入力欄に出す文字
+    private static final Map<String, int[]> FIELDS = new HashMap<>();
+
+    /** 画像の、真っ赤な長方形(x, y, 幅, 高さ)。なければ null */
+    public static synchronized int[] fieldRect(String ref) {
+        if (FIELDS.containsKey(ref)) return FIELDS.get(ref);
+        int[] rect = null;
+        Identifier id = textureId(ref);
+        Optional<Resource> r = id == null ? Optional.empty() : Minecraft.getInstance().getResourceManager().getResource(id);
+        if (r.isPresent()) {
+            try (InputStream in = r.get().open(); NativeImage image = NativeImage.read(in)) {
+                int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = -1, maxY = -1, count = 0;
+                for (int y = 0; y < image.getHeight(); y++) {
+                    for (int x = 0; x < image.getWidth(); x++) {
+                        if (image.getPixel(x, y) != 0xFF0000FF) continue;   // ABGR で、不透明な赤
+                        count++;
+                        minX = Math.min(minX, x);
+                        minY = Math.min(minY, y);
+                        maxX = Math.max(maxX, x);
+                        maxY = Math.max(maxY, y);
+                    }
+                }
+                int w = maxX - minX + 1;
+                int h = maxY - minY + 1;
+                if (count >= 200 && count == w * h) rect = new int[] {minX, minY, w, h};
+            } catch (IOException | RuntimeException ex) {
+                Cinema.LOGGER.warn("[Cinema] could not scan the GUI texture {}", id, ex);
+            }
+        }
+        if (FIELDS.size() > 100) FIELDS.clear();
+        FIELDS.put(ref, rect);
+        return rect;
+    }
+
+    /** 赤い所を、入力欄のスプライトで隠して、文字を出す */
+    private static void drawField(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh) {
+        int[] f = fieldRect(d.entityType());
+        Identifier sprite = textureId(SPRITE_FIELD);
+        if (f == null || sprite == null) return;
+        float s = (float) (width(d) / regionW(d));
+        float xl = hw - f[0] * s, xr = hw - (f[0] + f[2]) * s;
+        float yt = hh - f[1] * s, yb = hh - (f[1] + f[3]) * s;
+        ps.pushPose();
+        try {
+            ps.translate(0f, 0f, -0.004f);
+            out.submitCustomGeometry(ps, RenderTypes.entityTranslucent(sprite), (pose, vc) -> {
+                vertex(pose, vc, xl, yt, 0f, 0f);
+                vertex(pose, vc, xl, yb, 0f, 1f);
+                vertex(pose, vc, xr, yb, 1f, 1f);
+                vertex(pose, vc, xr, yt, 1f, 0f);
+            });
+        } finally {
+            ps.popPose();
+        }
+        String text = NpcTexts.get(d.id(), FIELD_KEY);
+        if (text.isEmpty()) return;
+        ps.pushPose();
+        try {
+            ps.translate(hw - (f[0] + 4) * s, hh - (f[1] + (f[3] - 8) / 2f) * s, -0.012f);
+            ps.rotate(new Quaternionf().rotateY((float) Math.PI));
+            ps.scale(s, -s, s);
+            out.submitText(ps, 0f, 0f, Component.literal(text).getVisualOrderText(), true, Font.DisplayMode.POLYGON_OFFSET,
+                    FULL_BRIGHT, 0xFFFFFFFF, 0, 0);
+        } finally {
+            ps.popPose();
+        }
+    }
+
     // ---- インベントリのプレイヤー(バニラの、左のキャラの位置) ----
 
     public static final String SHOW_PLAYER = "showplayer";
@@ -355,6 +426,7 @@ public final class GuiNpc {
                 ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
                 ps.rotate(rotationOf(d));
                 out.submitCustomGeometry(ps, RenderTypes.entityTranslucent(id), (pose, vc) -> quad(pose, vc, hw, hh, u1, v1));
+                drawField(ps, out, d, hw, hh);
                 drawPlayer(ps, out, levelState, d, hw, hh);
                 drawOverlay(ps, out, d, hw, hh);
             } catch (RuntimeException ex) {
