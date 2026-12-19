@@ -141,6 +141,17 @@ public final class CinemaWand {
         UUID inside = null;   // 視点が、当たり判定の中にあるNPC(エンダードラゴンなど、大きいモブの中)
         double insideSize = Double.MAX_VALUE;
         for (NpcData d : NpcManager.defs()) {
+            if (net.kztmc.mc.cinema.npc.ParticleNpc.is(d)) {   // パーティクルは、1つずつの大きさで当てる(範囲の箱では、大きすぎる)
+                Optional<Vec3> particleHit = net.kztmc.mc.cinema.npc.ParticleNpc.hit(d, from, to);
+                if (particleHit.isPresent()) {
+                    double dist = from.distanceToSqr(particleHit.get());
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        best = d.id();
+                    }
+                }
+                continue;
+            }
             net.minecraft.world.phys.AABB bounds = NpcManager.boundsOf(d.id());
             if (bounds == null) continue;
             AABB box = bounds.inflate(0.2);

@@ -241,7 +241,33 @@ public final class ParticleNpc {
         FROZEN.clear();
     }
 
-    /** 当たり判定(ワンドでの選択)と、ギズモの位置に使う範囲 */
+    /**
+     * ワンドの選択: パーティクル1つずつの大きさ(絵の半分の幅)を、そのまま当たり判定にして、視線との交点のうち、いちばん近いもの。
+     * 範囲の箱ぜんぶではなく、パーティクルに当たったときだけ選べる
+     */
+    public static java.util.Optional<Vec3> hit(NpcData d, Vec3 from, Vec3 to) {
+        State s = LIVE.get(d.id());
+        if (s == null) return java.util.Optional.empty();
+        Vec3 best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (int i = 0; i < s.list.size(); i++) {
+            Particle p = s.list.get(i);
+            double half = p instanceof net.minecraft.client.particle.SingleQuadParticle q ? q.getQuadSize(0f) : 0.1;
+            half = Math.max(half, 0.03);   // 0 だと、当たらない
+            Vec3 at = positionOf(d, i);
+            AABB box = new AABB(at.x - half, at.y - half, at.z - half, at.x + half, at.y + half, at.z + half);
+            java.util.Optional<Vec3> h = box.clip(from, to);
+            if (h.isEmpty()) continue;
+            double dist = from.distanceToSqr(h.get());
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = h.get();
+            }
+        }
+        return java.util.Optional.ofNullable(best);
+    }
+
+    /** ギズモの位置に使う範囲(ワンドの選択は、hit を使う) */
     static AABB bounds(NpcData d) {
         double hx = Math.max(size(d, SIZE_X) / 2.0, 0.25);
         double hy = Math.max(size(d, SIZE_Y) / 2.0, 0.25);
