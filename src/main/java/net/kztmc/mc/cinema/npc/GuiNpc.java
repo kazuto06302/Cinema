@@ -157,11 +157,15 @@ public final class GuiNpc {
         Optional<Resource> r = id == null ? Optional.empty() : Minecraft.getInstance().getResourceManager().getResource(id);
         if (r.isPresent()) {
             try (InputStream in = r.get().open(); NativeImage image = NativeImage.read(in)) {
-                int maxX = Math.min(rw, image.getWidth()) - 18;
-                int maxY = Math.min(rh, image.getHeight()) - 18;
-                for (int y = 0; y <= maxY; y++) {
-                    for (int x = 0; x <= maxX; x++) {
-                        if (isSlot(image, x, y)) out.add(new int[] {x + 1, y + 1});
+                // 18x18 の普通のスロットと、26x26 の大きな枠(作業台・かまどの完成品スロット)
+                for (int n : new int[] {18, 26}) {
+                    int off = (n - 16) / 2;
+                    int maxX = Math.min(rw, image.getWidth()) - n;
+                    int maxY = Math.min(rh, image.getHeight()) - n;
+                    for (int y = 0; y <= maxY; y++) {
+                        for (int x = 0; x <= maxX; x++) {
+                            if (isSlot(image, x, y, n)) out.add(new int[] {x + off, y + off});
+                        }
                     }
                 }
             } catch (IOException | RuntimeException ex) {
@@ -174,11 +178,13 @@ public final class GuiNpc {
         return result;
     }
 
-    private static boolean isSlot(NativeImage img, int x, int y) {
-        return near(img.getPixel(x + 8, y), 55) && near(img.getPixel(x, y + 8), 55)
-                && near(img.getPixel(x + 9, y + 17), 255) && near(img.getPixel(x + 17, y + 9), 255)
-                && near(img.getPixel(x + 9, y + 9), 139) && near(img.getPixel(x + 4, y + 4), 139);
+    private static boolean isSlot(NativeImage img, int x, int y, int n) {
+        int h = n / 2;
+        return near(img.getPixel(x + h - 1, y), 55) && near(img.getPixel(x, y + h - 1), 55)
+                && near(img.getPixel(x + h, y + n - 1), 255) && near(img.getPixel(x + n - 1, y + h), 255)
+                && near(img.getPixel(x + h, y + h), 139) && near(img.getPixel(x + n / 4, y + n / 4), 139);
     }
+
 
     /** 色(ABGR)が、不透明で、R・G・B のどれも v に近い */
     private static boolean near(int abgr, int v) {
@@ -323,7 +329,8 @@ public final class GuiNpc {
 
     public static int selected(UUID id) {
         int n = entries(id).size();
-        return n == 0 ? -1 : Math.clamp(SELECTED.getOrDefault(id, 0), 0, n - 1);
+        int v = SELECTED.getOrDefault(id, 0);
+        return n == 0 || v < 0 ? -1 : Math.min(v, n - 1);   // -1 は、何も選んでいない
     }
 
     public static void select(UUID id, int index) {

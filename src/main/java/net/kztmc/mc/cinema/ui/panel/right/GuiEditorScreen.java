@@ -43,6 +43,7 @@ public class GuiEditorScreen extends Screen {
     private int heldCount = 1;
     private boolean lifted;         // ボタンを押して持ち上げた直後(離したときに、置く)
     private boolean moved;          // 持ち上げてから、動かしたか
+    private long pressTime;         // 持ち上げた時刻(素早いクリックを、ドラッグと間違えないため)
     private double pressX, pressY;
     private int dragIndex = -1;     // ドラッグ中の文字
     private double dragDx, dragDy;
@@ -50,6 +51,9 @@ public class GuiEditorScreen extends Screen {
     // 画面の配置
     private int palX, palY, palW, palH, cell, cols;
     private int viewX, viewY, viewW, viewH;
+    private int txtX, txtW, listY, listH, rowH;   // 文字の一覧(アイテム一覧の右)
+    private int textScroll;
+    private int posLabelY = -1;   // 「おすすめの位置」の見出し(文字を選んでいるとき)
     private float k;                // 画像の1ピクセルの、画面での大きさ
     private int x0, y0;             // 画像の左上(画面)
     private int rw, rh;
@@ -129,8 +133,9 @@ public class GuiEditorScreen extends Screen {
 
     private GuiNpc.Entry selectedText() {
         int sel = GuiNpc.selected(npcId);
-        if (sel < 0) return null;
-        GuiNpc.Entry e = GuiNpc.entries(npcId).get(sel);
+        List<GuiNpc.Entry> all = GuiNpc.entries(npcId);
+        if (sel < 0 || sel >= all.size()) return null;
+        GuiNpc.Entry e = all.get(sel);
         return e.item() ? null : e;
     }
 
@@ -159,7 +164,14 @@ public class GuiEditorScreen extends Screen {
         cell = Math.max(18, Theme.u(18));
         cols = Math.max(1, palW / cell);
 
-        viewX = palX + palW + m;
+        // 文字の一覧(アイテム一覧の右): 上に「+文字」、真ん中に一覧、下に選んだ文字の編集
+        txtX = palX + palW + m;
+        txtW = palW;
+        rowH = Math.max(font.lineHeight + 4, Theme.u(14));
+        addRenderableWidget(new ModernButton(txtX, m, txtW, btnH, Tr.get("cinema.ui.gui.add_text"),
+                ModernButton.Style.PRIMARY, this::addText));
+
+        viewX = txtX + txtW + m;
         viewY = m;
         viewW = width - viewX - m;
         viewH = height - barH - m * 2;
@@ -171,64 +183,63 @@ public class GuiEditorScreen extends Screen {
         x0 = viewX + (int) ((viewW - rw * k) / 2);
         y0 = viewY + (int) ((viewH - rh * k) / 2);
 
-        // 下の帯: 文字の追加・文字の編集・閉じる
+        // 下の帯: 閉じる
         int by = height - btnH - m;
-        int bx = m;
-        int addW = Theme.u(64);
-        addRenderableWidget(new ModernButton(bx, by, addW, btnH, Tr.get("cinema.ui.gui.add_text"),
-                ModernButton.Style.DEFAULT, this::addText));
-        bx += addW + gap;
         int closeW = Theme.u(56);
         addRenderableWidget(new ModernButton(width - m - closeW, by, closeW, btnH, Tr.get("cinema.ui.settings.close"),
                 ModernButton.Style.PRIMARY, this::onClose));
 
+        posLabelY = -1;
+        int pb = palY + palH;   // 一覧の下端
+        listY = palY;
         GuiNpc.Entry text = selectedText();
-        if (text != null) {
-            int delW = Theme.u(48);
-            int colorW = Theme.u(54);
-            String[] labels = {Tr.get("cinema.ui.gui.pos.title"), Tr.get("cinema.ui.gui.pos.inventory"), Tr.get("cinema.ui.gui.pos.center")};
-            int[] presetWs = new int[3];
-            int presetSum = 0;
-            for (int i = 0; i < 3; i++) {
-                presetWs[i] = Math.max(Theme.u(42), font.width(labels[i]) + Theme.u(14));   // 文字が入り切る幅
-                presetSum += presetWs[i] + gap;
-            }
-            int textW = Math.max(Theme.u(60), width - m - closeW - gap - delW - gap - colorW - gap - presetSum - bx);
-            ModernTextField field = new ModernTextField(bx, by, textW, btnH);
-            field.setHint(Tr.get("cinema.ui.gui.text_hint"));
-            field.setMaxLength(120);
-            field.setValue(text.text());
-            field.setOnChange(s -> updateSelected(e -> e.withText(s)));
-            addRenderableWidget(field);
-            bx += textW + gap;
-            ModernTextField color = new ModernTextField(bx, by, colorW, btnH);
-            color.setHint(Tr.get("cinema.ui.gui.color_hint"));
-            color.setMaxLength(7);
-            color.setValue(text.color());
-            color.setOnChange(s -> updateSelected(e -> e.withColor(s.strip())));
-            addRenderableWidget(color);
-            bx += colorW + gap;
-            // おすすめの位置: 左上(タイトル)、持ち物のラベル、上の中央
-            String[] kinds = {"title", "inventory", "center"};
-            for (int i = 0; i < 3; i++) {
-                int presetW = presetWs[i];
-                String kind = kinds[i];
-                addRenderableWidget(new ModernButton(bx, by, presetW, btnH, labels[i], ModernButton.Style.GHOST, () -> {
-                    moveSelectedTo(kind);
-                    UiSounds.click();
-                }).setTooltip(Tr.get("cinema.ui.gui.pos.tip")));
-                bx += presetW + gap;
-            }
-            addRenderableWidget(new ModernButton(bx, by, delW, btnH, Tr.get("cinema.ui.gui.remove"), ModernButton.Style.DEFAULT, () -> {
-                int sel = GuiNpc.selected(npcId);
-                List<GuiNpc.Entry> list = entries();
-                if (sel >= 0 && sel < list.size()) {
-                    list.remove(sel);
-                    save(list);
-                    GuiNpc.select(npcId, Math.max(0, sel - 1));
-                    rebuildWidgets();
-                }
-            }));
+        if (text == null) {
+            listH = Math.max(rowH, pb - listY - font.lineHeight - gap * 2);
+            return;
+        }
+        int step = btnH + gap;
+        int labelH = font.lineHeight + gap;
+        int editH = step * 2 + labelH + step * 3 - gap;
+        int ey = pb - editH;
+        listH = Math.max(rowH, ey - gap - listY);
+
+        ModernTextField field = new ModernTextField(txtX, ey, txtW, btnH);
+        field.setHint(Tr.get("cinema.ui.gui.text_hint"));
+        field.setMaxLength(120);
+        field.setValue(text.text());
+        field.setOnChange(s -> updateSelected(e -> e.withText(s)));
+        addRenderableWidget(field);
+
+        int colorW = (txtW - gap) * 3 / 5;
+        ModernTextField color = new ModernTextField(txtX, ey + step, colorW, btnH);
+        color.setHint(Tr.get("cinema.ui.gui.color_hint"));
+        color.setMaxLength(7);
+        color.setValue(text.color());
+        color.setOnChange(s -> updateSelected(e -> e.withColor(s.strip())));
+        addRenderableWidget(color);
+        addRenderableWidget(new ModernButton(txtX + colorW + gap, ey + step, txtW - colorW - gap, btnH, Tr.get("cinema.ui.gui.remove"),
+                ModernButton.Style.DEFAULT, () -> {
+                    int sel = GuiNpc.selected(npcId);
+                    List<GuiNpc.Entry> list = entries();
+                    if (sel >= 0 && sel < list.size()) {
+                        list.remove(sel);
+                        save(list);
+                        GuiNpc.select(npcId, -1);
+                        UiSounds.click();
+                        rebuildWidgets();
+                    }
+                }));
+
+        // おすすめの位置: 左上(タイトル)、持ち物のラベル、上の中央
+        posLabelY = ey + step * 2;
+        String[] kinds = {"title", "inventory", "center"};
+        String[] labels = {Tr.get("cinema.ui.gui.pos.title"), Tr.get("cinema.ui.gui.pos.inventory"), Tr.get("cinema.ui.gui.pos.center")};
+        for (int i = 0; i < 3; i++) {
+            String kind = kinds[i];
+            addRenderableWidget(new ModernButton(txtX, posLabelY + labelH + i * step, txtW, btnH, labels[i], ModernButton.Style.GHOST, () -> {
+                moveSelectedTo(kind);
+                UiSounds.click();
+            }).setTooltip(Tr.get("cinema.ui.gui.pos.tip")));
         }
     }
 
@@ -271,7 +282,43 @@ public class GuiEditorScreen extends Screen {
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         Theme.fill(g, 0, 0, width, height, 0x99000000);
         Theme.panel(g, palX - 2, palY - 2, palW + 4, palH + 4);
+        Theme.panel(g, txtX - 2, listY - 2, txtW + 4, listH + 4);
         Theme.panel(g, viewX, viewY, viewW, viewH);
+    }
+
+    /** 置いてある文字の一覧。クリックで選ぶ(選ぶと、下で編集できる) */
+    private void renderTextList(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        List<GuiNpc.Entry> list = GuiNpc.entries(npcId);
+        int sel = GuiNpc.selected(npcId);
+        List<Integer> idx = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            if (!list.get(i).item()) idx.add(i);
+        }
+        if (idx.isEmpty()) {
+            Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.gui.text_empty"), txtW - 6), txtX + 3, listY + 4, Theme.TEXT_DIM);
+        }
+        int rows = Math.max(1, listH / rowH);
+        textScroll = Math.clamp(textScroll, 0, Math.max(0, idx.size() - rows));
+        g.enableScissor(txtX, listY, txtX + txtW, listY + listH);
+        for (int r = 0; r < rows; r++) {
+            int n = textScroll + r;
+            if (n >= idx.size()) break;
+            int i = idx.get(n);
+            GuiNpc.Entry e = list.get(i);
+            int ry = listY + r * rowH;
+            boolean hover = mouseX >= txtX && mouseX < txtX + txtW && mouseY >= ry && mouseY < ry + rowH && mouseY < listY + listH;
+            if (i == sel) Theme.fill(g, txtX, ry, txtX + txtW, ry + rowH, 0x55FFFFFF);
+            else if (hover) Theme.fill(g, txtX, ry, txtX + txtW, ry + rowH, 0x25FFFFFF);
+            Theme.fill(g, txtX + 3, ry + (rowH - 6) / 2, txtX + 9, ry + (rowH - 6) / 2 + 6, 0xFF000000 | parseColor(e.color()));
+            String label = e.text().isEmpty() ? "…" : e.text();
+            Theme.text(g, font, Theme.fit(font, label, txtW - 16), txtX + 13, ry + (rowH - font.lineHeight) / 2 + 1, i == sel ? 0xFFFFFFFF : Theme.TEXT);
+        }
+        g.disableScissor();
+        if (selectedText() == null) {   // 何も選んでいないとき: 編集のしかたを案内する
+            Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.gui.text_pick"), txtW - 4), txtX + 2, listY + listH + 4, Theme.TEXT_DIM);
+        } else if (posLabelY >= 0) {
+            Theme.text(g, font, Tr.get("cinema.ui.gui.pos.title_label"), txtX + 2, posLabelY, Theme.TEXT_DIM);
+        }
     }
 
     private ItemStack heldStack() {
@@ -304,6 +351,8 @@ public class GuiEditorScreen extends Screen {
             if (hover) tooltip = stack;
         }
         g.disableScissor();
+
+        renderTextList(g, mouseX, mouseY);
 
         // GUIの画像と、置いたもの
         String ref = d.entityType();
@@ -415,16 +464,26 @@ public class GuiEditorScreen extends Screen {
         double mx = event.x();
         double my = event.y();
         // このプロジェクトでは、右クリックはボタン番号 2・3(左は 0・1)。必ず Theme の判定を使う
-        boolean right = Theme.isRightClick(event.button());
-        if (!right && !Theme.isClick(event.button())) return false;
+        if (!Theme.isClick(event.button())) return false;   // 右クリックは何もしない
         NpcData d = data();
         if (d == null) return false;
 
-        if (inPalette(mx, my)) {
-            if (right) {
-                heldId = null;
-                return true;
+        if (mx >= txtX && mx < txtX + txtW && my >= listY && my < listY + listH) {   // 文字の一覧: 選ぶ
+            int n = textScroll + (int) ((my - listY) / rowH);
+            List<GuiNpc.Entry> all = GuiNpc.entries(npcId);
+            int c = 0;
+            for (int i = 0; i < all.size(); i++) {
+                if (all.get(i).item()) continue;
+                if (c++ == n) {
+                    GuiNpc.select(npcId, i);
+                    UiSounds.click();
+                    rebuildWidgets();
+                    break;
+                }
             }
+            return true;
+        }
+        if (inPalette(mx, my)) {
             if (heldId != null) {   // 何か持っているときに、一覧をクリック: ドロップ(捨てる)
                 heldId = null;
                 UiSounds.click();
@@ -450,7 +509,7 @@ public class GuiEditorScreen extends Screen {
         List<GuiNpc.Entry> list = entries();
         int hit = entryAt(list, gx, gy);
 
-        if (right || (hit >= 0 && event.hasShiftDown())) {   // 右クリック・Shiftクリック: 消す
+        if (hit >= 0 && event.hasShiftDown()) {   // Shiftクリック: 消す
             if (hit >= 0) {
                 list.remove(hit);
                 save(list);
@@ -510,6 +569,7 @@ public class GuiEditorScreen extends Screen {
     private void beginLift(double mx, double my) {
         lifted = true;
         moved = false;
+        pressTime = System.currentTimeMillis();
         pressX = mx;
         pressY = my;
     }
@@ -526,7 +586,7 @@ public class GuiEditorScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (lifted) {
-            if (Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) > 4) moved = true;
+            if (Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) > 8) moved = true;
             return true;
         }
         if (dragIndex >= 0) {
@@ -547,7 +607,8 @@ public class GuiEditorScreen extends Screen {
         dragIndex = -1;
         if (lifted) {
             lifted = false;
-            if (moved && heldId != null) {   // ドラッグして離した: その位置に置く(画像の外なら、捨てる)
+            boolean longPress = System.currentTimeMillis() - pressTime >= 250;   // 短いクリックの途中で少し動いても、ドラッグ扱いにしない
+            if (moved && longPress && heldId != null) {   // ドラッグして離した: その位置に置く(画像の外なら、捨てる)
                 NpcData d = data();
                 double gx = (event.x() - x0) / k;
                 double gy = (event.y() - y0) / k;
@@ -567,6 +628,10 @@ public class GuiEditorScreen extends Screen {
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         if (inPalette(mx, my)) {
             paletteScroll -= (int) Math.signum(scrollY);
+            return true;
+        }
+        if (mx >= txtX && mx < txtX + txtW && my >= listY && my < listY + listH) {
+            textScroll -= (int) Math.signum(scrollY);
             return true;
         }
         if (inView(mx, my)) {
