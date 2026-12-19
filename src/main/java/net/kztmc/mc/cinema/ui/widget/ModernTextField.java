@@ -27,6 +27,8 @@ import net.minecraft.network.chat.Component;
  * ・SDL向けテキスト入力フォーカス通知
  */
 public class ModernTextField extends AbstractWidget {
+    private static final int GRAY_BORDER = 0xFF7A7A7A;
+
 
     private static final float TEXT_SCALE = 0.9f;
 
@@ -224,6 +226,8 @@ public class ModernTextField extends AbstractWidget {
 
         if (focused) {
             Theme.outline(g, x, y, w, h, Theme.ACCENT);
+        } else {
+            Theme.outline(g, x, y, w, h, GRAY_BORDER);   // 入力欄だと分かるように、ふだんは灰色の枠
         }
 
         int pad = Theme.u(5);

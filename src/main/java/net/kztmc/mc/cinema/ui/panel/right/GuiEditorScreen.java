@@ -186,8 +186,14 @@ public class GuiEditorScreen extends Screen {
         if (text != null) {
             int delW = Theme.u(48);
             int colorW = Theme.u(54);
-            int presetW = Theme.u(42);
-            int textW = Math.max(Theme.u(60), width - m - closeW - gap - delW - gap - colorW - gap - (presetW + gap) * 3 - bx);
+            String[] labels = {Tr.get("cinema.ui.gui.pos.title"), Tr.get("cinema.ui.gui.pos.inventory"), Tr.get("cinema.ui.gui.pos.center")};
+            int[] presetWs = new int[3];
+            int presetSum = 0;
+            for (int i = 0; i < 3; i++) {
+                presetWs[i] = Math.max(Theme.u(42), font.width(labels[i]) + Theme.u(14));   // 文字が入り切る幅
+                presetSum += presetWs[i] + gap;
+            }
+            int textW = Math.max(Theme.u(60), width - m - closeW - gap - delW - gap - colorW - gap - presetSum - bx);
             ModernTextField field = new ModernTextField(bx, by, textW, btnH);
             field.setHint(Tr.get("cinema.ui.gui.text_hint"));
             field.setMaxLength(120);
@@ -204,8 +210,8 @@ public class GuiEditorScreen extends Screen {
             bx += colorW + gap;
             // おすすめの位置: 左上(タイトル)、持ち物のラベル、上の中央
             String[] kinds = {"title", "inventory", "center"};
-            String[] labels = {Tr.get("cinema.ui.gui.pos.title"), Tr.get("cinema.ui.gui.pos.inventory"), Tr.get("cinema.ui.gui.pos.center")};
             for (int i = 0; i < 3; i++) {
+                int presetW = presetWs[i];
                 String kind = kinds[i];
                 addRenderableWidget(new ModernButton(bx, by, presetW, btnH, labels[i], ModernButton.Style.GHOST, () -> {
                     moveSelectedTo(kind);
