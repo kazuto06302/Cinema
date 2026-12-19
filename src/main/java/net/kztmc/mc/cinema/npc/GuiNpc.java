@@ -65,6 +65,7 @@ public final class GuiNpc {
     public static final String PLAYER_KEY = "guiplayer";   // 表示するプレイヤー名(空なら、自分)
     private static final Map<UUID, NpcPlayer> PLAYERS = new HashMap<>();
     private static final Map<UUID, String> PLAYER_NAMES = new HashMap<>();
+    private static int nextPlayerId = -1_000_000;
 
     /** インベントリの画像か(プレイヤーを出せるのは、このときだけ) */
     public static boolean isInventory(NpcData d) {
@@ -83,6 +84,7 @@ public final class GuiNpc {
         if (p == null || !name.equals(PLAYER_NAMES.get(d.id())) || p.level() != mc.level) {
             UUID uuid = UUID.nameUUIDFromBytes(("cinema-gui:" + d.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             p = new NpcPlayer(mc.level, new GameProfile(uuid, name), SkinResolver.forName(name));
+            p.setId(nextPlayerId--);   // ワールドには入れないので、重ならない負のIDを自分で振る(IDがないと、描画の準備で落ちる)
             PLAYERS.put(d.id(), p);
             PLAYER_NAMES.put(d.id(), name);
         }
@@ -120,7 +122,11 @@ public final class GuiNpc {
             float scale = 30f * s;
             NpcPlayer p = playerFor(d, mc);
             equip(p, entries(d.id()));
-            p.setPos(d.x(), d.y(), d.z());
+            // 位置は原点に固定する。マントは「前回の位置との差」で揺れるので、位置がずれていると、はためいて浮いてしまう
+            p.setPos(0.0, 0.0, 0.0);
+            p.xo = p.xOld = 0.0;
+            p.yo = p.yOld = 0.0;
+            p.zo = p.zOld = 0.0;
             p.setYRot(0f);
             p.yRotO = 0f;
             p.setXRot(0f);
@@ -138,9 +144,9 @@ public final class GuiNpc {
             st.lightCoords = FULL_BRIGHT;
             ps.pushPose();
             try {
-                ps.translate(hw - 51f * s, hh - 72f * s, -0.4f * scale);   // 板より、手前(カメラ側)に出す
+                ps.translate(hw - 51f * s, hh - 72f * s, -0.03f);   // 板のすぐ手前(カメラ側)。浮いて見えないように、奥行きをつぶして貼りつける
                 ps.rotate(new Quaternionf().rotateY((float) Math.PI));      // 板の向き(前=-Z)に合わせて、手前を向かせる
-                ps.scale(scale, scale, scale);
+                ps.scale(scale, scale, scale * 0.08f);
                 mc.getEntityRenderDispatcher().submit(st, levelState.cameraRenderState, 0.0, 0.0, 0.0, ps, out);
             } finally {
                 ps.popPose();
