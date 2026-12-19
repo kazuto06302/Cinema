@@ -110,7 +110,7 @@
   "cinema.ui.item": "アイテム",
 
   "cinema.ui.confirm.delete": "'%s'を削除しますか?",
-  "cinema.ui.confirm.delete.group": "グループ'%s'を削除しますか?(中のNPCも消えます)",
+  "cinema.ui.confirm.delete.group": "グループ'%s'を削除しますか?\n\u00a77(中のNPCも消えます)",
 
   "cinema.ui.left.npclist": "NPC一覧",
   "cinema.ui.left.compact.on": "コンパクト表示(アイコンだけ)",
@@ -127,7 +127,7 @@
   "cinema.ui.left.import.done": "[Cinema] グループ「%s」を読み込みました(NPC %s体)",
   "cinema.ui.left.import.fail": "[Cinema] 読み込めませんでした: %s",
   "cinema.ui.group.export": "書き出し",
-  "cinema.ui.group.export.confirm": "グループ'%s'のNPC(%s体)をファイルに書き出しますか?",
+  "cinema.ui.group.export.confirm": "グループ'%s'をファイルに書き出しますか?\n\u00a77(NPC %s体)",
   "cinema.ui.group.export.tip": "グループの中のNPCを、すべてファイル(json)に書き出す(Shiftを押しながらで、保存場所を選ぶ)",
   "cinema.ui.group.export.done": "[Cinema] 書き出しました: %s(NPC %s体) config/cinema/groups/",
   "cinema.ui.group.export.fail": "[Cinema] 書き出せませんでした",

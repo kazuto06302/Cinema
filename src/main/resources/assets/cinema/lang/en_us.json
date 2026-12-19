@@ -109,8 +109,8 @@
   "cinema.ui.cancel": "Cancel",
   "cinema.ui.item": "Item",
 
-  "cinema.ui.confirm.delete": "Do you want to delete '%s?'",
-  "cinema.ui.confirm.delete.group": "Delete group '%s'? (NPCs inside are deleted too)",
+  "cinema.ui.confirm.delete": "Delete '%s'?",
+  "cinema.ui.confirm.delete.group": "Delete group '%s'?\n\u00a77(NPCs inside are deleted too)",
 
   "cinema.ui.left.npclist": "NPC List",
   "cinema.ui.left.compact.on": "Compact view (icons only)",
@@ -127,7 +127,7 @@
   "cinema.ui.left.import.done": "[Cinema] Imported group \"%s\" (%s NPCs)",
   "cinema.ui.left.import.fail": "[Cinema] Could not import: %s",
   "cinema.ui.group.export": "Export",
-  "cinema.ui.group.export.confirm": "Export group '%s' (%s NPCs) to a file?",
+  "cinema.ui.group.export.confirm": "Export group '%s' to a file?\n\u00a77(%s NPCs)",
   "cinema.ui.group.export.tip": "Export every NPC in this group to a file (json). Hold Shift to choose where to save",
   "cinema.ui.group.export.done": "[Cinema] Exported: %s (%s NPCs) in config/cinema/groups/",
   "cinema.ui.group.export.fail": "[Cinema] Could not export",

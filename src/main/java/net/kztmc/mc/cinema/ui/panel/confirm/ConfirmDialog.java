@@ -122,19 +122,100 @@ public final class ConfirmDialog {
         return true;
     }
 
+    private static final String OPENERS = "(（「『【";
+    private static final String CLOSERS = ")）」』】、。，．！？!?,.:：";
+
+    /**
+     * 折り返し。
+     *   \n(JSONでは \\n): 改行  /  §c などの色・装飾: 折り返した次の行にも引き継ぐ(§ の2文字は、途中で切らない)
+     *   括弧の途中で行があふれたら、括弧の手前で折り返す(括弧の中を、1行にまとめる)
+     *   閉じ括弧・句読点は、行の先頭に来ないようにする
+     */
     private static List<String> wrap(Font font, String text, int maxWidth) {
         List<String> out = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
-            line.append(text.charAt(i));
-            if (Theme.textWidth(font, line.toString()) > maxWidth && line.length() > 1) {
-                char last = line.charAt(line.length() - 1);
-                line.setLength(line.length() - 1);
-                out.add(line.toString());
-                line = new StringBuilder().append(last);
+        String style = "";   // いまの色・装飾(§ の並び)
+        for (String para : text.replace("\\n", "\n").split("\n", -1)) {
+            if (para.isEmpty()) {
+                out.add("");
+                continue;
             }
+            StringBuilder line = new StringBuilder(style);
+            int prefix = style.length();   // 行頭の、引き継いだ § の長さ
+            int visible = 0, depth = 0, open = -1;
+            String openStyle = style;
+            int i = 0;
+            while (i < para.length()) {
+                char c = para.charAt(i);
+                if (c == '\u00a7' && i + 1 < para.length()) {
+                    char code = para.charAt(i + 1);
+                    line.append(c).append(code);
+                    style = nextStyle(style, Character.toLowerCase(code));
+                    i += 2;
+                    continue;
+                }
+                i++;
+                String before = style;
+                line.append(c);
+                visible++;
+                if (OPENERS.indexOf(c) >= 0) {
+                    if (depth == 0) {
+                        open = line.length() - 1;
+                        openStyle = before;
+                    }
+                    depth++;
+                } else if (CLOSERS.indexOf(c) >= 0 && depth > 0 && ")）」』】".indexOf(c) >= 0) {
+                    depth--;
+                    if (depth == 0) open = -1;
+                }
+                if (visible < 2 || Theme.textWidth(font, line.toString()) <= maxWidth) continue;
+
+                int cut;
+                String cutStyle;
+                if (depth > 0 && open > prefix) {   // 括弧の中であふれた: 括弧の手前で折り返す
+                    cut = open;
+                    cutStyle = openStyle;
+                } else {
+                    cut = line.length() - 1;
+                    cutStyle = before;
+                    // 閉じ括弧・句読点が行頭に来るなら、前の1文字も、いっしょに送る
+                    if (CLOSERS.indexOf(c) >= 0 && visible >= 3 && cut - 1 >= prefix
+                            && !(cut >= 2 && line.charAt(cut - 2) == '\u00a7')) {
+                        cut--;
+                    }
+                }
+                String rest = line.substring(cut);
+                out.add(line.substring(0, cut));
+                line = new StringBuilder(cutStyle).append(rest);
+                prefix = cutStyle.length();
+                visible = 0;
+                depth = 0;
+                open = -1;
+                openStyle = cutStyle;
+                for (int k = prefix; k < line.length(); k++) {   // 次の行の状態を数え直す
+                    char d = line.charAt(k);
+                    if (d == '\u00a7' && k + 1 < line.length()) {
+                        k++;
+                        continue;
+                    }
+                    visible++;
+                    if (OPENERS.indexOf(d) >= 0) {
+                        if (depth == 0) open = k;
+                        depth++;
+                    } else if (")）」』】".indexOf(d) >= 0 && depth > 0) {
+                        depth--;
+                        if (depth == 0) open = -1;
+                    }
+                }
+            }
+            out.add(line.toString());
         }
-        if (!line.isEmpty()) out.add(line.toString());
         return out;
+    }
+
+    private static String nextStyle(String style, char code) {
+        if (code == 'r') return "";
+        if ((code >= '0' && code <= '9') || (code >= 'a' && code <= 'f')) return "\u00a7" + code;   // 色は、前の色と置き換わる
+        if (code >= 'k' && code <= 'o') return style + "\u00a7" + code;                               // 太字・斜体などは、重なる
+        return style;
     }
 }
