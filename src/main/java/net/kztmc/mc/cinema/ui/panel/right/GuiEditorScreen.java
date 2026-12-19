@@ -558,7 +558,7 @@ public class GuiEditorScreen extends Screen {
             if (hit >= 0) {
                 list.remove(hit);
                 save(list);
-                UiSounds.click();
+                UiSounds.unequip();   // モブの装備を外すときと同じ音
                 rebuildWidgets();
             } else {
                 heldId = null;
