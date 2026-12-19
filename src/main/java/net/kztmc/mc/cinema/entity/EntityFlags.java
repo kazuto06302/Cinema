@@ -27,7 +27,7 @@ public final class EntityFlags {
     public static final String GLOW = "glow";
     public static final String BABY = "baby";
     public static final String DAMAGE = "damage";
-    public static final String GHOST = "ghost";             // 透明化(完全に描かない)
+    public static final String GHOST = "ghost";             // 透明化(マイクラの透明化エフェクトと同じ: 体と影は描かず、防具と持ち物は残る)
     public static final String GLOW_COLOR = "glow_color";   // 発光の色(RGB)
     public static final int GLOW_COLOR_DEFAULT = 0xFFFFFF;
 
@@ -52,6 +52,9 @@ public final class EntityFlags {
         // 光っている: 共有フラグ6(バニラの光るアウトライン)
         EntityReflect.invokeFirst(e, List.of("setSharedFlag"), 6, options.getOrDefault(GLOW, 0) == 1);
 
+        // 透明化: 共有フラグ5(バニラの透明化と同じ。体だけ消えて、防具・持ち物・頭の装備は残る)
+        EntityReflect.invokeFirst(e, List.of("setSharedFlag"), 5, options.getOrDefault(GHOST, 0) == 1);
+
         // 子ども: setBaby を持つモブ(ゾンビ・動物など)だけ。Mob の空の setBaby は、除く
         if (EntityReflect.hasMethodBefore(e, "setBaby", Mob.class)) {
             EntityReflect.invokeFirst(e, List.of("setBaby"), options.getOrDefault(BABY, 0) == 1);
@@ -65,14 +68,13 @@ public final class EntityFlags {
         }
     }
 
-    /** 描画情報ができた直後に呼ぶ(mixin から): 発光の色と、透明化を反映する */
+    /** 描画情報ができた直後に呼ぶ(mixin から): 発光の色を反映する */
     public static void adjustState(Entity e, EntityRenderState state) {
         Map<String, Integer> options = SceneFreeze.optionsOf(e);
         if (options.getOrDefault(GLOW, 0) == 1) {
             state.outlineColor = 0xFF000000 | (options.getOrDefault(GLOW_COLOR, GLOW_COLOR_DEFAULT) & 0xFFFFFF);
         }
-        // 透明化: 完全に描かない(装備・影も含めて)。選択中は、選択の輪郭だけが出る
-        if (options.getOrDefault(GHOST, 0) == 1) state.setData(NpcFill.HIDDEN_KEY, Boolean.TRUE);
+        // 透明化は、共有フラグ5(apply)で反映する。ここでは、描画ごと消さない
     }
 
     /** もともと耐火のモブか(ガスト・ブレイズなど)。炎の表示は、意味がないので出さない */

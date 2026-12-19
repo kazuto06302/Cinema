@@ -510,7 +510,7 @@ public final class RightPanel{
             // 正方形のボタンを並べる(入らなければ、次の行へ)。各行は、パネルの中央にそろえる。オンのときは、枠の色が変わる
             int g = Math.max(2, lay.gap());
             int side = Theme.u(40) & ~1;   // 正方形(偶数にして、中身を、ぴったり中央に置く)
-            int sw = Theme.u(20);          // 色の四角
+            int sw = Theme.u(15);          // 色の四角
 
             // 1回目: どの行に入るか、各行の幅を調べる
             List<Integer> rowWidths = new ArrayList<>();
