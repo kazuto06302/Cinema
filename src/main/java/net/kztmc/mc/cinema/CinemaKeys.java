@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
+import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
@@ -38,18 +39,30 @@ public final class CinemaKeys {
     /** Cinema の画面の中で、カメラのキー(前・次・プレビューの表示)を処理する。処理したら true */
     public static boolean handleCameraKeys(KeyEvent event) {
         if (CAMERA_PREV.matches(event)) {
-            CameraPreview.stepByKey(-1);
+            step(-1);
             return true;
         }
         if (CAMERA_NEXT.matches(event)) {
-            CameraPreview.stepByKey(1);
+            step(1);
             return true;
         }
         if (CAMERA_TOGGLE.matches(event)) {
-            CameraPreview.togglePreviewByKey();
+            toggle();
             return true;
         }
         return false;
+    }
+
+    /** 前・次のカメラへ。プレビューを開いているときだけ動くので、そのときだけ、クリック音を鳴らす */
+    private static void step(int direction) {
+        if (!CameraPreview.isOpen()) return;
+        CameraPreview.stepByKey(direction);
+        UiSounds.click();
+    }
+
+    private static void toggle() {
+        CameraPreview.togglePreviewByKey();
+        UiSounds.click();
     }
 
     private static void tick(Minecraft mc) {
@@ -58,8 +71,8 @@ public final class CinemaKeys {
             mc.gui.setScreen(new CinemaScreen());
             return;
         }
-        while (CAMERA_PREV.consumeClick()) CameraPreview.stepByKey(-1);
-        while (CAMERA_NEXT.consumeClick()) CameraPreview.stepByKey(1);
-        while (CAMERA_TOGGLE.consumeClick()) CameraPreview.togglePreviewByKey();
+        while (CAMERA_PREV.consumeClick()) step(-1);
+        while (CAMERA_NEXT.consumeClick()) step(1);
+        while (CAMERA_TOGGLE.consumeClick()) toggle();
     }
 }
