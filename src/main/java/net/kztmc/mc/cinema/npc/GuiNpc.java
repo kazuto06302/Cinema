@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,13 +16,19 @@ import java.util.UUID;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.entity.EntityRotation;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -188,10 +195,149 @@ public final class GuiNpc {
                 ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
                 ps.rotate(rotationOf(d));
                 out.submitCustomGeometry(ps, RenderTypes.entityTranslucent(id), (pose, vc) -> quad(pose, vc, hw, hh, u1, v1));
+                drawOverlay(ps, out, d, hw, hh);
             } catch (RuntimeException ex) {
                 if (!warnedRender) {
                     warnedRender = true;
                     Cinema.LOGGER.warn("[Cinema] could not render a GUI plane", ex);
+                }
+            } finally {
+                ps.popPose();
+            }
+        }
+    }
+
+    // ---- アイテム・文字(板の上に重ねる) ----
+
+    /**
+     * 板の上のアイテム(i)と文字(t)。NPCごとの文字の設定(NpcTexts)に、1行ずつ保存する。
+     *   i|x|y|アイテムID|個数
+     *   t|x|y|色(RRGGBB)|文字
+     * x・y は、切り出した画像の左上からのピクセル(スロットの左上)。
+     */
+    public static final String OVERLAY_KEY = "guioverlay";
+    public static final String DEFAULT_TEXT_COLOR = "404040";
+
+    public record Entry(boolean item, int x, int y, String id, int count, String color, String text) {
+        public static Entry newItem() { return new Entry(true, 8, 18, "minecraft:diamond", 1, DEFAULT_TEXT_COLOR, ""); }
+        public static Entry newText() { return new Entry(false, 8, 6, "", 1, DEFAULT_TEXT_COLOR, "Inventory"); }
+        public Entry at(int nx, int ny) { return new Entry(item, nx, ny, id, count, color, text); }
+        public Entry withId(String v) { return new Entry(item, x, y, v, count, color, text); }
+        public Entry withCount(int v) { return new Entry(item, x, y, id, v, color, text); }
+        public Entry withColor(String v) { return new Entry(item, x, y, id, count, v, text); }
+        public Entry withText(String v) { return new Entry(item, x, y, id, count, color, v); }
+
+        String format() {
+            String body = item ? id + "|" + count : color + "|" + text.replace('\n', ' ');
+            return (item ? "i|" : "t|") + x + "|" + y + "|" + body;
+        }
+    }
+
+    private static final Map<String, List<Entry>> PARSED = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> SELECTED = new ConcurrentHashMap<>();
+    private static final Map<String, ItemStack> STACKS = new HashMap<>();
+
+    public static List<Entry> entries(UUID id) {
+        String raw = NpcTexts.get(id, OVERLAY_KEY);
+        if (raw.isEmpty()) return List.of();
+        List<Entry> cached = PARSED.get(raw);
+        if (cached != null) return cached;
+        List<Entry> out = new ArrayList<>();
+        for (String line : raw.split("\n")) {
+            String[] p = line.split("\\|", 5);
+            if (p.length < 5) continue;
+            try {
+                int x = Integer.parseInt(p[1].strip());
+                int y = Integer.parseInt(p[2].strip());
+                if (p[0].equals("i")) {
+                    out.add(new Entry(true, x, y, p[3], Math.clamp(Integer.parseInt(p[4].strip()), 1, 99), DEFAULT_TEXT_COLOR, ""));
+                } else if (p[0].equals("t")) {
+                    out.add(new Entry(false, x, y, "", 1, p[3], p[4]));
+                }
+            } catch (NumberFormatException ignored) {
+                // 読めない行は、飛ばす
+            }
+        }
+        if (PARSED.size() > 100) PARSED.clear();
+        List<Entry> result = List.copyOf(out);
+        PARSED.put(raw, result);
+        return result;
+    }
+
+    public static void setEntries(UUID id, List<Entry> list) {
+        StringBuilder sb = new StringBuilder();
+        for (Entry e : list) sb.append(sb.isEmpty() ? "" : "\n").append(e.format());
+        NpcTexts.set(id, OVERLAY_KEY, sb.toString());
+    }
+
+    public static int selected(UUID id) {
+        int n = entries(id).size();
+        return n == 0 ? -1 : Math.clamp(SELECTED.getOrDefault(id, 0), 0, n - 1);
+    }
+
+    public static void select(UUID id, int index) {
+        SELECTED.put(id, index);
+    }
+
+    private static ItemStack stackOf(Entry e) {
+        String key = e.id() + "*" + e.count();
+        ItemStack cached = STACKS.get(key);
+        if (cached != null) return cached;
+        Identifier ident = Identifier.tryParse(e.id().contains(":") ? e.id() : "minecraft:" + e.id());
+        ItemStack stack = ident == null ? ItemStack.EMPTY
+                : BuiltInRegistries.ITEM.getOptional(ident).map(i -> new ItemStack(i, e.count())).orElse(ItemStack.EMPTY);
+        if (STACKS.size() > 300) STACKS.clear();
+        STACKS.put(key, stack);
+        return stack;
+    }
+
+    private static int colorOf(String hex) {
+        try {
+            return 0xFF000000 | (Integer.parseInt(hex.strip().replace("#", ""), 16) & 0xFFFFFF);
+        } catch (NumberFormatException ex) {
+            return 0xFF404040;
+        }
+    }
+
+    /** 板の左上を原点にした、ピクセルの位置で重ねる。板のすぐ手前(カメラ側)に出す */
+    private static void drawOverlay(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh) {
+        List<Entry> list = entries(d.id());
+        if (list.isEmpty()) return;
+        Minecraft mc = Minecraft.getInstance();
+        float s = (float) (width(d) / regionW(d));   // 1ピクセルの、ワールドでの大きさ
+        for (Entry e : list) {
+            ps.pushPose();
+            try {
+                if (e.item()) {
+                    ItemStack stack = stackOf(e);
+                    if (stack.isEmpty()) continue;
+                    ps.translate(hw - (e.x() + 8) * s, hh - (e.y() + 8) * s, -0.01f);
+                    ps.rotate(new Quaternionf().rotateY((float) Math.PI));
+                    ps.scale(16 * s, 16 * s, 16 * s * 0.5f);
+                    ItemStackRenderState state = new ItemStackRenderState();
+                    mc.getItemModelResolver().updateForTopItem(state, stack, ItemDisplayContext.GUI, mc.level, null, 0);
+                    state.submit(ps, out, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
+                    if (e.count() > 1) {   // 個数は、スロットの右下
+                        String n = Integer.toString(e.count());
+                        ps.popPose();
+                        ps.pushPose();
+                        ps.translate(hw - (e.x() + 17 - mc.font.width(n)) * s, hh - (e.y() + 9) * s, -0.02f);
+                        ps.rotate(new Quaternionf().rotateY((float) Math.PI));
+                        ps.scale(s, -s, s);
+                        out.submitText(ps, 0f, 0f, Component.literal(n).getVisualOrderText(), true, Font.DisplayMode.POLYGON_OFFSET,
+                                FULL_BRIGHT, 0xFFFFFFFF, 0, 0);
+                    }
+                } else if (!e.text().isEmpty()) {
+                    ps.translate(hw - e.x() * s, hh - e.y() * s, -0.012f);
+                    ps.rotate(new Quaternionf().rotateY((float) Math.PI));
+                    ps.scale(s, -s, s);
+                    out.submitText(ps, 0f, 0f, Component.literal(e.text()).getVisualOrderText(), false, Font.DisplayMode.POLYGON_OFFSET,
+                            FULL_BRIGHT, colorOf(e.color()), 0, 0);
+                }
+            } catch (RuntimeException ex) {
+                if (!warnedRender) {
+                    warnedRender = true;
+                    Cinema.LOGGER.warn("[Cinema] could not render a GUI plane overlay", ex);
                 }
             } finally {
                 ps.popPose();

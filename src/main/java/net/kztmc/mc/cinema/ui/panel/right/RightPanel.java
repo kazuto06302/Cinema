@@ -452,7 +452,95 @@ public final class RightPanel{
                 net.kztmc.mc.cinema.npc.GuiNpc.regionH(d),
                 v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.REGION_H, (int) v)))
                 .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_H));
-        return y + sh + lay.gap();
+        y += sh + lay.gap();
+        return sectionGuiItems(d, y);
+    }
+
+    // ---- GUI画面の上の、アイテム・文字 ----
+    private int sectionGuiItems(NpcData d, int y) {
+        int sh = lay.sliderH();
+        List<net.kztmc.mc.cinema.npc.GuiNpc.Entry> list = new ArrayList<>(net.kztmc.mc.cinema.npc.GuiNpc.entries(id));
+        int sel = net.kztmc.mc.cinema.npc.GuiNpc.selected(id);
+
+        label(Tr.get("cinema.ui.gui.items"), x, y, Theme.SECTION);
+        y += lay.th() + Theme.u(3);
+
+        int bw = (w - lay.gap() * 2) / 3;
+        add(new ModernButton(x, y, bw, lay.btnH(), Tr.get("cinema.ui.gui.add_item"), ModernButton.Style.DEFAULT, () -> {
+            List<net.kztmc.mc.cinema.npc.GuiNpc.Entry> next = new ArrayList<>(list);
+            next.add(net.kztmc.mc.cinema.npc.GuiNpc.Entry.newItem());
+            net.kztmc.mc.cinema.npc.GuiNpc.setEntries(id, next);
+            net.kztmc.mc.cinema.npc.GuiNpc.select(id, next.size() - 1);
+            host.refresh();
+        }));
+        add(new ModernButton(x + bw + lay.gap(), y, bw, lay.btnH(), Tr.get("cinema.ui.gui.add_text"), ModernButton.Style.DEFAULT, () -> {
+            List<net.kztmc.mc.cinema.npc.GuiNpc.Entry> next = new ArrayList<>(list);
+            next.add(net.kztmc.mc.cinema.npc.GuiNpc.Entry.newText());
+            net.kztmc.mc.cinema.npc.GuiNpc.setEntries(id, next);
+            net.kztmc.mc.cinema.npc.GuiNpc.select(id, next.size() - 1);
+            host.refresh();
+        }));
+        add(new ModernButton(x + (bw + lay.gap()) * 2, y, w - (bw + lay.gap()) * 2, lay.btnH(), Tr.get("cinema.ui.gui.remove"),
+                ModernButton.Style.DEFAULT, () -> {
+            if (sel < 0) return;
+            List<net.kztmc.mc.cinema.npc.GuiNpc.Entry> next = new ArrayList<>(list);
+            next.remove(sel);
+            net.kztmc.mc.cinema.npc.GuiNpc.setEntries(id, next);
+            net.kztmc.mc.cinema.npc.GuiNpc.select(id, Math.max(0, sel - 1));
+            host.refresh();
+        }).setDisabled(sel < 0));
+        y += lay.btnH() + lay.gap();
+        if (sel < 0) return y;
+
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            net.kztmc.mc.cinema.npc.GuiNpc.Entry e = list.get(i);
+            names.add((i + 1) + ": " + (e.item() ? e.id().replace("minecraft:", "") : e.text()));
+        }
+        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.gui.entry"), names, sel, i -> {
+            net.kztmc.mc.cinema.npc.GuiNpc.select(id, i);
+            host.refresh();
+        }, host::onDropdownOpen));
+        y += sh + lay.gap();
+
+        net.kztmc.mc.cinema.npc.GuiNpc.Entry cur = list.get(sel);
+        ModernTextField field = new ModernTextField(x, y, w, lay.btnH());
+        field.setMaxLength(cur.item() ? 80 : 120);
+        field.setHint(cur.item() ? "minecraft:diamond" : Tr.get("cinema.ui.gui.text_hint"));
+        field.setValue(cur.item() ? cur.id() : cur.text());
+        field.setOnChange(s -> updateEntry(sel, e -> cur.item() ? e.withId(s.strip()) : e.withText(s)));
+        add(field);
+        y += lay.btnH() + lay.gap();
+
+        if (cur.item()) {
+            add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.gui.count"), "", 1, 99, cur.count(),
+                    v -> updateEntry(sel, e -> e.withCount((int) v))).setDefault(1));
+            y += sh + lay.gap();
+        } else {
+            ModernTextField color = new ModernTextField(x, y, w, lay.btnH());
+            color.setMaxLength(7);
+            color.setHint(Tr.get("cinema.ui.gui.color_hint"));
+            color.setValue(cur.color());
+            color.setOnChange(s -> updateEntry(sel, e -> e.withColor(s.strip())));
+            add(color);
+            y += lay.btnH() + lay.gap();
+        }
+        add(new ModernSlider(x, y, w, sh, "X", "px", -32, 288, cur.x(),
+                v -> updateEntry(sel, e -> e.at((int) v, e.y()))));
+        y += sh + lay.gap();
+        add(new ModernSlider(x, y, w, sh, "Y", "px", -32, 288, cur.y(),
+                v -> updateEntry(sel, e -> e.at(e.x(), (int) v))));
+        y += sh + lay.gap();
+        note(Theme.fit(host.font(), Tr.get("cinema.ui.gui.slot_hint"), w), x, y);
+        return y + lay.th() + Theme.u(2);
+    }
+
+    /** 選んでいる項目を書き換えて、保存する */
+    private void updateEntry(int index, UnaryOperator<net.kztmc.mc.cinema.npc.GuiNpc.Entry> fn) {
+        List<net.kztmc.mc.cinema.npc.GuiNpc.Entry> next = new ArrayList<>(net.kztmc.mc.cinema.npc.GuiNpc.entries(id));
+        if (index < 0 || index >= next.size()) return;
+        next.set(index, fn.apply(next.get(index)));
+        net.kztmc.mc.cinema.npc.GuiNpc.setEntries(id, next);
     }
 
     // ---- JSONモデル(ID・ファイル・大きさ) ----
