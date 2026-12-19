@@ -309,6 +309,10 @@
   "cinema.dock.menu": "Open menu",
   "cinema.dock.parts": "Open parts list",
   "cinema.dock.world": "Open world settings",
+  "cinema.dock.render": "Render",
+  "cinema.dock.output": "Output",
+  "cinema.ui.output.title": "Output",
+  "cinema.ui.output.note": "(coming soon)",
   "cinema.dock.settings": "Settings",
   "cinema.dock.minimize": "Minimize",
 

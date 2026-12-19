@@ -150,6 +150,10 @@ public class DockButton extends AbstractWidget {
         }
     };
 
+    /** 描画・出力: 画像(render.png / output.png)で描く。画像がないときの描き方は、使わない */
+    public static final Icon RENDER = (g, x, y, s, c) -> {};
+    public static final Icon OUTPUT = (g, x, y, s, c) -> {};
+
     // 画像に差し替えられるアイコンの名前。assets/cinema/textures/gui/dock/<名前>.png(16x16)を置くと、描き方の代わりに使う
     private static final Map<Icon, String> NAMES = new IdentityHashMap<>();
 
@@ -160,6 +164,8 @@ public class DockButton extends AbstractWidget {
         NAMES.put(WORLD, "world");
         NAMES.put(CAMERA, "camera");
         NAMES.put(SETTINGS, "settings");
+        NAMES.put(RENDER, "render");
+        NAMES.put(OUTPUT, "output");
     }
 
     /** 画像(16x16)があればそれを、なければ fallback の描き方で描く。画像は、ボタンの色(通常・ホバー)を掛けて描く */

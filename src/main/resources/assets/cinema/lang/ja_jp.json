@@ -309,6 +309,10 @@
   "cinema.dock.menu": "メニューを開く",
   "cinema.dock.parts": "パーツ一覧を開く",
   "cinema.dock.world": "ワールド設定を開く",
+  "cinema.dock.render": "描画",
+  "cinema.dock.output": "出力",
+  "cinema.ui.output.title": "出力",
+  "cinema.ui.output.note": "(準備中)",
   "cinema.dock.settings": "設定",
   "cinema.dock.minimize": "小さくする",
 

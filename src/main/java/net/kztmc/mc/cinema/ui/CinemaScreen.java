@@ -17,6 +17,7 @@ import net.kztmc.mc.cinema.ui.panel.left.LeftPanel;
 import net.kztmc.mc.cinema.ui.panel.left.PartsPanel;
 import net.kztmc.mc.cinema.ui.panel.left.TunerPanel;
 import net.kztmc.mc.cinema.ui.panel.right.*;
+import net.kztmc.mc.cinema.ui.panel.output.OutputScreen;
 import net.kztmc.mc.cinema.ui.panel.settings.SettingsScreen;
 import net.kztmc.mc.cinema.ui.panel.world.WorldPanel;
 import net.kztmc.mc.cinema.ui.widget.*;
@@ -344,9 +345,19 @@ public class CinemaScreen extends Screen implements PanelHost {
         return slotRect(NpcManager.selectedData().isPresent() ? 3 : 2);
     }
 
-    // 設定: カメラの次
-    private int[] settingsRect() {
+    // 描画: カメラの次
+    private int[] renderDockRect() {
         return slotRect(NpcManager.selectedData().isPresent() ? 4 : 3);
+    }
+
+    // 出力: 描画の次
+    private int[] outputDockRect() {
+        return slotRect(NpcManager.selectedData().isPresent() ? 5 : 4);
+    }
+
+    // 設定: 出力の次
+    private int[] settingsRect() {
+        return slotRect(NpcManager.selectedData().isPresent() ? 6 : 5);
     }
 
     // 左側の四角のボタン。今後、エクスポート・設定などを、ここに足す
@@ -373,6 +384,16 @@ public class CinemaScreen extends Screen implements PanelHost {
                     refresh();   // 右パネルのチェックも合わせる
                 }));
         dock.add(cameraDock);
+
+        int[] rd = renderDockRect();
+        DockButton renderDock = add(new DockButton(rd[0], rd[1], rd[2], DockButton.RENDER, Tr.get("cinema.dock.render"),
+                () -> {}));   // 動作は、まだ決めていない
+        dock.add(renderDock);
+
+        int[] od = outputDockRect();
+        DockButton outputDock = add(new DockButton(od[0], od[1], od[2], DockButton.OUTPUT, Tr.get("cinema.dock.output"),
+                () -> Minecraft.getInstance().gui.setScreen(new OutputScreen(this))));
+        dock.add(outputDock);
 
         int[] st = settingsRect();
         DockButton settingsDock = add(new DockButton(st[0], st[1], st[2], DockButton.SETTINGS, Tr.get("cinema.dock.settings"),
@@ -491,6 +512,10 @@ public class CinemaScreen extends Screen implements PanelHost {
             Theme.panel(g, wd[0], wd[1], wd[2], wd[3]);
             int[] cd = cameraDockRect();
             Theme.panel(g, cd[0], cd[1], cd[2], cd[3]);
+            int[] rd = renderDockRect();
+            Theme.panel(g, rd[0], rd[1], rd[2], rd[3]);
+            int[] od = outputDockRect();
+            Theme.panel(g, od[0], od[1], od[2], od[3]);
             int[] st = settingsRect();   // 追加
             Theme.panel(g, st[0], st[1], st[2], st[3]);
             return;
@@ -972,6 +997,9 @@ public class CinemaScreen extends Screen implements PanelHost {
             int[] m = dockRect(CinemaState.LeftView.MAIN);
             if (inside(mx, my, m)) return true;
             if (inside(mx, my, settingsRect())) return true;
+            if (inside(mx, my, outputDockRect())) return true;
+            if (inside(mx, my, renderDockRect())) return true;
+            if (inside(mx, my, cameraDockRect())) return true;
             if (inside(mx, my, worldDockRect())) return true;
             return hasRight && inside(mx, my, dockRect(CinemaState.LeftView.PARTS));
         }
