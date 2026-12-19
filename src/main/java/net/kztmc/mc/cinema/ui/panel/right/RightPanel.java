@@ -96,7 +96,7 @@ public final class RightPanel{
         }
         // ブロックとカメラには、パーツがない
         boolean block = NpcData.BLOCK.equals(d.kind()) || NpcData.CAMERA.equals(d.kind()) || NpcData.PARTICLE.equals(d.kind())
-                || NpcData.IMAGE.equals(d.kind()) || NpcData.MODEL.equals(d.kind());
+                || NpcData.IMAGE.equals(d.kind()) || NpcData.MODEL.equals(d.kind()) || NpcData.GUI.equals(d.kind());
         if (block) tab = RightTab.MAIN;
         PartGlow.setActive(tab == RightTab.POSE);
         PartGlow.setBodyActive(tab == RightTab.MAIN);
@@ -199,7 +199,7 @@ public final class RightPanel{
     // 左側のパーツのボタンから、パーツのタブを開く
     public void showPartsTab() {
         if (NpcManager.get(id).map(n -> NpcData.BLOCK.equals(n.kind()) || NpcData.CAMERA.equals(n.kind()) || NpcData.PARTICLE.equals(n.kind())
-                || NpcData.IMAGE.equals(n.kind()) || NpcData.MODEL.equals(n.kind())).orElse(false)) return;
+                || NpcData.IMAGE.equals(n.kind()) || NpcData.MODEL.equals(n.kind()) || NpcData.GUI.equals(n.kind())).orElse(false)) return;
         if (tab == RightTab.POSE) {
             CinemaState.leftRequest = CinemaState.LeftView.PARTS;   // タブは、そのまま。左のパネルだけ開く
             host.refresh();
@@ -276,6 +276,11 @@ public final class RightPanel{
             y = run("camera", yy -> sectionCamera(d, yy), y);
             return y;
         }
+        if (NpcData.GUI.equals(d.kind())) {   // GUI画面: 位置・回転と、画像・幅・切り出し
+            y = run("transform", yy -> sectionTransform(d, yy), y);
+            y = run("gui", yy -> sectionGui(d, yy), y);
+            return y;
+        }
         if (NpcData.MODEL.equals(d.kind())) {   // JSONモデル: 位置・回転と、モデルの指定・大きさ
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("model", yy -> sectionModel(d, yy), y);
@@ -338,7 +343,7 @@ public final class RightPanel{
         // サイズ(生き物だけ)
         Entity live = NpcManager.entityOf(id);
         boolean camera = NpcData.CAMERA.equals(d.kind());
-        boolean living = !camera && !particle && !NpcData.IMAGE.equals(d.kind()) && !NpcData.MODEL.equals(d.kind()) && (live == null || live instanceof LivingEntity);
+        boolean living = !camera && !particle && !NpcData.IMAGE.equals(d.kind()) && !NpcData.MODEL.equals(d.kind()) && !NpcData.GUI.equals(d.kind()) && (live == null || live instanceof LivingEntity);
         if (living && !EntityProfiles.of(d.entityType()).hasNoScale()) {
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.size"), "%", 10, 400, 5,
                     d.option(EntityFlags.SCALE, 100),
@@ -396,6 +401,58 @@ public final class RightPanel{
             if (out != null) out[i] = field;
         }
         return y + labelH + lay.sliderH();
+    }
+
+    // ---- GUI画面(画像・幅・切り出し) ----
+    private int sectionGui(NpcData d, int y) {
+        int sh = lay.sliderH();
+        label(Tr.get("cinema.ui.right.gui"), x, y, Theme.SECTION);
+        y += lay.th() + Theme.u(3);
+
+        List<String> textures = net.kztmc.mc.cinema.npc.GuiNpc.textures();
+        List<String> names = new ArrayList<>();
+        for (String t : textures) names.add(net.kztmc.mc.cinema.npc.GuiNpc.shortName(t));
+        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.gui.screen"), names, Math.max(0, textures.indexOf(d.entityType())),
+                i -> {
+                    edit(id, cur -> cur.withEntityType(textures.get(i)));
+                    host.refresh();   // 下の入力欄の表示も、変える
+                }, host::onDropdownOpen));
+        y += sh + lay.gap();
+
+        ModernTextField ref = new ModernTextField(x, y, w, lay.btnH());
+        ref.setHint(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_TEXTURE);
+        ref.setMaxLength(160);
+        ref.setValue(d.entityType());
+        ref.setOnChange(s -> {
+            String v = s.strip();
+            if (!v.isEmpty()) edit(id, cur -> cur.withEntityType(v));
+        });
+        add(ref);
+        y += lay.btnH() + lay.gap();
+
+        if (net.kztmc.mc.cinema.npc.GuiNpc.isFailed(d.entityType())) {
+            label(Theme.fit(host.font(), "§c" + Tr.get("cinema.ui.gui.failed"), w), x, y, Theme.TEXT_NOTE);
+            y += lay.th() + Theme.u(2);
+        }
+
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.image.width"), "", 0.1, net.kztmc.mc.cinema.npc.GuiNpc.MAX_WIDTH / 10.0, 0.1,
+                net.kztmc.mc.cinema.npc.GuiNpc.width(d),
+                v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.WIDTH,
+                        (int) Math.clamp(Math.round(v * 10), net.kztmc.mc.cinema.npc.GuiNpc.MIN_WIDTH,
+                                net.kztmc.mc.cinema.npc.GuiNpc.MAX_WIDTH))))
+                .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_WIDTH / 10.0));
+        y += sh + lay.gap();
+
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.gui.region_w"), "px", 1, 256,
+                net.kztmc.mc.cinema.npc.GuiNpc.regionW(d),
+                v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.REGION_W, (int) v)))
+                .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_W));
+        y += sh + lay.gap();
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.gui.region_h"), "px", 1, 256,
+                net.kztmc.mc.cinema.npc.GuiNpc.regionH(d),
+                v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.REGION_H, (int) v)))
+                .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_H));
+        return y + sh + lay.gap();
     }
 
     // ---- JSONモデル(ID・ファイル・大きさ) ----

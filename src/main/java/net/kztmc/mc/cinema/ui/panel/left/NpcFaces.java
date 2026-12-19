@@ -23,12 +23,30 @@ public final class NpcFaces {
             paintImage(g, x, y, size);
         } else if (NpcData.MODEL.equals(d.kind())) {
             paintModel(g, x, y, size);
+        } else if (NpcData.GUI.equals(d.kind())) {
+            paintGui(g, x, y, size);
         } else if (NpcData.BLOCK.equals(d.kind())) {
             BlockProps.paintIcon(g, BlockProps.idOf(d), x, y, size);
         } else if (NpcData.PLAYER.equals(d.kind())) {
             MobIcons.paintPlayer(g, Minecraft.getInstance().font, d.skin().orElse(""), x, y, size);
         } else {
             MobIcons.paint(g, Minecraft.getInstance().font, d.entityType(), "", x, y, size);
+        }
+    }
+
+    // GUI画面: 枠と、3x3のスロット(図形で描く)
+    private static void paintGui(GuiGraphicsExtractor g, int x, int y, int size) {
+        int u = Math.max(1, size / 16);
+        int l = x + 2 * size / 16, r = x + 14 * size / 16, t = y + 2 * size / 16, b = y + 14 * size / 16;
+        Theme.fill(g, l, t, r, t + u, Theme.TEXT);
+        Theme.fill(g, l, b - u, r, b, Theme.TEXT);
+        Theme.fill(g, l, t, l + u, b, Theme.TEXT);
+        Theme.fill(g, r - u, t, r, b, Theme.TEXT);
+        int s = Math.max(1, 2 * size / 16);
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                Theme.fill(g, l + 3 * u + i * (s + u), t + 3 * u + j * (s + u), l + 3 * u + i * (s + u) + s, t + 3 * u + j * (s + u) + s, Theme.TEXT);
+            }
         }
     }
 

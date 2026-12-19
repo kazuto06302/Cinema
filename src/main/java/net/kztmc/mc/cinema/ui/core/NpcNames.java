@@ -14,6 +14,7 @@ public final class NpcNames {
             return name.isBlank() ? Tr.get("cinema.ui.npc.camera") : name;
         }
         if (NpcData.PARTICLE.equals(d.kind())) return Tr.get("cinema.ui.npc.particle") + ": " + net.kztmc.mc.cinema.npc.ParticleNpc.shortName(d.entityType());
+        if (NpcData.GUI.equals(d.kind())) return Tr.get("cinema.ui.npc.gui") + ": " + net.kztmc.mc.cinema.npc.GuiNpc.shortName(d.entityType());
         if (NpcData.MODEL.equals(d.kind())) return Tr.get("cinema.ui.npc.model") + ": " + net.kztmc.mc.cinema.npc.ModelNpc.shortName(d.entityType());
         if (NpcData.IMAGE.equals(d.kind())) return Tr.get("cinema.ui.npc.image") + ": " + net.kztmc.mc.cinema.npc.ImageNpc.shortName(d.entityType());
         if (NpcData.BLOCK.equals(d.kind())) return BlockProps.nameOf(BlockProps.idOf(d));
