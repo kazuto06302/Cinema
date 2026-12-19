@@ -490,6 +490,7 @@ public final class LeftPanel {
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.block"), this::addBlock, false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.camera"), this::addCamera, false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.particle"), this::addParticle, false),
+                new ContextMenu.Entry(Tr.get("cinema.ui.npc.image"), this::addImage, false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.left.import"), () -> openImportMenu(mx, my), false))
         );
     }
@@ -598,6 +599,13 @@ public final class LeftPanel {
     /** パーティクルを足す。種類・数・範囲は、右パネルで変える */
     private void addParticle() {
         NpcManager.spawnParticle();
+        tab = Tab.NPCS;
+        host.refresh();
+    }
+
+    /** 画像を足す。OSの画面で、画像を選ぶ */
+    private void addImage() {
+        NpcManager.spawnImage();
         tab = Tab.NPCS;
         host.refresh();
     }

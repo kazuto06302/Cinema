@@ -101,7 +101,7 @@ public final class InventoryOverlay {
         int btnH = Math.max(th + 3, Theme.u(14));
 
         // カメラには装備欄がないので、選んでいないのと同じ扱い
-        Optional<NpcData> selected = NpcManager.selectedData().filter(n -> !NpcData.CAMERA.equals(n.kind()) && !NpcData.PARTICLE.equals(n.kind()));
+        Optional<NpcData> selected = NpcManager.selectedData().filter(n -> !NpcData.CAMERA.equals(n.kind()) && !NpcData.PARTICLE.equals(n.kind()) && !NpcData.IMAGE.equals(n.kind()));
         hasNpc = selected.isPresent();
 
         // スロット: 装備欄の形(entities.csv の equipment 列)で決まる

@@ -305,11 +305,13 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     private static final int GROUP_TINT = 0x244A7BE0;      // 青
     private static final int CAMERA_TINT = 0x24E6B800;     // 黄色
     private static final int PARTICLE_TINT = 0x244CAF50;   // 緑
+    private static final int IMAGE_TINT = 0x24B070F0;      // 紫
 
     /** 種類ごとの背景色。ふつうのNPCは 0(なし) */
     private static int kindTint(NpcData d) {
         if (NpcData.CAMERA.equals(d.kind())) return CAMERA_TINT;
         if (NpcData.PARTICLE.equals(d.kind())) return PARTICLE_TINT;
+        if (NpcData.IMAGE.equals(d.kind())) return IMAGE_TINT;
         return 0;
     }
 

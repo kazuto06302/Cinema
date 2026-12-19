@@ -19,12 +19,28 @@ public final class NpcFaces {
             paintCamera(g, x, y, size);
         } else if (NpcData.PARTICLE.equals(d.kind())) {
             paintParticle(g, x, y, size);
+        } else if (NpcData.IMAGE.equals(d.kind())) {
+            paintImage(g, x, y, size);
         } else if (NpcData.BLOCK.equals(d.kind())) {
             BlockProps.paintIcon(g, BlockProps.idOf(d), x, y, size);
         } else if (NpcData.PLAYER.equals(d.kind())) {
             MobIcons.paintPlayer(g, Minecraft.getInstance().font, d.skin().orElse(""), x, y, size);
         } else {
             MobIcons.paint(g, Minecraft.getInstance().font, d.entityType(), "", x, y, size);
+        }
+    }
+
+    // 画像: 額と、山と太陽(図形で描く)
+    private static void paintImage(GuiGraphicsExtractor g, int x, int y, int size) {
+        int u = Math.max(1, size / 16);
+        int l = x + 2 * size / 16, r = x + 14 * size / 16, t = y + 3 * size / 16, b = y + 13 * size / 16;
+        Theme.fill(g, l, t, r, t + u, Theme.TEXT);
+        Theme.fill(g, l, b - u, r, b, Theme.TEXT);
+        Theme.fill(g, l, t, l + u, b, Theme.TEXT);
+        Theme.fill(g, r - u, t, r, b, Theme.TEXT);
+        Theme.fill(g, r - 5 * size / 16, t + 2 * size / 16, r - 3 * size / 16, t + 4 * size / 16, Theme.TEXT);   // 太陽
+        for (int i = 0; i < 4 * size / 16 + 1; i++) {   // 山
+            Theme.fill(g, l + u + i, b - u - i - 1, l + u + 2 + i * 2, b - u - i, Theme.TEXT);
         }
     }
 
