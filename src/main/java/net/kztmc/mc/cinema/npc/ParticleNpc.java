@@ -164,7 +164,9 @@ public final class ParticleNpc {
                 Particle p = engine.createParticle(opts, at.x, at.y, at.z, 0, 0, 0);
                 if (p == null) break;   // この種類は、出せない
                 FROZEN.add(p);
-                p.setLifetime(Integer.MAX_VALUE);
+                // 寿命は、そのままにする(MAX にすると、経過÷寿命で大きさが決まる種類が、0 になって見えない。例: note)。
+                // 動かないので、寿命は進まない。経過は 1 にして、生まれた直後の「大きさ 0」を避ける
+                ((ParticleAccessor) (Object) p).cinema$setAge(Math.min(1, p.getLifetime()));
                 engine.add(p);
                 s.list.add(p);
             }
