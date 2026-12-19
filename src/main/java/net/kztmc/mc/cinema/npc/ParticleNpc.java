@@ -37,6 +37,8 @@ public final class ParticleNpc {
     public static final String SIZE_Y = "sy";
     public static final String SIZE_Z = "sz";
     public static final String SEED = "seed";
+    public static final String HUE = "hue";                  // 色(0〜100%)。note のように、色を引数で決める種類だけ
+    public static final String HUE_RANDOM = "hue_random";    // 1 なら、1つずつ、色をばらばらにする
     public static final int DEFAULT_COUNT = 50;
     public static final int MAX_COUNT = 1000;
     public static final int DEFAULT_SIZE = 40;   // 4.0 ブロック
@@ -48,12 +50,14 @@ public final class ParticleNpc {
     private static final class State {
         final String type;
         final int seed;
+        final int color;   // 色の設定(random は -1)
         final List<Particle> list = new ArrayList<>();
         long signature = Long.MIN_VALUE;
 
-        State(String type, int seed) {
+        State(String type, int seed, int color) {
             this.type = type;
             this.seed = seed;
+            this.color = color;
         }
     }
 
@@ -109,6 +113,31 @@ public final class ParticleNpc {
         return type.startsWith("minecraft:") ? type.substring("minecraft:".length()) : type;
     }
 
+    /** 色を引数(速度の X)で決める種類か(note: 0〜1 で、色相が変わる) */
+    public static boolean hasColor(String type) {
+        return "minecraft:note".equals(type);
+    }
+
+    public static int hue(NpcData d) {
+        return Math.clamp(d.option(HUE, 0), 0, 100);
+    }
+
+    public static boolean hueRandom(NpcData d) {
+        return d.option(HUE_RANDOM, 0) == 1;
+    }
+
+    /** 色の設定を、1つの数にする(ばらばらなら -1) */
+    private static int colorKey(NpcData d) {
+        if (!hasColor(d.entityType())) return 0;
+        return hueRandom(d) ? -1 : hue(d);
+    }
+
+    /** n 番目のパーティクルに渡す、速度の X(= 色) */
+    private static double colorArg(NpcData d, int index) {
+        if (!hasColor(d.entityType())) return 0;
+        return hueRandom(d) ? unit(d.id(), d.option(SEED, 0), index, 3) + 0.5 : hue(d) / 100.0;
+    }
+
     private static ParticleOptions options(String type) {
         Identifier id = Identifier.tryParse(type);
         if (id == null) return null;
@@ -145,7 +174,8 @@ public final class ParticleNpc {
 
         State s = LIVE.get(d.id());
         // 種類が変わった・エンジンが片付けられた(寿命切れ・画面切り替え)ときは、作り直す
-        if (s != null && (!s.type.equals(type) || s.seed != seed
+        int colorKey = colorKey(d);
+        if (s != null && (!s.type.equals(type) || s.seed != seed || s.color != colorKey
                 || (!s.list.isEmpty() && !s.list.get(0).isAlive()))) {
             remove(d.id());
             s = null;
@@ -153,7 +183,7 @@ public final class ParticleNpc {
         ParticleOptions opts = options(type);
         if (opts == null) return;
         if (s == null) {
-            s = new State(type, seed);
+            s = new State(type, seed, colorKey);
             LIVE.put(d.id(), s);
         }
 
@@ -161,7 +191,7 @@ public final class ParticleNpc {
         try {
             while (s.list.size() < count) {
                 Vec3 at = positionOf(d, s.list.size());
-                Particle p = engine.createParticle(opts, at.x, at.y, at.z, 0, 0, 0);
+                Particle p = engine.createParticle(opts, at.x, at.y, at.z, colorArg(d, s.list.size()), 0, 0);
                 if (p == null) break;   // この種類は、出せない
                 FROZEN.add(p);
                 // 寿命は、そのままにする(MAX にすると、経過÷寿命で大きさが決まる種類が、0 になって見えない。例: note)。

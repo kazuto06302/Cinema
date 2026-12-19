@@ -357,6 +357,8 @@
   "cinema.ui.particle.type": "種類",
   "cinema.ui.particle.count": "数",
   "cinema.ui.particle.range": "範囲(ブロック)",
+  "cinema.ui.particle.hue": "色",
+  "cinema.ui.particle.hue.random": "色をばらばらにする",
   "cinema.ui.particle.reroll": "並べ直す",
   "cinema.block.open": "開き具合(%%)",
   "cinema.block.swing": "揺れ(tick)",

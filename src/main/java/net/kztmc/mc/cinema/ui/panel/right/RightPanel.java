@@ -397,8 +397,27 @@ public final class RightPanel{
         for (String type : types) names.add(net.kztmc.mc.cinema.npc.ParticleNpc.shortName(type));
         int current = Math.max(0, types.indexOf(d.entityType()));
         add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.particle.type"), names, current,
-                i -> edit(id, cur -> cur.withEntityType(types.get(i))), host::onDropdownOpen));
+                i -> {
+                    edit(id, cur -> cur.withEntityType(types.get(i)));
+                    host.refresh();   // 色の欄を、出す・隠すため
+                }, host::onDropdownOpen));
         y += sh;
+
+        if (net.kztmc.mc.cinema.npc.ParticleNpc.hasColor(d.entityType())) {   // note など、色を決められる種類だけ
+            boolean random = net.kztmc.mc.cinema.npc.ParticleNpc.hueRandom(d);
+            add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.particle.hue.random"), random, on -> {
+                edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.HUE_RANDOM, on ? 1 : 0));
+                host.refresh();
+            }));
+            y += sh;
+            if (!random) {
+                add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.particle.hue"), "%", 0, 100,
+                        net.kztmc.mc.cinema.npc.ParticleNpc.hue(d),
+                        v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.HUE, (int) v)))
+                        .setDefault(0));
+                y += sh;
+            }
+        }
 
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.particle.count"), "", 1, net.kztmc.mc.cinema.npc.ParticleNpc.MAX_COUNT,
                 net.kztmc.mc.cinema.npc.ParticleNpc.count(d),
