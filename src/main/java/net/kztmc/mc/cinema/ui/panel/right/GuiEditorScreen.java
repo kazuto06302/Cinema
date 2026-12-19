@@ -138,12 +138,12 @@ public class GuiEditorScreen extends Screen {
 
     @Override
     protected void init() {
-        int m = Math.max(3, Theme.u(8));
-        int gap = Math.max(1, Theme.u(4));
-        int btnH = Math.max(Theme.u(22), 22);
+        int m = Math.max(3, Theme.u(6));
+        int gap = Math.max(1, Theme.u(3));
+        int btnH = Math.max(Theme.u(18), 18);
         int barH = btnH + m;
 
-        palW = Math.max(Theme.u(150), Math.min(Theme.u(210), width * 3 / 10));
+        palW = Math.max(Theme.u(120), Math.min(Theme.u(160), width / 4));
         palX = m;
         search = new ModernTextField(palX, m, palW, btnH);
         search.setHint(Tr.get("cinema.ui.gui.search"));
@@ -156,7 +156,7 @@ public class GuiEditorScreen extends Screen {
         addRenderableWidget(search);
         palY = m + btnH + gap;
         palH = height - palY - barH - m;
-        cell = Math.max(18, Theme.u(20));
+        cell = Math.max(18, Theme.u(18));
         cols = Math.max(1, palW / cell);
 
         viewX = palX + palW + m;
@@ -167,26 +167,26 @@ public class GuiEditorScreen extends Screen {
         NpcData d = data();
         rw = d == null ? 176 : GuiNpc.regionW(d);
         rh = d == null ? 166 : GuiNpc.regionH(d);
-        k = Math.max(0.5f, Math.min((float) (viewW - 4) / rw, (float) (viewH - 4) / rh));
+        k = Math.max(0.5f, Math.min((float) (viewW - 4) / rw, (float) (viewH - 4) / rh) * 0.75f);   // 余白を多めに、小さめに出す
         x0 = viewX + (int) ((viewW - rw * k) / 2);
         y0 = viewY + (int) ((viewH - rh * k) / 2);
 
         // 下の帯: 文字の追加・文字の編集・閉じる
         int by = height - btnH - m;
         int bx = m;
-        int addW = Theme.u(80);
+        int addW = Theme.u(64);
         addRenderableWidget(new ModernButton(bx, by, addW, btnH, Tr.get("cinema.ui.gui.add_text"),
                 ModernButton.Style.DEFAULT, this::addText));
         bx += addW + gap;
-        int closeW = Theme.u(70);
+        int closeW = Theme.u(56);
         addRenderableWidget(new ModernButton(width - m - closeW, by, closeW, btnH, Tr.get("cinema.ui.settings.close"),
                 ModernButton.Style.PRIMARY, this::onClose));
 
         GuiNpc.Entry text = selectedText();
         if (text != null) {
-            int delW = Theme.u(60);
-            int colorW = Theme.u(64);
-            int presetW = Theme.u(50);
+            int delW = Theme.u(48);
+            int colorW = Theme.u(54);
+            int presetW = Theme.u(42);
             int textW = Math.max(Theme.u(60), width - m - closeW - gap - delW - gap - colorW - gap - (presetW + gap) * 3 - bx);
             ModernTextField field = new ModernTextField(bx, by, textW, btnH);
             field.setHint(Tr.get("cinema.ui.gui.text_hint"));
@@ -419,6 +419,11 @@ public class GuiEditorScreen extends Screen {
                 heldId = null;
                 return true;
             }
+            if (heldId != null) {   // 何か持っているときに、一覧をクリック: ドロップ(捨てる)
+                heldId = null;
+                UiSounds.click();
+                return true;
+            }
             int col = (int) ((mx - palX) / cell);
             int row = (int) ((my - palY) / cell);
             int index = (paletteScroll + row) * cols + col;
@@ -459,9 +464,13 @@ public class GuiEditorScreen extends Screen {
                 dragDx = gx - e.x();
                 dragDy = gy - e.y();
                 rebuildWidgets();
-            } else if (heldId != null) {   // 置いたアイテムを、持っているものに替える
+            } else if (heldId != null) {   // 持っているものと、置いてあるものを入れ替える(マイクラと同じ)
+                String oldId = e.id();
+                int oldCount = e.count();
                 list.set(hit, e.withId(heldId).withCount(heldCount));
                 save(list);
+                heldId = oldId;
+                heldCount = oldCount;
                 UiSounds.click();
             } else {   // 手に取る
                 heldId = e.id();
@@ -477,6 +486,7 @@ public class GuiEditorScreen extends Screen {
 
         if (heldId == null) return true;
         placeHeld(list, d, gx, gy);
+        heldId = null;   // 置いたら、手は空になる(複製はしない)
         UiSounds.click();
         return true;
     }
