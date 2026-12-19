@@ -22,6 +22,7 @@ import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.npc.BlockProps;
 import net.kztmc.mc.cinema.npc.CameraNpc;
 import net.kztmc.mc.cinema.npc.ImageNpc;
+import net.kztmc.mc.cinema.npc.ModelNpc;
 import net.kztmc.mc.cinema.npc.ParticleNpc;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
@@ -71,6 +72,7 @@ public abstract class LevelRendererSelectionMixin {
         if (!preview) ViewProjection.capture(levelRenderState.cameraRenderState);
         BlockProps.submit((LevelRenderer) (Object) this, poseStack, levelRenderState, output);
         ImageNpc.submit(poseStack, levelRenderState, output);
+        ModelNpc.submit(poseStack, levelRenderState, output);
         cinema$storage = null;
         List<SelectionOutline.Collected> selected = SelectionOutline.take();
         if (preview) return;
@@ -80,6 +82,7 @@ public abstract class LevelRendererSelectionMixin {
             CameraNpc.emitGizmos();
             ParticleNpc.emitGizmos();
             ImageNpc.emitGizmos();
+            ModelNpc.emitGizmos();
         }
         UUID blockSelected = BlockProps.selectedBlock();   // 選んでいるのがブロックなら、その輪郭も出す
         if (selected.isEmpty() && blockSelected == null) return;

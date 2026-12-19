@@ -96,7 +96,7 @@ public final class RightPanel{
         }
         // ブロックとカメラには、パーツがない
         boolean block = NpcData.BLOCK.equals(d.kind()) || NpcData.CAMERA.equals(d.kind()) || NpcData.PARTICLE.equals(d.kind())
-                || NpcData.IMAGE.equals(d.kind());
+                || NpcData.IMAGE.equals(d.kind()) || NpcData.MODEL.equals(d.kind());
         if (block) tab = RightTab.MAIN;
         PartGlow.setActive(tab == RightTab.POSE);
         PartGlow.setBodyActive(tab == RightTab.MAIN);
@@ -199,7 +199,7 @@ public final class RightPanel{
     // 左側のパーツのボタンから、パーツのタブを開く
     public void showPartsTab() {
         if (NpcManager.get(id).map(n -> NpcData.BLOCK.equals(n.kind()) || NpcData.CAMERA.equals(n.kind()) || NpcData.PARTICLE.equals(n.kind())
-                || NpcData.IMAGE.equals(n.kind())).orElse(false)) return;
+                || NpcData.IMAGE.equals(n.kind()) || NpcData.MODEL.equals(n.kind())).orElse(false)) return;
         if (tab == RightTab.POSE) {
             CinemaState.leftRequest = CinemaState.LeftView.PARTS;   // タブは、そのまま。左のパネルだけ開く
             host.refresh();
@@ -276,6 +276,11 @@ public final class RightPanel{
             y = run("camera", yy -> sectionCamera(d, yy), y);
             return y;
         }
+        if (NpcData.MODEL.equals(d.kind())) {   // JSONモデル: 位置・回転と、モデルの指定・大きさ
+            y = run("transform", yy -> sectionTransform(d, yy), y);
+            y = run("model", yy -> sectionModel(d, yy), y);
+            return y;
+        }
         if (NpcData.IMAGE.equals(d.kind())) {   // 画像: 位置・回転と、ファイル・幅
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("image", yy -> sectionImage(d, yy), y);
@@ -333,7 +338,7 @@ public final class RightPanel{
         // サイズ(生き物だけ)
         Entity live = NpcManager.entityOf(id);
         boolean camera = NpcData.CAMERA.equals(d.kind());
-        boolean living = !camera && !particle && !NpcData.IMAGE.equals(d.kind()) && (live == null || live instanceof LivingEntity);
+        boolean living = !camera && !particle && !NpcData.IMAGE.equals(d.kind()) && !NpcData.MODEL.equals(d.kind()) && (live == null || live instanceof LivingEntity);
         if (living && !EntityProfiles.of(d.entityType()).hasNoScale()) {
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.size"), "%", 10, 400, 5,
                     d.option(EntityFlags.SCALE, 100),
@@ -391,6 +396,41 @@ public final class RightPanel{
             if (out != null) out[i] = field;
         }
         return y + labelH + lay.sliderH();
+    }
+
+    // ---- JSONモデル(ID・ファイル・大きさ) ----
+    private int sectionModel(NpcData d, int y) {
+        int sh = lay.sliderH();
+        label(Tr.get("cinema.ui.right.model"), x, y, Theme.SECTION);
+        y += lay.th() + Theme.u(3);
+
+        ModernTextField ref = new ModernTextField(x, y, w, lay.btnH());
+        ref.setHint(net.kztmc.mc.cinema.npc.ModelNpc.DEFAULT_REF);
+        ref.setMaxLength(160);
+        ref.setValue(d.entityType());
+        ref.setOnChange(s -> {
+            String v = s.strip();
+            if (!v.isEmpty()) edit(id, cur -> cur.withEntityType(v));
+        });
+        add(ref);
+        y += lay.btnH() + lay.gap();
+
+        if (net.kztmc.mc.cinema.npc.ModelNpc.isFailed(d.entityType())) {
+            label(Theme.fit(host.font(), "§c" + Tr.get("cinema.ui.model.failed"), w), x, y, Theme.TEXT_NOTE);
+            y += lay.th() + Theme.u(2);
+        }
+
+        add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.model.file"), ModernButton.Style.DEFAULT, () -> {
+            String file = net.kztmc.mc.cinema.npc.ModelNpc.choose();   // OSの画面で選ぶ。キャンセルなら null
+            if (file != null) edit(id, cur -> cur.withEntityType(file));
+            host.refresh();
+        }));
+        y += lay.btnH() + lay.gap();
+
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.size"), "%", 5, 1000, 5,
+                d.option(EntityFlags.SCALE, 100),
+                v -> edit(id, cur -> cur.withOption(EntityFlags.SCALE, (int) v))).setDefault(100));
+        return y + sh + lay.gap();
     }
 
     // ---- 画像(ファイル・幅) ----

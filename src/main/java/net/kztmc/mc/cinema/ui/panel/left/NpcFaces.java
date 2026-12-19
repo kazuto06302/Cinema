@@ -21,12 +21,32 @@ public final class NpcFaces {
             paintParticle(g, x, y, size);
         } else if (NpcData.IMAGE.equals(d.kind())) {
             paintImage(g, x, y, size);
+        } else if (NpcData.MODEL.equals(d.kind())) {
+            paintModel(g, x, y, size);
         } else if (NpcData.BLOCK.equals(d.kind())) {
             BlockProps.paintIcon(g, BlockProps.idOf(d), x, y, size);
         } else if (NpcData.PLAYER.equals(d.kind())) {
             MobIcons.paintPlayer(g, Minecraft.getInstance().font, d.skin().orElse(""), x, y, size);
         } else {
             MobIcons.paint(g, Minecraft.getInstance().font, d.entityType(), "", x, y, size);
+        }
+    }
+
+    // JSONモデル: 立方体の枠(図形で描く)
+    private static void paintModel(GuiGraphicsExtractor g, int x, int y, int size) {
+        int u = Math.max(1, size / 16);
+        int l = x + 3 * size / 16, r = x + 12 * size / 16, t = y + 5 * size / 16, b = y + 14 * size / 16;
+        int o = 2 * size / 16;   // 奥行きのずれ
+        Theme.fill(g, l, t, r - o, t + u, Theme.TEXT);
+        Theme.fill(g, l, b - u, r - o, b, Theme.TEXT);
+        Theme.fill(g, l, t, l + u, b, Theme.TEXT);
+        Theme.fill(g, r - o - u, t, r - o, b, Theme.TEXT);
+        Theme.fill(g, l + o, t - o, r, t - o + u, Theme.TEXT);
+        Theme.fill(g, r - u, t - o, r, b - o, Theme.TEXT);
+        for (int i = 0; i <= o; i++) {
+            Theme.fill(g, l + i, t - i, l + i + u, t - i + u, Theme.TEXT);
+            Theme.fill(g, r - o + i, t - i, r - o + i + u, t - i + u, Theme.TEXT);
+            Theme.fill(g, r - o + i, b - i, r - o + i + u, b - i + u, Theme.TEXT);
         }
     }
 

@@ -224,7 +224,7 @@ public final class NpcManager {
                 else BlockProps.remove(def.id());
                 continue;
             }
-            if (CameraNpc.isCamera(def) || ImageNpc.is(def)) continue;   // 定点カメラと画像は、エンティティを作らない
+            if (CameraNpc.isCamera(def) || ImageNpc.is(def) || ModelNpc.is(def)) continue;   // 定点カメラと画像は、エンティティを作らない
             if (ParticleNpc.is(def)) {   // パーティクルも、エンティティにせず、パーティクルを置くだけ
                 if (def.dimension().equals(dim)) ParticleNpc.sync(level, def);
                 else ParticleNpc.remove(def.id());
@@ -313,7 +313,7 @@ public final class NpcManager {
     }
 
     private static Entity createEntity(ClientLevel level, NpcData def) {
-        if (NpcData.BLOCK.equals(def.kind()) || CameraNpc.isCamera(def) || ParticleNpc.is(def) || ImageNpc.is(def)) return null;
+        if (NpcData.BLOCK.equals(def.kind()) || CameraNpc.isCamera(def) || ParticleNpc.is(def) || ImageNpc.is(def) || ModelNpc.is(def)) return null;
         if (NpcData.PLAYER.equals(def.kind())) {
             String name = def.skin().orElse("");
             GameProfile profile = new GameProfile(def.id(), name.isBlank() ? "NPC" : name);
@@ -543,6 +543,16 @@ public final class NpcManager {
                 .withOption(ParticleNpc.SIZE_Z, ParticleNpc.DEFAULT_SIZE));
     }
 
+    /** JSONモデルのNPCを足す。最初は、バニラのかまど。右のパネルで、IDやファイルを変える */
+    public static void spawnModel() {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) return;
+        double yaw = Math.toRadians(p.getYRot());
+        add(NpcData.create(NpcData.MODEL, ModelNpc.DEFAULT_REF, null, mc.level.dimension().identifier().toString(),
+                p.getX() - Math.sin(yaw) * 2.0, p.getY(), p.getZ() + Math.cos(yaw) * 2.0, p.getYRot() + 180f));
+    }
+
     /** 画像のNPCを足す。OSの画面で画像を選び、自分の2ブロック前の、目の高さに、こちらを向けて置く。キャンセルなら何もしない */
     public static void spawnImage() {
         Minecraft mc = Minecraft.getInstance();
@@ -646,6 +656,7 @@ public final class NpcManager {
         if (d != null && CameraNpc.isCamera(d)) return CameraNpc.bounds(d);
         if (d != null && ParticleNpc.is(d)) return ParticleNpc.bounds(d);
         if (d != null && ImageNpc.is(d)) return ImageNpc.bounds(d);
+        if (d != null && ModelNpc.is(d)) return ModelNpc.bounds(d);
         return BlockProps.bounds(id);
     }
 }

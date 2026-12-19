@@ -30,6 +30,7 @@ public record NpcData(
     public static final String CAMERA = "camera";
     public static final String PARTICLE = "particle";
     public static final String IMAGE = "image";
+    public static final String MODEL = "model";
 
     public static final Codec<NpcData> CODEC = RecordCodecBuilder.create(i -> i.group(
             UUIDUtil.CODEC.fieldOf("id").forGetter(NpcData::id),
