@@ -369,7 +369,7 @@
   "cinema.ui.gui.open_editor": "エディタを開く",
   "cinema.ui.gui.search": "アイテムを検索",
   "cinema.ui.gui.new_text": "文字",
-  "cinema.ui.gui.hint": "クリック: 持ち上げ(ドラッグで移動) / Shift+クリック・右クリック: 削除 / ホイール: 個数",
+  "cinema.ui.gui.hint": "{lmb}持ち上げ(ドラッグで移動)   {shift}+{lmb} / {rmb}削除   {wheel}個数",
   "cinema.ui.gui.hint.text": "置きたい位置をクリックしてください",
   "cinema.ui.gui.pos.title": "左上",
   "cinema.ui.gui.pos.inventory": "持ち物",

@@ -354,7 +354,12 @@ public class GuiEditorScreen extends Screen {
 
         // 案内
         String hint = Tr.get("cinema.ui.gui.hint");
-        Theme.text(g, font, Theme.fit(font, hint, viewW - 6), viewX + 3, viewY + viewH - Theme.textH() - 2, Theme.TEXT_DIM);
+        int lineH = Math.max(Theme.textH(), net.kztmc.mc.cinema.ui.widget.Tooltips.iconSize()) + Theme.u(3);
+        int hintW = net.kztmc.mc.cinema.ui.widget.Tooltips.lineWidth(font, hint) + Theme.u(8);
+        int hintX = viewX + 3;
+        int hintY = viewY + viewH - lineH - 3;
+        Theme.fill(g, hintX, hintY, hintX + hintW, hintY + lineH, 0x99000000);
+        net.kztmc.mc.cinema.ui.widget.Tooltips.drawLine(g, font, hint, hintX + Theme.u(4), hintY, lineH);
     }
 
     private static String allIdOf(Item item) {
@@ -403,7 +408,9 @@ public class GuiEditorScreen extends Screen {
         if (super.mouseClicked(event, doubleClick)) return true;
         double mx = event.x();
         double my = event.y();
-        boolean right = event.button() == 1;
+        // このプロジェクトでは、右クリックはボタン番号 2・3(左は 0・1)。必ず Theme の判定を使う
+        boolean right = Theme.isRightClick(event.button());
+        if (!right && !Theme.isClick(event.button())) return false;
         NpcData d = data();
         if (d == null) return false;
 
@@ -474,6 +481,16 @@ public class GuiEditorScreen extends Screen {
         return true;
     }
 
+    private long lastScrollSound;
+
+    /** ホイールで個数を変えたときの音(回しつづけても、うるさくならないように、間隔をあける) */
+    private void scrollSound() {
+        long now = System.currentTimeMillis();
+        if (now - lastScrollSound < 60) return;
+        lastScrollSound = now;
+        UiSounds.tab();
+    }
+
     private void beginLift(double mx, double my) {
         lifted = true;
         moved = false;
@@ -536,9 +553,31 @@ public class GuiEditorScreen extends Screen {
             paletteScroll -= (int) Math.signum(scrollY);
             return true;
         }
-        if (heldId != null && inView(mx, my)) {
-            heldCount = Math.clamp(heldCount + (int) Math.signum(scrollY), 1, 99);
-            return true;
+        if (inView(mx, my)) {
+            int step = (int) Math.signum(scrollY);
+            // 置いてあるアイテムの上なら、そのアイテムの個数(持ち上げなくても変えられる)
+            double gx = (mx - x0) / k;
+            double gy = (my - y0) / k;
+            List<GuiNpc.Entry> list = entries();
+            int hit = entryAt(list, gx, gy);
+            if (hit >= 0 && list.get(hit).item()) {
+                GuiNpc.Entry e = list.get(hit);
+                int next = Math.clamp(e.count() + step, 1, 99);
+                if (next != e.count()) {
+                    list.set(hit, e.withCount(next));
+                    save(list);
+                    scrollSound();
+                }
+                return true;
+            }
+            if (heldId != null) {
+                int next = Math.clamp(heldCount + step, 1, 99);
+                if (next != heldCount) {
+                    heldCount = next;
+                    scrollSound();
+                }
+                return true;
+            }
         }
         return super.mouseScrolled(mx, my, scrollX, scrollY);
     }

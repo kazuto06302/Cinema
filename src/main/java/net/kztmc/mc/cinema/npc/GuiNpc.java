@@ -364,7 +364,7 @@ public final class GuiNpc {
                     if (stack.isEmpty()) continue;
                     ps.translate(hw - (e.x() + 8) * s, hh - (e.y() + 8) * s, -0.01f);
                     ps.rotate(new Quaternionf().rotateY((float) Math.PI));
-                    ps.scale(16 * s, 16 * s, 16 * s * 0.5f);
+                    ps.scale(16 * s, 16 * s, 16 * s * 0.01f);   // 厚みをつぶして、立体ではなく、アイコンのように平らに出す
                     ItemStackRenderState state = new ItemStackRenderState();
                     mc.getItemModelResolver().updateForTopItem(state, stack, ItemDisplayContext.GUI, mc.level, null, 0);
                     state.submit(ps, out, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);

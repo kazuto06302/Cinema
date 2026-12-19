@@ -20,14 +20,14 @@ public final class Tooltips {
     private static String text;
     private static boolean requested;
 
-    // 文字の中の {lmb} {rmb} {shift} は、16x16 の画像(textures/gui/click/*.png)に置き換えて描く
-    private static final Pattern ICON = Pattern.compile("\\{(lmb|rmb|shift)\\}");
+    // 文字の中の {lmb} {rmb} {shift} {wheel} は、16x16 の画像(textures/gui/click/*.png)に置き換えて描く
+    private static final Pattern ICON = Pattern.compile("\\{(lmb|rmb|shift|wheel)\\}");
 
-    private static int iconSize() {
+    public static int iconSize() {
         return Theme.u(12);   // 画像(16)を、文字の高さに合わせて縮めて描く
     }
 
-    private static int lineWidth(Font font, String line) {
+    public static int lineWidth(Font font, String line) {
         Matcher m = ICON.matcher(line);
         int w = 0;
         int last = 0;
@@ -38,7 +38,7 @@ public final class Tooltips {
         return w + Theme.textWidth(font, line.substring(last));
     }
 
-    private static void drawLine(GuiGraphicsExtractor g, Font font, String line, int x, int y, int lineH) {
+    public static void drawLine(GuiGraphicsExtractor g, Font font, String line, int x, int y, int lineH) {
         Matcher m = ICON.matcher(line);
         int last = 0;
         int ty = y + (lineH - Theme.textH()) / 2;
