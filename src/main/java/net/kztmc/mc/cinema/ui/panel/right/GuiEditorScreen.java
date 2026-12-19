@@ -199,7 +199,7 @@ public class GuiEditorScreen extends Screen {
         }
         int step = btnH + gap;
         int labelH = font.lineHeight + gap;
-        int editH = step * 2 + labelH + step * 3 - gap;
+        int editH = step * 2 + labelH + step * 4 - gap;
         int ey = pb - editH;
         listH = Math.max(rowH, ey - gap - listY);
 
@@ -232,9 +232,10 @@ public class GuiEditorScreen extends Screen {
 
         // おすすめの位置: 左上(タイトル)、持ち物のラベル、上の中央
         posLabelY = ey + step * 2;
-        String[] kinds = {"title", "inventory", "center"};
-        String[] labels = {Tr.get("cinema.ui.gui.pos.title"), Tr.get("cinema.ui.gui.pos.inventory"), Tr.get("cinema.ui.gui.pos.center")};
-        for (int i = 0; i < 3; i++) {
+        String[] kinds = {"title", "inventory", "crafting", "center"};
+        String[] labels = {Tr.get("cinema.ui.gui.pos.title"), Tr.get("cinema.ui.gui.pos.inventory"), Tr.get("cinema.ui.gui.pos.crafting"),
+                Tr.get("cinema.ui.gui.pos.center")};
+        for (int i = 0; i < 4; i++) {
             String kind = kinds[i];
             addRenderableWidget(new ModernButton(txtX, posLabelY + labelH + i * step, txtW, btnH, labels[i], ModernButton.Style.GHOST, () -> {
                 moveSelectedTo(kind);
@@ -264,6 +265,7 @@ public class GuiEditorScreen extends Screen {
         switch (kind) {
             case "title" -> updateSelected(e -> e.at(8, 6));                      // 左上(バニラのタイトルの位置)
             case "inventory" -> updateSelected(e -> e.at(8, rh - 94));            // 「持ち物」のラベルの位置(バニラと同じ)
+            case "crafting" -> updateSelected(e -> e.at(97, 8));                  // インベントリの「クラフト」の文字の位置
             default -> updateSelected(e -> e.at((rw - w) / 2, 6));                // 上の中央
         }
     }

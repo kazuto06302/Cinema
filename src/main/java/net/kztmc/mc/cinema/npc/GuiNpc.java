@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.npc;
 
+import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -18,6 +19,7 @@ import net.kztmc.mc.cinema.entity.EntityRotation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -27,6 +29,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
@@ -55,6 +58,100 @@ public final class GuiNpc {
     public static final String DEFAULT_TEXTURE = "minecraft:gui/container/inventory";
 
     private static final int FULL_BRIGHT = 0xF000F0;
+
+    // ---- インベントリのプレイヤー(バニラの、左のキャラの位置) ----
+
+    public static final String SHOW_PLAYER = "showplayer";
+    public static final String PLAYER_KEY = "guiplayer";   // 表示するプレイヤー名(空なら、自分)
+    private static final Map<UUID, NpcPlayer> PLAYERS = new HashMap<>();
+    private static final Map<UUID, String> PLAYER_NAMES = new HashMap<>();
+
+    /** インベントリの画像か(プレイヤーを出せるのは、このときだけ) */
+    public static boolean isInventory(NpcData d) {
+        Identifier id = textureId(d.entityType());
+        return id != null && id.getPath().equals("textures/gui/container/inventory.png");
+    }
+
+    public static boolean showPlayer(NpcData d) {
+        return isInventory(d) && d.option(SHOW_PLAYER, 1) == 1;
+    }
+
+    private static NpcPlayer playerFor(NpcData d, Minecraft mc) {
+        String name = NpcTexts.get(d.id(), PLAYER_KEY).strip();
+        if (name.isEmpty()) name = mc.getUser().getName();
+        NpcPlayer p = PLAYERS.get(d.id());
+        if (p == null || !name.equals(PLAYER_NAMES.get(d.id())) || p.level() != mc.level) {
+            UUID uuid = UUID.nameUUIDFromBytes(("cinema-gui:" + d.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            p = new NpcPlayer(mc.level, new GameProfile(uuid, name), SkinResolver.forName(name));
+            PLAYERS.put(d.id(), p);
+            PLAYER_NAMES.put(d.id(), name);
+        }
+        return p;
+    }
+
+    /** 置いたアイテムの位置から、装備を決める(インベントリのスロット: 防具 x=8 / オフハンド(77,62) / メインハンドはホットバーの1つ目(8,142)) */
+    private static void equip(NpcPlayer p, List<Entry> list) {
+        for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
+                EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
+            p.setItemSlot(slot, ItemStack.EMPTY);
+        }
+        for (Entry e : list) {
+            if (!e.item()) continue;
+            EquipmentSlot slot = null;
+            if (e.x() == 8 && e.y() == 8) slot = EquipmentSlot.HEAD;
+            else if (e.x() == 8 && e.y() == 26) slot = EquipmentSlot.CHEST;
+            else if (e.x() == 8 && e.y() == 44) slot = EquipmentSlot.LEGS;
+            else if (e.x() == 8 && e.y() == 62) slot = EquipmentSlot.FEET;
+            else if (e.x() == 77 && e.y() == 62) slot = EquipmentSlot.OFFHAND;
+            else if (e.x() == 8 && e.y() == 142) slot = EquipmentSlot.MAINHAND;
+            if (slot == null) continue;
+            ItemStack stack = stackOf(e);
+            if (!stack.isEmpty()) p.setItemSlot(slot, stack);
+        }
+    }
+
+    /** バニラのインベントリの、キャラの位置(足元は x=51, y=72、大きさは 1ブロック=30px)に、まっすぐ前を向けて出す */
+    private static void drawPlayer(PoseStack ps, SubmitNodeCollector out, LevelRenderState levelState, NpcData d, float hw, float hh) {
+        if (!showPlayer(d)) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        try {
+            float s = (float) (width(d) / regionW(d));
+            float scale = 30f * s;
+            NpcPlayer p = playerFor(d, mc);
+            equip(p, entries(d.id()));
+            p.setPos(d.x(), d.y(), d.z());
+            p.setYRot(0f);
+            p.yRotO = 0f;
+            p.setXRot(0f);
+            p.xRotO = 0f;
+            p.yBodyRot = 0f;
+            p.yBodyRotO = 0f;
+            p.yHeadRot = 0f;
+            p.yHeadRotO = 0f;
+            EntityRenderState st = mc.getEntityRenderDispatcher().extractEntity(p, 1f);
+            st.nameTag = null;
+            st.scoreText = null;
+            st.shadowRadius = 0f;
+            st.shadowPieces.clear();
+            st.displayFireAnimation = false;
+            st.lightCoords = FULL_BRIGHT;
+            ps.pushPose();
+            try {
+                ps.translate(hw - 51f * s, hh - 72f * s, -0.4f * scale);   // 板より、手前(カメラ側)に出す
+                ps.rotate(new Quaternionf().rotateY((float) Math.PI));      // 板の向き(前=-Z)に合わせて、手前を向かせる
+                ps.scale(scale, scale, scale);
+                mc.getEntityRenderDispatcher().submit(st, levelState.cameraRenderState, 0.0, 0.0, 0.0, ps, out);
+            } finally {
+                ps.popPose();
+            }
+        } catch (RuntimeException ex) {
+            if (!warnedRender) {
+                warnedRender = true;
+                Cinema.LOGGER.warn("[Cinema] could not render the inventory player", ex);
+            }
+        }
+    }
     private static final int COLOR = 0xAAE8EEF7;
     private static final int SELECTED_COLOR = 0xFFFFD83D;
 
@@ -252,6 +349,7 @@ public final class GuiNpc {
                 ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
                 ps.rotate(rotationOf(d));
                 out.submitCustomGeometry(ps, RenderTypes.entityTranslucent(id), (pose, vc) -> quad(pose, vc, hw, hh, u1, v1));
+                drawPlayer(ps, out, levelState, d, hw, hh);
                 drawOverlay(ps, out, d, hw, hh);
             } catch (RuntimeException ex) {
                 if (!warnedRender) {

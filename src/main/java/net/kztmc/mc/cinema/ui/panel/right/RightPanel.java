@@ -453,6 +453,24 @@ public final class RightPanel{
                 v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.REGION_H, (int) v)))
                 .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_H));
         y += sh + lay.gap();
+
+        if (net.kztmc.mc.cinema.npc.GuiNpc.isInventory(d)) {   // インベントリのときだけ: プレイヤーを出すか、誰を出すか
+            boolean show = net.kztmc.mc.cinema.npc.GuiNpc.showPlayer(d);
+            add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.gui.show_player"), show, on -> {
+                edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.SHOW_PLAYER, on ? 1 : 0));
+                host.refresh();
+            }));
+            y += sh + lay.gap();
+            if (show) {
+                ModernTextField who = new ModernTextField(x, y, w, lay.btnH());
+                who.setHint(Tr.get("cinema.ui.gui.player_name"));
+                who.setMaxLength(16);
+                who.setValue(net.kztmc.mc.cinema.npc.NpcTexts.get(id, net.kztmc.mc.cinema.npc.GuiNpc.PLAYER_KEY));
+                who.setOnChange(s -> net.kztmc.mc.cinema.npc.NpcTexts.set(id, net.kztmc.mc.cinema.npc.GuiNpc.PLAYER_KEY, s.strip()));
+                add(who);
+                y += lay.btnH() + lay.gap();
+            }
+        }
         return sectionGuiItems(d, y);
     }
 
