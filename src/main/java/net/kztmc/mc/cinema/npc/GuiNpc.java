@@ -250,6 +250,7 @@ public final class GuiNpc {
     }
 
     public static String shortName(String ref) {
+        if (HudTextures.is(ref)) return net.kztmc.mc.cinema.ui.core.Tr.get("cinema.ui.hud." + HudTextures.parse(ref).part());
         int slash = ref.lastIndexOf('/');
         return slash >= 0 ? ref.substring(slash + 1) : ref;
     }
@@ -269,11 +270,25 @@ public final class GuiNpc {
         } catch (RuntimeException ex) {
             Cinema.LOGGER.warn("[Cinema] could not list the GUI textures", ex);
         }
-        listed = List.copyOf(new ArrayList<>(out));
+        List<String> all = new ArrayList<>(out);
+        for (String part : HudTextures.PARTS) all.add(HudTextures.preset(part));   // ゲーム画面の部品(ホットバーなど)
+        listed = List.copyOf(all);
         return listed;
     }
 
+    /** 一覧の中の位置。ゲーム画面の部品は、設定が違っても、同じ部品の位置を返す */
+    public static int indexOfRef(List<String> list, String ref) {
+        if (HudTextures.is(ref)) {
+            String part = HudTextures.parse(ref).part();
+            for (int i = 0; i < list.size(); i++) {
+                if (HudTextures.is(list.get(i)) && HudTextures.parse(list.get(i)).part().equals(part)) return i;
+            }
+        }
+        return Math.max(0, list.indexOf(ref));
+    }
+
     public static Identifier textureId(String ref) {
+        if (HudTextures.is(ref)) return HudTextures.idOf(ref);   // ゲーム画面の部品は、まとめて作った画像
         Identifier id = Identifier.tryParse(ref);
         return id == null ? null : id.withPath("textures/" + id.getPath() + ".png");
     }
@@ -283,16 +298,28 @@ public final class GuiNpc {
     }
 
     public static int regionW(NpcData d) {
+        if (HudTextures.is(d.entityType())) {   // ゲーム画面の部品は、画像ぜんぶ
+            int[] size = HudTextures.sizeOf(d.entityType());
+            if (size != null) return size[0];
+        }
         return Math.clamp(d.option(REGION_W, DEFAULT_REGION_W), 1, 1024);
     }
 
     public static int regionH(NpcData d) {
+        if (HudTextures.is(d.entityType())) {
+            int[] size = HudTextures.sizeOf(d.entityType());
+            if (size != null) return size[1];
+        }
         return Math.clamp(d.option(REGION_H, DEFAULT_REGION_H), 1, 1024);
     }
 
     /** 画像の大きさ。読めなければ null */
     private static Size sizeOf(String ref) {
         if (SIZES.containsKey(ref)) return SIZES.get(ref);
+        if (HudTextures.is(ref)) {   // 作った画像は、作り直されることがあるので、覚えない
+            int[] hs = HudTextures.sizeOf(ref);
+            return hs == null ? null : new Size(hs[0], hs[1]);
+        }
         Size size = null;
         Identifier id = textureId(ref);
         if (id != null) {
@@ -323,6 +350,7 @@ public final class GuiNpc {
      * アイテムを置く位置(枠の1ピクセル内側の左上)の一覧を返す。切り出しの範囲の中だけを見る。
      */
     public static synchronized List<int[]> slots(String ref, int rw, int rh) {
+        if (HudTextures.is(ref)) return HudTextures.hotbarSlots(ref);
         String key = ref + "|" + rw + "|" + rh;
         List<int[]> cached = SLOTS.get(key);
         if (cached != null) return cached;

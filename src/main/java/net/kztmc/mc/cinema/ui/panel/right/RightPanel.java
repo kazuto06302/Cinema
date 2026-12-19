@@ -412,7 +412,7 @@ public final class RightPanel{
         List<String> textures = net.kztmc.mc.cinema.npc.GuiNpc.textures();
         List<String> names = new ArrayList<>();
         for (String t : textures) names.add(net.kztmc.mc.cinema.npc.GuiNpc.shortName(t));
-        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.gui.screen"), names, Math.max(0, textures.indexOf(d.entityType())),
+        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.gui.screen"), names, net.kztmc.mc.cinema.npc.GuiNpc.indexOfRef(textures, d.entityType()),
                 i -> {
                     edit(id, cur -> cur.withEntityType(textures.get(i)));
                     host.refresh();   // 下の入力欄の表示も、変える
@@ -443,16 +443,20 @@ public final class RightPanel{
                 .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_WIDTH / 10.0));
         y += sh + lay.gap();
 
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.gui.region_w"), "px", 1, 256,
-                net.kztmc.mc.cinema.npc.GuiNpc.regionW(d),
-                v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.REGION_W, (int) v)))
-                .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_W));
-        y += sh + lay.gap();
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.gui.region_h"), "px", 1, 256,
-                net.kztmc.mc.cinema.npc.GuiNpc.regionH(d),
-                v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.REGION_H, (int) v)))
-                .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_H));
-        y += sh + lay.gap();
+        if (net.kztmc.mc.cinema.npc.HudTextures.is(d.entityType())) {
+            y = sectionHud(d, y);   // ゲーム画面の部品: 画像ぜんぶを使うので、切り出しの大きさはいらない
+        } else {
+            add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.gui.region_w"), "px", 1, 256,
+                    net.kztmc.mc.cinema.npc.GuiNpc.regionW(d),
+                    v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.REGION_W, (int) v)))
+                    .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_W));
+            y += sh + lay.gap();
+            add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.gui.region_h"), "px", 1, 256,
+                    net.kztmc.mc.cinema.npc.GuiNpc.regionH(d),
+                    v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.REGION_H, (int) v)))
+                    .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_H));
+            y += sh + lay.gap();
+        }
 
         if (net.kztmc.mc.cinema.npc.GuiNpc.fieldRect(d.entityType()) != null) {   // 金床の名前欄など、文字を入れる欄がある画像
             ModernTextField field = new ModernTextField(x, y, w, lay.btnH());
@@ -485,6 +489,56 @@ public final class RightPanel{
     }
 
     // ---- GUI画面の上の、アイテム・文字 ----
+    /** ゲーム画面の部品の設定。変えると、画像の指定(entityType)を作り直す */
+    private int sectionHud(NpcData d, int y) {
+        int sh = lay.sliderH();
+        net.kztmc.mc.cinema.npc.HudTextures.Hud h = net.kztmc.mc.cinema.npc.HudTextures.parse(d.entityType());
+        java.util.function.Consumer<net.kztmc.mc.cinema.npc.HudTextures.Hud> apply = nh -> {
+            edit(id, cur -> cur.withEntityType(net.kztmc.mc.cinema.npc.HudTextures.ref(nh)));
+        };
+        String part = h.part();
+        switch (part) {
+            case "hotbar" -> {
+                add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.hud.sel"), "", 0, 9, 1.0, h.sel(),
+                        v -> apply.accept(h.withSel((int) Math.round(v)))));
+                y += sh + lay.gap();
+            }
+            case "health" -> {
+                add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.hud.max"), "", 1, 10, 1.0, h.m(),
+                        v -> apply.accept(h.withM((int) Math.round(v)))));
+                y += sh + lay.gap();
+                add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.hud.value"), "", 0, 20, 1.0, h.v(),
+                        v -> apply.accept(h.withV((int) Math.round(v)))));
+                y += sh + lay.gap();
+                String[] styles = {"normal", "poison", "wither", "frozen"};
+                List<String> names = new ArrayList<>();
+                for (String st : styles) names.add(Tr.get("cinema.ui.hud.style." + st));
+                add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.hud.style"), names, Math.max(0, List.of(styles).indexOf(h.style())),
+                        i -> apply.accept(h.withStyle(styles[i])), host::onDropdownOpen));
+                y += sh + lay.gap();
+                add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.hardcore"), h.hc(), on -> apply.accept(h.withHc(on))));
+                y += sh + lay.gap();
+                add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.blink"), h.bl(), on -> apply.accept(h.withBl(on))));
+                y += sh + lay.gap();
+            }
+            case "food" -> {
+                add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.hud.value"), "", 0, 20, 1.0, h.v(),
+                        v -> apply.accept(h.withV((int) Math.round(v)))));
+                y += sh + lay.gap();
+                add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.style.hunger"), h.style().equals("hunger"),
+                        on -> apply.accept(h.withStyle(on ? "hunger" : "normal"))));
+                y += sh + lay.gap();
+            }
+            default -> {
+                int max = part.equals("air") ? 10 : part.equals("xp") ? 100 : 20;
+                add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.hud.value"), part.equals("xp") ? "%" : "", 0, max, 1.0, h.v(),
+                        v -> apply.accept(h.withV((int) Math.round(v)))));
+                y += sh + lay.gap();
+            }
+        }
+        return y;
+    }
+
     private int sectionGuiItems(NpcData d, int y) {
         label(Tr.get("cinema.ui.gui.items"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);

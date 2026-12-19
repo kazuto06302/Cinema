@@ -554,6 +554,17 @@ public final class NpcManager {
                 .withOption(GuiNpc.WIDTH, GuiNpc.DEFAULT_WIDTH));
     }
 
+    /** ゲーム画面の部品(ホットバー・ハートなど)を足す。GUI画面のNPCの、特別な画像として出す。最初はホットバー */
+    public static void spawnHud() {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) return;
+        double yaw = Math.toRadians(p.getYRot());
+        add(NpcData.create(NpcData.GUI, HudTextures.preset("hotbar"), null, mc.level.dimension().identifier().toString(),
+                p.getX() - Math.sin(yaw) * 2.5, p.getEyeY(), p.getZ() + Math.cos(yaw) * 2.5, p.getYRot() + 180f)
+                .withOption(GuiNpc.WIDTH, 18));
+    }
+
     /** JSONモデルのNPCを足す。最初は、バニラのかまど。右のパネルで、IDやファイルを変える */
     public static void spawnModel() {
         Minecraft mc = Minecraft.getInstance();
