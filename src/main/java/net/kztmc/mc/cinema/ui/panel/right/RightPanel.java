@@ -64,6 +64,11 @@ public final class RightPanel{
     private final List<Label> fixedLabels = new ArrayList<>();    // スクロールしない(名前)
     private final List<Label> scrollLabels = new ArrayList<>();   // スクロールする
     private final List<int[]> sectionSpans = new ArrayList<>();   // 各セクションの上と下(スクロール前の座標)
+    private final List<int[]> noteBars = new ArrayList<>();       // 小見出し(note)の下の項目の左に引く線 {x, 上, 下}(スクロール前の座標)
+    private int barTop = -1, barX;   // いま組み立て中の小見出しの、線の上と x(なければ -1)
+    private final java.util.Set<Integer> barRows = new java.util.HashSet<>();   // 小見出しの下に置いた部品の行(y)。1行だけなら、線を引かない
+    private boolean indented;        // 小見出しの下の項目を、右へ寄せている最中か(x・w をずらしている)
+    private int indentW;             // そのずらした幅(小見出しの、2文字目くらいから)
     private final ModernNumberField[] scaleFields = new ModernNumberField[3];
 
     private ScrollPane pane;
@@ -89,6 +94,10 @@ public final class RightPanel{
         this.id = d.id();
         fixedLabels.clear();
         scrollLabels.clear();
+        noteBars.clear();
+        barTop = -1;
+        barRows.clear();
+        indented = false;
         sectionSpans.clear();
         if (!d.id().equals(partsNpc)) {
             partsNpc = d.id();
@@ -223,12 +232,14 @@ public final class RightPanel{
     private int run(String key, IntUnaryOperator section, int y) {
         int itemsBefore = pane.count();
         int labelsBefore = scrollLabels.size();
+        int barsBefore = noteBars.size();
 
         currentKey = key;
         headerMade = false;
         x = baseX + sectionIndent();
         w = baseW - sectionIndent();
         int next = section.applyAsInt(y);
+        closeBar(next - lay.gap());   // セクションの終わりで、最後の小見出しの線を閉じる
         x = baseX;
         w = baseW;
         currentKey = "";
@@ -239,6 +250,7 @@ public final class RightPanel{
         if (hasHeader && isCollapsed(key)) {
             for (int i = itemsBefore + 1; i < pane.count(); i++) pane.setHidden(i, true);
             scrollLabels.subList(labelsBefore, scrollLabels.size()).clear();
+            noteBars.subList(barsBefore, noteBars.size()).clear();
             next = y + headerH();
         }
         sectionSpans.add(new int[] {y, next});
@@ -246,11 +258,16 @@ public final class RightPanel{
     }
 
     private <T extends AbstractWidget> T add(T widget) {
+        if (barTop >= 0 && widget.getY() >= barTop) barRows.add(widget.getY());   // 小見出しの下の、行を数える(同じ行の部品は、1行)
         return pane.add(widget);
     }
 
     private void label(String text, int lx, int ly, int color) {
         boolean heading = color == Theme.TEXT_DIM || color == Theme.SECTION;
+        if (heading) {
+            if (indented) lx -= indentW;   // 見出しは、寄せる前の位置に置く
+            closeBar(ly - lay.gap());
+        }
         if (heading && !headerMade && !currentKey.isEmpty()) {
             headerMade = true;
             add(new SectionHeader(baseX, ly, baseW, currentKey, text, false));
@@ -259,10 +276,43 @@ public final class RightPanel{
         scrollLabels.add(new Label(text, lx, ly, heading ? Theme.SECTION : color, heading));
     }
 
+    /** 小見出し。このあとに続く項目(次の小見出し・セクションの終わりまで)の左に、線を引く */
     private void note(String text, int lx, int ly) {
+        if (indented) lx -= indentW;   // 呼び出し側が渡した x は、前の小見出しで寄せたあとの値。寄せる前に戻す
+        closeBar(ly - lay.gap());   // 前の小見出しの線は、ここまで(x・w も戻る)
+        info(text, lx, ly);
+        barTop = ly + (int) Math.ceil(Theme.textH() * NOTE_SCALE) + Theme.u(1);
+        // 下の項目は、小見出しの2文字目くらいから書く(全角1文字ぶん右へ)。x・w を使う組み立てが、そのまま従う
+        indentW = Math.round(Theme.textWidth(host.font(), "あ") * NOTE_SCALE);
+        barX = lx + indentW - Theme.u(3);   // 線は、寄せた項目のすぐ左
+        x += indentW;
+        w -= indentW;
+        indented = true;
+    }
+
+    /** 注釈(線なし)。説明やファイル名など、あとに続く項目を束ねないもの */
+    private void info(String text, int lx, int ly) {
         float scale = Theme.fontScale() * NOTE_SCALE;
         String shown = Theme.fit(host.font(), text, Math.max(0, x + w - lx), scale);
         scrollLabels.add(new Label(shown, lx, ly, Theme.TEXT_NOTE, false, NOTE_SCALE));
+    }
+
+    /** ここ(y)で、いまの小見出しの項目を終える(線を閉じて、右への寄せも戻す) */
+    private void endNote(int y) {
+        closeBar(y - lay.gap());
+    }
+
+    /** 組み立て中の小見出しの線を、bottom で閉じる(短すぎるものは、引かない) */
+    private void closeBar(int bottom) {
+        // 項目(行)が1つだけなら、線は引かない
+        if (barTop >= 0 && barRows.size() >= 2 && bottom > barTop + Theme.u(4)) noteBars.add(new int[] {barX, barTop, bottom});
+        barTop = -1;
+        barRows.clear();
+        if (indented) {   // 寄せていた項目を、元の位置・幅に戻す
+            x -= indentW;
+            w += indentW;
+            indented = false;
+        }
     }
 
     private static void edit(UUID id, UnaryOperator<NpcData> fn) {
@@ -328,17 +378,20 @@ public final class RightPanel{
         boolean rider = NpcRides.isRider(id);
         boolean arranged = NpcFill.isArranged(id);
         boolean locked = rider || arranged;
-        note(Tr.get(rider ? "cinema.ui.right.transform.position.ride"
+        boolean particle = NpcData.PARTICLE.equals(d.kind());
+        String positionText = Tr.get(rider ? "cinema.ui.right.transform.position.ride"
                 : arranged ? "cinema.ui.right.transform.position.fill"
-                : "cinema.ui.right.transform.position"), x, y);
+                : "cinema.ui.right.transform.position");
+        if (particle) info(positionText, x, y);   // 位置だけ(回転がない)なら、束ねるものがないので、線も寄せもなし
+        else note(positionText, x, y);
         y += lay.th() + Theme.u(2);
         double[] position = {d.x(), d.y(), d.z()};
         y = numberRow(y, position, 0.05, 0.1, this::changePosition, null, null, locked);
         y += lay.gap();
 
         // 回転(パーティクルには、向きがない)
-        boolean particle = NpcData.PARTICLE.equals(d.kind());
         if (!particle) y = rotationRows(d, y);
+        endNote(y);   // 位置・回転の線は、ここまで(下のサイズ・ボタンは、小見出しの下ではない)
 
         // サイズ(生き物だけ)
         Entity live = NpcManager.entityOf(id);
@@ -609,7 +662,7 @@ public final class RightPanel{
         label(Tr.get("cinema.ui.right.image"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
 
-        note(Theme.fit(host.font(), d.entityType(), w), x, y);
+        info(Theme.fit(host.font(), d.entityType(), w), x, y);
         y += lay.th() + Theme.u(2);
         add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.image.change"), ModernButton.Style.DEFAULT, () -> {
             String file = net.kztmc.mc.cinema.npc.ImageNpc.choose();   // OSの画面で選ぶ。キャンセルなら null
@@ -678,6 +731,7 @@ public final class RightPanel{
                         net.kztmc.mc.cinema.npc.ParticleNpc.DEFAULT_SIZE / 10.0,
                         net.kztmc.mc.cinema.npc.ParticleNpc.DEFAULT_SIZE / 10.0}, false);
         y += lay.gap();
+        endNote(y);   // 範囲の線は、ここまで(下のボタンは、小見出しの下ではない)
 
         add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.particle.reroll"), ModernButton.Style.DEFAULT,
                 () -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.SEED,
@@ -1221,7 +1275,7 @@ public final class RightPanel{
         if (path == null) {
             label(Tr.get("cinema.ui.parts.editor"), x, y, Theme.SECTION);
             y += headerH();
-            note(Theme.fit(host.font(), Tr.get("cinema.ui.parts.select_hint"), w), x, y);
+            info(Theme.fit(host.font(), Tr.get("cinema.ui.parts.select_hint"), w), x, y);
             return y + lay.th() + Theme.u(3);
         }
 
@@ -1428,6 +1482,15 @@ public final class RightPanel{
             int top = span[0] - scroll - padV;
             int bottom = span[1] - scroll;
             Theme.roundRect(g, baseX - padH, top, baseW + padH * 2, bottom - top, Theme.SECTION_CARD);
+        }
+
+        // 小見出しの下の項目の左の線(控えめな色)
+        int barColor = (Theme.TEXT_NOTE & 0xFFFFFF) | 0x66000000;
+        for (int[] bar : noteBars) {
+            int top = bar[1] - scroll;
+            int bottom = bar[2] - scroll;
+            if (bottom < contentTop || top > contentBottom) continue;
+            Theme.fill(g, bar[0], top, bar[0] + Math.max(1, Theme.u(1)), bottom, barColor);
         }
 
         for (Label l : scrollLabels) {
