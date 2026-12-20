@@ -16,6 +16,7 @@ public final class ClientOverrides {
     public static String skyFile = "";   // config/cinema/images/ の中のファイル名
     public static float skyYaw;           // 向き -180〜180(0 = 南、90 = 西)
     public static float skyPitch = 20f;   // 高さ -90〜90(プラスが上)
+    public static boolean skyFollow;      // true なら、カメラの向きに追従(画面に貼り付く)
     public static int skySize = 60;       // 大きさ(画像の幅の角度) CustomSky.MIN_SIZE〜MAX_SIZE
 
     /** 上書き前の、実際の時刻(Mixin が毎回更新する。表示用) */

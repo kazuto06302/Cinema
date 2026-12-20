@@ -236,11 +236,6 @@ public final class WorldPanel {
         y += sh;
         if (!ClientOverrides.skyOn) return y;   // 差し替えがオフなら、下の設定は出さない
 
-        if (CustomSky.shadersActive()) {   // Iris のシェーダーパックを使っている間は、差し替えは働かない
-            scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.sky.shader"), w), x, y, Theme.TEXT_DIM));
-            y += lay.th() + Theme.u(4);
-        }
-
         String file = ClientOverrides.skyFile;
         String label = file == null || file.isBlank() ? Tr.get("cinema.ui.world.sky.pick")
                 : Tr.get("cinema.ui.world.sky.picked", net.kztmc.mc.cinema.npc.ImageNpc.shortName(file));
@@ -253,6 +248,16 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += lay.btnH();
+
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.sky.follow"), ClientOverrides.skyFollow, on -> {
+            if (building) return;
+            ClientOverrides.skyFollow = on;
+            ClientOverrides.skyYaw = 0f;     // 追従は、画面の中心が基準。ずれを 0 に戻す
+            ClientOverrides.skyPitch = 0f;
+            WorldSettings.save();
+            host.refresh();
+        }));
+        y += sh;
 
         scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.sky.yaw"), "°", -180, 180, 1, ClientOverrides.skyYaw, v -> {
             if (building) return;

@@ -53,8 +53,19 @@ public final class CustomSky {
     private static float builtHalfW = Float.NaN, builtHalfH = Float.NaN;
 
     /** 空を差し替えているか(オンで、画像が読めているとき) */
+    /** 差し替えが有効か(画像が読めている) */
     public static boolean active() {
-        return ClientOverrides.skyOn && texture != null && !shadersActive();
+        return ClientOverrides.skyOn && texture != null;
+    }
+
+    /** バニラの空を止めて、丸ごと置き換えるか。シェーダー使用中は false(シェーダーの空はそのまま残し、画像を上に重ねるだけ) */
+    public static boolean replacing() {
+        return active() && !shadersActive();
+    }
+
+    /** シェーダー使用中の、重ねるだけのモードか */
+    public static boolean overlaying() {
+        return active() && shadersActive();
     }
 
     // ---- Iris(シェーダー)との共存 ----
@@ -68,6 +79,17 @@ public final class CustomSky {
      * Iris に依存しないよう、リフレクションで聞く。Iris があるのに聞けなかったときは、安全のため true(何も触らない)。
      */
     public static boolean shadersActive() {
+        long now = System.nanoTime();
+        if (now - shadersAt < 500_000_000L) return shadersCached;   // 描画のたびに聞かない(0.5秒に1回)
+        shadersAt = now;
+        shadersCached = queryShaders();
+        return shadersCached;
+    }
+
+    private static long shadersAt = Long.MIN_VALUE / 2;
+    private static boolean shadersCached;
+
+    private static boolean queryShaders() {
         if (!irisChecked) {
             irisChecked = true;
             irisLoaded = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris");
@@ -96,7 +118,7 @@ public final class CustomSky {
      * 選び直した・ファイルが書き換わったときは、読み直す。
      */
     public static void prepare() {
-        if (!ClientOverrides.skyOn || shadersActive()) return;
+        if (!ClientOverrides.skyOn) return;
         String file = ClientOverrides.skyFile;
         if (file == null || file.isBlank()) {
             release();
@@ -166,7 +188,8 @@ public final class CustomSky {
         if (vertices == null) return;
 
         // 板は、南(+Z)の向きに作ってあるので、向き(左右)と高さ(上下)のぶんだけ回す。向きは、マイクラの向き(0 = 南、90 = 西)
-        Matrix4f model = RenderSystem.getModelViewMatrixCopy()
+        // 追従のときは、カメラの回転を打ち消し(単位行列から)、カメラの前(-Z)に貼る。向き・高さは、画面の中心からのずれになる
+        Matrix4f model = (ClientOverrides.skyFollow ? new Matrix4f().rotateY((float) Math.PI) : RenderSystem.getModelViewMatrixCopy())
                 .rotateY((float) Math.toRadians(-ClientOverrides.skyYaw))
                 .rotateX((float) Math.toRadians(-ClientOverrides.skyPitch));
         GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(model);

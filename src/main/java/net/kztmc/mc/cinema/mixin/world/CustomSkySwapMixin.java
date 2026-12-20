@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * バニラの空の描画(空色の円盤・日の出日の入り・太陽・月・星・奈落の面・Endの空とフラッシュ)を、差し替え中はやめて、
  * 空色の円盤(End では End の空)があった所に、画像を出す。パスの作り方・後始末は、バニラのまま。
  * 描画のメソッドが、ほかのMod(シェーダーなど)に差し替えられていても、起動できなくならないよう、require = 0 にしている。
- * Iris のシェーダーパックを使っている間は、CustomSky.active() が false なので、バニラ・Iris の描画には、何も手を出さない。
+ * シェーダー(Iris)使用中は、バニラの空を止めず(シェーダーの見た目を崩さない)、空の描画の最後に、画像を重ねるだけにする。
  */
 @Mixin(value = SkyRenderer.class, priority = 1500)   // Iris・Sodium(既定の 1000)の差し込みより、あとに適用する
 public abstract class CustomSkySwapMixin {
@@ -32,36 +32,48 @@ public abstract class CustomSkySwapMixin {
 
     @Inject(method = "renderSkyDisc", at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$swapDisc(RenderPass pass, Vector3fc skyColor, CallbackInfo ci) {
-        if (!CustomSky.active()) return;
+        if (!CustomSky.replacing()) return;
         CustomSky.draw(pass);
         ci.cancel();
     }
 
     @Inject(method = "renderEndSky", at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$swapEndSky(RenderPass pass, CallbackInfo ci) {
-        if (!CustomSky.active()) return;
+        if (!CustomSky.replacing()) return;
         CustomSky.draw(pass);
         ci.cancel();
     }
 
     @Inject(method = "renderSunriseAndSunset", at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$noSunrise(RenderPass pass, PoseStack poseStack, float sunAngle, Vector4fc color, CallbackInfo ci) {
-        if (CustomSky.active()) ci.cancel();
+        if (CustomSky.replacing()) ci.cancel();
     }
 
     @Inject(method = "renderSunMoonAndStars", at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$noCelestials(RenderPass pass, PoseStack poseStack, float sunAngle, float moonAngle, float starAngle,
                                      MoonPhase moonPhase, float rainBrightness, float starBrightness, CallbackInfo ci) {
-        if (CustomSky.active()) ci.cancel();
+        if (CustomSky.replacing()) ci.cancel();
     }
 
     @Inject(method = "renderDarkDisc", at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$noDarkDisc(RenderPass pass, CallbackInfo ci) {
-        if (CustomSky.active()) ci.cancel();
+        if (CustomSky.replacing()) ci.cancel();
     }
 
     @Inject(method = "renderEndFlash", at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$noEndFlash(RenderPass pass, PoseStack poseStack, float intensity, float xAngle, float yAngle, CallbackInfo ci) {
-        if (CustomSky.active()) ci.cancel();
+        if (CustomSky.replacing()) ci.cancel();
+    }
+
+    // ---- シェーダー使用中: バニラ・シェーダーの空は止めず、最後に画像を重ねるだけ ----
+    @Inject(method = "renderSunMoonAndStars", at = @At("TAIL"), require = 0)
+    private void cinema$overlayCelestials(RenderPass pass, PoseStack poseStack, float sunAngle, float moonAngle, float starAngle,
+                                          MoonPhase moonPhase, float rainBrightness, float starBrightness, CallbackInfo ci) {
+        if (CustomSky.overlaying()) CustomSky.draw(pass);
+    }
+
+    @Inject(method = "renderEndSky", at = @At("TAIL"), require = 0)
+    private void cinema$overlayEndSky(RenderPass pass, CallbackInfo ci) {
+        if (CustomSky.overlaying()) CustomSky.draw(pass);
     }
 }

@@ -52,6 +52,7 @@
     "world.PreviewSodiumManagerMixin",
     "world.PreviewSkyMixin",
     "world.CustomSkySwapMixin",
+    "world.CustomSkyCloudMixin",
     "world.WeatherEffectRendererMixin"
   ],
   "injectors": {
