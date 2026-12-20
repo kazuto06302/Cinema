@@ -68,7 +68,7 @@ public final class CinemaTools {
     }
 
     /** クリックの画像(font/click.json の文字)。説明の中では、%1$s = 左クリック / %2$s = 右クリック / %3$s = シフト */
-    private static Component clickIcon(char glyph) {
+    public static Component clickIcon(char glyph) {
         return Component.literal(String.valueOf(glyph)).withStyle(style -> style
                 .withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "click")))
                 .withColor(0xFFFFFF).withItalic(false));

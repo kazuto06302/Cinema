@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.ui.panel.inventory;
 
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -90,7 +91,7 @@ public class InventoryPicker extends AbstractWidget {
             }
         }
 
-        String title = hoveredStack.isEmpty() ? "インベントリ(ドラッグして装備へ)" : hoveredStack.getHoverName().getString();
+        String title = hoveredStack.isEmpty() ? Tr.get("cinema.ui.inv.picker") : hoveredStack.getHoverName().getString();
         Theme.text(g, font, Theme.fit(font, title, getWidth() - pad * 2), getX() + pad,
                 getY() + (titleH - Theme.textH()) / 2, hoveredStack.isEmpty() ? Theme.TEXT_DIM : Theme.TEXT);
     }

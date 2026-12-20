@@ -1,5 +1,7 @@
 package net.kztmc.mc.cinema.ui.panel.inventory;
 
+import net.minecraft.network.chat.Component;
+import net.kztmc.mc.cinema.CinemaTools;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -162,14 +164,14 @@ public final class InventoryOverlay {
         int by = cy + slotRows * (btn + gap);
         int bw = w - pad * 2;
         if (slots.length > 1) {   // スロットが2つ以上のときだけ、「すべて外す」(1つなら、スロットを押して外せる)
-            register.accept(new ModernButton(x + pad, by, bw, btnH, "装備をすべて外す",
+            register.accept(new ModernButton(x + pad, by, bw, btnH, Tr.get("cinema.ui.inv.clearall"),
                     ModernButton.Style.DEFAULT, () -> {
                 for (EquipmentSlot s : EquipmentEdit.SLOTS) EquipmentEdit.set(id, s, ItemStack.EMPTY);
                 rebuild = true;
             }));
             by += btnH + gap;
         }
-        register.accept(new ModernButton(x + pad, by, bw, btnH, "Cinemaに戻る",
+        register.accept(new ModernButton(x + pad, by, bw, btnH, Tr.get("cinema.ui.inv.back"),
                 ModernButton.Style.PRIMARY, host::onClose));
 
         statusY = by + btnH + gap;
@@ -216,9 +218,9 @@ public final class InventoryOverlay {
     private void onSlot(UUID id, EquipmentSlot slot, boolean animalGear, String label, int button) {
         ItemStack current = NpcManager.get(id).map(cur -> EquipmentEdit.stackOf(cur, slot)).orElse(ItemStack.EMPTY);
 
-        if (button == 1) {   // 右クリック: 装飾
+        if (Theme.isRightClick(button)) {   // 右クリック: 装飾
             if (current.isEmpty()) {
-                say(label + "は空です");
+                say(Tr.get("cinema.ui.inv.empty", label));
                 return;
             }
             Minecraft.getInstance().gui.setScreen(new EquipmentMenuScreen(host, label,
@@ -233,7 +235,7 @@ public final class InventoryOverlay {
                     || (isBlock ? in.getItem() instanceof BlockItem
                     : EquipmentRules.accepts(slot, in, animalGear, EntityProfiles.of(entityType)));
             if (!ok) {
-                say(label + "には入れられません(Shiftで強制): " + in.getHoverName().getString());
+                say(Tr.get("cinema.ui.inv.reject", label, in.getHoverName().getString()));
                 return;
             }
             EquipmentEdit.set(id, slot, in.copy());
@@ -244,7 +246,7 @@ public final class InventoryOverlay {
             UiSounds.unequip();
             rebuild = true;
         } else {
-            say("アイテムをつかんでから、スロットをクリックしてください");
+            say(Tr.get("cinema.ui.inv.grab"));
         }
     }
 
@@ -258,17 +260,29 @@ public final class InventoryOverlay {
     public void extractBefore(GuiGraphicsExtractor g, Font font) {
         Theme.panel(g, x, y, w, h);
         if (!hasNpc) {
-            Theme.text(g, font, "NPCを選んでください", x + pad, y + pad, Theme.TEXT_DIM);
+            Theme.text(g, font, Tr.get("cinema.ui.inv.pick"), x + pad, y + pad, Theme.TEXT_DIM);
             return;
         }
-        Theme.text(g, font, Theme.fit(font, "装備先: " + title, w - pad * 2), x + pad, y + pad, Theme.TEXT);
+        Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.inv.target", title), w - pad * 2), x + pad, y + pad, Theme.TEXT);
 
         boolean showStatus = System.currentTimeMillis() < statusUntil;
-        String text = showStatus ? status
-                : noEquipment ? "このエンティティには、装備欄がありません"
-                : "つかんだアイテムを、スロットへクリック(またはドラッグ)。クリックで外す・右クリックで装飾";
-        int color = showStatus ? 0xFFE5A04B : Theme.TEXT_DIM;
         int ly = statusY;
+        if (!showStatus && !noEquipment) {   // 操作の説明: クリックの画像で、短く(3行)
+            for (int i = 1; i <= 3; i++) {
+                Component line = Component.translatable("cinema.ui.inv.hint." + i,
+                        CinemaTools.clickIcon('\uE000'), CinemaTools.clickIcon('\uE001'), CinemaTools.clickIcon('\uE002'));
+                var pose = g.pose();
+                pose.pushMatrix();
+                pose.translate((float) (x + pad), (float) ly);
+                pose.scale(Theme.fontScale(), Theme.fontScale());
+                g.text(font, line, 0, 0, Theme.TEXT_DIM, Theme.TEXT_SHADOW);
+                pose.popMatrix();
+                ly += Theme.textH() + 2;
+            }
+            return;
+        }
+        String text = showStatus ? status : Tr.get("cinema.ui.inv.noslot");
+        int color = showStatus ? 0xFFE5A04B : Theme.TEXT_DIM;
         for (String line : wrap(font, text, w - pad * 2)) {
             Theme.text(g, font, line, x + pad, ly, color);
             ly += Theme.textH() + 2;
