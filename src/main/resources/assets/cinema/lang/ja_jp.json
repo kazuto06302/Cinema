@@ -277,7 +277,7 @@
   "cinema.ui.world.biome.kind.end": "エンド",
   "cinema.ui.world.biome.kind.other": "その他",
   "cinema.ui.world.biome.noworld": "ワールドに入ると、選べます",
-  "cinema.ui.world.biome.note": "色・空・霧・環境音・パーティクルだけ変わります",
+  "cinema.ui.world.biome.note": "色・空・霧・パーティクルだけ変わります(音は、そのまま)",
   "cinema.ui.world.moon.label": "月の形",
   "cinema.ui.world.moon.phase.0": "満月",
   "cinema.ui.world.moon.phase.1": "欠けていく(大)",

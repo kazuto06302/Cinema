@@ -42,8 +42,28 @@ public final class BiomeOverride {
     private BiomeOverride() {}
 
     /** 見た目を借りるバイオーム。上書きがオフ・ワールドの外・見つからないときは null */
+    private static boolean suspended;
+
+    /** 音(環境音・BGM)は、元のバイオームのままにする。その値を取る間だけ、上書きを止める */
+    public static boolean keepsOriginal(EnvironmentAttribute<?> attribute) {
+        return attribute == EnvironmentAttributes.AMBIENT_SOUNDS || attribute == EnvironmentAttributes.BACKGROUND_MUSIC;
+    }
+
+    public static boolean isSuspended() {
+        return suspended;
+    }
+
+    public static void setSuspended(boolean value) {
+        suspended = value;
+    }
+
+    /** 選んだ種類(上書きがオフ・止めている間は null) */
+    public static Kind activeKind() {
+        return current() == null ? null : cachedKind;
+    }
+
     public static Biome current() {
-        if (!ClientOverrides.biomeOn) return null;
+        if (suspended || !ClientOverrides.biomeOn) return null;
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return null;
         String id = ClientOverrides.biomeId;

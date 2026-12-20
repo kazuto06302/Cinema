@@ -30,20 +30,28 @@ public abstract class FogOverrideMixin {
                                  ClientLevel level, CallbackInfoReturnable<FogData> cir) {
         FogType type = this.getFogType(camera);
         boolean liquid = type == FogType.WATER || type == FogType.LAVA;
-        if (!liquid && !(type == FogType.ATMOSPHERIC && RenderSync.ownFogActive())) return;
-        boolean on = liquid ? RenderSync.fogOn() : RenderSync.ownFogOn;
-        float scale = liquid ? RenderSync.fogScale() : RenderSync.ownFogScale;
-        if (liquid && on && scale == 1f) return;
+        boolean ownAir = type == FogType.ATMOSPHERIC && RenderSync.ownFogActive();
+        // Sodium Extra と連動中の空気中のフォグ: 描画距離のフォグは、あちらが変える。ネザーなどの「環境のフォグ」は、あちらが触れないので、こちらで変える
+        boolean linkedAir = type == FogType.ATMOSPHERIC && !ownAir && RenderSync.fogLinked();
+        if (!liquid && !ownAir && !linkedAir) return;
+        boolean on = ownAir ? RenderSync.ownFogOn : RenderSync.fogOn();
+        float scale = ownAir ? RenderSync.ownFogScale : RenderSync.fogScale();
+        if (!ownAir && on && scale == 1f) return;
         FogData fog = cir.getReturnValue();
+        boolean renderToo = !linkedAir;   // 描画距離のフォグも変えるか
         if (!on) {
-            fog.renderDistanceStart = Float.MAX_VALUE;
-            fog.renderDistanceEnd = Float.MAX_VALUE;
+            if (renderToo) {
+                fog.renderDistanceStart = Float.MAX_VALUE;
+                fog.renderDistanceEnd = Float.MAX_VALUE;
+            }
             fog.environmentalStart = Float.MAX_VALUE;
             fog.environmentalEnd = Float.MAX_VALUE;
             return;
         }
-        fog.renderDistanceStart *= scale;
-        fog.renderDistanceEnd *= scale;
+        if (renderToo) {
+            fog.renderDistanceStart *= scale;
+            fog.renderDistanceEnd *= scale;
+        }
         fog.environmentalStart *= scale;
         fog.environmentalEnd *= scale;
     }

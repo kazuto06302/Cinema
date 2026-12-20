@@ -277,7 +277,7 @@
   "cinema.ui.world.biome.kind.end": "The End",
   "cinema.ui.world.biome.kind.other": "Other",
   "cinema.ui.world.biome.noworld": "Join a world to choose",
-  "cinema.ui.world.biome.note": "Only colors, sky, fog, ambient sounds and particles change",
+  "cinema.ui.world.biome.note": "Only colors, sky, fog and particles change (sounds stay as they are)",
   "cinema.ui.world.moon.label": "Moon phase",
   "cinema.ui.world.moon.phase.0": "Full Moon",
   "cinema.ui.world.moon.phase.1": "Waning Gibbous",

@@ -20,6 +20,16 @@ public abstract class BiomeOverrideAttributeMixin {
             at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$value(EnvironmentAttribute<?> attribute, Vec3 pos, SpatialAttributeInterpolator interpolator,
                               CallbackInfoReturnable<Object> cir) {
+        if (BiomeOverride.keepsOriginal(attribute)) {   // 音は、元のバイオームのまま
+            if (BiomeOverride.isSuspended()) return;
+            BiomeOverride.setSuspended(true);
+            try {
+                cir.setReturnValue(((EnvironmentAttributeSystem) (Object) this).getValue(attribute, pos, interpolator));
+            } finally {
+                BiomeOverride.setSuspended(false);
+            }
+            return;
+        }
         Object v = BiomeOverride.dimensionValue(attribute);
         if (v != null) cir.setReturnValue(v);
     }

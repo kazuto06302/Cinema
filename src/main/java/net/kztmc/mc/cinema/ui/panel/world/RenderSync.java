@@ -75,18 +75,31 @@ public final class RenderSync {
     private static boolean linkedDirty;
     private static long linkedWrite;
 
+    /**
+     * Sodium Extra のフォグの距離と連動するか。オーバーワールドだけ。
+     * ネザー・エンド(と、そのバイオームを選んだとき)は、フォグの主役が「環境のフォグ」で、Sodium Extra の距離を変えると、その見た目が置き換わってしまい、
+     * 倍率が x1.0 のときだけ見た目が違うことになる。そのため、こちらの設定だけで、全てのフォグを変える。
+     */
+    private static boolean linkActive() {
+        if (!ExtraLink.available()) return false;
+        var level = Minecraft.getInstance().level;
+        if (level == null || level.dimension() != net.minecraft.world.level.Level.OVERWORLD) return false;
+        var kind = BiomeOverride.activeKind();
+        return kind != BiomeOverride.Kind.NETHER && kind != BiomeOverride.Kind.END;
+    }
+
     /** Sodium Extra の設定を読み書きできるか */
     public static boolean fogLinked() {
-        return ExtraLink.available();
+        return linkActive();
     }
 
     /** Mixin 用: こちらで、フォグを変えるか(Sodium Extra と連動しているときは、あちらが変えるので、しない) */
     public static boolean ownFogActive() {
-        return !ExtraLink.available() && (!ownFogOn || ownFogScale != 1f);
+        return !linkActive() && (!ownFogOn || ownFogScale != 1f);
     }
 
     public static boolean fogOn() {
-        if (ExtraLink.available()) {
+        if (linkActive()) {
             Integer d = ExtraLink.distance();
             if (d != null) return d != ExtraLink.OFF;
         }
@@ -94,7 +107,7 @@ public final class RenderSync {
     }
 
     public static float fogScale() {
-        if (ExtraLink.available()) {
+        if (linkActive()) {
             Integer d = ExtraLink.distance();
             if (d != null) {
                 if (d == ExtraLink.OFF) return lastScale;
@@ -110,7 +123,7 @@ public final class RenderSync {
     public static void setFog(boolean on, float scale, boolean immediate) {
         scale = Mth.clamp(scale, FOG_MIN, FOG_MAX);
         lastScale = scale;
-        if (ExtraLink.available()) {
+        if (linkActive()) {
             int distance;
             if (!on) {
                 distance = ExtraLink.OFF;
