@@ -201,6 +201,7 @@
   "cinema.ui.right.handmovements.spear.attack": "Spear attack",
   "cinema.ui.right.handmovements.spear.motion": "Spear motion",
   "cinema.ui.right.handmovement.charged": "Charged",
+  "cinema.ui.right.handmovement.block": "Raise the shield",
 
   "cinema.ui.right.lock": "Lock",
   "cinema.ui.right.unlock": "Unlock",
@@ -241,8 +242,6 @@
   "cinema.ui.group.fill.look.me": "Look at myself",
 
   "cinema.ui.world.title": "World Settings",
-  "cinema.ui.world.description.npc": "Select an NPC to edit it",
-  "cinema.ui.world.description.override": "Time and weather overrides affect only your view",
   "cinema.ui.world.section.weather": "Weather",
   "cinema.ui.world.section.time": "Time",
   "cinema.ui.world.section.moon": "Moon",

@@ -73,10 +73,6 @@ public final class WorldPanel {
         int y = lay.panelY() + Theme.u(8);
 
         labels.add(new Label(Tr.get("cinema.ui.world.title"), fullX, y, Theme.ACCENT));
-        y += lay.th() + Theme.u(3);
-        labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.description.npc"), fullW), fullX, y, Theme.TEXT_DIM));
-        y += lay.th() + Theme.u(3);
-        labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.description.override"), fullW), fullX, y, Theme.TEXT_DIM));
         y += lay.th() + Theme.u(8);
 
         // 右上: 閉じる(ドックのボタンでも閉じられる)
@@ -290,6 +286,7 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
+        if (!ClientOverrides.biomeOn) return y;   // 上書きがオフなら、下の設定は出さない
 
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.biome.particles"), ClientOverrides.biomeParticles, on -> {
             if (building) return;
@@ -297,7 +294,6 @@ public final class WorldPanel {
             WorldSettings.save();
         }));
         y += sh;
-        if (!ClientOverrides.biomeOn) return y;   // 上書きがオフなら、下の設定は出さない
 
         List<BiomeOverride.Kind> kinds = new ArrayList<>();
         for (BiomeOverride.Kind k : BiomeOverride.Kind.values()) if (!BiomeOverride.ids(k).isEmpty()) kinds.add(k);

@@ -1078,7 +1078,12 @@ public final class RightPanel{
                     .setDefault(EntityMotion.defaultUse(mainItem)));
             y += sh;
         }
-        if (hasUseMotion(offItem)) {
+        if (offItem.is(Items.SHIELD)) {
+            // オフハンドの盾: 構えるかどうか(スライダーではなく、チェック)
+            add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.right.handmovement.block"), d.option(EntityMotion.USE_OFF, 0) > 0,
+                    on -> edit(id, cur -> cur.withOption(EntityMotion.USE_OFF, on ? 100 : 0))));
+            y += sh;
+        } else if (hasUseMotion(offItem)) {
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.offhand.motion"), "%", 0, 100,
                     d.option(EntityMotion.USE_OFF, EntityMotion.defaultUse(offItem)),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.USE_OFF, (int) v)))

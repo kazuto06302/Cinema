@@ -201,6 +201,7 @@
   "cinema.ui.right.handmovements.spear.attack": "槍の攻撃",
   "cinema.ui.right.handmovements.spear.motion": "槍のモーション",
   "cinema.ui.right.handmovement.charged": "チャージ済み",
+  "cinema.ui.right.handmovement.block": "盾を構える",
 
   "cinema.ui.right.lock": "ロックする",
   "cinema.ui.right.unlock": "ロックを解除する",
@@ -241,8 +242,6 @@
   "cinema.ui.group.fill.look.me": "自分の位置を注視点にする",
 
   "cinema.ui.world.title": "ワールド設定",
-  "cinema.ui.world.description.npc": "NPCを選ぶと、そのNPCの編集になります",
-  "cinema.ui.world.description.override": "時間・天候は、自分の画面だけの上書きです",
   "cinema.ui.world.section.weather": "天気",
   "cinema.ui.world.section.time": "時間",
   "cinema.ui.world.section.moon": "月",
