@@ -198,7 +198,8 @@ public final class CustomSky {
 
         // カメラの回転を使わず(単位行列から)、カメラの前(-Z)に、画面と平行に貼る
         Matrix4f model = new Matrix4f().translate(offX, offY, 0f).rotateY((float) Math.PI).scale(halfW, halfH, 1f);
-        GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(model);
+        float light = ClientOverrides.skyBright ? worldBrightness(mc) : 1f;
+        GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(model, new org.joml.Vector4f(light, light, light, 1f));
         var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
         GpuBuffer indexBuffer = indices.getBuffer(6);
 
@@ -211,6 +212,18 @@ public final class CustomSky {
         pass.setIndexBuffer(indexBuffer, indices.type());
         pass.drawIndexed(6, 1, 0, 0, 0);
         pass.popDebugGroup();
+    }
+
+    /** ワールドの明るさ(昼 1.0 〜 夜 0.24 ほど。天気も含む)。カメラの位置の、空の明るさの属性から取る */
+    private static float worldBrightness(Minecraft mc) {
+        if (mc.level == null) return 1f;
+        try {
+            Float f = mc.level.environmentAttributes().getValue(
+                    net.minecraft.world.attribute.EnvironmentAttributes.SKY_LIGHT_FACTOR, mc.gameRenderer.mainCamera().position());
+            return f == null ? 1f : Math.clamp(f, 0f, 1f);
+        } catch (RuntimeException ex) {
+            return 1f;
+        }
     }
 
     /**

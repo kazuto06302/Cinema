@@ -34,6 +34,9 @@ public final class WorldSettings {
         float skyYaw;
         float skyPitch;
         int skySize = 100;
+        boolean skyBright = true;
+        boolean biomeOn;
+        String biomeId = "minecraft:plains";
         boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
         float fogScale = 1f;
     }
@@ -58,6 +61,9 @@ public final class WorldSettings {
             ClientOverrides.moonOn = d.moonOn;
             ClientOverrides.moonPhase = Math.max(0, Math.min(7, d.moonPhase));
             ClientOverrides.skyOn = d.skyOn;
+            ClientOverrides.skyBright = d.skyBright;
+            ClientOverrides.biomeOn = d.biomeOn;
+            ClientOverrides.biomeId = d.biomeId == null || d.biomeId.isBlank() ? "minecraft:plains" : d.biomeId;
             ClientOverrides.skyFile = d.skyFile == null ? "" : d.skyFile;
             ClientOverrides.skyYaw = Math.max(-100f, Math.min(100f, d.skyYaw));
             ClientOverrides.skyPitch = Math.max(-90f, Math.min(90f, d.skyPitch));
@@ -89,6 +95,9 @@ public final class WorldSettings {
             d.skyYaw = ClientOverrides.skyYaw;
             d.skyPitch = ClientOverrides.skyPitch;
             d.skySize = ClientOverrides.skySize;
+            d.skyBright = ClientOverrides.skyBright;
+            d.biomeOn = ClientOverrides.biomeOn;
+            d.biomeId = ClientOverrides.biomeId;
             d.fogOn = RenderSync.ownFogOn;
             d.fogScale = RenderSync.ownFogScale;
             for (RenderToggles.Item i : RenderToggles.Item.values()) d.render.put(i.name(), i.on());

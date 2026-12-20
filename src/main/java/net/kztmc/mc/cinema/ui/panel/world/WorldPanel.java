@@ -102,6 +102,7 @@ public final class WorldPanel {
         y = section("time", Tr.get("cinema.ui.world.section.time"), this::sectionTime, y);
         y = section("moon", Tr.get("cinema.ui.world.section.moon"), this::sectionMoon, y);
         y = section("sky", Tr.get("cinema.ui.world.section.sky"), this::sectionSky, y);
+        y = section("biome", Tr.get("cinema.ui.world.section.biome"), this::sectionBiome, y);
         y = section("texture", Tr.get("cinema.ui.world.section.texture"), this::sectionTexture, y);
         y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
 
@@ -249,6 +250,13 @@ public final class WorldPanel {
         }));
         y += lay.btnH();
 
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.sky.bright"), ClientOverrides.skyBright, on -> {
+            if (building) return;
+            ClientOverrides.skyBright = on;
+            WorldSettings.save();
+        }));
+        y += sh;
+
         scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.sky.offx"), "%", -100, 100, 1, ClientOverrides.skyYaw, v -> {
             if (building) return;
             ClientOverrides.skyYaw = (float) v;
@@ -269,6 +277,38 @@ public final class WorldPanel {
             WorldSettings.markDirty();
         }).setDefault(100));
         return y + sh;
+    }
+
+    private int sectionBiome(int y) {
+        int sh = lay.sliderH();
+
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.biome.override"), ClientOverrides.biomeOn, on -> {
+            if (building) return;
+            ClientOverrides.biomeOn = on;
+            WorldSettings.save();
+            BiomeOverride.apply();
+            host.refresh();
+        }));
+        y += sh;
+        if (!ClientOverrides.biomeOn) return y;   // 上書きがオフなら、下の設定は出さない
+
+        List<String> ids = BiomeOverride.ids();
+        if (ids.isEmpty()) {
+            scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.biome.noworld"), w), x, y, Theme.TEXT_DIM));
+            return y + lay.th() + Theme.u(4);
+        }
+        List<String> names = new ArrayList<>();
+        for (String id : ids) names.add(BiomeOverride.displayName(id));
+        scroll.add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.world.biome.pick"), names, ids.indexOf(ClientOverrides.biomeId), i -> {
+            if (building) return;
+            ClientOverrides.biomeId = ids.get(i);
+            WorldSettings.save();
+            BiomeOverride.apply();
+        }, host::onDropdownOpen));
+        y += sh;
+
+        scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.biome.note"), w), x, y, Theme.TEXT_DIM));
+        return y + lay.th() + Theme.u(4);
     }
 
     private int sectionTexture(int y) {
