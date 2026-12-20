@@ -16,6 +16,7 @@
     "entity.EntityRendererMixin",
     "entity.ItemInHandEditMixin",
     "entity.LevelRendererSelectionMixin",
+    "entity.LevelExtractorCarryMixin",
     "entity.ModelPartEditMixin",
     "entity.ProjectileNearRenderMixin",
     "entity.MultiPlayerGameModeMixin",
