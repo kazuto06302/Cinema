@@ -145,6 +145,7 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
+        if (!ClientOverrides.weatherOn) return y;   // 上書きがオフなら、下の設定は出さない
 
         String[] names = {Tr.get("cinema.ui.world.weather.clear"), Tr.get("cinema.ui.world.weather.rain"), Tr.get("cinema.ui.world.weather.thunder")};
         int bw = (w - gap * 2) / 3;
@@ -177,6 +178,7 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
+        if (!ClientOverrides.timeOn) return y;   // 上書きがオフなら、下の設定は出さない
 
         scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.time.label"), "tick", 0, 24000, 10, ClientOverrides.timeTicks, v -> {
             if (building) return;
@@ -210,6 +212,7 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
+        if (!ClientOverrides.moonOn) return y;   // 上書きがオフなら、下の設定は出さない
 
         scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.moon.label"), "", 0, 7, ClientOverrides.moonPhase, v -> {
             if (building) return;

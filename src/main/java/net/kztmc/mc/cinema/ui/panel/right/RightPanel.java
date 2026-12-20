@@ -65,6 +65,7 @@ public final class RightPanel{
     private final List<Label> scrollLabels = new ArrayList<>();   // スクロールする
     private final List<int[]> sectionSpans = new ArrayList<>();   // 各セクションの上と下(スクロール前の座標)
     private final List<int[]> noteBars = new ArrayList<>();       // 小見出し(note)の下の項目の左に引く線 {x, 上, 下}(スクロール前の座標)
+    private int barNoteY;   // 小見出しの y(これより下に置いた部品だけ、行として数える)
     private int barTop = -1, barX;   // いま組み立て中の小見出しの、線の上と x(なければ -1)
     private final java.util.Set<Integer> barRows = new java.util.HashSet<>();   // 小見出しの下に置いた部品の行(y)。1行だけなら、線を引かない
     private boolean indented;        // 小見出しの下の項目を、右へ寄せている最中か(x・w をずらしている)
@@ -258,7 +259,7 @@ public final class RightPanel{
     }
 
     private <T extends AbstractWidget> T add(T widget) {
-        if (barTop >= 0 && widget.getY() >= barTop) barRows.add(widget.getY());   // 小見出しの下の、行を数える(同じ行の部品は、1行)
+        if (barTop >= 0 && widget.getY() > barNoteY) barRows.add(widget.getY());   // 小見出しの下の、行を数える(同じ行の部品は、1行)
         return pane.add(widget);
     }
 
@@ -281,6 +282,7 @@ public final class RightPanel{
         if (indented) lx -= indentW;   // 呼び出し側が渡した x は、前の小見出しで寄せたあとの値。寄せる前に戻す
         closeBar(ly - lay.gap());   // 前の小見出しの線は、ここまで(x・w も戻る)
         info(text, lx, ly);
+        barNoteY = ly;
         barTop = ly + (int) Math.ceil(Theme.textH() * NOTE_SCALE) + Theme.u(1);
         // 下の項目は、小見出しの2文字目くらいから書く(全角1文字ぶん右へ)。x・w を使う組み立てが、そのまま従う
         indentW = Math.round(Theme.textWidth(host.font(), "あ") * NOTE_SCALE);
@@ -892,12 +894,18 @@ public final class RightPanel{
             note(Tr.get("cinema.ui.right.entityoption"), x, y);
             y += lay.th();
         }
+        boolean capeOn = d.option(net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE, 1) == 1;
         for (EntityOption spec : specs) {
+            // 「ケープを表示」がオフなら、ケープの詳細(開き・左右)は出さない
+            if (!capeOn && ("cape_open".equals(spec.key()) || "cape_side".equals(spec.key()))) continue;
             String optionLabel = Tr.maybe(spec.label());
             List<String> optionNames = spec.names().stream().map(Tr::maybe).toList();
             if (spec.kind() == EntityOption.Kind.CHECKBOX) {
                 add(new ModernCheckbox(x, y, w, sh, optionLabel, d.option(spec.key(), spec.def()) == 1,
-                        on -> edit(id, cur -> cur.withOption(spec.key(), on ? 1 : 0)))
+                        on -> {
+                            edit(id, cur -> cur.withOption(spec.key(), on ? 1 : 0));
+                            if (net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE.equals(spec.key())) host.refresh();   // ケープの詳細を、出す・隠す
+                        })
                 );//.setDefault(spec.def() == 1));
             } else if (spec.kind() == EntityOption.Kind.DROPDOWN) {
                 add(new ModernDropdown(x, y, w, sh, optionLabel, optionNames, d.option(spec.key(), spec.def()),
@@ -1028,7 +1036,7 @@ public final class RightPanel{
         y += lh;
 
         // メインハンドだけの装備欄(落下ブロック・額縁など)
-        if (profile.isMainHandOnly()) return sectionHeldItem(d, y, profile.heldItemLabelOrDefault());
+        if (profile.isMainHandOnly()) return sectionHeldItem(d, y, profile.heldItemLabelOrDefault()) - lay.gap();   // 下の余白は、セクションの間隔だけにする
 
         // 6スロットを、1行に並べる(メイン・オフ・頭・胴・脚・足)
         boolean animalGear = profile.hasAnimalGear();
@@ -1082,7 +1090,7 @@ public final class RightPanel{
                     on -> edit(id, cur -> cur.withOption(EntityMotion.LOADED, on ? 1 : 0))));//.setDefault(false));
             y += sh;
         }
-        return y + lay.th() + Theme.u(6);
+        return anyMotion ? y : y - lay.gap();   // 下の余白は、セクションの間隔だけにする
     }
 
     // 持ち物がそのまま内容物のエンティティ(落下ブロック・額縁): メインハンドのスロットだけ(中央に置く)
@@ -1118,7 +1126,7 @@ public final class RightPanel{
         add(slot);
         y += ch + lay.gap();
 
-        return y + lay.th() + Theme.u(6);
+        return y;
     }
     // ---- ブロック(スロットと、アニメーション) ----
     private int sectionBlock(NpcData d, int y) {
