@@ -29,6 +29,11 @@ public final class WorldSettings {
         Map<String, Boolean> render = new HashMap<>();
         boolean moonOn;
         int moonPhase;
+        boolean skyOn;
+        String skyFile = "";
+        float skyYaw;
+        float skyPitch = 20f;
+        int skySize = 60;
         boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
         float fogScale = 1f;
     }
@@ -52,6 +57,11 @@ public final class WorldSettings {
             ClientOverrides.weather = Math.max(0, Math.min(2, d.weather));
             ClientOverrides.moonOn = d.moonOn;
             ClientOverrides.moonPhase = Math.max(0, Math.min(7, d.moonPhase));
+            ClientOverrides.skyOn = d.skyOn;
+            ClientOverrides.skyFile = d.skyFile == null ? "" : d.skyFile;
+            ClientOverrides.skyYaw = Math.max(-180f, Math.min(180f, d.skyYaw));
+            ClientOverrides.skyPitch = Math.max(-90f, Math.min(90f, d.skyPitch));
+            ClientOverrides.skySize = Math.max(CustomSky.MIN_SIZE, Math.min(CustomSky.MAX_SIZE, d.skySize));
             RenderSync.ownFogOn = d.fogOn;
             RenderSync.ownFogScale = Math.max(RenderSync.FOG_MIN, Math.min(RenderSync.FOG_MAX, d.fogScale));
             if (d.render != null) for (RenderToggles.Item i : RenderToggles.Item.values()) {
@@ -74,6 +84,11 @@ public final class WorldSettings {
             d.weather = ClientOverrides.weather;
             d.moonOn = ClientOverrides.moonOn;
             d.moonPhase = ClientOverrides.moonPhase;
+            d.skyOn = ClientOverrides.skyOn;
+            d.skyFile = ClientOverrides.skyFile;
+            d.skyYaw = ClientOverrides.skyYaw;
+            d.skyPitch = ClientOverrides.skyPitch;
+            d.skySize = ClientOverrides.skySize;
             d.fogOn = RenderSync.ownFogOn;
             d.fogScale = RenderSync.ownFogScale;
             for (RenderToggles.Item i : RenderToggles.Item.values()) d.render.put(i.name(), i.on());

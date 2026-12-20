@@ -101,6 +101,7 @@ public final class WorldPanel {
         y = section("weather", Tr.get("cinema.ui.world.section.weather"), this::sectionWeather, y);
         y = section("time", Tr.get("cinema.ui.world.section.time"), this::sectionTime, y);
         y = section("moon", Tr.get("cinema.ui.world.section.moon"), this::sectionMoon, y);
+        y = section("sky", Tr.get("cinema.ui.world.section.sky"), this::sectionSky, y);
         y = section("texture", Tr.get("cinema.ui.world.section.texture"), this::sectionTexture, y);
         y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
 
@@ -219,6 +220,59 @@ public final class WorldPanel {
             ClientOverrides.moonPhase = (int) v;   // チェックに関係なく、設定値を変える
             WorldSettings.markDirty();
         }).setValueFormatter(v -> Tr.get(MOON_NAMES[Math.clamp(Math.round(v), 0, 7)])).setDefault(0));
+        return y + sh;
+    }
+
+    // ---- 空(自分の画像に差し替える) ----
+    private int sectionSky(int y) {
+        int sh = lay.sliderH();
+
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.sky.override"), ClientOverrides.skyOn, on -> {
+            if (building) return;
+            ClientOverrides.skyOn = on;
+            WorldSettings.save();
+            host.refresh();
+        }));
+        y += sh;
+        if (!ClientOverrides.skyOn) return y;   // 差し替えがオフなら、下の設定は出さない
+
+        if (CustomSky.shadersActive()) {   // Iris のシェーダーパックを使っている間は、差し替えは働かない
+            scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.sky.shader"), w), x, y, Theme.TEXT_DIM));
+            y += lay.th() + Theme.u(4);
+        }
+
+        String file = ClientOverrides.skyFile;
+        String label = file == null || file.isBlank() ? Tr.get("cinema.ui.world.sky.pick")
+                : Tr.get("cinema.ui.world.sky.picked", net.kztmc.mc.cinema.npc.ImageNpc.shortName(file));
+        scroll.add(new ModernButton(x, y, w, lay.btnH(), Theme.fit(host.font(), label, w - Theme.u(8)),
+                ModernButton.Style.DEFAULT, () -> {
+            String picked = net.kztmc.mc.cinema.npc.ImageNpc.choose();   // OSの画面で選ぶ。キャンセルなら null
+            if (picked == null) return;
+            ClientOverrides.skyFile = picked;
+            WorldSettings.save();
+            host.refresh();
+        }));
+        y += lay.btnH();
+
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.sky.yaw"), "°", -180, 180, 1, ClientOverrides.skyYaw, v -> {
+            if (building) return;
+            ClientOverrides.skyYaw = (float) v;
+            WorldSettings.markDirty();
+        }).setDefault(0));
+        y += sh;
+
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.sky.pitch"), "°", -90, 90, 1, ClientOverrides.skyPitch, v -> {
+            if (building) return;
+            ClientOverrides.skyPitch = (float) v;
+            WorldSettings.markDirty();
+        }).setDefault(20));
+        y += sh;
+
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.sky.size"), "°", CustomSky.MIN_SIZE, CustomSky.MAX_SIZE, 1, ClientOverrides.skySize, v -> {
+            if (building) return;
+            ClientOverrides.skySize = (int) v;
+            WorldSettings.markDirty();
+        }).setDefault(60));
         return y + sh;
     }
 

@@ -11,6 +11,13 @@ public final class ClientOverrides {
     public static boolean moonOn;
     public static int moonPhase;       // 0 満月 / 1〜3 欠けていく / 4 新月 / 5〜7 満ちていく
 
+    // 空を、自分の画像に差し替える(CustomSky)
+    public static boolean skyOn;
+    public static String skyFile = "";   // config/cinema/images/ の中のファイル名
+    public static float skyYaw;           // 向き -180〜180(0 = 南、90 = 西)
+    public static float skyPitch = 20f;   // 高さ -90〜90(プラスが上)
+    public static int skySize = 60;       // 大きさ(画像の幅の角度) CustomSky.MIN_SIZE〜MAX_SIZE
+
     /** 上書き前の、実際の時刻(Mixin が毎回更新する。表示用) */
     public static long realTime;
 
