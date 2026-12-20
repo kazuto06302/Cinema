@@ -271,6 +271,7 @@
   "cinema.ui.world.biome.override": "Change the biome look",
   "cinema.ui.world.biome.pick": "Biome",
   "cinema.ui.world.biome.kind": "Type",
+  "cinema.ui.world.biome.particles": "Show biome particles",
   "cinema.ui.world.biome.kind.overworld": "Overworld",
   "cinema.ui.world.biome.kind.nether": "Nether",
   "cinema.ui.world.biome.kind.end": "The End",
@@ -296,7 +297,7 @@
   "cinema.ui.world.render.clouds.fast": "Performance",
   "cinema.ui.world.render.clouds.fancy": "Quality",
   "cinema.ui.world.render.fog": "Draw fog",
-  "cinema.ui.world.render.fog.scale": "Fog scale",
+  "cinema.ui.world.render.fog.scale": "Fog scale (water, lava, Nether, End too)",
   "cinema.ui.world.time.actual": "Actual: %s:%s  (%s ticks)",
 
   "cinema.ui.parts.rotation": "Whole-body rotation",

@@ -271,6 +271,7 @@
   "cinema.ui.world.biome.override": "バイオームの見た目を変える",
   "cinema.ui.world.biome.pick": "バイオーム",
   "cinema.ui.world.biome.kind": "種類",
+  "cinema.ui.world.biome.particles": "バイオームのパーティクルを出す",
   "cinema.ui.world.biome.kind.overworld": "オーバーワールド",
   "cinema.ui.world.biome.kind.nether": "ネザー",
   "cinema.ui.world.biome.kind.end": "エンド",
@@ -296,7 +297,7 @@
   "cinema.ui.world.render.clouds.fast": "処理優先",
   "cinema.ui.world.render.clouds.fancy": "描画優先",
   "cinema.ui.world.render.fog": "フォグを描画",
-  "cinema.ui.world.render.fog.scale": "フォグの倍率",
+  "cinema.ui.world.render.fog.scale": "フォグの倍率(水・溶岩・ネザー・エンド共通)",
   "cinema.ui.world.time.actual": "実際: %s:%s  (%s tick)",
 
   "cinema.ui.parts.rotation": "全体の回転",

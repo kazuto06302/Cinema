@@ -18,6 +18,7 @@ public final class ClientOverrides {
     public static float skyPitch;          // 上下の位置 -90〜90(画面の高さに対する%。プラスが上)
     public static boolean skyBright = true;   // true なら、画像の明るさを、ワールドの明るさ(昼夜・天気)に合わせる
     public static boolean biomeOn;
+    public static boolean biomeParticles = true;   // false なら、バイオームの環境パーティクル(灰・胞子など)を出さない
     public static String biomeId = "minecraft:plains";   // 見た目(色・空・霧・環境音・パーティクル)を借りるバイオーム
     public static int skySize = 100;      // 大きさ(画面の幅に対する%) CustomSky.MIN_SIZE〜MAX_SIZE
 

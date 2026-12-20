@@ -290,6 +290,13 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
+
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.biome.particles"), ClientOverrides.biomeParticles, on -> {
+            if (building) return;
+            ClientOverrides.biomeParticles = on;
+            WorldSettings.save();
+        }));
+        y += sh;
         if (!ClientOverrides.biomeOn) return y;   // 上書きがオフなら、下の設定は出さない
 
         List<BiomeOverride.Kind> kinds = new ArrayList<>();

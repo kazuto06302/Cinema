@@ -103,6 +103,8 @@ public final class BiomeOverride {
      * エンド: 空は黒、霧は暗い紫。ネザー: 霧は、近くから濃い。それ以外・対象でない属性は null。
      */
     public static Object dimensionValue(EnvironmentAttribute<?> attribute) {
+        // バイオームの環境パーティクル(灰・胞子・雪など)を出さない設定。上書きがオフでも効く
+        if (!ClientOverrides.biomeParticles && attribute == EnvironmentAttributes.AMBIENT_PARTICLES) return List.of();
         if (current() == null) return null;
         if (cachedKind == Kind.END) {
             if (attribute == EnvironmentAttributes.SKY_COLOR) return END_SKY;
