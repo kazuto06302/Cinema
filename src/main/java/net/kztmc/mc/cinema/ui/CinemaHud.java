@@ -24,6 +24,9 @@ import net.minecraft.world.item.component.ItemLore;
 public final class CinemaHud {
     private CinemaHud() {}
 
+    /** ワンド・道具の使い方の文字の大きさ(1 が標準) */
+    private static final float USAGE_SCALE = 0.80f;
+
     public static void init() {
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original ->
                 (HudElement) Proxy.newProxyInstance(HudElement.class.getClassLoader(), new Class<?>[] {HudElement.class},
@@ -63,10 +66,16 @@ public final class CinemaHud {
         if (!CinemaWand.isWand(stack) && !CinemaTools.isTool(stack)) return;
         ItemLore lore = stack.get(DataComponents.LORE);
         if (lore == null) return;
+        var pose = graphics.pose();
         int y = graphics.guiHeight() / 2 + 24;   // クロスヘアの攻撃ゲージ(中央の下、約17px)より、下
         for (Component line : lore.lines()) {
-            graphics.text(mc.font, line, (graphics.guiWidth() - mc.font.width(line)) / 2, y, 0xFFFFFFFF, true);
-            y += mc.font.lineHeight + 2;
+            int lineW = Math.round(mc.font.width(line) * USAGE_SCALE);
+            pose.pushMatrix();
+            pose.translate((graphics.guiWidth() - lineW) / 2f, (float) y);
+            pose.scale(USAGE_SCALE, USAGE_SCALE);
+            graphics.text(mc.font, line, 0, 0, 0xFFFFFFFF, true);
+            pose.popMatrix();
+            y += Math.round((mc.font.lineHeight + 2) * USAGE_SCALE);
         }
     }
 
