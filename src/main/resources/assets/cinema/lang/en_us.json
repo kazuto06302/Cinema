@@ -432,6 +432,8 @@
   "cinema.ui.gui.pos.tip": "Move to a recommended spot (top-left = title / Inventory = the Inventory label / center = top center)",
   "cinema.ui.npc.particle": "Particle",
   "cinema.ui.player.texts": "Name tag & cape",
+  "cinema.ui.player.nametag": "Name tag",
+  "cinema.ui.player.cape.section": "Cape",
   "cinema.ui.player.name_hint": "Display name (empty = username)",
   "cinema.ui.player.below_hint": "BelowName (text under the name)",
   "cinema.ui.player.cape": "Cape: %s",

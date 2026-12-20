@@ -354,7 +354,6 @@ public final class RightPanel{
             return y;
         }
         y = run("transform", yy -> sectionTransform(d, yy), y);
-        y = run("playerTexts", yy -> sectionPlayerTexts(d, yy), y);
         y = run("modifier", yy -> sectionModifier(d, yy), y);
         y = run("animation", yy -> sectionAnimation(d, yy), y);
         y = run("equipment", yy -> sectionEquipment(d, yy), y);
@@ -888,16 +887,41 @@ public final class RightPanel{
         }
 
         // エンティティ固有の設定(色・種類など。プロフィールが宣言したものだけ)
-        int sh = lay.sliderH();
-        if (!specs.isEmpty()) {
+        boolean isPlayer = NpcData.PLAYER.equals(d.kind());
+        if (isPlayer) {
+            // プレイヤー: 「ネームタグ」と「ケープ」の、2つの note に分ける(「個別設定」は出さない)
+            y += Theme.u(2);
+            note(Tr.get("cinema.ui.player.nametag"), x, y);
+            y += lay.th();
+            y = playerNameFields(d, y);
+            for (EntityOption spec : specs) if (isNameTagOption(spec)) y = addOption(d, spec, y);
+
+            y += Theme.u(2);
+            note(Tr.get("cinema.ui.player.cape.section"), x, y);
+            y += lay.th();
+            y = playerCapeButton(d, y);
+            for (EntityOption spec : specs) if (!isNameTagOption(spec)) y = addOption(d, spec, y);
+        } else if (!specs.isEmpty()) {
             y += Theme.u(2);
             note(Tr.get("cinema.ui.right.entityoption"), x, y);
             y += lay.th();
+            for (EntityOption spec : specs) y = addOption(d, spec, y);
         }
+        y = sectionPose(d, y);
+        return y + lay.gap();
+    }
+
+    private static boolean isNameTagOption(EntityOption spec) {
+        return net.kztmc.mc.cinema.entity.profile.PlayerProfile.NAME_TAG.equals(spec.key());
+    }
+
+    /** エンティティ固有の設定の、1行(チェック・選択・スライダー)。置いた行の下の y を返す */
+    private int addOption(NpcData d, EntityOption spec, int y) {
+        int sh = lay.sliderH();
         boolean capeOn = d.option(net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE, 1) == 1;
-        for (EntityOption spec : specs) {
+        {
             // 「ケープを表示」がオフなら、ケープの詳細(開き・左右)は出さない
-            if (!capeOn && ("cape_open".equals(spec.key()) || "cape_side".equals(spec.key()))) continue;
+            if (!capeOn && ("cape_open".equals(spec.key()) || "cape_side".equals(spec.key()))) return y;
             String optionLabel = Tr.maybe(spec.label());
             List<String> optionNames = spec.names().stream().map(Tr::maybe).toList();
             if (spec.kind() == EntityOption.Kind.CHECKBOX) {
@@ -926,8 +950,7 @@ public final class RightPanel{
             }
             y += sh;
         }
-        y = sectionPose(d, y);
-        return y + lay.gap();
+        return y;
     }
 
     // ---- 姿勢・モデル ----
@@ -1202,14 +1225,8 @@ public final class RightPanel{
         add(button);
     }
 
-    // ---- プレイヤーのネームタグ・ケープの文字(プレイヤーだけ) ----
-    private int sectionPlayerTexts(NpcData d, int y) {
-        if (!NpcData.PLAYER.equals(d.kind())) return y;
-        int lh = lay.th() + Theme.u(3);
-
-        label(Tr.get("cinema.ui.player.texts"), x, y, Theme.SECTION);
-        y += lh;
-
+    // ---- プレイヤーのネームタグ・ケープの文字と画像(プレイヤーだけ。sectionModifier の、ネームタグ・ケープの note の中に置く) ----
+    private int playerNameFields(NpcData d, int y) {
         // 表示名(空欄: ユーザー名)
         ModernTextField nameField = new ModernTextField(x, y, w, lay.btnH());
         nameField.setHint(Tr.get("cinema.ui.player.name_hint"));
@@ -1234,6 +1251,10 @@ public final class RightPanel{
         add(belowField);
         y += lay.btnH() + lay.gap();
 
+        return y;
+    }
+
+    private int playerCapeButton(NpcData d, int y) {
         // ケープ: 画像と名前から選ぶ画面を開く
         String capeName = NpcTexts.get(id, NpcTexts.CAPE_FILE);
         add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.player.cape", CapeLibrary.labelOf(capeName)),

@@ -432,6 +432,8 @@
   "cinema.ui.gui.pos.tip": "おすすめの位置へ動かす(左上=タイトル / 持ち物=Inventoryの文字 / 中央=上の中央)",
   "cinema.ui.npc.particle": "パーティクル",
   "cinema.ui.player.texts": "ネームタグ・ケープ",
+  "cinema.ui.player.nametag": "ネームタグ",
+  "cinema.ui.player.cape.section": "ケープ",
   "cinema.ui.player.name_hint": "表示名(空欄 = ユーザー名)",
   "cinema.ui.player.below_hint": "BelowName(名前の下の文字)",
   "cinema.ui.player.cape": "ケープ: %s",
