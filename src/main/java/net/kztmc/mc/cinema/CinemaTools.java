@@ -146,6 +146,7 @@ public final class CinemaTools {
         // 1回目のクリック: 選んで、追従を始める
         NpcManager.select(id);
         tracking = id;
+        trackByKey = byKey;   // キーで始めたときは、道具を手に持っていなくても続ける
         lastNanos = System.nanoTime();
         say("cinema.tool.orient.start");
         UiSounds.click();
@@ -153,6 +154,42 @@ public final class CinemaTools {
 
     // 追従中のNPC。自分の位置の方へ、なめらかに向き続ける
     private static UUID tracking;
+    private static boolean trackByKey;
+    private static boolean carryByKey;
+    private static boolean byKey;   // いま、キーから道具を使っている最中か(始めた動作が、手の道具に頼るかを決める)
+
+    /**
+     * 道具を、手に持たずに、キーで使う(向き: V / 削除: B / コピー: N / 移動: M)。
+     * 手に持ってクリックしたのと同じ動作を、視線の先のNPC・ブロックに対して行う。
+     * 向きの追従・移動の持ち上げは、キーをもう一度押すと終わる。
+     */
+    public static void useByKey(Item item) {
+        if (!CinemaWand.available()) return;
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        if (player == null || mc.level == null || mc.gui.screen() != null) return;
+        byKey = true;
+        try {
+            if (item == COPY) {
+                BlockHitResult hit = mc.hitResult instanceof BlockHitResult b && b.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK ? b : null;
+                copyTool(player, hit);
+            } else if (item == MOVE) {
+                moveTool(player);
+            } else if (item == ORIENT) {
+                if (tracking != null) {
+                    stopTracking(true);
+                    return;
+                }
+                UUID target = CinemaWand.pick(player, true);
+                if (target != null) orient(player, target);
+            } else if (item == DELETE) {
+                UUID target = CinemaWand.pick(player, true);
+                if (target != null) delete(player, target);
+            }
+        } finally {
+            byKey = false;
+        }
+    }
 
     private static void stopTracking(boolean announce) {
         if (tracking == null) return;
@@ -172,7 +209,7 @@ public final class CinemaTools {
         Player player = mc.player;
         NpcData cur = NpcManager.get(tracking).orElse(null);
         // NPCが消えた・手から道具が外れた・ワールドを出た: 終わる
-        if (player == null || cur == null || player.getMainHandItem().getItem() != ORIENT) {
+        if (player == null || cur == null || (player.getMainHandItem().getItem() != ORIENT && !trackByKey)) {
             stopTracking(false);
             return;
         }
@@ -234,6 +271,7 @@ public final class CinemaTools {
         }
         NpcManager.select(target);
         carrying = target;
+        carryByKey = byKey;   // キーで始めたときは、道具を手に持っていなくても続ける
         // 画面に映っているとおりの視線(カメラ)で、つかんだ点(視線がNPCの当たり判定に当たった点)を決める
         net.minecraft.client.Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
         Vec3 eye = camera.position();
@@ -286,7 +324,7 @@ public final class CinemaTools {
         Player player = Minecraft.getInstance().player;
         NpcData cur = NpcManager.get(carrying).orElse(null);
         // NPCが消えた・ロックされた・手から道具が外れた・ワールドを出た: 終わる
-        if (player == null || cur == null || player.getMainHandItem().getItem() != MOVE
+        if (player == null || cur == null || (player.getMainHandItem().getItem() != MOVE && !carryByKey)
                 || NpcManager.isLocked(cur) || NpcManager.isPositionLocked(carrying)) {
             stopCarrying(false);
             return;

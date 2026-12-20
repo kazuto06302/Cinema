@@ -625,7 +625,7 @@ public final class RightPanel{
     // ---- JSONモデル(ID・ファイル・大きさ) ----
     private int sectionModel(NpcData d, int y) {
         int sh = lay.sliderH();
-        label(Tr.get("cinema.ui.right.model"), x, y, Theme.SECTION);
+        label(Tr.get("cinema.ui.right.jsonmodel"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
 
         ModernTextField ref = new ModernTextField(x, y, w, lay.btnH());
@@ -893,14 +893,19 @@ public final class RightPanel{
             y += Theme.u(2);
             note(Tr.get("cinema.ui.player.nametag"), x, y);
             y += lay.th();
-            y = playerNameFields(d, y);
+            // 「ネームタグを表示」→(オンのときだけ)名前の入力欄2つ
             for (EntityOption spec : specs) if (isNameTagOption(spec)) y = addOption(d, spec, y);
+            if (d.option(net.kztmc.mc.cinema.entity.profile.PlayerProfile.NAME_TAG, 0) == 1) y = playerNameFields(d, y);
 
             y += Theme.u(2);
             note(Tr.get("cinema.ui.player.cape.section"), x, y);
             y += lay.th();
-            y = playerCapeButton(d, y);
-            for (EntityOption spec : specs) if (!isNameTagOption(spec)) y = addOption(d, spec, y);
+            // 「ケープを表示」→(オンのときだけ)ケープの種類→ケープの位置(開き・左右)
+            for (EntityOption spec : specs) if (isCapeVisibleOption(spec)) y = addOption(d, spec, y);
+            if (d.option(net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE, 1) == 1) {
+                y = playerCapeButton(d, y);
+                for (EntityOption spec : specs) if (!isNameTagOption(spec) && !isCapeVisibleOption(spec)) y = addOption(d, spec, y);
+            }
         } else if (!specs.isEmpty()) {
             y += Theme.u(2);
             note(Tr.get("cinema.ui.right.entityoption"), x, y);
@@ -909,6 +914,10 @@ public final class RightPanel{
         }
         y = sectionPose(d, y);
         return y + lay.gap();
+    }
+
+    private static boolean isCapeVisibleOption(EntityOption spec) {
+        return net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE.equals(spec.key());
     }
 
     private static boolean isNameTagOption(EntityOption spec) {
@@ -928,7 +937,8 @@ public final class RightPanel{
                 add(new ModernCheckbox(x, y, w, sh, optionLabel, d.option(spec.key(), spec.def()) == 1,
                         on -> {
                             edit(id, cur -> cur.withOption(spec.key(), on ? 1 : 0));
-                            if (net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE.equals(spec.key())) host.refresh();   // ケープの詳細を、出す・隠す
+                            if (net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE.equals(spec.key())
+                                    || net.kztmc.mc.cinema.entity.profile.PlayerProfile.NAME_TAG.equals(spec.key())) host.refresh();   // 続きの項目を、出す・隠す
                         })
                 );//.setDefault(spec.def() == 1));
             } else if (spec.kind() == EntityOption.Kind.DROPDOWN) {
@@ -979,7 +989,7 @@ public final class RightPanel{
         // モデル(腕の太さ): プレイヤーのみ
         if (NpcData.PLAYER.equals(d.kind())) {
             y += Theme.u(2);
-            note(Tr.get("cinema.ui.right.model"), x, y);
+            note(Tr.get("cinema.ui.right.skinmodel"), x, y);
             y += lay.th();
             String[] modelLabels = {
                     Tr.get("cinema.ui.right.model.auto"),

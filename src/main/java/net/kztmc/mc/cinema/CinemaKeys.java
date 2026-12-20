@@ -3,7 +3,9 @@ package net.kztmc.mc.cinema;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
+import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.KeyMapping;
@@ -22,6 +24,11 @@ public final class CinemaKeys {
     private static final KeyMapping CAMERA_PREV = register("camera_prev", InputConstants.KEY_LEFT);
     private static final KeyMapping CAMERA_NEXT = register("camera_next", InputConstants.KEY_RIGHT);
     private static final KeyMapping CAMERA_TOGGLE = register("camera_toggle", InputConstants.KEY_Z);
+    // 道具を、手に持たずに使う(視線の先に対して、クリックしたのと同じ動作)
+    private static final KeyMapping TOOL_ORIENT = register("tool_orient", InputConstants.KEY_V);
+    private static final KeyMapping TOOL_DELETE = register("tool_delete", InputConstants.KEY_B);
+    private static final KeyMapping TOOL_COPY = register("tool_copy", InputConstants.KEY_N);
+    private static final KeyMapping TOOL_MOVE = register("tool_move", InputConstants.KEY_M);
 
     private static KeyMapping register(String name, int key) {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.cinema." + name, key, CATEGORY));
@@ -68,9 +75,21 @@ public final class CinemaKeys {
     private static void tick(Minecraft mc) {
         if (mc.level == null || mc.player == null || mc.gui.screen() != null) return;
         while (OPEN_GUI.consumeClick()) {
+            // 視線の先(リーチ内)に NPC があれば、その NPC を選んで開く(ワンドと同じ)。なければ、そのまま開く
+            if (CinemaWand.available()) {
+                java.util.UUID target = CinemaWand.pick(mc.player, true);
+                if (target != null) {
+                    NpcManager.select(target);
+                    CinemaState.worldOpen = false;
+                }
+            }
             mc.gui.setScreen(new CinemaScreen());
             return;
         }
+        while (TOOL_ORIENT.consumeClick()) CinemaTools.useByKey(CinemaTools.ORIENT);
+        while (TOOL_DELETE.consumeClick()) CinemaTools.useByKey(CinemaTools.DELETE);
+        while (TOOL_COPY.consumeClick()) CinemaTools.useByKey(CinemaTools.COPY);
+        while (TOOL_MOVE.consumeClick()) CinemaTools.useByKey(CinemaTools.MOVE);
         while (CAMERA_PREV.consumeClick()) step(-1);
         while (CAMERA_NEXT.consumeClick()) step(1);
         while (CAMERA_TOGGLE.consumeClick()) toggle();
