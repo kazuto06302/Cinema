@@ -14,10 +14,9 @@ public final class ClientOverrides {
     // 空を、自分の画像に差し替える(CustomSky)
     public static boolean skyOn;
     public static String skyFile = "";   // config/cinema/images/ の中のファイル名
-    public static float skyYaw;           // 向き -180〜180(0 = 南、90 = 西)
-    public static float skyPitch = 20f;   // 高さ -90〜90(プラスが上)
-    public static boolean skyFollow;      // true なら、カメラの向きに追従(画面に貼り付く)
-    public static int skySize = 60;       // 大きさ(画像の幅の角度) CustomSky.MIN_SIZE〜MAX_SIZE
+    public static float skyYaw;           // 左右の位置 -100〜100(画面の幅に対する%)
+    public static float skyPitch;          // 上下の位置 -90〜90(画面の高さに対する%。プラスが上)
+    public static int skySize = 100;      // 大きさ(画面の幅に対する%) CustomSky.MIN_SIZE〜MAX_SIZE
 
     /** 上書き前の、実際の時刻(Mixin が毎回更新する。表示用) */
     public static long realTime;

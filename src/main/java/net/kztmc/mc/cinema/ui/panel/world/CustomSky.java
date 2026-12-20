@@ -185,37 +185,19 @@ public final class CustomSky {
         buildVertices(1f, 1f);   // 板は、±1 の大きさで1度だけ作り、大きさは行列(scale)で変える
         if (vertices == null) return;
 
-        float halfW;
-        float halfH;
-        float offX = 0f;
-        float offY = 0f;
-        if (ClientOverrides.skyFollow) {
-            // 追従(画面に平面で貼る): 大きさは、画面の幅に対する割合(%)。向き・高さは、画面の中心からのずれ(%)
-            Minecraft mc = Minecraft.getInstance();
-            float fov = Math.clamp(mc.gameRenderer.mainCamera().getFov(), 1f, 170f);   // 縦の視野角
-            float screenHalfH = (float) (DISTANCE * Math.tan(Math.toRadians(fov) / 2.0));
-            float aspect = (float) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
-            float screenHalfW = screenHalfH * aspect;
-            halfW = screenHalfW * Math.clamp(ClientOverrides.skySize, MIN_SIZE, MAX_SIZE) / 100f;
-            halfH = halfW * imageH / imageW;
-            offX = ClientOverrides.skyYaw / 100f * screenHalfW;
-            offY = ClientOverrides.skyPitch / 100f * screenHalfH;
-        } else {
-            halfW = (float) (DISTANCE * Math.tan(Math.toRadians(Math.clamp(ClientOverrides.skySize, MIN_SIZE, MAX_SIZE)) / 2.0));
-            halfH = halfW * imageH / imageW;
-        }
+        // 画面に平面で貼る: 大きさは、画面の幅に対する割合(%)。左右・上下は、画面の中心からのずれ(%)
+        Minecraft mc = Minecraft.getInstance();
+        float fov = Math.clamp(mc.gameRenderer.mainCamera().getFov(), 1f, 170f);   // 縦の視野角
+        float screenHalfH = (float) (DISTANCE * Math.tan(Math.toRadians(fov) / 2.0));
+        float aspect = (float) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
+        float screenHalfW = screenHalfH * aspect;
+        float halfW = screenHalfW * Math.clamp(ClientOverrides.skySize, MIN_SIZE, MAX_SIZE) / 100f;
+        float halfH = halfW * imageH / imageW;
+        float offX = ClientOverrides.skyYaw / 100f * screenHalfW;
+        float offY = ClientOverrides.skyPitch / 100f * screenHalfH;
 
-        // 板は、南(+Z)の向きに作ってあるので、向き(左右)と高さ(上下)のぶんだけ回す。向きは、マイクラの向き(0 = 南、90 = 西)
-        Matrix4f model;
-        if (ClientOverrides.skyFollow) {
-            // カメラの回転を使わず(単位行列から)、カメラの前(-Z)に、画面と平行に貼る。ずれは、画面上の上下左右
-            model = new Matrix4f().translate(offX, offY, 0f).rotateY((float) Math.PI);
-        } else {
-            model = RenderSystem.getModelViewMatrixCopy()
-                    .rotateY((float) Math.toRadians(-ClientOverrides.skyYaw))
-                    .rotateX((float) Math.toRadians(-ClientOverrides.skyPitch));
-        }
-        model.scale(halfW, halfH, 1f);
+        // カメラの回転を使わず(単位行列から)、カメラの前(-Z)に、画面と平行に貼る
+        Matrix4f model = new Matrix4f().translate(offX, offY, 0f).rotateY((float) Math.PI).scale(halfW, halfH, 1f);
         GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(model);
         var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
         GpuBuffer indexBuffer = indices.getBuffer(6);

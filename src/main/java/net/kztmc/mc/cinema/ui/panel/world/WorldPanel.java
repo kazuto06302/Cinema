@@ -249,38 +249,25 @@ public final class WorldPanel {
         }));
         y += lay.btnH();
 
-        final boolean follow = ClientOverrides.skyFollow;
-        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.sky.follow"), ClientOverrides.skyFollow, on -> {
-            if (building) return;
-            ClientOverrides.skyFollow = on;
-            // 追従は、画面の中心・画面の幅が基準(%)。単位が変わるので、値を初期に戻す
-            ClientOverrides.skyYaw = 0f;
-            ClientOverrides.skyPitch = on ? 0f : 20f;
-            ClientOverrides.skySize = on ? 100 : 60;
-            WorldSettings.save();
-            host.refresh();
-        }));
-        y += sh;
-
-        scroll.add(new ModernSlider(x, y, w, sh, Tr.get(follow ? "cinema.ui.world.sky.offx" : "cinema.ui.world.sky.yaw"), follow ? "%" : "°", follow ? -100 : -180, follow ? 100 : 180, 1, ClientOverrides.skyYaw, v -> {
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.sky.offx"), "%", -100, 100, 1, ClientOverrides.skyYaw, v -> {
             if (building) return;
             ClientOverrides.skyYaw = (float) v;
             WorldSettings.markDirty();
         }).setDefault(0));
         y += sh;
 
-        scroll.add(new ModernSlider(x, y, w, sh, Tr.get(follow ? "cinema.ui.world.sky.offy" : "cinema.ui.world.sky.pitch"), follow ? "%" : "°", -90, 90, 1, ClientOverrides.skyPitch, v -> {
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.sky.offy"), "%", -90, 90, 1, ClientOverrides.skyPitch, v -> {
             if (building) return;
             ClientOverrides.skyPitch = (float) v;
             WorldSettings.markDirty();
-        }).setDefault(follow ? 0 : 20));
+        }).setDefault(0));
         y += sh;
 
-        scroll.add(new ModernSlider(x, y, w, sh, Tr.get(follow ? "cinema.ui.world.sky.width" : "cinema.ui.world.sky.size"), follow ? "%" : "°", CustomSky.MIN_SIZE, CustomSky.MAX_SIZE, 1, ClientOverrides.skySize, v -> {
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.sky.width"), "%", CustomSky.MIN_SIZE, CustomSky.MAX_SIZE, 1, ClientOverrides.skySize, v -> {
             if (building) return;
             ClientOverrides.skySize = (int) v;
             WorldSettings.markDirty();
-        }).setDefault(follow ? 100 : 60));
+        }).setDefault(100));
         return y + sh;
     }
 

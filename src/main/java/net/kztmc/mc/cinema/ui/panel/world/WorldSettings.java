@@ -32,9 +32,8 @@ public final class WorldSettings {
         boolean skyOn;
         String skyFile = "";
         float skyYaw;
-        float skyPitch = 20f;
-        boolean skyFollow;
-        int skySize = 60;
+        float skyPitch;
+        int skySize = 100;
         boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
         float fogScale = 1f;
     }
@@ -60,8 +59,7 @@ public final class WorldSettings {
             ClientOverrides.moonPhase = Math.max(0, Math.min(7, d.moonPhase));
             ClientOverrides.skyOn = d.skyOn;
             ClientOverrides.skyFile = d.skyFile == null ? "" : d.skyFile;
-            ClientOverrides.skyFollow = d.skyFollow;
-            ClientOverrides.skyYaw = Math.max(-180f, Math.min(180f, d.skyYaw));
+            ClientOverrides.skyYaw = Math.max(-100f, Math.min(100f, d.skyYaw));
             ClientOverrides.skyPitch = Math.max(-90f, Math.min(90f, d.skyPitch));
             ClientOverrides.skySize = Math.max(CustomSky.MIN_SIZE, Math.min(CustomSky.MAX_SIZE, d.skySize));
             RenderSync.ownFogOn = d.fogOn;
@@ -88,7 +86,6 @@ public final class WorldSettings {
             d.moonPhase = ClientOverrides.moonPhase;
             d.skyOn = ClientOverrides.skyOn;
             d.skyFile = ClientOverrides.skyFile;
-            d.skyFollow = ClientOverrides.skyFollow;
             d.skyYaw = ClientOverrides.skyYaw;
             d.skyPitch = ClientOverrides.skyPitch;
             d.skySize = ClientOverrides.skySize;
