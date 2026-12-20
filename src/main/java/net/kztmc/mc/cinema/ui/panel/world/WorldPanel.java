@@ -292,11 +292,30 @@ public final class WorldPanel {
         y += sh;
         if (!ClientOverrides.biomeOn) return y;   // 上書きがオフなら、下の設定は出さない
 
-        List<String> ids = BiomeOverride.ids();
-        if (ids.isEmpty()) {
+        List<BiomeOverride.Kind> kinds = new ArrayList<>();
+        for (BiomeOverride.Kind k : BiomeOverride.Kind.values()) if (!BiomeOverride.ids(k).isEmpty()) kinds.add(k);
+        if (kinds.isEmpty()) {
             scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.biome.noworld"), w), x, y, Theme.TEXT_DIM));
             return y + lay.th() + Theme.u(4);
         }
+
+        // 種類(オーバーワールド・ネザー・エンド・その他)で分けて、その中から選ぶ
+        BiomeOverride.Kind current = BiomeOverride.categoryOf(ClientOverrides.biomeId);
+        if (!kinds.contains(current)) current = kinds.get(0);
+        List<String> kindNames = new ArrayList<>();
+        for (BiomeOverride.Kind k : kinds) kindNames.add(Tr.get("cinema.ui.world.biome.kind." + k.key));
+        scroll.add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.world.biome.kind"), kindNames, kinds.indexOf(current), i -> {
+            if (building) return;
+            List<String> inKind = BiomeOverride.ids(kinds.get(i));
+            if (inKind.isEmpty()) return;
+            ClientOverrides.biomeId = inKind.get(0);   // 種類を変えたら、その種類の先頭に
+            WorldSettings.save();
+            BiomeOverride.apply();
+            host.refresh();
+        }, host::onDropdownOpen));
+        y += sh;
+
+        List<String> ids = BiomeOverride.ids(current);
         List<String> names = new ArrayList<>();
         for (String id : ids) names.add(BiomeOverride.displayName(id));
         scroll.add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.world.biome.pick"), names, ids.indexOf(ClientOverrides.biomeId), i -> {

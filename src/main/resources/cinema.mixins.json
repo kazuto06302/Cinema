@@ -54,6 +54,8 @@
     "world.CustomSkySwapMixin",
     "world.CustomSkyCloudMixin",
     "world.BiomeOverrideMixin",
+    "world.BiomeOverrideDimensionMixin",
+    "world.BiomeOverrideAttributeMixin",
     "world.WeatherEffectRendererMixin"
   ],
   "injectors": {
