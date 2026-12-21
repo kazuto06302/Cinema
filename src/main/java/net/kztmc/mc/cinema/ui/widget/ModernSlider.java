@@ -86,9 +86,9 @@ public class ModernSlider extends AbstractWidget implements Draggable {
         Theme.textRight(g, font, valueText(), getX() + getWidth() - side, getY() + Theme.u(3),
                 changed ? Theme.CHANGED : Theme.TEXT);
 
-        int tt = Math.max(1, Theme.u(2));       // トラックの太さ
-        int tw = Math.max(1, Theme.u(2));       // つまみの半幅
-        int trackY = getY() + getHeight() - Theme.u(6);
+        int tt = trackThickness();       // トラックの太さ
+        int tw = thumbHalf();            // つまみの半幅
+        int trackY = trackY();
         int trackL = getX() + side;
         int trackR = getX() + getWidth() - side;
         double t = (value - min) / (max - min);
@@ -129,10 +129,29 @@ public class ModernSlider extends AbstractWidget implements Draggable {
         return true;
     }
 
-    /** ホイールで刻み幅ずつ微調整(細かい値を狙うとき用) */
+    private int trackThickness() {
+        return Math.max(1, Theme.u(2));
+    }
+
+    private int thumbHalf() {
+        return Math.max(1, Theme.u(2));
+    }
+
+    private int trackY() {
+        return getY() + getHeight() - Theme.u(6);
+    }
+
+    /**
+     * ホイールで刻み幅ずつ微調整(細かい値を狙うとき用)。
+     * 効くのは、現在の値を表すつまみ(四角)の高さの範囲だけ(横は、スライダーのどこでもよい)。
+     * それ以外では受けないので、周りのパネルのスクロールが、そのまま動く。
+     */
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         if (!active || !visible || !isMouseOver(mx, my) || scrollY == 0) return false;
+        int top = trackY() - thumbHalf();
+        int bottom = trackY() + trackThickness() + thumbHalf();
+        if (my < top || my >= bottom) return false;
         double oldValue = value;
         value = snap(value + Math.signum(scrollY) * step);
 
