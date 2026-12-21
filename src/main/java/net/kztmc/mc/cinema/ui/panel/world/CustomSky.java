@@ -165,6 +165,7 @@ public final class CustomSky {
         loadedModified = modified;
         try (InputStream in = Files.newInputStream(path)) {
             NativeImage image = NativeImage.read(in);
+            sampleHorizon(image);
             imageW = Math.max(1, image.getWidth());
             imageH = Math.max(1, image.getHeight());
             DynamicTexture created = new DynamicTexture(() -> "cinema_sky_" + file, image);
@@ -232,6 +233,41 @@ public final class CustomSky {
         pass.setIndexBuffer(indexBuffer, indices.type());
         pass.drawIndexed(6, 1, 0, 0, 0);
         pass.popDebugGroup();
+    }
+
+    // ---- 霧の色: 遠くの地形は、霧の色に溶ける。空の画像と合わせないと、描画距離の端が、バニラの空色(白っぽい)に浮く ----
+    private static float horizonR, horizonG, horizonB;
+    private static boolean horizonKnown;
+    private static final org.joml.Vector4f FOG = new org.joml.Vector4f(0f, 0f, 0f, 1f);
+
+    /** 画像の下半分(地平線に近い側)の平均の色。透明な所は数えない。ほぼ透明な画像なら、バニラの霧のまま */
+    private static void sampleHorizon(NativeImage image) {
+        int w = image.getWidth(), h = image.getHeight();
+        int stepX = Math.max(1, w / 48), stepY = Math.max(1, h / 48);
+        double r = 0, g = 0, b = 0, weight = 0;
+        for (int y = h / 2; y < h; y += stepY) {
+            for (int x = 0; x < w; x += stepX) {
+                int argb = image.getPixel(x, y);
+                double a = net.minecraft.util.ARGB.alpha(argb) / 255.0;
+                r += net.minecraft.util.ARGB.red(argb) * a;
+                g += net.minecraft.util.ARGB.green(argb) * a;
+                b += net.minecraft.util.ARGB.blue(argb) * a;
+                weight += a;
+            }
+        }
+        horizonKnown = weight > 1.0;
+        if (horizonKnown) {
+            horizonR = (float) (r / weight / 255.0);
+            horizonG = (float) (g / weight / 255.0);
+            horizonB = (float) (b / weight / 255.0);
+        }
+    }
+
+    /** 差し替え中の、空気中の霧の色(FogOverrideMixin が使う)。差し替えていない・シェーダー使用中は null */
+    public static org.joml.Vector4f fogColor() {
+        if (!horizonKnown || !(replacing() || forced)) return null;
+        float light = ClientOverrides.skyBright ? worldBrightness(Minecraft.getInstance()) : 1f;
+        return FOG.set(horizonR * light, horizonG * light, horizonB * light, 1f);
     }
 
     /** ワールドの明るさ(昼 1.0 〜 夜 0.24 ほど。天気も含む)。カメラの位置の、空の明るさの属性から取る */

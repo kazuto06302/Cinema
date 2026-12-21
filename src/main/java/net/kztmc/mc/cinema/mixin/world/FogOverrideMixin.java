@@ -29,6 +29,10 @@ public abstract class FogOverrideMixin {
     private void cinema$override(Camera camera, int renderDistanceInChunks, DeltaTracker deltaTracker, float darkenWorldAmount,
                                  ClientLevel level, CallbackInfoReturnable<FogData> cir) {
         FogType type = this.getFogType(camera);
+        if (type == FogType.ATMOSPHERIC) {   // 空を画像に替えているときは、霧の色も画像に合わせる(描画距離の端が、白く浮かないように)
+            org.joml.Vector4f skyFog = net.kztmc.mc.cinema.ui.panel.world.CustomSky.fogColor();
+            if (skyFog != null) cir.getReturnValue().color.set(skyFog);
+        }
         boolean liquid = type == FogType.WATER || type == FogType.LAVA;
         boolean ownAir = type == FogType.ATMOSPHERIC && RenderSync.ownFogActive();
         // Sodium Extra と連動中の空気中のフォグ: 描画距離のフォグは、あちらが変える。ネザーなどの「環境のフォグ」は、あちらが触れないので、こちらで変える
