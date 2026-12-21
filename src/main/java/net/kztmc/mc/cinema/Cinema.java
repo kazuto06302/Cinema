@@ -43,6 +43,8 @@ public class Cinema implements ClientModInitializer {
         //world
         WorldSettings.load();
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WorldSettings::applyOnJoin));
+        // ワールドを出たら、空の画像と、頂点のバッファを手放す(GPUのものなので、描画のスレッドで)
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(net.kztmc.mc.cinema.ui.panel.world.CustomSky::reset));
         //hud
         ClientTickEvents.END_CLIENT_TICK.register(CinemaScreen::tickOpen);
         ClientTickEvents.END_CLIENT_TICK.register(CameraPreview::tick);

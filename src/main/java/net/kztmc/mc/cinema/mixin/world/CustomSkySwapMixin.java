@@ -24,6 +24,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(value = SkyRenderer.class, priority = 1500)   // Iris・Sodium(既定の 1000)の差し込みより、あとに適用する
 public abstract class CustomSkySwapMixin {
+    /**
+     * ネザーのように、空を描かないディメンション(skybox = NONE)は、バニラが空の描画パスごと飛ばす。
+     * 画像を出すときだけ、空の種類を END にして、パスを動かす(中身は、上の renderEndSky の差し替えで、画像になる)。
+     * RETURN: extractRenderState は、NONE のとき、途中で return するので、すべての return に差し込む。
+     */
+    @Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
+    private void cinema$forceSky(ClientLevel level, float partialTick, Camera camera, SkyRenderState state, CallbackInfo ci) {
+        boolean force = state.skybox == net.minecraft.world.level.dimension.DimensionType.Skybox.NONE && CustomSky.active();
+        CustomSky.setForced(force);
+        if (force) state.skybox = net.minecraft.world.level.dimension.DimensionType.Skybox.END;
+    }
+
     /** 描画パスの外で、画像を読んでおく */
     @Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
     private void cinema$prepare(ClientLevel level, float partialTick, Camera camera, SkyRenderState state, CallbackInfo ci) {
@@ -39,7 +51,8 @@ public abstract class CustomSkySwapMixin {
 
     @Inject(method = "renderEndSky", at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$swapEndSky(RenderPass pass, CallbackInfo ci) {
-        if (!CustomSky.replacing()) return;
+        // 空のないディメンション(ネザー)で、画像のために呼ばせたとき(forced)は、シェーダー使用中でも、これを画像に差し替える(バニラのエンドの空は出さない)
+        if (!CustomSky.replacing() && !CustomSky.forced()) return;
         CustomSky.draw(pass);
         ci.cancel();
     }

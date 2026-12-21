@@ -21,7 +21,7 @@ public abstract class BiomeOverrideAttributeMixin {
     private void cinema$value(EnvironmentAttribute<?> attribute, Vec3 pos, SpatialAttributeInterpolator interpolator,
                               CallbackInfoReturnable<Object> cir) {
         if (BiomeOverride.keepsOriginal(attribute)) {   // 音は、元のバイオームのまま
-            if (BiomeOverride.isSuspended()) return;
+            if (BiomeOverride.isSuspended() || BiomeOverride.current() == null) return;   // 上書きがオフなら、何もしない(二重に呼ばない)
             BiomeOverride.setSuspended(true);
             try {
                 cir.setReturnValue(((EnvironmentAttributeSystem) (Object) this).getValue(attribute, pos, interpolator));

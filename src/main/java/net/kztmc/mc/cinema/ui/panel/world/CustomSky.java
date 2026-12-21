@@ -24,13 +24,15 @@ import org.joml.Matrix4f;
 
 /**
  * 空を、自分の画像に差し替える(ワールドパネルの「空」)。
- * バニラの空(空色・日の出日の入り・太陽・月・星・奈落の黒い面。Endの空も)は、描かずに、画像1枚を、空の決めた方向に置く。
- * 画像は、板(平面)として、空の決めた向き(向き・高さ)に、決めた角度の幅(大きさ)で置く。画像の透明な部分からは、地平線の色が見える。
+ * バニラの空(空色・日の出日の入り・太陽・月・星・奈落の黒い面。Endの空も)は、描かずに、画像1枚を、画面に平行な板として置く。
+ * 大きさは画面の幅に対する割合(%)、位置は画面の中心からのずれ(%)で決める。画像の透明な部分からは、地平線の色が見える。
+ * オーバーワールド・エンドに加えて、空を描かないディメンション(ネザー)でも、画像を出す(forced: 空の描画パスを、画像のために動かす)。
  *
  * 描画は、バニラの End の空と同じパイプライン(RenderPipelines.END_SKY)で、バニラの空の描画パスの中に出す。
  * 独自のシェーダーや GL の呼び出しは使わない。
  *
- * Iris のシェーダーパックを使っている間は、何もしない(バニラの空の描画に、いっさい手を出さない)。シェーダーの空は、Iris に任せる。
+ * Iris のシェーダーパックを使っている間は、バニラ(シェーダー)の空は止めずに、空の描画の最後に画像を重ねるだけにする(見た目を崩さないため)。
+ * ネザーなど、もともと空のない所では、重ねる先がないので、画像だけを出す。
  */
 public final class CustomSky {
     private CustomSky() {}
@@ -52,8 +54,7 @@ public final class CustomSky {
     private static GpuBuffer vertices;
     private static float builtHalfW = Float.NaN, builtHalfH = Float.NaN;
 
-    /** 空を差し替えているか(オンで、画像が読めているとき) */
-    /** 差し替えが有効か(画像が読めている) */
+    /** 差し替えが有効か(オンで、画像が読めている) */
     public static boolean active() {
         return ClientOverrides.skyOn && texture != null;
     }
@@ -61,6 +62,17 @@ public final class CustomSky {
     /** バニラの空を止めて、丸ごと置き換えるか。シェーダー使用中は false(シェーダーの空はそのまま残し、画像を上に重ねるだけ) */
     public static boolean replacing() {
         return active() && !shadersActive();
+    }
+
+    // 空のないディメンションで、画像のために空の描画パスを動かしているか(毎フレーム、extractRenderState で決める)
+    private static boolean forced;
+
+    public static boolean forced() {
+        return forced;
+    }
+
+    public static void setForced(boolean value) {
+        forced = value;
     }
 
     /** シェーダー使用中の、重ねるだけのモードか */
@@ -99,7 +111,7 @@ public final class CustomSky {
                     irisApi = api.getMethod("getInstance").invoke(null);
                     irisInUse = api.getMethod("isShaderPackInUse");
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
-                    Cinema.LOGGER.warn("[Cinema] could not query Iris; the custom sky stays off", ex);
+                    Cinema.LOGGER.warn("[Cinema] could not query Iris; treating shaders as active (the custom sky is only overlaid)", ex);
                     irisInUse = null;
                 }
             }
@@ -118,7 +130,14 @@ public final class CustomSky {
      * 選び直した・ファイルが書き換わったときは、読み直す。
      */
     public static void prepare() {
-        if (!ClientOverrides.skyOn) return;
+        if (!ClientOverrides.skyOn) {   // オフの間は、画像を持ち続けない(オンに戻したら、読み直す)
+            if (texture != null || loadedFile != null) {
+                release();
+                loadedFile = null;
+                loadedModified = -1;
+            }
+            return;
+        }
         String file = ClientOverrides.skyFile;
         if (file == null || file.isBlank()) {
             release();
@@ -160,6 +179,7 @@ public final class CustomSky {
 
     /** 画像と、頂点のバッファを手放す(ワールドを出入りするときなど) */
     public static void reset() {
+        forced = false;
         release();
         loadedFile = null;
         loadedModified = -1;
@@ -218,8 +238,9 @@ public final class CustomSky {
     private static float worldBrightness(Minecraft mc) {
         if (mc.level == null) return 1f;
         try {
-            Float f = mc.level.environmentAttributes().getValue(
-                    net.minecraft.world.attribute.EnvironmentAttributes.SKY_LIGHT_FACTOR, mc.gameRenderer.mainCamera().position());
+            // バニラの空も使う、カメラの「プローブ」から取る(毎ティック更新・なめらかに補間された値。位置つきの属性の取得は重い)
+            Float f = mc.gameRenderer.mainCamera().attributeProbe().getValue(
+                    net.minecraft.world.attribute.EnvironmentAttributes.SKY_LIGHT_FACTOR, mc.getDeltaTracker().getGameTimeDeltaPartialTick(false));
             return f == null ? 1f : Math.clamp(f, 0f, 1f);
         } catch (RuntimeException ex) {
             return 1f;
