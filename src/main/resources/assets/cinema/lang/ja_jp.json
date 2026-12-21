@@ -363,6 +363,8 @@
   "cinema.dock.render": "描画",
   "cinema.dock.output": "出力",
   "cinema.ui.output.title": "出力",
+  "cinema.ui.output.cameras.title": "カメラ",
+  "cinema.ui.output.shaders.title": "シェーダー",
   "cinema.ui.output.auto_advance": "地形が揃ったら、待ち時間を待たずに次のシーンへ",
   "cinema.ui.output.wait_shader": "シェーダー切替後の待ち",
   "cinema.ui.output.wait_camera": "カメラごとの読み込み待ち",

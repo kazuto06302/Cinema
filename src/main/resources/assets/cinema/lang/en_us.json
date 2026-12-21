@@ -363,6 +363,8 @@
   "cinema.dock.render": "Render",
   "cinema.dock.output": "Output",
   "cinema.ui.output.title": "Output",
+  "cinema.ui.output.cameras.title": "Cameras",
+  "cinema.ui.output.shaders.title": "Shaders",
   "cinema.ui.output.auto_advance": "Move to the next scene as soon as the terrain is ready",
   "cinema.ui.output.wait_shader": "Wait after shader switch",
   "cinema.ui.output.wait_camera": "Load wait per camera",
