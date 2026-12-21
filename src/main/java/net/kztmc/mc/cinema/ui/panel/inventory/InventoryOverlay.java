@@ -218,7 +218,7 @@ public final class InventoryOverlay {
     private void onSlot(UUID id, EquipmentSlot slot, boolean animalGear, String label, int button) {
         ItemStack current = NpcManager.get(id).map(cur -> EquipmentEdit.stackOf(cur, slot)).orElse(ItemStack.EMPTY);
 
-        if (Theme.isRightClick(button)) {   // 右クリック: 装飾
+        if (button == 1) {   // 右クリック: 装飾(ItemButton 独自の番号: 0 = 左、1 = 右。マウスのボタン番号ではない)
             if (current.isEmpty()) {
                 say(Tr.get("cinema.ui.inv.empty", label));
                 return;
