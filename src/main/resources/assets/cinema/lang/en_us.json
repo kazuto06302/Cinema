@@ -375,6 +375,7 @@
   "cinema.ui.camera.fov": "Field of view",
   "cinema.ui.settings.title": "Settings",
   "cinema.ui.settings.theme": "Theme color",
+  "cinema.ui.settings.rounded": "Rounded corners",
   "cinema.ui.settings.reset": "Reset to default",
   "cinema.ui.settings.close": "Close",
   "cinema.ui.camera.ratio": "Aspect ratio",

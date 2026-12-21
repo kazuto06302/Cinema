@@ -42,6 +42,9 @@ public final class Theme {
 
     public static boolean probeAnyButton;
 
+    /** 角を丸めるか(設定で切り替える)。オフは、四角いまま */
+    public static boolean rounded = true;
+
     // draw
     public static float fontScale() {
         double gui = Minecraft.getInstance().getWindow().getGuiScale();
@@ -59,10 +62,11 @@ public final class Theme {
     public record IconLabel(String icon, String text) {}
     public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
         roundRect(g, x, y, w, h, PANEL);
-        fill(g, x + 2, y, x + w - 2, y + 1, PANEL_BORDER);
-        fill(g, x + 2, y + h - 1, x + w - 2, y + h, PANEL_BORDER);
-        fill(g, x, y + 2, x + 1, y + h - 2, PANEL_BORDER);
-        fill(g, x + w - 1, y + 2, x + w, y + h - 2, PANEL_BORDER);
+        int c = rounded ? 2 : 0;   // 丸めるときは、角を、2px空ける
+        fill(g, x + c, y, x + w - c, y + 1, PANEL_BORDER);
+        fill(g, x + c, y + h - 1, x + w - c, y + h, PANEL_BORDER);
+        fill(g, x, y + c, x + 1, y + h - c, PANEL_BORDER);
+        fill(g, x + w - 1, y + c, x + w, y + h - c, PANEL_BORDER);
     }
     public static int lerp(int a, int b, float t) {
         t = Math.clamp(t, 0f, 1f);
@@ -78,7 +82,7 @@ public final class Theme {
         color = faded(color);
         if (((color >>> 24) & 0xFF) == 0 || w <= 0 || h <= 0) return;
         int r = fontScale() < 0.7f ? 1 : 2;
-        if (w <= r * 2 || h <= r * 2) {
+        if (!rounded || w <= r * 2 || h <= r * 2) {
             g.fill(x, y, x + w, y + h, color);
             return;
         }

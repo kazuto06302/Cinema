@@ -19,6 +19,7 @@ public final class UiSettings {
     private static class Data {
         int themeColor = Theme.DEFAULT_THEME;
         boolean npcCompact;
+        boolean rounded = true;
     }
 
     public static void load() {
@@ -28,6 +29,7 @@ public final class UiSettings {
             if (d == null) return;
             Theme.setThemeColor(d.themeColor);
             CinemaState.npcCompact = d.npcCompact;
+            Theme.rounded = d.rounded;
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read ui_settings.json", e);
         }
@@ -38,6 +40,7 @@ public final class UiSettings {
             Data d = new Data();
             d.themeColor = Theme.themeColor();
             d.npcCompact = CinemaState.npcCompact;
+            d.rounded = Theme.rounded;
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, GSON.toJson(d));
         } catch (IOException e) {
