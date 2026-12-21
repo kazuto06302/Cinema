@@ -22,7 +22,7 @@ public final class WolfProfile extends EntityProfile {
         choice("variant", "cinema.entity.wolf.variant.label", 0,
                 "cinema.entity.wolf.variant.value_0", "cinema.entity.wolf.variant.value_1", "cinema.entity.wolf.variant.value_2", "cinema.entity.wolf.variant.value_3", "cinema.entity.wolf.variant.value_4", "cinema.entity.wolf.variant.value_5", "cinema.entity.wolf.variant.value_6", "cinema.entity.wolf.variant.value_7", "cinema.entity.wolf.variant.value_8");
         toggle("tame", "cinema.entity.wolf.tame.label", false);
-        option("collar", "cinema.entity.wolf.collar.label", 0, 15, 14);   // 14 = 赤
+        dyeOption("collar", "cinema.entity.wolf.collar.label", 14);   // 14 = 赤
         toggle("attack", "cinema.entity.wolf.attack.label", false);
     }
 

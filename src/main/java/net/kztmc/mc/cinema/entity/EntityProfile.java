@@ -156,6 +156,12 @@ public class EntityProfile {
         options.add(new EntityOption(key, label, 0, names.length - 1, def, List.of(names), EntityOption.Kind.DROPDOWN));
         return this;
     }
+    /** 染料の16色のスライダー(数字ではなく、色の名前を出す。名前は cinema.entity.dye.value_0〜15) */
+    public EntityProfile dyeOption(String key, String label, int def) {
+        String[] names = new String[16];
+        for (int i = 0; i < names.length; i++) names[i] = "cinema.entity.dye.value_" + i;
+        return choice(key, label, def, names);
+    }
     public EntityProfile toggle(String key, String label, boolean def) {
         options.add(new EntityOption(key, label, 0, 1, def ? 1 : 0, List.of("cinema.ui.off", "cinema.ui.on"), EntityOption.Kind.CHECKBOX));
         return this;
