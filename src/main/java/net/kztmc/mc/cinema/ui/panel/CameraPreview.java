@@ -67,6 +67,36 @@ public final class CameraPreview {
     private static int mode;                     // 0 = なし、1 = 動かしている、2 = 大きさを変えている
     private static int lastW, lastH;             // 最後に描いた、映像の大きさ
 
+    // ---- 1枚撮り(出力画面の、まとめてスクリーンショット用) ----
+    private static NpcData shotCamera;
+    private static java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> shotSink;
+    private static int shotFrames;   // 描いたフレーム数
+    private static long shotWarmMs;  // 最低限、描き続ける時間(地形が揃うのを待つ)
+    private static boolean shotSkipMin;   // true: 最低時間を待たず、地形が揃ったらすぐ撮る
+    private static long shotStart;   // 描き始めた時刻(ナノ秒)
+    private static final long SHOT_EXTRA_MS = 10_000;   // 地形の組み立てが終わらないときの、追加の待ちの上限
+
+    /** いまのディメンションにある、定点カメラの一覧(プレビューの「カメラ n/m」と同じ順) */
+    public static List<NpcData> cameraList() {
+        return cameras();
+    }
+
+    /**
+     * 定点カメラ d の映像を、カメラごとの解像度で1枚撮る。プレビューを開いていなくても撮れる。
+     * 撮れた画像(NativeImage、受け取った側が close する)を sink に渡す。撮れなかったときは null。
+     * warmMs ミリ秒は、最低でも描き続けてから撮る(地形の読み込み待ち)。そのあと、地形の組み立てが
+     * 終わるまで(最大 10 秒)、さらに待つ。
+     */
+    public static void requestShot(NpcData d, long warmMs, boolean skipMinWait,
+                                   java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> sink) {
+        shotCamera = d;
+        shotSink = sink;
+        shotFrames = 0;
+        shotStart = 0;
+        shotWarmMs = Math.max(0, warmMs);
+        shotSkipMin = skipMinWait;
+    }
+
     /** 撮影中のカメラ。撮影中でなければ null */
     public static NpcData capturing() {
         return capturing;
@@ -162,13 +192,19 @@ public final class CameraPreview {
      * 描画先・空・fog は、プレビュー専用のものに差し替える(本来の画面を上書きしないため)。
      */
     public static void captureInFrame(Minecraft mc) {
-        NpcData d = activeCamera(mc);
-        if (d == null) return;
-        long now = System.nanoTime();
-        long interval = 1_000_000_000L / RATES[rateIndex];
-        if (target != null && now - lastCapture < interval) return;
-        // 間隔を積み上げて、平均が設定の fps になるようにする(遅れすぎたときだけ、いまに合わせ直す)
-        lastCapture = now - lastCapture > interval * 2 ? now : lastCapture + interval;
+        boolean shot = shotCamera != null && mc.level != null;
+        NpcData d = shot ? shotCamera : activeCamera(mc);
+        if (d == null) {
+            if (shotCamera != null) failShot();   // ワールドを出た
+            return;
+        }
+        if (!shot) {
+            long now = System.nanoTime();
+            long interval = 1_000_000_000L / RATES[rateIndex];
+            if (target != null && now - lastCapture < interval) return;
+            // 間隔を積み上げて、平均が設定の fps になるようにする(遅れすぎたときだけ、いまに合わせ直す)
+            lastCapture = now - lastCapture > interval * 2 ? now : lastCapture + interval;
+        }
         GameRenderer renderer = mc.gameRenderer;
         RenderTarget main = renderer.mainRenderTarget();
         if (main.width <= 0 || main.height <= 0 || !main.hasDepth()) return;
@@ -220,7 +256,17 @@ public final class CameraPreview {
             level.blitEntityOutline();   // 発光(輪郭)は、描画先(いまは target)へ重ねる
             previewFog.endFrame();
             captured = d.id();
+            if (shot && shotStart == 0) shotStart = System.nanoTime();
+            long shotElapsed = shot ? (System.nanoTime() - shotStart) / 1_000_000 : 0;
+            if (shot && ++shotFrames >= 3 && (shotSkipMin || shotElapsed >= shotWarmMs)
+                    && (level.hasRenderedAllSections() || shotElapsed >= shotWarmMs + SHOT_EXTRA_MS)) {
+                java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> sink = shotSink;
+                shotCamera = null;
+                shotSink = null;
+                net.minecraft.client.Screenshot.takeScreenshot(target, sink);
+            }
         } catch (RuntimeException ex) {
+            if (shot) failShot();
             open = false;   // 毎回落ちないように、閉じる
             Cinema.LOGGER.warn("[Cinema] could not render the camera preview", ex);
         } finally {
@@ -242,6 +288,13 @@ public final class CameraPreview {
             access.cinema$extractWindow();
             mc.gui.extractRenderState(mc.getDeltaTracker(), mc.level != null, true);
         }
+    }
+
+    private static void failShot() {
+        java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> sink = shotSink;
+        shotCamera = null;
+        shotSink = null;
+        if (sink != null) sink.accept(null);
     }
 
     // GameRenderer#render が、レベルを描く前にしていること
