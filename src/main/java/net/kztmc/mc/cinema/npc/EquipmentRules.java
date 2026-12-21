@@ -27,6 +27,13 @@ public final class EquipmentRules {
         return equippable != null && equippable.slot() == need;
     }
 
+    /** 動物の装備欄の形(AnimalSlots)があるモブは、そのスロットの種類で決める。ないモブは、下の判定 */
+    public static boolean accepts(String entityType, EquipmentSlot slot, ItemStack stack, boolean animalGear, EntityProfile profile) {
+        var animal = net.kztmc.mc.cinema.entity.AnimalSlots.find(entityType, slot);
+        if (animal != null) return net.kztmc.mc.cinema.entity.AnimalSlots.accepts(animal, stack);
+        return accepts(slot, stack, animalGear, profile);
+    }
+
     public static boolean accepts(EquipmentSlot slot, ItemStack stack, boolean animalGear, EntityProfile profile) {
         if (profile != null) {
             if (profile.equipmentMode() == EquipmentMode.NONE) return false;

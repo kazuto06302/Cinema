@@ -45,6 +45,18 @@ public final class EquipmentEdit {
         };
     }
 
+    /** 動物の装備欄の形(AnimalSlots)があるモブは、そのスロットの名前。ないモブは、下の名前 */
+    public static String label(String entityType, EquipmentSlot slot, boolean animalGear) {
+        var animal = net.kztmc.mc.cinema.entity.AnimalSlots.find(entityType, slot);
+        return animal != null ? Tr.get(animal.labelKey()) : label(slot, animalGear);
+    }
+
+    /** 動物の装備欄の形があるモブは、そのスロットの見本のアイテム */
+    public static ItemStack ghostOf(String entityType, EquipmentSlot slot) {
+        var animal = net.kztmc.mc.cinema.entity.AnimalSlots.find(entityType, slot);
+        return animal != null ? net.kztmc.mc.cinema.entity.AnimalSlots.ghost(animal) : ghostOf(slot);
+    }
+
     /** 動物の装備があるモブでは、胴は動物の胴(防具・カーペット)、脚は鞍として扱う */
     public static String label(EquipmentSlot slot, boolean animalGear) {
         return switch (slot) {

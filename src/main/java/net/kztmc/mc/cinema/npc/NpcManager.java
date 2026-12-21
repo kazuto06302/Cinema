@@ -365,9 +365,13 @@ public final class NpcManager {
             living.yBodyRot = d.bodyYRot();
             living.yBodyRotO = d.bodyYRot();
             boolean animalGear = EntityProfiles.of(e).hasAnimalGear();
+            var animalLayout = net.kztmc.mc.cinema.entity.AnimalSlots.of(d.entityType());   // 馬・豚・狼など: 動物ごとのスロット
             for (EquipmentSlot slot : EquipmentSlot.values()) {
-                living.setItemSlot(slot, stackFor(d, slot, animalGear));
+                living.setItemSlot(slot, animalLayout != null
+                        ? net.kztmc.mc.cinema.entity.AnimalSlots.stackFor(d, animalLayout, slot)
+                        : stackFor(d, slot, animalGear));
             }
+            if (animalLayout != null) net.kztmc.mc.cinema.entity.AnimalSlots.applyChest(e, d, animalLayout);
         }
         EntityProfiles.of(e).applyTransform(e);
         EntityTweaks.applyAnim(e, d.animTickOrDefault(), d.options());

@@ -121,6 +121,10 @@ public final class InventoryOverlay {
                     : switch (profile.equipmentMode()) {
                 case MAIN -> new EquipmentSlot[] {EquipmentSlot.MAINHAND};
                 case NONE -> new EquipmentSlot[0];
+                case ANIMAL -> {   // 馬・豚・狼など: 動物ごとの、1〜2個のスロット(一覧にないモブは、6スロット)
+                    EquipmentSlot[] animal = net.kztmc.mc.cinema.entity.AnimalSlots.keys(entityType);
+                    yield animal != null ? animal : ORDER;
+                }
                 default -> ORDER;
             };
             noEquipment = slots.length == 0;
@@ -151,9 +155,9 @@ public final class InventoryOverlay {
             String label = isBlock ? Tr.get("cinema.ui.right.block")
                     : profile.isMainHandOnly() && slot == EquipmentSlot.MAINHAND
                     ? profile.heldItemLabelOrDefault()
-                    : EquipmentEdit.label(slot, animalGear);
+                    : EquipmentEdit.label(entityType, slot, animalGear);
             ItemButton button = new ItemButton(bx, by, btn, btn, stack,
-                    isBlock ? new ItemStack(Items.CHEST) : EquipmentEdit.ghostOf(slot),
+                    isBlock ? new ItemStack(Items.CHEST) : EquipmentEdit.ghostOf(entityType, slot),
                     b -> onSlot(id, slot, animalGear, label, b));
             button.tip(stack.isEmpty() ? label : label + ": " + stack.getHoverName().getString());
             register.accept(button);
@@ -233,7 +237,7 @@ public final class InventoryOverlay {
         if (!in.isEmpty()) {   // つかんでいれば、入れる(合わないアイテムは、入れない)
             boolean ok = Modifiers.shift()   // Shift を押しながらなら、本来入らないアイテムも入れられる
                     || (isBlock ? in.getItem() instanceof BlockItem
-                    : EquipmentRules.accepts(slot, in, animalGear, EntityProfiles.of(entityType)));
+                    : EquipmentRules.accepts(entityType, slot, in, animalGear, EntityProfiles.of(entityType)));
             if (!ok) {
                 say(Tr.get("cinema.ui.inv.reject", label, in.getHoverName().getString()));
                 return;

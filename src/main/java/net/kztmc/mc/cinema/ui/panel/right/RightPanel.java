@@ -1071,8 +1071,23 @@ public final class RightPanel{
         // メインハンドだけの装備欄(落下ブロック・額縁など)
         if (profile.isMainHandOnly()) return sectionHeldItem(d, y, profile.heldItemLabelOrDefault()) - lay.gap();   // 下の余白は、セクションの間隔だけにする
 
-        // 6スロットを、1行に並べる(メイン・オフ・頭・胴・脚・足)
+        // 動物(馬・豚・狼など): 動物ごとの、1〜2個のスロットだけ。手や防具の欄はない
         boolean animalGear = profile.hasAnimalGear();
+        var animalLayout = profile.equipmentMode() == EquipmentMode.ANIMAL
+                ? net.kztmc.mc.cinema.entity.AnimalSlots.of(d.entityType()) : null;
+        if (animalLayout != null) {
+            int agap = Math.max(1, Theme.u(3));
+            int aw = (w - agap * 3) / 4;   // 通常の装備の1マスと同じ大きさ
+            int ah = Math.max(Theme.u(26), 26);
+            int total = aw * animalLayout.size() + agap * (animalLayout.size() - 1);
+            int startX = x + (w - total) / 2;
+            for (int i = 0; i < animalLayout.size(); i++) {
+                addSlotButton(d, animalLayout.get(i).key(), startX + i * (aw + agap), y, aw, ah, animalGear);
+            }
+            return y + ah;   // 下の余白は、セクションの間隔だけにする
+        }
+
+        // 6スロットを、1行に並べる(メイン・オフ・頭・胴・脚・足)
         int cgap = Math.max(1, Theme.u(2));
         int cw = (w - cgap * 5) / 6;
         int ch = Math.max(Theme.u(26), 26);
@@ -1209,8 +1224,8 @@ public final class RightPanel{
     private void addSlotButton(NpcData d, EquipmentSlot slot, int bx, int by, int bw, int bh, boolean animalGear) {
         UUID npcId = d.id();
         ItemStack stack = EquipmentEdit.stackOf(d, slot);   // 表示用(ツールチップ)。クリックでは、最新を取り直す
-        String slotName = EquipmentEdit.label(slot, animalGear);
-        ItemButton button = new ItemButton(bx, by, bw, bh, stack, EquipmentEdit.ghostOf(slot), b -> {
+        String slotName = EquipmentEdit.label(d.entityType(), slot, animalGear);
+        ItemButton button = new ItemButton(bx, by, bw, bh, stack, EquipmentEdit.ghostOf(d.entityType(), slot), b -> {
             ItemStack current = currentStack(npcId, slot);
             if (Modifiers.shift()) {   // Shift+クリック(左右とも): 外す
                 if (!current.isEmpty()) {
