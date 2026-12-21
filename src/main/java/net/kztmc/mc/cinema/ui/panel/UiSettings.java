@@ -20,7 +20,7 @@ public final class UiSettings {
         int themeColor = Theme.DEFAULT_THEME;
         boolean npcCompact;
         boolean rounded = true;
-        int rowSpacing = 100;
+        int rowSpacingV2 = 100;   // 標準の基準を変えたので、前の rowSpacing(旧)は引き継がない
     }
 
     public static void load() {
@@ -31,7 +31,7 @@ public final class UiSettings {
             Theme.setThemeColor(d.themeColor);
             CinemaState.npcCompact = d.npcCompact;
             Theme.rounded = d.rounded;
-            Theme.rowSpacing = Math.clamp(d.rowSpacing, Theme.ROW_SPACING_MIN, Theme.ROW_SPACING_MAX);
+            Theme.rowSpacing = Math.clamp(d.rowSpacingV2, Theme.ROW_SPACING_MIN, Theme.ROW_SPACING_MAX);
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read ui_settings.json", e);
         }
@@ -43,7 +43,7 @@ public final class UiSettings {
             d.themeColor = Theme.themeColor();
             d.npcCompact = CinemaState.npcCompact;
             d.rounded = Theme.rounded;
-            d.rowSpacing = Theme.rowSpacing;
+            d.rowSpacingV2 = Theme.rowSpacing;
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, GSON.toJson(d));
         } catch (IOException e) {

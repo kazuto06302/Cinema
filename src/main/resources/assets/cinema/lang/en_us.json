@@ -127,6 +127,9 @@
   "cinema.ui.delete": "Delete",
   "cinema.ui.cancel": "Cancel",
   "cinema.ui.item": "Item",
+  "cinema.entity.held.hand": "Held item",
+  "cinema.entity.held.block": "Block",
+  "cinema.entity.held.contents": "Contents",
 
   "cinema.ui.confirm.delete": "Delete '%s'?",
   "cinema.ui.confirm.delete.group": "Delete group '%s'?\n\u00a77(NPCs inside are deleted too)",

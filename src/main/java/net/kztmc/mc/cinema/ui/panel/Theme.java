@@ -43,17 +43,19 @@ public final class Theme {
     public static boolean probeAnyButton;
 
     /** 行間(縦の隙間)の倍率(%)。設定で変える。100 = 標準 */
-    public static final int ROW_SPACING_MIN = 50, ROW_SPACING_MAX = 200;
+    public static final int ROW_SPACING_MIN = 25, ROW_SPACING_MAX = 200;
     public static int rowSpacing = 100;
+    /** 標準(100%)の隙間は、基本の隙間の2倍(最初の実装の200%を、標準にした) */
+    private static final float ROW_BASE = 2f;
 
     /** 行と行の隙間。base は標準の大きさ(Theme.u の前の値)。倍率(rowSpacing)をかける */
     public static int rowGap(int base) {
-        return Math.max(1, Math.round(u(base) * rowSpacing / 100f));
+        return Math.max(1, Math.round(u(base) * rowSpacing * ROW_BASE / 100f));
     }
 
-    /** 隙間のない項目の下に足す、行間の増減(標準の100%では 0)。縮めすぎて重ならないよう、減らすのは1pxまで */
+    /** 隙間のない項目の下に足す、行間の増減(基本の隙間の分が、標準で足される)。縮めすぎて重ならないよう、減らすのは1pxまで */
     public static int rowExtra() {
-        return Math.max(-u(1), Math.round(u(4) * (rowSpacing - 100) / 100f));
+        return Math.max(-u(1), Math.round(u(4) * (rowSpacing * ROW_BASE - 100) / 100f));
     }
 
     /** 角を丸めるか(設定で切り替える)。オフは、四角いまま */

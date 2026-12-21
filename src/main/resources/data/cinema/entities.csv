@@ -2,7 +2,7 @@
 id,listed,icon,walks,humanoid,scalable,hitbox,equipment,held_label,poses,name,category,summon,behavior,options
 minecraft:acacia_boat,y,y,n,n,y,n,none,,,アカシアのボート,MISC,y,BoatProfile,
 minecraft:acacia_chest_boat,y,y,n,n,y,n,none,,,チェスト付きのアカシアのボート,MISC,y,BoatProfile,
-minecraft:allay,y,y,n,n,y,y,main,手持ち,,アレイ,CREATURE,y,EntityProfile,
+minecraft:allay,y,y,n,n,y,y,main,cinema.entity.held.hand,,アレイ,CREATURE,y,EntityProfile,
 minecraft:area_effect_cloud,n,n,y,n,y,y,none,,,エリアエフェクトクラウド,MISC,y,EntityProfile,
 minecraft:armadillo,y,y,y,n,y,y,none,,,アルマジロ,CREATURE,y,ArmadilloProfile,状態(SLIDER)
 minecraft:armor_stand,y,y,y,n,y,y,full,,,防具立て,MISC,y,EntityProfile,
@@ -29,14 +29,14 @@ minecraft:chest_minecart,y,y,y,n,y,y,none,,,チェスト付きのトロッコ,MI
 minecraft:chicken,y,y,y,n,y,y,none,,,ニワトリ,CREATURE,y,ChickenProfile,
 minecraft:cod,y,y,n,n,y,y,none,,,タラ,WATER_AMBIENT,y,FishProfile,
 minecraft:command_block_minecart,y,y,y,n,y,y,none,,,コマンドブロック付きのトロッコ,MISC,y,EntityProfile,
-minecraft:copper_golem,y,y,y,n,y,y,main,手持ち,,カッパーゴーレム,MISC,y,CopperGolemProfile,動作(SLIDER) | 酸化(DROPDOWN)
+minecraft:copper_golem,y,y,y,n,y,y,main,cinema.entity.held.hand,,カッパーゴーレム,MISC,y,CopperGolemProfile,動作(SLIDER) | 酸化(DROPDOWN)
 minecraft:cow,y,y,y,n,y,y,none,,,ウシ,CREATURE,y,EntityProfile,
 minecraft:creaking,y,y,y,n,y,y,none,,,クリーキング,MONSTER,y,EntityProfile,
 minecraft:creeper,y,y,y,n,y,y,none,,,クリーパー,MONSTER,y,CreeperProfile,帯電(CHECKBOX)
 minecraft:cushion,y,y,y,n,y,y,none,,,クッション,MISC,y,CushionProfile,色(SLIDER)
 minecraft:dark_oak_boat,y,y,n,n,y,n,none,,,ダークオークのボート,MISC,y,BoatProfile,
 minecraft:dark_oak_chest_boat,y,y,n,n,y,n,none,,,チェスト付きのダークオークのボート,MISC,y,BoatProfile,
-minecraft:dolphin,y,y,n,n,y,y,main,手持ち,,イルカ,WATER_CREATURE,y,DolphinProfile,
+minecraft:dolphin,y,y,n,n,y,y,main,cinema.entity.held.hand,,イルカ,WATER_CREATURE,y,DolphinProfile,
 minecraft:donkey,y,y,y,n,y,y,animal,,,ロバ,CREATURE,y,EntityProfile,
 minecraft:dragon_fireball,y,y,y,n,y,y,none,,,ドラゴンの火の玉,MISC,y,EntityProfile,
 minecraft:drowned,y,y,y,y,y,y,full,,STANDING/CROUCHING/SWIMMING,ドラウンド,MONSTER,y,EntityProfile,
@@ -52,16 +52,16 @@ minecraft:evoker_fangs,y,y,y,n,y,y,none,,,エヴォーカーの牙,MISC,y,Evoker
 minecraft:experience_bottle,y,y,y,n,y,y,none,,,投げられたエンチャントの瓶,MISC,y,EntityProfile,
 minecraft:experience_orb,y,y,y,n,y,y,none,,,経験値オーブ,MISC,y,EntityProfile,
 minecraft:eye_of_ender,y,y,y,n,y,y,none,,,エンダーアイ,MISC,y,EntityProfile,
-minecraft:falling_block,y,y,n,n,y,y,main,ブロック,,落下中のブロック,MISC,y,FallingBlockProfile,
+minecraft:falling_block,y,y,n,n,y,y,main,cinema.entity.held.block,,落下中のブロック,MISC,y,FallingBlockProfile,
 minecraft:fireball,y,y,y,n,y,y,none,,,火の玉,MISC,y,EntityProfile,
 minecraft:firework_rocket,y,y,y,n,y,y,none,,,ロケット花火,MISC,y,EntityProfile,
 minecraft:fishing_bobber,y,y,y,n,y,y,none,,,,MISC,n,EntityProfile,
-minecraft:fox,y,y,y,n,y,y,main,手持ち,,キツネ,CREATURE,y,FoxProfile,姿勢(SLIDER) | 首をかしげる(CHECKBOX) | 雪(CHECKBOX)
+minecraft:fox,y,y,y,n,y,y,main,cinema.entity.held.hand,,キツネ,CREATURE,y,FoxProfile,姿勢(SLIDER) | 首をかしげる(CHECKBOX) | 雪(CHECKBOX)
 minecraft:frog,y,y,y,n,y,y,none,,,カエル,CREATURE,y,FrogProfile,動作(SLIDER) | 色(DROPDOWN)
 minecraft:furnace_minecart,y,y,y,n,y,y,none,,,かまど付きのトロッコ,MISC,y,EntityProfile,
 minecraft:ghast,y,y,y,n,y,y,none,,,ガスト,MONSTER,y,GhastProfile,攻撃モード(CHECKBOX)
 minecraft:giant,y,y,y,y,y,y,full,,STANDING/CROUCHING/SWIMMING,ジャイアント,MONSTER,y,EntityProfile,
-minecraft:glow_item_frame,y,y,n,n,y,n,main,中身,,輝く額縁,MISC,y,ItemFrameProfile,中身の回転(DROPDOWN)
+minecraft:glow_item_frame,y,y,n,n,y,n,main,cinema.entity.held.contents,,輝く額縁,MISC,y,ItemFrameProfile,中身の回転(DROPDOWN)
 minecraft:glow_squid,y,y,n,n,y,y,none,,,ヒカリイカ,UNDERGROUND_WATER_CREATURE,y,SquidProfile,
 minecraft:goat,y,y,y,n,y,y,none,,,ヤギ,CREATURE,y,EntityProfile,
 minecraft:guardian,y,y,n,n,y,y,none,,,ガーディアン,MONSTER,y,GuardianProfile,
@@ -70,12 +70,12 @@ minecraft:hoglin,y,y,y,n,y,y,none,,,ホグリン,MONSTER,y,HoglinProfile,
 minecraft:hopper_minecart,y,y,y,n,y,y,none,,,ホッパー付きのトロッコ,MISC,y,EntityProfile,
 minecraft:horse,y,y,y,n,y,y,animal,,,ウマ,CREATURE,y,HorseProfile,毛色(DROPDOWN) | 模様(DROPDOWN)
 minecraft:husk,y,y,y,y,y,y,full,,STANDING/CROUCHING/SWIMMING,ハスク,MONSTER,y,EntityProfile,
-minecraft:illusioner,y,y,y,y,y,y,main,手持ち,STANDING/CROUCHING/SWIMMING,イリュージョナー,MONSTER,y,EntityProfile,
+minecraft:illusioner,y,y,y,y,y,y,main,cinema.entity.held.hand,STANDING/CROUCHING/SWIMMING,イリュージョナー,MONSTER,y,EntityProfile,
 minecraft:interaction,n,n,y,n,y,y,none,,,操作記録エンティティ,MISC,y,EntityProfile,
 minecraft:iron_golem,y,y,y,n,y,y,none,,,アイアンゴーレム,MISC,y,IronGolemProfile,攻撃(CHECKBOX) | 花を差し出す(CHECKBOX)
 minecraft:item,n,n,y,n,y,y,none,,,アイテム,MISC,y,EntityProfile,
 minecraft:item_display,n,n,y,n,y,y,none,,,アイテム表示エンティティ,MISC,y,EntityProfile,
-minecraft:item_frame,y,y,n,n,y,n,main,中身,,額縁,MISC,y,ItemFrameProfile,中身の回転(DROPDOWN)
+minecraft:item_frame,y,y,n,n,y,n,main,cinema.entity.held.contents,,額縁,MISC,y,ItemFrameProfile,中身の回転(DROPDOWN)
 minecraft:jungle_boat,y,y,n,n,y,n,none,,,ジャングルのボート,MISC,y,BoatProfile,
 minecraft:jungle_chest_boat,y,y,n,n,y,n,none,,,チェスト付きのジャングルのボート,MISC,y,BoatProfile,
 minecraft:leash_knot,y,y,y,n,y,y,none,,,リードの結び目,MISC,y,EntityProfile,
@@ -99,14 +99,14 @@ minecraft:ominous_item_spawner,n,n,y,n,y,y,none,,,不吉なアイテムスポナ
 minecraft:painting,y,y,n,n,y,n,none,,,絵画,MISC,y,PaintingProfile,絵(DROPDOWN)
 minecraft:pale_oak_boat,y,y,n,n,y,n,none,,,ペールオークのボート,MISC,y,BoatProfile,
 minecraft:pale_oak_chest_boat,y,y,n,n,y,n,none,,,チェスト付きのペールオークのボート,MISC,y,BoatProfile,
-minecraft:panda,y,y,y,n,y,y,main,手持ち,,パンダ,CREATURE,y,PandaProfile,ポーズ(SLIDER) | 種類(DROPDOWN)
+minecraft:panda,y,y,y,n,y,y,main,cinema.entity.held.hand,,パンダ,CREATURE,y,PandaProfile,ポーズ(SLIDER) | 種類(DROPDOWN)
 minecraft:parched,y,y,y,y,y,y,full,,STANDING/CROUCHING/SWIMMING,パーチド,MONSTER,y,EntityProfile,
 minecraft:parrot,y,y,y,n,y,y,none,,STANDING/SITTING,オウム,CREATURE,y,ParrotProfile,
 minecraft:phantom,y,y,n,n,y,y,none,,,ファントム,MONSTER,y,PhantomProfile,サイズ(SLIDER)
 minecraft:pig,y,y,y,n,y,y,animal,,,ブタ,CREATURE,y,EntityProfile,
 minecraft:piglin,y,y,y,y,y,y,full,,STANDING/CROUCHING/SWIMMING,ピグリン,MONSTER,y,EntityProfile,
 minecraft:piglin_brute,y,y,y,y,y,y,full,,STANDING/CROUCHING/SWIMMING,ピグリンブルート,MONSTER,y,EntityProfile,
-minecraft:pillager,y,y,y,y,y,y,main,手持ち,STANDING/CROUCHING/SWIMMING,ピリジャー,MONSTER,y,EntityProfile,
+minecraft:pillager,y,y,y,y,y,y,main,cinema.entity.held.hand,STANDING/CROUCHING/SWIMMING,ピリジャー,MONSTER,y,EntityProfile,
 minecraft:player,y,y,y,y,y,y,full,,STANDING/CROUCHING/SWIMMING,,MISC,n,PlayerProfile,ネームタグを表示(CHECKBOX) | ケープを表示(CHECKBOX) | ケープを開く(SLIDER) | ケープの左右(SLIDER)
 minecraft:polar_bear,y,y,y,n,y,y,none,,,シロクマ,CREATURE,y,PolarBearProfile,姿勢(SLIDER)
 minecraft:poplar_boat,y,y,n,n,y,n,none,,,ポプラのボート,MISC,y,BoatProfile,
@@ -144,13 +144,13 @@ minecraft:trader_llama,y,y,y,n,y,y,animal,,,商人のラマ,CREATURE,y,LlamaProf
 minecraft:trident,y,y,y,n,y,y,none,,,トライデント,MISC,y,EntityProfile,
 minecraft:tropical_fish,y,y,n,n,y,y,none,,,熱帯魚,WATER_AMBIENT,y,FishProfile,
 minecraft:turtle,y,y,y,n,y,y,none,,,カメ,CREATURE,y,TurtleProfile,水中(CHECKBOX) | 卵(CHECKBOX)
-minecraft:vex,y,y,n,n,y,y,main,手持ち,,ヴェックス,MONSTER,y,EntityProfile,
-minecraft:villager,y,y,y,n,y,y,main,手持ち,,村人,MISC,y,EntityProfile,
-minecraft:vindicator,y,y,y,y,y,y,main,手持ち,STANDING/CROUCHING/SWIMMING,ヴィンディケーター,MONSTER,y,EntityProfile,
-minecraft:wandering_trader,y,y,y,n,y,y,main,手持ち,,行商人,CREATURE,y,EntityProfile,
+minecraft:vex,y,y,n,n,y,y,main,cinema.entity.held.hand,,ヴェックス,MONSTER,y,EntityProfile,
+minecraft:villager,y,y,y,n,y,y,main,cinema.entity.held.hand,,村人,MISC,y,EntityProfile,
+minecraft:vindicator,y,y,y,y,y,y,main,cinema.entity.held.hand,STANDING/CROUCHING/SWIMMING,ヴィンディケーター,MONSTER,y,EntityProfile,
+minecraft:wandering_trader,y,y,y,n,y,y,main,cinema.entity.held.hand,,行商人,CREATURE,y,EntityProfile,
 minecraft:warden,y,y,y,n,y,y,none,,,ウォーデン,MONSTER,y,WardenProfile,モーション(SLIDER) | 触角(SLIDER)
 minecraft:wind_charge,y,y,y,n,y,y,none,,,ウィンドチャージ,MISC,y,EntityProfile,
-minecraft:witch,y,y,y,n,y,y,main,手持ち,,ウィッチ,MONSTER,y,EntityProfile,
+minecraft:witch,y,y,y,n,y,y,main,cinema.entity.held.hand,,ウィッチ,MONSTER,y,EntityProfile,
 minecraft:wither,y,y,n,n,y,y,none,,,ウィザー,MONSTER,y,WitherProfile,青い(無敵状態)(CHECKBOX) | 装甲(体力が半分以下)(CHECKBOX)
 minecraft:wither_skeleton,y,y,y,y,y,y,full,,STANDING/CROUCHING/SWIMMING,ウィザースケルトン,MONSTER,y,EntityProfile,
 minecraft:wither_skull,y,y,y,n,y,y,none,,,ウィザーの頭蓋骨,MISC,y,WitherSkullProfile,青い頭(CHECKBOX)

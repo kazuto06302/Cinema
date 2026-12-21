@@ -127,6 +127,9 @@
   "cinema.ui.delete": "削除",
   "cinema.ui.cancel": "キャンセル",
   "cinema.ui.item": "アイテム",
+  "cinema.entity.held.hand": "手持ち",
+  "cinema.entity.held.block": "ブロック",
+  "cinema.entity.held.contents": "中身",
 
   "cinema.ui.confirm.delete": "'%s'を削除しますか?",
   "cinema.ui.confirm.delete.group": "グループ'%s'を削除しますか?\n\u00a77(中のNPCも消えます)",
