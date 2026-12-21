@@ -121,7 +121,7 @@ public final class GroupPanel {
         int indent = Theme.u(4);
         int cx = x + indent;
         int cw = w - indent;
-        int gap = Math.max(1, Theme.u(3));
+        int gap = Theme.rowGap(3);
         int sectionGap = Theme.u(9);
 
         // --- 基本: 名前 ---

@@ -696,7 +696,7 @@ public final class RightPanel{
                     edit(id, cur -> cur.withEntityType(types.get(i)));
                     host.refresh();   // 色の欄を、出す・隠すため
                 }, host::onDropdownOpen));
-        y += sh;
+        y += sh + Theme.rowExtra();
 
         if (net.kztmc.mc.cinema.npc.ParticleNpc.hasColor(d.entityType())) {   // note など、色を決められる種類だけ
             boolean random = net.kztmc.mc.cinema.npc.ParticleNpc.hueRandom(d);
@@ -704,13 +704,13 @@ public final class RightPanel{
                 edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.HUE_RANDOM, on ? 1 : 0));
                 host.refresh();
             }));
-            y += sh;
+            y += sh + Theme.rowExtra();
             if (!random) {
                 add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.particle.hue"), "%", 0, 100,
                         net.kztmc.mc.cinema.npc.ParticleNpc.hue(d),
                         v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.HUE, (int) v)))
                         .setDefault(0));
-                y += sh;
+                y += sh + Theme.rowExtra();
             }
         }
 
@@ -748,7 +748,7 @@ public final class RightPanel{
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.camera.fov"), "", 10, 110,
                 CameraNpc.fov(d),
                 v -> edit(id, cur -> cur.withOption(CameraNpc.FOV, (int) v))).setDefault(CameraNpc.DEFAULT_FOV));
-        y += sh;
+        y += sh + Theme.rowExtra();
         // 比率か解像度の、どちらかを「カスタム」にすると、ふたつとも、カスタムになる(ピクセル数を、入力して決める)
         List<String> ratios = new ArrayList<>(List.of(CameraNpc.RATIO_NAMES));
         ratios.add(Tr.get("cinema.ui.camera.custom"));
@@ -759,7 +759,7 @@ public final class RightPanel{
                             : cur.withOption(CameraNpc.RATIO, i));
                     host.refresh();   // 「カスタム」の入力欄を、出す・隠す
                 }, host::onDropdownOpen));
-        y += sh;
+        y += sh + Theme.rowExtra();
         List<String> sizes = new ArrayList<>();
         for (int px : CameraNpc.RES_LONG_SIDE) sizes.add(px + " px");
         sizes.add(Tr.get("cinema.ui.camera.custom"));
@@ -770,7 +770,7 @@ public final class RightPanel{
                             : cur.withOption(CameraNpc.RES, i));
                     host.refresh();
                 }, host::onDropdownOpen));
-        y += sh;
+        y += sh + Theme.rowExtra();
         if (CameraNpc.custom(d)) {   // カスタム: 映像の横・縦を、ピクセル数で入力する
             int[] size = CameraNpc.customSize(d);
             int gap = Theme.u(4);
@@ -781,11 +781,11 @@ public final class RightPanel{
             add(new ModernNumberField(x + half + gap, y, w - half - gap, sh, Tr.get("cinema.ui.camera.height"), Theme.TEXT_DIM, size[1],
                     v -> edit(id, cur -> cur.withOption(CameraNpc.CUSTOM_H, (int) v))).integer()
                     .range(CameraNpc.MIN_PIXELS, CameraNpc.MAX_PIXELS).framed().dragSpeed(2.0, 16.0));
-            y += sh;
+            y += sh + Theme.rowExtra();
         }
         add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.grid"), CameraNpc.grid(d),
                 on -> edit(id, cur -> cur.withOption(CameraNpc.GRID, on ? 1 : 0))));   // このカメラだけ
-        y += sh;
+        y += sh + Theme.rowExtra();
         add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.preview"), CameraPreview.isOpen(),
                 CameraPreview::setOpen));
         return y + sh + lay.gap();
@@ -958,7 +958,7 @@ public final class RightPanel{
                 }
                 add(slider);
             }
-            y += sh;
+            y += sh + Theme.rowExtra();
         }
         return y;
     }
@@ -1030,14 +1030,14 @@ public final class RightPanel{
                 EntityTweaks.animTickMax(d.entityType()), 0.1, d.animTickOrDefault(),
                 v -> edit(id, cur -> cur.withAnimTick((float) v)))
                 .setDefault(EntityTweaks.defaultAnimTick(d.entityType())));
-        y += sh;
+        y += sh + Theme.rowExtra();
 
         // 歩行
         if (showWalk) {
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.movement.walk"), "%", -100, 100,
                     d.option(EntityMotion.WALK, 0), v -> edit(id, cur -> cur.withOption(EntityMotion.WALK, (int) v)))
                     .setDefault(0));
-            y += sh;
+            y += sh + Theme.rowExtra();
         }
 
         // 腕(構える・振る)
@@ -1045,13 +1045,13 @@ public final class RightPanel{
             add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.right.movement.ready"),
                     d.option(EntityMotion.ARMS, 0) == 1,
                     on -> edit(id, cur -> cur.withOption(EntityMotion.ARMS, on ? 1 : 0))));//.setDefault(false));
-            y += sh;
+            y += sh + Theme.rowExtra();
             // 古い保存データ
             int legacy = Math.round(EntityMotion.legacySwing(d.option(EntityMotion.ARMS, 0)) * 100f);
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.movement.swing"), "%", 0, 100, 1,
                     d.option(EntityMotion.SWING, legacy),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.SWING, (int) v))).setDefault(0));
-            y += sh;
+            y += sh + Theme.rowExtra();
         }
         return y + lay.gap();
     }
@@ -1100,33 +1100,33 @@ public final class RightPanel{
                     d.option(EntityMotion.SPEAR, 0),
                     i -> edit(id, cur -> cur.withOption(EntityMotion.SPEAR, i)), host::onDropdownOpen));
             //.setDefault(0));
-            y += sh;
+            y += sh + Theme.rowExtra();
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.spear.motion"), "%", 0, 100, d.option(EntityMotion.SPEAR_AMOUNT, 50),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.SPEAR_AMOUNT, (int) v))).setDefault(50));
-            y += sh;
+            y += sh + Theme.rowExtra();
         } else if (hasUseMotion(mainItem)) {
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.mainhand.motion"), "%", 0, 100,
                     d.option(EntityMotion.USE_MAIN, EntityMotion.defaultUse(mainItem)),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.USE_MAIN, (int) v)))
                     .setDefault(EntityMotion.defaultUse(mainItem)));
-            y += sh;
+            y += sh + Theme.rowExtra();
         }
         if (offItem.is(Items.SHIELD)) {
             // オフハンドの盾: 構えるかどうか(スライダーではなく、チェック)
             add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.right.handmovement.block"), d.option(EntityMotion.USE_OFF, 0) > 0,
                     on -> edit(id, cur -> cur.withOption(EntityMotion.USE_OFF, on ? 100 : 0))));
-            y += sh;
+            y += sh + Theme.rowExtra();
         } else if (hasUseMotion(offItem)) {
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.offhand.motion"), "%", 0, 100,
                     d.option(EntityMotion.USE_OFF, EntityMotion.defaultUse(offItem)),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.USE_OFF, (int) v)))
                     .setDefault(EntityMotion.defaultUse(offItem)));
-            y += sh;
+            y += sh + Theme.rowExtra();
         }
         if (mainItem.is(Items.CROSSBOW) || offItem.is(Items.CROSSBOW)) {
             add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.right.handmovement.charged"), d.option(EntityMotion.LOADED, 0) == 1,
                     on -> edit(id, cur -> cur.withOption(EntityMotion.LOADED, on ? 1 : 0))));//.setDefault(false));
-            y += sh;
+            y += sh + Theme.rowExtra();
         }
         return anyMotion ? y : y - lay.gap();   // 下の余白は、セクションの間隔だけにする
     }
@@ -1187,7 +1187,7 @@ public final class RightPanel{
                         d.option(spec.key(), spec.def()),
                         v -> edit(id, cur -> cur.withOption(spec.key(), (int) v))).setDefault(spec.def()));
             }
-            y += sh;
+            y += sh + Theme.rowExtra();
         }
         return y + lay.gap();
     }

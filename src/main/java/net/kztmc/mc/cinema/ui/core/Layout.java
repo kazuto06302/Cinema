@@ -13,7 +13,7 @@ public record Layout(int m, int pad, int gap, int btnH, int sliderH, int th,
         int th = Theme.textH();
         int m = Theme.u(6);
         int pad = Math.max(Theme.u(6), Theme.cardPad() + 3);
-        int gap = Theme.u(4);
+        int gap = Theme.rowGap(4);   // 行間: 設定の倍率つき
         int btnH = Math.max(th + 3, Theme.u(14));
         int sliderH = th + Theme.u(11);
 

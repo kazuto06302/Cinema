@@ -134,7 +134,7 @@ public final class WorldPanel {
 
     private int sectionWeather(int y) {
         int sh = lay.sliderH();
-        int gap = Math.max(1, Theme.u(3));
+        int gap = Theme.rowGap(3);
 
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.weather.override"), ClientOverrides.weatherOn, on -> {
             if (building) return;
@@ -163,7 +163,7 @@ public final class WorldPanel {
 
     private int sectionTime(int y) {
         int sh = lay.sliderH();
-        int gap = Math.max(1, Theme.u(3));
+        int gap = Theme.rowGap(3);
 
         clockX = x;
         clockY = y;   // 実際の時刻は、毎フレーム描く
@@ -363,7 +363,7 @@ public final class WorldPanel {
 
     private int sectionRender(int y) {
         int sh = lay.sliderH();
-        int gap = Math.max(1, Theme.u(3));
+        int gap = Theme.rowGap(3);
 
         // Sodium・Sodium Extra が入っていれば、同じ設定を共有していることを、知らせる
         String linked = RenderSync.linkedNames();
