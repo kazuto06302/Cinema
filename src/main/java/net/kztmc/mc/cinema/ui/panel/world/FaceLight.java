@@ -6,7 +6,8 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * 面ごとの明るさ(陰影)の倍率。上・下・北・南・西・東の6面。
+ * 面ごとに、上から黒を重ねる(濃さ = 透明度の逆)。上・下・北・南・西・東の6面。
+ * 黒を重ねる = 色に (1 − 濃さ) を掛けるのと同じなので、内部では、倍率として持つ。
  * ブロック: バニラの「面ごとの陰影」(CardinalLighting)の値に、倍率を掛ける(頂点色に焼かれるので、Iris のパックが頂点色を使っていれば、その上でも効く)。
  * エンティティ: バニラのシェーダーは、2つの光の向きから陰影を出すので、その2つの向きを組み替えて、6面それぞれの明るさにする
  * (シェーダーは変えない)。バニラの式は 明るさ = 0.4 + 0.6 × 光(最大 1)なので、エンティティは、0.4〜1.0 の範囲でしか変えられない。
@@ -15,7 +16,7 @@ import org.joml.Vector3fc;
 public final class FaceLight {
     private FaceLight() {}
 
-    public static final float MIN = 0f, MAX = 1.5f;
+    public static final float MIN = 0f, MAX = 1f;   // 倍率(= 1 − 黒の濃さ)
     private static final float AMBIENT = 0.4f, POWER = 0.6f;   // バニラの、エンティティの陰影の式(light.glsl)
     private static final long SETTLE_MS = 300;                  // 最後の変更から、これだけ待って反映する
 
@@ -26,6 +27,16 @@ public final class FaceLight {
 
     public static float factor(Direction d) {
         return factors[d.ordinal()];
+    }
+
+    /** 面に重ねる黒の濃さ 0..1(0 = そのまま、1 = 真っ黒)。倍率 = 1 − 濃さ */
+    public static float alpha(Direction d) {
+        return 1f - factors[d.ordinal()];
+    }
+
+    /** 面に重ねる黒の濃さを決める(0..1) */
+    public static void setAlpha(Direction d, float alpha) {
+        set(d, 1f - alpha);
     }
 
     public static boolean isDefault() {

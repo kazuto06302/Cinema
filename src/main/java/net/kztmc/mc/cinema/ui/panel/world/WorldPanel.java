@@ -378,11 +378,11 @@ public final class WorldPanel {
         for (int i = 0; i < order.length; i++) {
             net.minecraft.core.Direction dir = order[i];
             scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.face." + keys[i]), "%",
-                    0, Math.round(FaceLight.MAX * 100), 5, Math.round(FaceLight.factor(dir) * 100), v -> {
+                    0, 100, 5, Math.round(FaceLight.alpha(dir) * 100), v -> {
                 if (building) return;
-                FaceLight.set(dir, (float) (v / 100.0));
+                FaceLight.setAlpha(dir, (float) (v / 100.0));
                 WorldSettings.markDirty();
-            }).setDefault(100));
+            }).setDefault(0));
             y += sh;
         }
         y += Theme.rowGap(3);
