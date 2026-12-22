@@ -7,11 +7,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** 世界を描き終わって(Iris のパックも通って、発光の輪郭も重ねて)から、GUI を描く前に、面ごとの黒を重ねる。 */
+/**
+ * 世界を描き終わって(Iris のパックも通って)から、手(3D の HUD)を描く前に、面ごとの黒を重ねる。
+ * 手を描くときに深度が消されるので、それより前でないと、世界の深度が残っていない。
+ * レベルを描く renderLevel の中なので、本画面にも、カメラのプレビュー(描画先を差し替えて renderLevel を呼ぶ)にも、効く。
+ */
 @Mixin(GameRenderer.class)
 public abstract class FaceOverlayMixin {
-    @Inject(method = "render", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/LevelRenderer;blitEntityOutline()V", shift = At.Shift.AFTER))
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"))
     private void cinema$faceOverlay(CallbackInfo ci) {
         FaceOverlay.apply(((GameRenderer) (Object) this).mainRenderTarget());
     }

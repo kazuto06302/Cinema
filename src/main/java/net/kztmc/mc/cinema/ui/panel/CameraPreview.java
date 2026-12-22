@@ -254,7 +254,6 @@ public final class CameraPreview {
             updateGlobals(renderer);   // シェーダーに渡すカメラ位置も、定点カメラにする
             renderer.renderLevel();
             level.blitEntityOutline();   // 発光(輪郭)は、描画先(いまは target)へ重ねる
-            net.kztmc.mc.cinema.ui.panel.world.FaceOverlay.apply(target);   // 面ごとの黒も、重ねる
             previewFog.endFrame();
             captured = d.id();
             if (shot && shotStart == 0) shotStart = System.nanoTime();
