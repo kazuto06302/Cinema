@@ -40,7 +40,7 @@ public final class WorldSettings {
         String biomeId = "minecraft:plains";
         boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
         float fogScale = 1f;
-        float[] faceLight = {1f, 1f, 1f, 1f, 1f, 1f};   // 面ごとの明るさの倍率(下・上・北・南・西・東)
+        float[] faceDark = {0f, 0f, 0f, 0f, 0f, 0f};   // 面ごとに重ねる黒の濃さ(下・上・北・南・西・東)
     }
 
     public static boolean textureFixed;
@@ -71,7 +71,7 @@ public final class WorldSettings {
             ClientOverrides.skyYaw = Math.max(-100f, Math.min(100f, d.skyYaw));
             ClientOverrides.skyPitch = Math.max(-90f, Math.min(90f, d.skyPitch));
             ClientOverrides.skySize = Math.max(CustomSky.MIN_SIZE, Math.min(CustomSky.MAX_SIZE, d.skySize));
-            if (d.faceLight != null && d.faceLight.length == 6) FaceLight.setAll(d.faceLight);
+            if (d.faceDark != null && d.faceDark.length == 6) FaceLight.setAll(d.faceDark);
             RenderSync.ownFogOn = d.fogOn;
             RenderSync.ownFogScale = Math.max(RenderSync.FOG_MIN, Math.min(RenderSync.FOG_MAX, d.fogScale));
             if (d.render != null) for (RenderToggles.Item i : RenderToggles.Item.values()) {
@@ -103,7 +103,7 @@ public final class WorldSettings {
             d.biomeOn = ClientOverrides.biomeOn;
             d.biomeParticles = ClientOverrides.biomeParticles;
             d.biomeId = ClientOverrides.biomeId;
-            d.faceLight = FaceLight.all();
+            d.faceDark = FaceLight.all();
             d.fogOn = RenderSync.ownFogOn;
             d.fogScale = RenderSync.ownFogScale;
             for (RenderToggles.Item i : RenderToggles.Item.values()) d.render.put(i.name(), i.on());

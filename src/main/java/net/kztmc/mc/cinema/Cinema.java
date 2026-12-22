@@ -48,11 +48,11 @@ public class Cinema implements ClientModInitializer {
         //hud
         ClientTickEvents.END_CLIENT_TICK.register(CinemaScreen::tickOpen);
         ClientTickEvents.END_CLIENT_TICK.register(CameraPreview::tick);
-        ClientTickEvents.END_CLIENT_TICK.register(net.kztmc.mc.cinema.ui.panel.world.FaceLight::tick);
         ClientTickEvents.END_CLIENT_TICK.register(net.kztmc.mc.cinema.ui.panel.output.ScreenshotBatch::tick);
         CinemaKeys.init();
         CinemaHud.init();
         CameraPreview.init();
+        net.kztmc.mc.cinema.ui.panel.world.FaceOverlay.init();
         net.kztmc.mc.cinema.ui.panel.output.ScreenshotBatch.init();
         PauseMenuButton.init();
         //item
