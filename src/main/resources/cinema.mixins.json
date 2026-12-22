@@ -53,6 +53,8 @@
     "world.PreviewSkyMixin",
     "world.CustomSkySwapMixin",
     "world.CustomSkyCloudMixin",
+    "world.CardinalLightingMixin",
+    "world.LightingFaceMixin",
     "world.BiomeOverrideMixin",
     "world.BiomeOverrideDimensionMixin",
     "world.BiomeOverrideAttributeMixin",

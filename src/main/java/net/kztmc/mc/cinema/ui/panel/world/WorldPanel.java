@@ -100,6 +100,7 @@ public final class WorldPanel {
         y = section("sky", Tr.get("cinema.ui.world.section.sky"), this::sectionSky, y);
         y = section("biome", Tr.get("cinema.ui.world.section.biome"), this::sectionBiome, y);
         y = section("texture", Tr.get("cinema.ui.world.section.texture"), this::sectionTexture, y);
+        y = section("face", Tr.get("cinema.ui.world.section.face"), this::sectionFaceLight, y);
         y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
 
         scroll.end(y, barX, barW);
@@ -359,6 +360,38 @@ public final class WorldPanel {
             WorldSettings.save();
         }));
         return y + sh;
+    }
+
+    // 面ごとの明るさ(ブロックとエンティティ)。上・下・北・南・東・西
+    private int sectionFaceLight(int y) {
+        int sh = lay.sliderH();
+        scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.face.description"), w), x, y, Theme.TEXT_DIM));
+        y += lay.th() + Theme.u(2);
+        scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.face.note"), w), x, y, Theme.TEXT_DIM));
+        y += lay.th() + Theme.u(4);
+
+        net.minecraft.core.Direction[] order = {
+                net.minecraft.core.Direction.UP, net.minecraft.core.Direction.DOWN,
+                net.minecraft.core.Direction.NORTH, net.minecraft.core.Direction.SOUTH,
+                net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.WEST};
+        String[] keys = {"up", "down", "north", "south", "east", "west"};
+        for (int i = 0; i < order.length; i++) {
+            net.minecraft.core.Direction dir = order[i];
+            scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.face." + keys[i]), "%",
+                    0, Math.round(FaceLight.MAX * 100), 5, Math.round(FaceLight.factor(dir) * 100), v -> {
+                if (building) return;
+                FaceLight.set(dir, (float) (v / 100.0));
+                WorldSettings.markDirty();
+            }).setDefault(100));
+            y += sh;
+        }
+        y += Theme.rowGap(3);
+        scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.world.face.reset"), ModernButton.Style.DEFAULT, () -> {
+            FaceLight.reset();
+            WorldSettings.save();
+            host.refresh();
+        }));
+        return y + lay.btnH();
     }
 
     private int sectionRender(int y) {
