@@ -31,6 +31,8 @@ public class ModernDropdown extends AbstractWidget {
     private int selected;
     private int scroll;   // 先頭に表示する選択肢の番号
     private boolean open;
+    private long openAt;   // 開いた時刻(ミリ秒)
+    private static final long OPEN_MS = 170;
     private float hover;
 
     public ModernDropdown(int x, int y, int w, int h, String label, List<String> names, int selected,
@@ -108,6 +110,29 @@ public class ModernDropdown extends AbstractWidget {
         Font font = Minecraft.getInstance().font;
         int px = getX(), py = popupY(), pw = getWidth(), ph = popupHeight();
 
+        // 開く動き: 本体のそばから、選択肢の高さまで、広がる(イーズアウト)。あわせて、透明から濃くする
+        float t = Theme.animations ? Math.clamp((System.currentTimeMillis() - openAt) / (float) OPEN_MS, 0f, 1f) : 1f;
+        float eased = 1f - (1f - t) * (1f - t) * (1f - t);
+        boolean animating = t < 1f;
+        float prevFade = Theme.fade;
+        if (animating) {
+            int visible = Math.max(1, Math.round((ph + 2) * eased));
+            boolean above = py < getY();   // 上に開くときは、下の端(本体のそば)から広げる
+            int top = above ? py - 1 + (ph + 2 - visible) : py - 1;
+            g.enableScissor(px - 1, top, px + pw + 1, top + visible);
+            Theme.fade = prevFade * (0.35f + 0.65f * eased);
+        }
+        try {
+            drawPopup(g, font, px, py, pw, ph, mx, my);
+        } finally {
+            if (animating) {
+                g.disableScissor();
+                Theme.fade = prevFade;
+            }
+        }
+    }
+
+    private void drawPopup(GuiGraphicsExtractor g, Font font, int px, int py, int pw, int ph, int mx, int my) {
         Theme.roundRect(g, px - 1, py - 1, pw + 2, ph + 2, Theme.BORDER);
         Theme.roundRect(g, px, py, pw, ph, Theme.SURFACE);
 
@@ -167,6 +192,7 @@ public class ModernDropdown extends AbstractWidget {
         UiSounds.click();   // 開閉
         open = !open;
         if (open) {
+            openAt = System.currentTimeMillis();
             // 選択中の項目が、見える位置から始める
             scroll = Math.max(0, Math.min(Math.max(0, names.size() - MAX_ROWS), selected - visibleRows() / 2));
             onOpen.accept(this);

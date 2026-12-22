@@ -965,7 +965,6 @@ public final class RightPanel{
 
     // ---- 姿勢・モデル ----
     private int sectionPose(NpcData d, int y) {
-        int lh = lay.th() + Theme.u(3);
         int pgap = Math.max(1, Theme.u(3));
 
         // 姿勢: モブごとに、意味のあるものだけを出す(選べるものがなければ、欄ごと出さない)

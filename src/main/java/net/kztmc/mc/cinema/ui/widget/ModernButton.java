@@ -19,6 +19,10 @@ public class ModernButton extends AbstractWidget {
     private boolean selected;
     private float hover; // 0..1 のアニメーション値
     private boolean disabled;
+    private long pressAt;      // 押した時刻(ミリ秒)
+    private float selAnim;     // 選択の度合い 0..1(なめらかに移る)
+    private boolean selInit;
+    private static final long PRESS_MS = 200;
 
     private boolean silent;
     private String tooltip;   // カーソルを乗せたときの説明(なければ出さない)
@@ -53,6 +57,72 @@ public class ModernButton extends AbstractWidget {
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
         if (hov && tooltip != null) Tooltips.request(this, tooltip);
 
+        // 選択の切り替えは、なめらかに色が移る(作り直されたときは、その状態から始める)
+        float selTarget = selected ? 1f : 0f;
+        if (!Theme.animations || !selInit) {
+            selAnim = selTarget;
+            selInit = true;
+        } else {
+            selAnim += (selTarget - selAnim) * 0.3f;
+            if (Math.abs(selTarget - selAnim) < 0.01f) selAnim = selTarget;
+        }
+
+        // 押した瞬間: ぎゅっと縮んで戻る + 白い光が消える。乗せている間は、ほんの少し大きい
+        float scale = 1f;
+        float flash = 0f;
+        if (Theme.animations) {
+            long since = System.currentTimeMillis() - pressAt;
+            if (since >= 0 && since < PRESS_MS) {
+                float t = since / (float) PRESS_MS;
+                scale -= 0.06f * (float) Math.sin(Math.PI * t);
+                flash = 1f - t;
+            }
+            scale += 0.015f * hover;
+        }
+        boolean scaled = scale != 1f;
+        if (scaled) {
+            float cx = getX() + getWidth() / 2f, cy = getY() + getHeight() / 2f;
+            g.pose().pushMatrix();
+            g.pose().translate(cx, cy);
+            g.pose().scale(scale, scale);
+            g.pose().translate(-cx, -cy);
+        }
+
+        int[] off = palette(false);
+        int[] on = palette(true);
+        int base = Theme.lerp(off[0], on[0], selAnim);
+        int hot = Theme.lerp(off[1], on[1], selAnim);
+        int textBase = Theme.lerp(off[2], on[2], selAnim);
+        int textHot = Theme.lerp(off[3], on[3], selAnim);
+
+        int bg = Theme.lerp(base, hot, hover);
+        int fg = Theme.lerp(textBase, textHot, hover);
+        if (style == Style.GHOST) fg = Theme.lerp(fg, Theme.ACCENT, selAnim);
+        if (disabled) {            // 追加
+            bg = Theme.SURFACE;
+            fg = Theme.DISABLED;
+        }
+
+        Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), bg);
+        if (flash > 0f && !disabled) {
+            Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), (Math.round(0x40 * flash) << 24) | 0xFFFFFF);
+        }
+        if (style == Style.GHOST && selAnim > 0.02f) {
+            // 下線でタブの選択状態を表す(中央から左右へ伸びる)
+            int line = Math.max(1, Theme.u(2));
+            int inset = Theme.u(4) + Math.round((getWidth() / 2f - Theme.u(4)) * (1f - selAnim));
+            if (getWidth() - inset * 2 > 0) {
+                Theme.fill(g, getX() + inset, getY() + getHeight() - line, getX() + getWidth() - inset, getY() + getHeight(), Theme.ACCENT);
+            }
+        }
+
+        String label = Theme.fit(font, getMessage().getString(), getWidth() - Theme.u(5));
+        Theme.textCentered(g, font, label, getX() + getWidth() / 2, getY() + (getHeight() - Theme.textH()) / 2, fg);
+        if (scaled) g.pose().popMatrix();
+    }
+
+    // スタイルごとの色 { 通常の面, 乗せたときの面, 通常の文字, 乗せたときの文字 }。sel: 選択中の色
+    private int[] palette(boolean sel) {
         int base, hot, textBase, textHot;
         switch (style) {
             case PRIMARY -> { base = Theme.ACCENT_DIM; hot = Theme.ACCENT; textBase = Theme.TEXT; textHot = 0xFFFFFFFF; }
@@ -60,36 +130,19 @@ public class ModernButton extends AbstractWidget {
             case GHOST -> { base = Theme.GHOST_HOVER; hot = Theme.SURFACE_HOVER; textBase = Theme.TEXT_DIM; textHot = Theme.TEXT; }
             default -> { base = Theme.SURFACE; hot = Theme.SURFACE_HOVER; textBase = Theme.TEXT; textHot = 0xFFFFFFFF; }
         }
-        if (selected && style != Style.GHOST) {
+        if (sel && style != Style.GHOST) {
             base = Theme.ACCENT_DIM;
             hot = Theme.ACCENT;
             textBase = 0xFFFFFFFF;
         }
-
-        int bg = Theme.lerp(base, hot, hover);
-        int fg = Theme.lerp(textBase, textHot, hover);
-        if (selected && style == Style.GHOST) fg = Theme.ACCENT;
-        if (disabled) {            // 追加
-            bg = Theme.SURFACE;
-            fg = Theme.DISABLED;
-        }
-
-        Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), bg);
-        if (selected && style == Style.GHOST) {
-            // 下線でタブの選択状態を表す
-            int line = Math.max(1, Theme.u(2));
-            int inset = Theme.u(4);
-            Theme.fill(g, getX() + inset, getY() + getHeight() - line, getX() + getWidth() - inset, getY() + getHeight(), Theme.ACCENT);
-        }
-
-        String label = Theme.fit(font, getMessage().getString(), getWidth() - Theme.u(5));
-        Theme.textCentered(g, font, label, getX() + getWidth() / 2, getY() + (getHeight() - Theme.textH()) / 2, fg);
+        return new int[] {base, hot, textBase, textHot};
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (disabled) return false;
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
+        pressAt = System.currentTimeMillis();
         playDownSound(Minecraft.getInstance().getSoundManager());
         onPress.run();
         return true;

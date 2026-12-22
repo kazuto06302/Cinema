@@ -11,13 +11,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
+import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -61,6 +65,84 @@ public final class ScreenshotBatch {
     private static volatile boolean arrived;
     private static final AtomicInteger writing = new AtomicInteger();   // 書き込み中の枚数
     private static String currentLabel = "";
+    private static String currentCamera = "";
+
+    /** 失敗の記録。count は、まとめて失敗した枚数(シェーダーが替わらないと、全カメラ分) */
+    public record Failure(String shader, String camera, String reason, int count) {}
+
+    private static final List<Failure> failures = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public static List<Failure> failures() {
+        return failures;
+    }
+
+    // どこで失敗したかを、記録する(ログ・終了時のチャット・failures.txt に出る)
+    private static void fail(String shader, String camera, String reason, int count) {
+        failures.add(new Failure(shaderLabel(shader), camera, reason, count));
+        failedCount.addAndGet(count);
+        Cinema.LOGGER.warn("[Cinema] screenshot failed: [{}] {}: {}", shaderLabel(shader), camera, reason);
+    }
+
+    private static String cameraName(UUID id) {
+        List<NpcData> list = CameraPreview.cameraList();
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).id().equals(id)) return Tr.get("cinema.ui.npc.camera") + " " + (i + 1);
+        }
+        return Tr.get("cinema.ui.npc.camera") + " " + id.toString().substring(0, 8);
+    }
+
+    private static String allCameras() {
+        return Tr.get("cinema.ui.output.fail.all_cameras");
+    }
+
+    // ---- 右下の進行状況(ゲーム画面の上に出す。画面を閉じても見える) ----
+    public static void init() {
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "screenshot_progress"),
+                (g, delta) -> drawHud(g));
+    }
+
+    private static String phaseLabel() {
+        return switch (phase) {
+            case NEXT_SHADER, WAIT_SHADER, WARM -> Tr.get("cinema.ui.output.phase.shader");
+            case CAMERA, WAIT_SHOT -> Tr.get("cinema.ui.output.phase.shoot");
+            case FLUSH -> Tr.get("cinema.ui.output.phase.save");
+            default -> "";
+        };
+    }
+
+    private static void drawHud(GuiGraphicsExtractor g) {
+        if (!running()) return;
+        Minecraft mc = Minecraft.getInstance();
+        var font = mc.font;
+        int pad = Math.max(3, Theme.u(6));
+        int th = Theme.textH();
+        int gap = Math.max(2, Theme.u(3));
+        int barH = Math.max(3, Theme.u(4));
+        int w = Math.min(g.guiWidth() / 2, Theme.u(190));
+        int h = pad * 2 + th * 3 + gap * 3 + barH;
+        int margin = Math.max(4, Theme.u(8));
+        int x = g.guiWidth() - w - margin;
+        int y = g.guiHeight() - h - margin;
+        int inner = w - pad * 2;
+        Theme.panel(g, x, y, w, h);
+        int done = done();
+        int all = Math.max(1, total());
+        int ty = y + pad;
+        Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.output.hud.title", done, total()), inner), x + pad, ty,
+                Theme.ACCENT);
+        Theme.textRight(g, font, Math.round(done * 100f / all) + "%", x + w - pad, ty, Theme.TEXT);
+        ty += th + gap;
+        Theme.text(g, font, Theme.fit(font, currentLabel + (currentCamera.isEmpty() ? "" : "  " + currentCamera), inner),
+                x + pad, ty, Theme.TEXT);
+        ty += th + gap;
+        Theme.text(g, font, Theme.fit(font, phaseLabel() + (failures.isEmpty() ? ""
+                : "  " + Tr.get("cinema.ui.output.hud.failed", failedCount.get())), inner), x + pad, ty,
+                failures.isEmpty() ? Theme.TEXT_DIM : Theme.CHANGED);
+        ty += th + gap;
+        Theme.roundRect(g, x + pad, ty, inner, barH, Theme.SURFACE);
+        int fill = Math.round(inner * Math.min(1f, done / (float) all));
+        if (fill > 0) Theme.roundRect(g, x + pad, ty, Math.max(fill, barH), barH, Theme.ACCENT);
+    }
 
     public static boolean running() {
         return phase != Phase.IDLE;
@@ -93,6 +175,8 @@ public final class ScreenshotBatch {
         cameraIndex = 0;
         savedCount.set(0);
         failedCount.set(0);
+        failures.clear();
+        currentCamera = "";
         original = ShaderControl.current();
         dir = mc.gameDirectory.toPath().resolve("screenshots").resolve("cinema")
                 .resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss")));
@@ -130,7 +214,8 @@ public final class ScreenshotBatch {
                     phase = Phase.WARM;
                 } else {
                     if (!ShaderControl.apply(name)) {
-                        failedCount.addAndGet(cameras.size());   // 切り替えられない: このシェーダーの分は、撮らない
+                        // 切り替えられない: このシェーダーの分は、撮らない
+                        fail(name, allCameras(), Tr.get("cinema.ui.output.fail.apply"), cameras.size());
                         shaderIndex++;
                         return;
                     }
@@ -154,7 +239,8 @@ public final class ScreenshotBatch {
                     wait = WARM_TICKS;
                     phase = Phase.WARM;
                 } else if (waited >= SHADER_TIMEOUT_TICKS) {
-                    failedCount.addAndGet(cameras.size());
+                    fail(name, allCameras(), Tr.get("cinema.ui.output.fail.shader_timeout", SHADER_TIMEOUT_TICKS / 20),
+                            cameras.size());
                     shaderIndex++;
                     phase = Phase.NEXT_SHADER;
                 } else {
@@ -183,7 +269,8 @@ public final class ScreenshotBatch {
                     }
                 }
                 if (camera == null) {   // 消された・別のディメンション
-                    failedCount.incrementAndGet();
+                    fail(shaders.get(shaderIndex), cameraName(cameras.get(cameraIndex)),
+                            Tr.get("cinema.ui.output.fail.no_camera"), 1);
                     cameraIndex++;
                     return;
                 }
@@ -191,6 +278,7 @@ public final class ScreenshotBatch {
                 result = null;
                 wait = SHOT_TIMEOUT_TICKS + Math.round(cameraWaitSec * 20);
                 pendingNumber = number;
+                currentCamera = cameraName(cameras.get(cameraIndex));
                 CameraPreview.requestShot(camera, Math.round(cameraWaitSec * 1000), autoAdvance, image -> {
                     result = image;
                     arrived = true;
@@ -202,14 +290,16 @@ public final class ScreenshotBatch {
                     NativeImage image = result;
                     result = null;
                     if (image == null) {
-                        failedCount.incrementAndGet();
+                        fail(shaders.get(shaderIndex), cameraName(cameras.get(cameraIndex)),
+                                Tr.get("cinema.ui.output.fail.render"), 1);
                     } else {
                         write(image, pendingNumber, shaders.get(shaderIndex));
                     }
                     cameraIndex++;
                     phase = Phase.CAMERA;
                 } else if (--wait <= 0) {
-                    failedCount.incrementAndGet();
+                    fail(shaders.get(shaderIndex), cameraName(cameras.get(cameraIndex)),
+                            Tr.get("cinema.ui.output.fail.timeout"), 1);
                     cameraIndex++;
                     phase = Phase.CAMERA;
                 }
@@ -226,17 +316,17 @@ public final class ScreenshotBatch {
     private static void write(NativeImage image, int cameraNumber, String shader) {
         String file = "camera" + cameraNumber + "_" + fileSafe(shaderLabel(shader)) + ".png";
         Path target = dir.resolve(file);
+        String cameraLabel = Tr.get("cinema.ui.npc.camera") + " " + cameraNumber;
         writing.incrementAndGet();
         Thread t = new Thread(() -> {
-            boolean ok = false;
             try (image) {
                 image.writeToFile(target);
-                ok = true;
+                savedCount.incrementAndGet();
             } catch (IOException | RuntimeException ex) {
                 Cinema.LOGGER.warn("[Cinema] could not save {}", target, ex);
+                fail(shader, cameraLabel, Tr.get("cinema.ui.output.fail.write", target.getFileName().toString(),
+                        String.valueOf(ex.getMessage())), 1);
             } finally {
-                if (ok) savedCount.incrementAndGet();
-                else failedCount.incrementAndGet();
                 writing.decrementAndGet();
             }
         }, "Cinema screenshot writer");
@@ -253,7 +343,32 @@ public final class ScreenshotBatch {
                 ? Tr.get("cinema.ui.output.cancelled", savedCount.get())
                 : Tr.get("cinema.ui.output.done", savedCount.get(), failedCount.get(), dir == null ? "" : dir.toString());
         if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("[Cinema] " + message));
+        if (!failures.isEmpty()) reportFailures(mc);
         if (!cancelled) UiSounds.success();
+    }
+
+    // 失敗が、どこで・なぜかを、チャットに出して、保存先に failures.txt としても残す
+    private static void reportFailures(Minecraft mc) {
+        List<String> lines = new ArrayList<>();
+        for (Failure f : failures) {
+            lines.add("[" + f.shader() + "] " + f.camera() + ": " + f.reason()
+                    + (f.count() > 1 ? " (" + Tr.get("cinema.ui.output.fail.count", f.count()) + ")" : ""));
+        }
+        if (mc.player != null) {
+            mc.player.sendSystemMessage(Component.literal("[Cinema] " + Tr.get("cinema.ui.output.fail.header", failedCount.get())));
+            int shown = Math.min(lines.size(), 8);
+            for (int i = 0; i < shown; i++) mc.player.sendSystemMessage(Component.literal("  - " + lines.get(i)));
+            if (lines.size() > shown) {
+                mc.player.sendSystemMessage(Component.literal("  - " + Tr.get("cinema.ui.output.fail.more", lines.size() - shown)));
+            }
+        }
+        if (dir != null) {
+            try {
+                Files.write(dir.resolve("failures.txt"), lines, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IOException ex) {
+                Cinema.LOGGER.warn("[Cinema] could not write failures.txt", ex);
+            }
+        }
     }
 
     private static String shaderLabel(String name) {

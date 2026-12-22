@@ -60,6 +60,8 @@ public final class Theme {
 
     /** 角を丸めるか(設定で切り替える)。オフは、四角いまま */
     public static boolean rounded = true;
+    /** タブ・トグル・ドロップダウンなどの動き(アニメーション)。オフなら、すぐ切り替わる */
+    public static boolean animations = true;
 
     // draw
     public static float fontScale() {

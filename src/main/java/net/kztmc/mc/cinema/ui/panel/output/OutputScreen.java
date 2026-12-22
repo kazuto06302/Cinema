@@ -196,7 +196,8 @@ public class OutputScreen extends Screen {
         for (int i = 0; i < cameras.size(); i++) {
             NpcData d = cameras.get(i);
             UUID id = d.id();
-            String label = (i + 1) + "  " + NpcNames.of(d);
+            int[] size = net.kztmc.mc.cinema.npc.CameraNpc.size(d);
+            String label = (i + 1) + "  " + NpcNames.of(d) + "  (" + size[0] + "\u00d7" + size[1] + ")";
             ModernCheckbox box = pane.add(new ModernCheckbox(x, ry, rw, rowH, label, selectedCameras.contains(id), on -> {
                 if (on) selectedCameras.add(id);
                 else selectedCameras.remove(id);

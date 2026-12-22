@@ -349,7 +349,7 @@ public final class CameraPreview {
         // 出現: 上から降りてくる動き(イーズアウト)と、透明度。しばらく描いていなかったあとの最初の1枚で、始める
         long nowMs = System.currentTimeMillis();
         if (nowMs - drawnAt > 250) appearStart = nowMs;
-        float t = Math.clamp((nowMs - appearStart) / (float) APPEAR_MS, 0f, 1f);
+        float t = Theme.animations ? Math.clamp((nowMs - appearStart) / (float) APPEAR_MS, 0f, 1f) : 1f;
         float inv = 1f - t;
         float eased = 1f - inv * inv * inv;
         float prevFade = Theme.fade;

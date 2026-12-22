@@ -33,6 +33,9 @@ public class ToggleIconButton extends AbstractWidget {
     private boolean checked;
     private float hover;
     private long checkedAt;
+    private long popAt;   // 押した時刻(ミリ秒)。ぽんと大きくなる動きの始まり
+    private static final long POP_MS = 260;
+    private static final float POP_SCALE = 0.14f;
     private boolean present;
     private int shiftX2, shiftY2;   // 絵の描かれた範囲を中央に置くための、ずらし(画像のピクセルの半分単位)
 
@@ -48,6 +51,21 @@ public class ToggleIconButton extends AbstractWidget {
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         Font font = Minecraft.getInstance().font;
+        // 押した直後は、中心から、少し大きくなって、元に戻る(オンにしたときは、大きめに跳ねる)
+        float scale = 1f;
+        long since = System.currentTimeMillis() - popAt;
+        if (Theme.animations && since >= 0 && since < POP_MS) {
+            float t = since / (float) POP_MS;
+            scale = 1f + POP_SCALE * (checked ? 1f : 0.5f) * (float) Math.sin(Math.PI * t) * (1f - t * 0.3f);
+        }
+        boolean popping = scale != 1f;
+        if (popping) {
+            float cx0 = getX() + getWidth() / 2f, cy0 = getY() + getHeight() / 2f;
+            g.pose().pushMatrix();
+            g.pose().translate(cx0, cy0);
+            g.pose().scale(scale, scale);
+            g.pose().translate(-cx0, -cy0);
+        }
         boolean hov = usable() && mx >= getX() && mx < getX() + getWidth() && my >= getY() && my < getY() + getHeight();
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
 
@@ -95,6 +113,7 @@ public class ToggleIconButton extends AbstractWidget {
         }
         String shown = Theme.fit(font, label, getWidth() - Theme.u(4), LABEL_SCALE);
         Theme.textCentered(g, font, shown, cx, top + size + gap, color, LABEL_SCALE);
+        if (popping) g.pose().popMatrix();
     }
 
     // 透明でない部分の外枠を調べて、その中心が、画像の中心(8, 8)に来るようにする量を求める(半ピクセル単位)
@@ -124,6 +143,7 @@ public class ToggleIconButton extends AbstractWidget {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!usable() || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
         checked = !checked;
+        popAt = System.currentTimeMillis();
         UiSounds.click();
         onChange.accept(checked);
         return true;

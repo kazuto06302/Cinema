@@ -16,6 +16,11 @@ public class TabButton extends AbstractWidget {
     private boolean selected;
     private float hover;
 
+    // 下の線(選択の印)。全タブで共有して、選んだタブへ、なめらかに滑って移る
+    private static float barX, barW;
+    private static long barTime;
+    private static boolean barReady;
+
     public TabButton(int x, int y, int w, int h, String label, Runnable onClick) {
         super(x, y, w, h, Component.literal(label));
         this.label = label;
@@ -36,7 +41,23 @@ public class TabButton extends AbstractWidget {
         int base = selected ? Theme.SURFACE_HOVER : Theme.SURFACE;
         Theme.fill(g, getX(), getY(), getX() + getWidth(), getY() + getHeight(), Theme.lerp(base, Theme.SURFACE_HOVER, hover * 0.6f));
         if (selected) {
-            Theme.fill(g, getX(), getY() + getHeight() - 2, getX() + getWidth(), getY() + getHeight(), Theme.ACCENT);
+            long now = System.nanoTime();
+            if (!Theme.animations || !barReady || now - barTime > 400_000_000L) {   // 初回・しばらく描いていなかったあとは、その場に置く
+                barX = getX();
+                barW = getWidth();
+                barReady = true;
+            } else {
+                float k = 1f - (float) Math.exp(-(now - barTime) / 1e9 * 20.0);   // 約 0.15 秒で追いつく
+                barX += (getX() - barX) * k;
+                barW += (getWidth() - barW) * k;
+            }
+            barTime = now;
+        }
+        if (barReady && System.nanoTime() - barTime < 400_000_000L) {
+            // 線のうち、このタブの範囲にかかる部分を描く(隣のタブへ滑る途中も、途切れない)
+            int x0 = Math.max(getX(), Math.round(barX));
+            int x1 = Math.min(getX() + getWidth(), Math.round(barX + barW));
+            if (x1 > x0) Theme.fill(g, x0, getY() + getHeight() - 2, x1, getY() + getHeight(), Theme.ACCENT);
         }
 
         String shown = Theme.fit(font, label, getWidth() - Theme.u(6));

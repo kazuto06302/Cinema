@@ -74,7 +74,7 @@ public class SettingsScreen extends Screen {
         int sliderH = th + Theme.u(11);
 
         panelW = Math.min(width - Theme.u(20), Theme.u(260));
-        panelH = pad + (th + Theme.u(5)) + (th + Theme.u(4)) + boxH + gap * 2 + boxH + gap * 2 + sliderH + gap * 2 + btnH + pad;
+        panelH = pad + (th + Theme.u(5)) + (th + Theme.u(4)) + boxH + gap * 2 + boxH + gap * 2 + boxH + gap * 2 + sliderH + gap * 2 + btnH + pad;
         panelX = (width - panelW) / 2;
         panelY = Math.max(Theme.u(5), (height - panelH) / 2);
 
@@ -105,6 +105,10 @@ public class SettingsScreen extends Screen {
 
         // 角丸のオン/オフ
         addRenderableWidget(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.rounded"), Theme.rounded, on -> Theme.rounded = on));
+        y += boxH + gap * 2;
+
+        // アニメーション(タブ・トグル・ドロップダウンの動き)のオン/オフ
+        addRenderableWidget(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.animations"), Theme.animations, on -> Theme.animations = on));
         y += boxH + gap * 2;
 
         // 行間(縦の隙間)。閉じたときに、画面を作り直すので、そのとき反映される
