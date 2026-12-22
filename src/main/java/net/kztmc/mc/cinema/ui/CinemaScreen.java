@@ -392,7 +392,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         int[] rd = renderDockRect();
         DockButton renderDock = add(new DockButton(rd[0], rd[1], rd[2], DockButton.RENDER, Tr.get("cinema.dock.render"),
-                () -> {}));   // 動作は、まだ決めていない
+                this::openRender));
         dock.add(renderDock);
 
         int[] od = outputDockRect();
@@ -485,6 +485,20 @@ public class CinemaScreen extends Screen implements PanelHost {
                 Math.round(Mth.lerp(panelAnim, from[1], layout.panelY())),
                 Math.round(Mth.lerp(panelAnim, from[2], leftWidth())),
                 Math.round(Mth.lerp(panelAnim, from[3], layout.panelH()))};
+    }
+
+    /** dock の「描画」: 右パネル(ワールド設定)を開いて、「面の黒」を開いた状態にする */
+    private void openRender() {
+        WorldPanel.showFace();
+        if (CinemaState.worldOpen) {
+            refresh();
+            return;
+        }
+        NpcManager.select(null);
+        NpcGroups.select(null);
+        CinemaState.worldOpen = true;
+        UiSounds.open();
+        refresh();
     }
 
     private void toggleWorld() {

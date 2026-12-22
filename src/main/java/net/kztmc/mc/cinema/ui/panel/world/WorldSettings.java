@@ -40,7 +40,7 @@ public final class WorldSettings {
         String biomeId = "minecraft:plains";
         boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
         float fogScale = 1f;
-        float[] faceDark = {0f, 0f, 0f, 0f, 0f, 0f};   // 面ごとに重ねる黒の濃さ(下・上・北・南・西・東)
+        float[] faceDark = new float[FaceLight.COUNT];   // 向きごとに重ねる黒の濃さ(26方向。FaceLight の並び)
     }
 
     public static boolean textureFixed;
@@ -71,7 +71,7 @@ public final class WorldSettings {
             ClientOverrides.skyYaw = Math.max(-100f, Math.min(100f, d.skyYaw));
             ClientOverrides.skyPitch = Math.max(-90f, Math.min(90f, d.skyPitch));
             ClientOverrides.skySize = Math.max(CustomSky.MIN_SIZE, Math.min(CustomSky.MAX_SIZE, d.skySize));
-            if (d.faceDark != null && d.faceDark.length == 6) FaceLight.setAll(d.faceDark);
+            if (d.faceDark != null && d.faceDark.length == FaceLight.COUNT) FaceLight.setAll(d.faceDark);
             RenderSync.ownFogOn = d.fogOn;
             RenderSync.ownFogScale = Math.max(RenderSync.FOG_MIN, Math.min(RenderSync.FOG_MAX, d.fogScale));
             if (d.render != null) for (RenderToggles.Item i : RenderToggles.Item.values()) {

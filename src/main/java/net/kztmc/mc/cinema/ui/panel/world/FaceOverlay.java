@@ -20,7 +20,6 @@ import net.kztmc.mc.cinema.Cinema;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -28,13 +27,13 @@ import org.joml.Vector4f;
 /**
  * 世界を描き終わった画面(Iris のパックを通したあと)に、面の向きごとの濃さで黒を重ねる。
  * 画素の面の向きは、深度バッファから、画素の位置を復元して、隣の画素との差(外積)で出す。
- * 向きは、カメラの回転でワールドの向きに直して、東西・上下・南北の6つのどれに近いかで、濃さを混ぜる。
+ * 向きは、カメラの回転でワールドの向きに直して、26方向(面・辺・角)のうち近いものの濃さを混ぜる。
  * 本画面と、カメラのプレビュー(撮影)の、どちらにも使う。
  */
 public final class FaceOverlay {
     private FaceOverlay() {}
 
-    private static final int UBO_SIZE = 64 + 64 + 16 + 16;
+    private static final int UBO_SIZE = 64 + 64 + 16 + 16 * 7;   // 逆投影・向き・設定・26方向ぶんの濃さ(vec4 が7つ)
 
     // バニラの ENTITY_OUTLINE_BLIT と同じ作り(全画面の三角形、色だけ書く、アルファ合成)。起動時に登録する(あとからは、使えない)
     private static final RenderPipeline PIPELINE = RenderPipelines.register(
@@ -98,13 +97,15 @@ public final class FaceOverlay {
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, UBO_SIZE);
         }
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
-            Std140Builder.intoBuffer(view.data())
+            Std140Builder b = Std140Builder.intoBuffer(view.data())
                     .putMat4f(inverseProjection)
                     .putMat4f(toWorld)
-                    .putVec4(FaceLight.alpha(Direction.EAST), FaceLight.alpha(Direction.UP),
-                            FaceLight.alpha(Direction.SOUTH), remap ? 1f : 0f)
-                    .putVec4(FaceLight.alpha(Direction.WEST), FaceLight.alpha(Direction.DOWN),
-                            FaceLight.alpha(Direction.NORTH), skyDepth);
+                    .putVec4(remap ? 1f : 0f, skyDepth, 0f, 0f);
+            float[] a = FaceLight.all();
+            for (int i = 0; i < 28; i += 4) {
+                b.putVec4(i < a.length ? a[i] : 0f, i + 1 < a.length ? a[i + 1] : 0f,
+                        i + 2 < a.length ? a[i + 2] : 0f, i + 3 < a.length ? a[i + 3] : 0f);
+            }
         }
 
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
