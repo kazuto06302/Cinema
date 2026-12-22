@@ -323,16 +323,21 @@ public class CinemaScreen extends Screen implements PanelHost {
     private int dockSize() {
         return (Theme.u(28) + 1) & ~1;   // 偶数にする(奇数だと、16px の画像を、ちょうど中央に置けず、半ピクセルずれる)
     }
+    // dock の四角どうしの間隔。行間の設定(Layout.gap)には従わず、いつも同じ
+    private static int dockGap() {
+        return Theme.u(4);   // 行間の設定を入れる前の Layout.gap と、同じ値
+    }
+
     // 左側の四角の位置(メインは一番上、パーツはその下)
     private int[] dockRect(CinemaState.LeftView view) {
         int s = dockSize();
-        int y = layout.panelY() + (view == CinemaState.LeftView.PARTS ? s + layout.gap() : 0);
+        int y = layout.panelY() + (view == CinemaState.LeftView.PARTS ? s + dockGap() : 0);
         return new int[] {layout.leftX(), y, s, s};
     }
 
     private int[] slotRect(int slot) {
         int s = dockSize();
-        return new int[] {layout.leftX(), layout.panelY() + slot * (s + layout.gap()), s, s};
+        return new int[] {layout.leftX(), layout.panelY() + slot * (s + dockGap()), s, s};
     }
 
     // ワールド: メイン(0)、パーツ(1。NPC選択時のみ)の次

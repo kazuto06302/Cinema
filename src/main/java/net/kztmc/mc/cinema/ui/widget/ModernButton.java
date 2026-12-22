@@ -59,13 +59,23 @@ public class ModernButton extends AbstractWidget {
 
         // 選択の切り替えは、なめらかに色が移る(作り直されたときは、その状態から始める)
         float selTarget = selected ? 1f : 0f;
-        if (!Theme.animations || !selInit) {
-            selAnim = selTarget;
+        String memKey = AnimMemory.key(this, getMessage().getString());
+        if (!selInit) {
+            AnimMemory.State prev = Theme.animations ? AnimMemory.recall(memKey) : null;
+            selAnim = prev != null ? prev.value : selTarget;   // 作り直されても、動きの途中から続ける
+            if (prev != null) pressAt = prev.at;
             selInit = true;
+        }
+        if (!Theme.animations) {
+            selAnim = selTarget;
         } else {
             selAnim += (selTarget - selAnim) * 0.3f;
             if (Math.abs(selTarget - selAnim) < 0.01f) selAnim = selTarget;
         }
+        AnimMemory.State mem = AnimMemory.state(memKey);
+        mem.value = selAnim;
+        mem.at = pressAt;
+        mem.seen = System.currentTimeMillis();
 
         // 押した瞬間: ぎゅっと縮んで戻る + 白い光が消える。乗せている間は、ほんの少し大きい
         float scale = 1f;
@@ -143,6 +153,7 @@ public class ModernButton extends AbstractWidget {
         if (disabled) return false;
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
         pressAt = System.currentTimeMillis();
+        AnimMemory.state(AnimMemory.key(this, getMessage().getString())).at = pressAt;   // 画面が作り直されても、続けて見せる
         playDownSound(Minecraft.getInstance().getSoundManager());
         onPress.run();
         return true;

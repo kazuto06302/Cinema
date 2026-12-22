@@ -33,6 +33,7 @@ public class ToggleIconButton extends AbstractWidget {
     private boolean checked;
     private float hover;
     private long checkedAt;
+    private boolean popInit;
     private long popAt;   // 押した時刻(ミリ秒)。ぽんと大きくなる動きの始まり
     private static final long POP_MS = 260;
     private static final float POP_SCALE = 0.14f;
@@ -52,6 +53,15 @@ public class ToggleIconButton extends AbstractWidget {
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         Font font = Minecraft.getInstance().font;
         // 押した直後は、中心から、少し大きくなって、元に戻る(オンにしたときは、大きめに跳ねる)
+        String memKey = AnimMemory.key(this, label);
+        if (!popInit) {
+            popInit = true;
+            AnimMemory.State prev = AnimMemory.recall(memKey);
+            if (prev != null) popAt = prev.at;   // 作り直されても、動きの途中から続ける
+        }
+        AnimMemory.State mem = AnimMemory.state(memKey);
+        mem.at = popAt;
+        mem.seen = System.currentTimeMillis();
         float scale = 1f;
         long since = System.currentTimeMillis() - popAt;
         if (Theme.animations && since >= 0 && since < POP_MS) {
@@ -144,6 +154,7 @@ public class ToggleIconButton extends AbstractWidget {
         if (!usable() || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
         checked = !checked;
         popAt = System.currentTimeMillis();
+        AnimMemory.state(AnimMemory.key(this, label)).at = popAt;   // 画面が作り直されても、続けて見せる
         UiSounds.click();
         onChange.accept(checked);
         return true;
