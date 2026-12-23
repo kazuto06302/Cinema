@@ -93,6 +93,7 @@ public final class FaceOverlay {
     private static final long HOVER_ASK_MS = 90, HOVER_KEEP_MS = 400;
 
     private static void updateHover(float[] cursor) {
+        if (CameraPreview.capturing() != null) return;   // プレビューの描画では、本画面の表示を消さない
         long now = System.currentTimeMillis();
         if (cursor == null) {
             hoverN = null;

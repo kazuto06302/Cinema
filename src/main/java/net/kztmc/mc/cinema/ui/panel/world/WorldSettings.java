@@ -40,7 +40,6 @@ public final class WorldSettings {
         String biomeId = "minecraft:plains";
         boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
         float fogScale = 1f;
-        float faceTolerance = 10f;   // 同じ向きと見なす角度
         java.util.List<FaceRules.Rule> faceRules = new java.util.ArrayList<>();   // 面の黒のルール(向きと濃さ)
     }
 
@@ -72,7 +71,6 @@ public final class WorldSettings {
             ClientOverrides.skyYaw = Math.max(-100f, Math.min(100f, d.skyYaw));
             ClientOverrides.skyPitch = Math.max(-90f, Math.min(90f, d.skyPitch));
             ClientOverrides.skySize = Math.max(CustomSky.MIN_SIZE, Math.min(CustomSky.MAX_SIZE, d.skySize));
-            if (d.faceTolerance >= FaceSelect.TOLERANCE_MIN && d.faceTolerance <= FaceSelect.TOLERANCE_MAX) FaceSelect.tolerance = d.faceTolerance;
             FaceRules.setAll(d.faceRules);
             RenderSync.ownFogOn = d.fogOn;
             RenderSync.ownFogScale = Math.max(RenderSync.FOG_MIN, Math.min(RenderSync.FOG_MAX, d.fogScale));
@@ -105,7 +103,6 @@ public final class WorldSettings {
             d.biomeOn = ClientOverrides.biomeOn;
             d.biomeParticles = ClientOverrides.biomeParticles;
             d.biomeId = ClientOverrides.biomeId;
-            d.faceTolerance = FaceSelect.tolerance;
             d.faceRules = new java.util.ArrayList<>(FaceRules.all());
             d.fogOn = RenderSync.ownFogOn;
             d.fogScale = RenderSync.ownFogScale;

@@ -166,6 +166,8 @@ public final class NormalBuffer {
             return;
         }
         if (target == null || CameraPreview.capturing() != null) return;   // プレビューの描画では読まない(次の本画面で読む)
+        com.mojang.blaze3d.platform.Window win = net.minecraft.client.Minecraft.getInstance().getWindow();
+        if (target.width != win.getWidth() || target.height != win.getHeight()) return;   // 画面と違う大きさ(プレビューなど)の描画では読まない
         pendingCb = null;
         final TextureTarget t = target;
         try {
@@ -203,7 +205,7 @@ public final class NormalBuffer {
                         } finally {
                             buffer.close();
                         }
-                        Cinema.LOGGER.info("[Cinema][Pick] ({}, {}) of {}x{} -> {}", cx, cy, w, h,
+                        Cinema.LOGGER.debug("[Cinema][Pick] ({}, {}) of {}x{} -> {}", cx, cy, w, h,
                                 result == null ? "no normal near the cursor" : String.format("(%.2f, %.2f, %.2f)", result[0], result[1], result[2]));
                         cb.accept(result);
                     }, 0, x0, y0, rw, rh);

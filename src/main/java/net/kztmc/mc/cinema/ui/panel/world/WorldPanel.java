@@ -448,12 +448,6 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh + gap;
-        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.select.tolerance"), "\u00b0",
-                (int) FaceSelect.TOLERANCE_MIN, (int) FaceSelect.TOLERANCE_MAX, 1, Math.round(FaceSelect.tolerance), v -> {
-            if (building) return;
-            FaceSelect.tolerance = (float) v;
-            WorldSettings.markDirty();
-        }).setDefault(10));
         y += sh + gap;
         if (FaceSelect.active) {   // カーソルの下の面を見せる
             scroll.add(new FaceHoverRow(x, y, w, sh));
@@ -482,14 +476,13 @@ public final class WorldPanel {
             // 値の文字(黒 100% など)に、名前がかからないように、残りの幅に収める
             int labelW = Math.max(8, sliderW - Theme.textWidth(host.font(), Tr.get("cinema.ui.render.face.level.bright", "100")) - Theme.u(10));
             scroll.add(new FaceSwatch(x, y, swatchW, sh, r.color(), index));
-            scroll.add(new ModernSlider(x + swatchW + sg, y, sliderW, sh,
-                    Theme.fit(host.font(), (i + 1) + ". " + name, labelW), "%", -100, 100, 5,
+            scroll.add(new FaceLevelSlider(x + swatchW + sg, y, sliderW, sh,
+                    Theme.fit(host.font(), (i + 1) + ". " + name, labelW),
                     Math.round(r.level * 100), v -> {
                 if (building) return;
                 r.level = (float) (v / 100.0);
                 WorldSettings.markDirty();
-            }).setValueFormatter(v -> v < -0.5 ? Tr.get("cinema.ui.render.face.level.black", String.valueOf(Math.round(-v)))
-                    : v > 0.5 ? Tr.get("cinema.ui.render.face.level.bright", String.valueOf(Math.round(v))) : "0%").setDefault(0));
+            }));
             scroll.add(new ModernButton(x + w - delW, y, delW, sh, "\u00d7", ModernButton.Style.DANGER, () -> {
                 FaceRules.remove(index);
                 WorldSettings.save();
