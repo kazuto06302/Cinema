@@ -124,7 +124,7 @@ public final class FaceOverlay {
         if (c == null || !FaceSelect.exact) return false;
         boolean started = NormalBuffer.pick(c[0], c[1], n -> {
             int before = FaceRules.all().size();
-            int i = FaceRules.add(n[0], n[1], n[2], 0.5f);
+            int i = n == null ? -1 : FaceRules.add(n[0], n[1], n[2], 0.5f);
             boolean added = i >= 0 && FaceRules.all().size() != before;
             if (added) WorldSettings.markDirty();
             Minecraft.getInstance().execute(() -> {

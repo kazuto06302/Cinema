@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.compat.ShaderControl;
+import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.resources.Identifier;
 import org.joml.Vector4f;
@@ -123,38 +124,82 @@ public final class NormalBuffer {
             return;
         }
         ready = ok;
+        if (ok) startPick();
     }
 
+    // クリックで頼まれた読み取り。次に法線を描き終えた直後(本画面)に、そのときのカーソルの位置で読む
+    private static float pendingU, pendingV;
+    private static Consumer<float[]> pendingCb;
+    private static long pendingAt;
+    private static final long PENDING_MS = 1000;
+    private static final int PICK = 5;   // 画素の周りを、PICK x PICK 読んで、いちばん近い、描かれている画素を使う
+
     /**
-     * 直前に描いた法線の、画素 (u, v)(0..1、下が 0)の向きを読む。読み取りは少し遅れて終わり、終わったら cb に、向き(ワールド、長さ1)を渡す。
-     * 法線が描かれていない画素(空など)では、cb は呼ばれない。読み取りを始められなければ false。
+     * 画素 (u, v)(0..1、下が 0)の向きの読み取りを頼む。読むのは、次に法線を描き終えた直後で、終わったら cb に、
+     * 向き(ワールド、長さ1)を渡す。近くに法線が描かれた画素がなければ、cb には null を渡す。頼めなければ false。
      */
     public static boolean pick(float u, float v, Consumer<float[]> cb) {
-        if (!ready || target == null) return false;
+        if (failed || ShaderControl.inUse()) return false;
+        pendingU = u;
+        pendingV = v;
+        pendingCb = cb;
+        pendingAt = System.currentTimeMillis();
+        return true;
+    }
+
+    /** end で、描き終えた直後に呼ぶ。頼まれていた読み取りを始める */
+    private static void startPick() {
+        Consumer<float[]> cb = pendingCb;
+        if (cb == null) return;
+        if (System.currentTimeMillis() - pendingAt > PENDING_MS) {
+            pendingCb = null;
+            return;
+        }
+        if (target == null || CameraPreview.capturing() != null) return;   // プレビューの描画では読まない(次の本画面で読む)
+        pendingCb = null;
+        final TextureTarget t = target;
         try {
-            int x = Math.max(0, Math.min(target.width - 1, (int) (u * target.width)));
-            int y = Math.max(0, Math.min(target.height - 1, (int) (v * target.height)));
+            int w = t.width, h = t.height;
+            int cx = Math.max(0, Math.min(w - 1, (int) (pendingU * w)));
+            int cy = Math.max(0, Math.min(h - 1, (int) (pendingV * h)));
+            int x0 = Math.max(0, Math.min(w - PICK, cx - PICK / 2));
+            int y0 = Math.max(0, Math.min(h - PICK, cy - PICK / 2));
+            int rw = Math.min(PICK, w), rh = Math.min(PICK, h);
             GpuBuffer buffer = RenderSystem.getDevice().createBuffer(
-                    () -> "Cinema face pick", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, 4L);
+                    () -> "Cinema face pick", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) rw * rh * 4);
             RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(
-                    target.getColorTexture(), buffer, 0L, () -> {
+                    t.getColorTexture(), buffer, 0L, () -> {
+                        float[] result = null;
                         try (GpuBufferSlice.MappedView view = buffer.map(true, false)) {
-                            int r = view.data().get(0) & 0xFF, g = view.data().get(1) & 0xFF;
-                            int b = view.data().get(2) & 0xFF, a = view.data().get(3) & 0xFF;
-                            if (a >= 128) {
-                                float nx = r / 255f * 2f - 1f, ny = g / 255f * 2f - 1f, nz = b / 255f * 2f - 1f;
-                                if (nx * nx + ny * ny + nz * nz > 0.25f) cb.accept(new float[] {nx, ny, nz});
+                            double best = Double.MAX_VALUE;
+                            for (int j = 0; j < rh; j++) {
+                                for (int i = 0; i < rw; i++) {
+                                    int o = (j * rw + i) * 4;
+                                    int a = view.data().get(o + 3) & 0xFF;
+                                    if (a < 128) continue;
+                                    float nx = (view.data().get(o) & 0xFF) / 255f * 2f - 1f;
+                                    float ny = (view.data().get(o + 1) & 0xFF) / 255f * 2f - 1f;
+                                    float nz = (view.data().get(o + 2) & 0xFF) / 255f * 2f - 1f;
+                                    if (nx * nx + ny * ny + nz * nz <= 0.25f) continue;
+                                    double d = Math.pow(x0 + i - cx, 2) + Math.pow(y0 + j - cy, 2);
+                                    if (d < best) {
+                                        best = d;
+                                        result = new float[] {nx, ny, nz};
+                                    }
+                                }
                             }
                         } catch (RuntimeException e) {
-                            Cinema.LOGGER.warn("[Cinema] could not read the face normal under the cursor", e);
+                            Cinema.LOGGER.warn("[Cinema][Pick] could not read the face normal under the cursor", e);
                         } finally {
                             buffer.close();
                         }
-                    }, 0, x, y, 1, 1);
-            return true;
+                        Cinema.LOGGER.info("[Cinema][Pick] ({}, {}) of {}x{} -> {}", cx, cy, w, h,
+                                result == null ? "no normal near the cursor" : String.format("(%.2f, %.2f, %.2f)", result[0], result[1], result[2]));
+                        cb.accept(result);
+                    }, 0, x0, y0, rw, rh);
         } catch (RuntimeException e) {
-            Cinema.LOGGER.warn("[Cinema] could not start reading the face normal under the cursor", e);
-            return false;
+            Cinema.LOGGER.warn("[Cinema][Pick] could not start reading the face normal under the cursor", e);
+            cb.accept(null);
         }
     }
 
