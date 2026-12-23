@@ -10,6 +10,12 @@ public final class FaceSelect {
     /** 面の選択のモード(切っている間は、何もしない) */
     public static boolean active;
 
+    /**
+     * 同じ向きかどうかを、深度ではなく、NMS(法線マップのシェーダー)が画面に描いた色で判定する。
+     * NMS を使っているときだけ意味がある(色が、向きそのものになる)。切っている間は、深度から向きを出す。
+     */
+    public static boolean byColor;
+
     /** 同じ向きと見なす角度(度) */
     public static float tolerance = 10f;
 

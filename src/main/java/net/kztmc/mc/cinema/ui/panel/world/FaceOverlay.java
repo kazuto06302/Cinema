@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.panel.world;
 
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
@@ -47,6 +48,7 @@ public final class FaceOverlay {
                     .withFragmentShader(Identifier.fromNamespaceAndPath("cinema", "post/face_darkness"))
                     .withBindGroupLayout(BindGroupLayout.builder()
                             .withUniform("DepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("ColorSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("FaceInfo", UniformType.UNIFORM_BUFFER)
                             .build())
                     .withColorTargetState(new ColorTargetState(
@@ -61,6 +63,7 @@ public final class FaceOverlay {
     private static boolean captured;
     private static boolean failed;
     private static MappableRingBuffer ubo;
+    private static TextureTarget colorCopy;   // NMS の色で判定するとき、描き終わった色を読むための写し(描画先は、同じパスで読めない)
 
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
     public static void init() {}
@@ -117,11 +120,22 @@ public final class FaceOverlay {
             ubo = new MappableRingBuffer(() -> "Cinema face darkness",
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, UBO_SIZE);
         }
+        boolean useColor = cursor != null && FaceSelect.byColor;
+        if (useColor) {
+            if (colorCopy == null) {
+                colorCopy = new TextureTarget("Cinema face colour", target.width, target.height,
+                        target.getColorTexture().getFormat(), target.getDepthTexture().getFormat());
+            } else if (colorCopy.width != target.width || colorCopy.height != target.height) {
+                colorCopy.resize(target.width, target.height);
+            }
+            colorCopy.copyColorFrom(target);   // パスを開く前に写す
+        }
+
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
             Std140Builder b = Std140Builder.intoBuffer(view.data())
                     .putMat4f(inverseProjection)
                     .putMat4f(toWorld)
-                    .putVec4(remap ? 1f : 0f, skyDepth, 0f, 0f);
+                    .putVec4(remap ? 1f : 0f, skyDepth, useColor ? 1f : 0f, 0f);
             float[] a = FaceLight.all();
             for (int i = 0; i < 28; i += 4) {
                 b.putVec4(i < a.length ? a[i] : 0f, i + 1 < a.length ? a[i + 1] : 0f,
@@ -139,6 +153,9 @@ public final class FaceOverlay {
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("FaceInfo", ubo.currentBuffer());
             pass.setUniform("DepthSampler", target.getDepthTextureView(),
+                    RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+            // 色は、NMS の色で判定するときだけ読む(読まないときは、使わない見せかけとして、深度を渡す)
+            pass.setUniform("ColorSampler", useColor ? colorCopy.getColorTextureView() : target.getDepthTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             pass.draw(3, 1, 0, 0);
         }
