@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.npc;
 
 import com.mojang.authlib.GameProfile;
 import java.util.*;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -50,8 +51,11 @@ public final class NpcManager {
 
     public static void init() {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            leave();   // 前のワールドの片付けが、まだなら、先に済ませる(未保存の変更も、ここで書く)
             registries = handler.registryAccess();
             worldKey = NpcStorage.worldKey(client);
+            NpcStorage.migrate(client, worldKey);
+            SkinResolver.retryAll();   // あきらめたスキンを、もう一度試す
             DEFS.clear();
             DEFS.addAll(NpcStorage.load(worldKey, registries));
             NpcTexts.load(worldKey);
@@ -66,24 +70,31 @@ public final class NpcManager {
             selected = null;
             Cinema.LOGGER.info("Loaded {} NPC(s) for {}", DEFS.size(), worldKey);
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            saveNow();
-            LIVE.clear();
-            NpcFill.reset();
-            BlockProps.reset();
-            ParticleNpc.reset();
-            net.kztmc.mc.cinema.CinemaTools.reset();
-            SceneFreeze.clearRegistry();
-            DEFS.clear();
-            NpcTexts.clear();
-            NpcGroups.clear();
-            liveLevel = null;
-            worldKey = null;
-            selected = null;
+        // 切断のイベント(DISCONNECT)は、通信のスレッドから呼ばれるので、使わない。片付けは、tick でワールドが無くなったのを見て行う
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {   // ワールドに入ったまま、ゲームを終わるとき
+            if (dirty) saveNow();
         });
         ClientTickEvents.END_CLIENT_TICK.register(NpcManager::tick);
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
                 SceneFreeze.isFrozenNpc(entity) ? InteractionResult.FAIL : InteractionResult.PASS);
+    }
+
+    /** ワールドを出たときの片付け(描画のスレッドで呼ぶ)。変更があれば、保存してから空にする */
+    private static void leave() {
+        if (worldKey == null) return;
+        if (dirty) saveNow();
+        LIVE.clear();
+        NpcFill.reset();
+        BlockProps.reset();
+        ParticleNpc.reset();
+        net.kztmc.mc.cinema.CinemaTools.reset();
+        SceneFreeze.clearRegistry();
+        DEFS.clear();
+        NpcTexts.clear();
+        NpcGroups.clear();
+        liveLevel = null;
+        worldKey = null;
+        selected = null;
     }
 
     // ---- public API ----
@@ -206,7 +217,11 @@ public final class NpcManager {
     private static void tick(Minecraft mc) {
         Cinema.level = mc.level;
         ClientLevel level = Cinema.level;
-        if (level == null || mc.player == null || worldKey == null) return;
+        if (level == null) {
+            leave();
+            return;
+        }
+        if (mc.player == null || worldKey == null) return;
 
         if (level != liveLevel) { // ディメンション移動/再接続でレベルが別物になった
             LIVE.clear();
@@ -459,12 +474,12 @@ public final class NpcManager {
     }
 
     /** コピーしたNPCを、指定の場所へ貼る(向きは、元のまま。ロックは外す。グループには入れない) */
-    public static void paste(NpcData src, UUID srcId, String dimension, double x, double y, double z) {
+    public static void paste(NpcData src, Map<String, String> texts, String dimension, double x, double y, double z) {
         UUID newId = UUID.randomUUID();
         NpcData copy = new NpcData(newId, src.kind(), src.entityType(), src.skin(), dimension, x, y, z,
                 src.yRot(), src.xRot(), src.headYRot(), src.bodyYRot(), src.equipment(), src.style())
                 .withOption(LOCK, 0);
-        NpcTexts.copy(srcId, newId);
+        NpcTexts.restore(newId, texts);
         add(copy);
     }
 

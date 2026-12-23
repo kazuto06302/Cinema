@@ -57,6 +57,14 @@ public final class BiomeOverride {
         suspended = value;
     }
 
+    /**
+     * 描画のスレッドか。バイオームの属性には、モブの自然スポーンなど、ゲームの挙動も入っている。
+     * シングルプレイのサーバー(と、その地形生成)は、別のスレッドで同じクラスを使うので、そちらは上書きしない。
+     */
+    public static boolean onClientThread() {
+        return Minecraft.getInstance().isSameThread();
+    }
+
     /** 選んだ種類(上書きがオフ・止めている間は null) */
     public static Kind activeKind() {
         return current() == null ? null : cachedKind;

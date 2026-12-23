@@ -63,6 +63,7 @@ public final class ScreenshotBatch {
     private static final AtomicInteger failedCount = new AtomicInteger();
     private static volatile NativeImage result;
     private static volatile boolean arrived;
+    private static volatile int shotToken;   // いま待っている撮影の番号。番号の違う(あきらめた・取り消した)画像は、受け取らない
     private static final AtomicInteger writing = new AtomicInteger();   // 書き込み中の枚数
     private static String currentLabel = "";
     private static String currentCamera = "";
@@ -274,12 +275,16 @@ public final class ScreenshotBatch {
                     cameraIndex++;
                     return;
                 }
-                arrived = false;
-                result = null;
+                dropShot();
+                int token = shotToken;
                 wait = SHOT_TIMEOUT_TICKS + Math.round(cameraWaitSec * 20);
                 pendingNumber = number;
                 currentCamera = cameraName(cameras.get(cameraIndex));
                 CameraPreview.requestShot(camera, Math.round(cameraWaitSec * 1000), autoAdvance, image -> {
+                    if (token != shotToken) {   // もう待っていない: 使わずに、メモリを手放す
+                        if (image != null) image.close();
+                        return;
+                    }
                     result = image;
                     arrived = true;
                 });
@@ -298,6 +303,7 @@ public final class ScreenshotBatch {
                     cameraIndex++;
                     phase = Phase.CAMERA;
                 } else if (--wait <= 0) {
+                    dropShot();
                     fail(shaders.get(shaderIndex), cameraName(cameras.get(cameraIndex)),
                             Tr.get("cinema.ui.output.fail.timeout"), 1);
                     cameraIndex++;
@@ -312,6 +318,16 @@ public final class ScreenshotBatch {
     }
 
     private static int pendingNumber;
+
+    /** 待っている撮影を取り消して、受け取り済みで使っていない画像があれば、手放す */
+    private static void dropShot() {
+        shotToken++;
+        CameraPreview.cancelShot();
+        NativeImage unused = result;
+        result = null;
+        arrived = false;
+        if (unused != null) unused.close();
+    }
 
     private static void write(NativeImage image, int cameraNumber, String shader) {
         String file = "camera" + cameraNumber + "_" + fileSafe(shaderLabel(shader)) + ".png";
@@ -336,6 +352,7 @@ public final class ScreenshotBatch {
 
     private static void finish(boolean cancelled) {
         phase = Phase.IDLE;
+        dropShot();
         Minecraft mc = Minecraft.getInstance();
         // 元のシェーダーに戻す(分からないときは、触らない)
         if (original != null && !ShaderControl.matches(original)) ShaderControl.apply(original);

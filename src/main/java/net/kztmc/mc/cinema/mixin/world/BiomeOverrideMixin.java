@@ -42,6 +42,7 @@ public abstract class BiomeOverrideMixin {
 
     @Inject(method = "getAttributes", at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$attributes(CallbackInfoReturnable<EnvironmentAttributeMap> cir) {
+        if (!BiomeOverride.onClientThread()) return;   // サーバー側の挙動(スポーンなど)は、変えない
         Biome o = BiomeOverride.current();
         if (o != null && o != (Object) this) cir.setReturnValue(o.getAttributes());
     }

@@ -12,6 +12,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.mixin.entity.ProfileResolverCacheAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -68,7 +69,7 @@ public final class SkinResolver {
         };
     }
 
-    /** あきらめたもの(上限まで失敗したもの)を、もう一度試す。/cinema skins から呼ぶ */
+    /** あきらめたもの(上限まで失敗したもの)を、もう一度試す。ワールドに入ったときに呼ぶ */
     public static void retryAll() {
         EXECUTOR.execute(() -> {
             for (Entry e : CACHE.values()) {
@@ -87,7 +88,13 @@ public final class SkinResolver {
         Minecraft mc = Minecraft.getInstance();
         try {
             // 名前 -> プロフィール(スキンの情報つき)。通信が入る
-            Optional<GameProfile> found = mc.services().profileResolver().fetchByName(e.name);
+            var resolver = mc.services().profileResolver();
+            if ((Object) resolver instanceof ProfileResolverCacheAccessor cache) {
+                // 前回の失敗が残っていると、通信せずに、同じ失敗が返る。失敗(空)の分だけ、忘れさせる
+                cache.cinema$byName().asMap().values().removeIf(Optional::isEmpty);
+                cache.cinema$byId().asMap().values().removeIf(Optional::isEmpty);
+            }
+            Optional<GameProfile> found = resolver.fetchByName(e.name);
             if (found.isEmpty()) {
                 retryLater(e, "profile not found");
                 return;

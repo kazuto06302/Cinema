@@ -32,7 +32,8 @@ public final class GroupTransfer {
     private static final String FORMAT = "cinema-group";
     private static final int VERSION = 1;
     private static final String[] TEXT_KEYS = {
-            NpcTexts.NAME_TAG, NpcTexts.BELOW_NAME, NpcTexts.CAPE_OWNER, NpcTexts.CAPE_FILE};
+            NpcTexts.NAME_TAG, NpcTexts.BELOW_NAME, NpcTexts.CAPE_OWNER, NpcTexts.CAPE_FILE,
+            NpcTexts.NAME, GuiNpc.OVERLAY_KEY, GuiNpc.PLAYER_KEY, GuiNpc.FIELD_KEY};   // カメラの名前と、GUI画面の中身
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     public static Path dir() {

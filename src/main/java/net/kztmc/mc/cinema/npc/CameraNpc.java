@@ -119,17 +119,16 @@ public final class CameraNpc {
         if (mc.level == null || mc.gui.hud.isHidden()) return;
         String dimension = mc.level.dimension().identifier().toString();
         Vec3 eye = mc.gameRenderer.mainCamera().position();
-        float aspect = (float) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
         UUID selected = NpcManager.selectedId();
         for (NpcData d : NpcManager.defs()) {
             if (!isCamera(d) || !d.dimension().equals(dimension)) continue;
             if (eye.distanceTo(new Vec3(d.x(), d.y(), d.z())) < HIDE_DISTANCE) continue;
-            draw(d, aspect, d.id().equals(selected) ? SELECTED_COLOR : COLOR);
+            draw(d, d.id().equals(selected) ? SELECTED_COLOR : COLOR);
         }
     }
 
     // ローカル座標は、前が -Z、右が +X、上が +Y(原点はレンズ)
-    private static void draw(NpcData d, float aspect, int color) {
+    private static void draw(NpcData d, int color) {
         Quaternionf q = new Quaternionf()
                 .rotationYXZ((float) (Math.PI - Math.toRadians(d.yRot())), (float) -Math.toRadians(d.xRot()), 0f)
                 .rotateZ((float) Math.toRadians(roll(d)));
@@ -146,9 +145,10 @@ public final class CameraNpc {
             line(lens[i], front[i], color);
         }
 
-        // 視界(画角と画面の比率に合わせた四角すい)と、上を示す三角
+        // 視界(画角と、カメラごとの映像の比率に合わせた四角すい)と、上を示す三角
         float hh = (float) Math.tan(Math.toRadians(fov(d)) / 2.0) * VIEW_DEPTH;
-        float hw = hh * aspect;
+        int[] size = size(d);
+        float hw = hh * size[0] / size[1];
         Vec3[] view = rect(d, q, hw, hh, -VIEW_DEPTH);
         loop(view, color);
         Vec3 origin = new Vec3(d.x(), d.y(), d.z());

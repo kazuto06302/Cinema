@@ -57,6 +57,16 @@ public final class NpcTexts {
         if (map != null) TEXTS.put(to, new HashMap<>(map));
     }
 
+    /** いまの文字の設定の写し(コピーの道具用。元のNPCを消しても残る) */
+    public static Map<String, String> snapshot(UUID id) {
+        return Map.copyOf(TEXTS.getOrDefault(id, Map.of()));
+    }
+
+    /** 写しておいた設定を、新しいNPCへ入れる */
+    public static void restore(UUID id, Map<String, String> texts) {
+        if (!texts.isEmpty()) TEXTS.put(id, new HashMap<>(texts));
+    }
+
     public static void remove(UUID id) {
         TEXTS.remove(id);
     }
@@ -72,6 +82,7 @@ public final class NpcTexts {
     public static void load(String worldKey) {
         TEXTS.clear();
         Path path = file(worldKey);
+        NpcStorage.unprotect(path);
         if (!Files.exists(path)) return;
         try (Reader reader = Files.newBufferedReader(path)) {
             Map<String, Map<String, String>> loaded = GSON.fromJson(reader, FILE_TYPE);
@@ -85,11 +96,13 @@ public final class NpcTexts {
             });
         } catch (IOException | RuntimeException ex) {
             Cinema.LOGGER.warn("[Cinema] could not read {}", path, ex);
+            NpcStorage.keepBroken(path);
         }
     }
 
     public static void save(String worldKey) {
         Path path = file(worldKey);
+        if (NpcStorage.isProtected(path)) return;
         try {
             Files.createDirectories(path.getParent());
             Map<String, Map<String, String>> out = new HashMap<>();

@@ -25,6 +25,12 @@ public abstract class ParticleEngineFreezeMixin {
         if (BLOCK_NEW && TextureAnimations.isFixed() && !ParticleNpc.spawning()) ci.cancel();
     }
 
+    /** リソースの再読み込み(F3+T)などで、全部消されたら、NPCのパーティクルも忘れる(次の tick で、出し直す) */
+    @Inject(method = "clearParticles", at = @At("TAIL"), require = 0)
+    private void cinema$forgetNpcParticles(CallbackInfo ci) {
+        ParticleNpc.reset();
+    }
+
     /** 描画の補間値(1tick の中の位置)を固定する。これが無いと、止めた1tickの中で行き来して、揺れて見える */
     @ModifyVariable(method = "extract", at = @At("HEAD"), argsOnly = true, require = 0)
     private float cinema$pinPartialTick(float partialTick) {

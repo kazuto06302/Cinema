@@ -18,6 +18,7 @@
     "entity.LevelRendererSelectionMixin",
     "entity.LevelExtractorCarryMixin",
     "entity.ModelPartEditMixin",
+    "entity.ProfileResolverCacheAccessor",
     "entity.ProjectileNearRenderMixin",
     "entity.MultiPlayerGameModeMixin",
     "ui.GameRendererAccessor",

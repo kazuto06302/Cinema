@@ -20,6 +20,7 @@ public abstract class BiomeOverrideAttributeMixin {
             at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$value(EnvironmentAttribute<?> attribute, Vec3 pos, SpatialAttributeInterpolator interpolator,
                               CallbackInfoReturnable<Object> cir) {
+        if (!BiomeOverride.onClientThread()) return;   // サーバー側は、変えない
         if (BiomeOverride.keepsOriginal(attribute)) {   // 音は、元のバイオームのまま
             if (BiomeOverride.isSuspended() || BiomeOverride.current() == null) return;   // 上書きがオフなら、何もしない(二重に呼ばない)
             BiomeOverride.setSuspended(true);
@@ -37,6 +38,7 @@ public abstract class BiomeOverrideAttributeMixin {
     @Inject(method = "getDimensionValue(Lnet/minecraft/world/attribute/EnvironmentAttribute;)Ljava/lang/Object;",
             at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$dimensionValue(EnvironmentAttribute<?> attribute, CallbackInfoReturnable<Object> cir) {
+        if (!BiomeOverride.onClientThread()) return;
         Object v = BiomeOverride.dimensionValue(attribute);
         if (v != null) cir.setReturnValue(v);
     }

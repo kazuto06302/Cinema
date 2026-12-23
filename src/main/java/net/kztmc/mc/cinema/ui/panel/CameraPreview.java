@@ -97,6 +97,12 @@ public final class CameraPreview {
         shotSkipMin = skipMinWait;
     }
 
+    /** 頼んだ1枚撮りを、取り消す(まだ撮っていなければ、撮らない。sink は呼ばない) */
+    public static void cancelShot() {
+        shotCamera = null;
+        shotSink = null;
+    }
+
     /** 撮影中のカメラ。撮影中でなければ null */
     public static NpcData capturing() {
         return capturing;

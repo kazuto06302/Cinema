@@ -58,7 +58,7 @@ public final class CinemaTools {
 
     // コピーしたNPC(コピーした時点の内容)。ワールドを出入りしたら、空にする
     private static NpcData copied;
-    private static UUID copiedFrom;
+    private static java.util.Map<String, String> copiedTexts = java.util.Map.of();   // 名札・ケープなど、文字の設定
 
     private static Item register(String name, int loreLines) {
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(Cinema.MOD_ID, name));
@@ -369,7 +369,7 @@ public final class CinemaTools {
     private static InteractionResult copyTool(Player player, BlockHitResult hit) {
         if (player.isShiftKeyDown()) {   // 空にする
             copied = null;
-            copiedFrom = null;
+            copiedTexts = java.util.Map.of();
             say("cinema.tool.copy.reset");
             UiSounds.clear();
             return InteractionResult.SUCCESS;
@@ -380,7 +380,7 @@ public final class CinemaTools {
             NpcData src = NpcManager.get(target).orElse(null);
             if (src == null) return InteractionResult.PASS;
             copied = src;
-            copiedFrom = target;
+            copiedTexts = net.kztmc.mc.cinema.npc.NpcTexts.snapshot(target);
             say("cinema.tool.copy.copied");
             UiSounds.equip();
             return InteractionResult.SUCCESS;
@@ -394,7 +394,7 @@ public final class CinemaTools {
         Vec3 at = pastePoint(hit);
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return InteractionResult.PASS;
-        NpcManager.paste(copied, copiedFrom, mc.level.dimension().identifier().toString(), at.x, at.y, at.z);
+        NpcManager.paste(copied, copiedTexts, mc.level.dimension().identifier().toString(), at.x, at.y, at.z);
         say("cinema.tool.copy.pasted");
         UiSounds.equip();
         return InteractionResult.SUCCESS;
@@ -412,7 +412,7 @@ public final class CinemaTools {
         tracking = null;
         carrying = null;
         copied = null;
-        copiedFrom = null;
+        copiedTexts = java.util.Map.of();
     }
 
     private static void say(String key) {

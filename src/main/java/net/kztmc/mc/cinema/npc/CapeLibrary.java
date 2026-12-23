@@ -136,7 +136,7 @@ public final class CapeLibrary {
 
             Identifier id = Identifier.fromNamespaceAndPath(
                     "cinema",
-                    "capes/" + name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_")
+                    "capes/" + idName(name)
             );
 
             AbstractTexture texture = newTexture(id, image);
@@ -156,6 +156,13 @@ public final class CapeLibrary {
             Cinema.LOGGER.warn("[Cinema] could not load cape {}", file, ex);
             return null;
         }
+    }
+
+    /** IDに使える名前。使えない文字を置き換えたときは、ほかのケープと重ならないように、元の名前のハッシュを付ける(「赤」と「青」など) */
+    private static String idName(String name) {
+        String safe = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
+        if (safe.equals(name)) return safe;
+        return safe + "_" + UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /** 背中側の面(64×32 の画像では、左上から (1,1) の 10×16)の色を取り出す。高解像度は倍率をかける */

@@ -23,7 +23,6 @@ import java.util.UUID;
 /**
  *   /cinema gui              編集画面を開く
  *   /cinema player [name]
- *   /cinema mob <entity_id>
  *   /cinema clear
  */
 public final class CinemaCommands {
@@ -42,10 +41,6 @@ public final class CinemaCommands {
                                 .then(ClientCommands.argument("name", StringArgumentType.word())
                                         .executes(ctx -> spawn(NpcData.PLAYER, "minecraft:player",
                                                 StringArgumentType.getString(ctx, "name")))))
-                        .then(ClientCommands.literal("mob")
-                                .then(ClientCommands.argument("entity", StringArgumentType.word())
-                                        .executes(ctx -> spawn(NpcData.MOB,
-                                                StringArgumentType.getString(ctx, "entity"), null))))
                         .then(ClientCommands.literal("entities")
                                 .executes(ctx -> {
                                     EntityExport.run();

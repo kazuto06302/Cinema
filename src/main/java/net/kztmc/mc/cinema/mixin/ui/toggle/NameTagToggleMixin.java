@@ -26,6 +26,7 @@ public abstract class NameTagToggleMixin {
             at = @At("HEAD"), cancellable = true)
     private void cinema$nameTag(EntityRenderState state, PoseStack pose, SubmitNodeCollector out,
                                 CameraRenderState camera, int yOffset, CallbackInfo ci) {
+        if (NpcManager.isNpcState(state)) return;
         if (!RenderToggles.isOn(RenderToggles.Item.NAME_TAGS)) ci.cancel();
     }
 }

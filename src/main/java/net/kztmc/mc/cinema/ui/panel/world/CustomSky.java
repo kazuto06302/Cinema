@@ -11,7 +11,6 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.kztmc.mc.cinema.Cinema;
@@ -163,8 +162,8 @@ public final class CustomSky {
         release();
         loadedFile = file;
         loadedModified = modified;
-        try (InputStream in = Files.newInputStream(path)) {
-            NativeImage image = NativeImage.read(in);
+        try {
+            NativeImage image = ImageNpc.readImage(path);
             sampleHorizon(image);
             imageW = Math.max(1, image.getWidth());
             imageH = Math.max(1, image.getHeight());

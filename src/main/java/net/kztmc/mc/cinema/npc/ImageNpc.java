@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -12,6 +11,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.entity.EntityRotation;
@@ -118,6 +118,32 @@ public final class ImageNpc {
 
     // ---- 画像の読み込み ----
 
+    private static final int PNG_SIGNATURE = 0x89504E47;
+
+    /** 画像ファイルを読む。NativeImage は PNG しか読めないので、それ以外(JPGなど)は、Java の機能で読んで、写す */
+    public static NativeImage readImage(Path path) throws IOException {
+        byte[] bytes = Files.readAllBytes(path);
+        if (bytes.length >= 4 && java.nio.ByteBuffer.wrap(bytes).getInt() == PNG_SIGNATURE) {
+            return NativeImage.read(new java.io.ByteArrayInputStream(bytes));
+        }
+        java.awt.image.BufferedImage source = ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+        if (source == null) throw new IOException("unsupported image format: " + path.getFileName());
+        int w = source.getWidth();
+        int h = source.getHeight();
+        int[] row = new int[w];
+        NativeImage image = new NativeImage(w, h, false);
+        try {
+            for (int y = 0; y < h; y++) {
+                source.getRGB(0, y, w, 1, row, 0, w);
+                for (int x = 0; x < w; x++) image.setPixel(x, y, row[x]);   // どちらも ARGB
+            }
+        } catch (RuntimeException ex) {
+            image.close();
+            throw ex;
+        }
+        return image;
+    }
+
     /** ファイルから読んだ画像(読めなければ null)。ファイルが書き換わっていたら、読み直す */
     private static Tex texture(String file) {
         if (file == null || file.isBlank()) return null;
@@ -140,8 +166,8 @@ public final class ImageNpc {
         if (cached != null && cached.modified() == modified) return cached;
 
         release(file);
-        try (InputStream in = Files.newInputStream(path)) {
-            NativeImage image = NativeImage.read(in);
+        try {
+            NativeImage image = readImage(path);
             int w = image.getWidth();
             int h = image.getHeight();
             DynamicTexture texture = new DynamicTexture(() -> "cinema_image_" + file, image);

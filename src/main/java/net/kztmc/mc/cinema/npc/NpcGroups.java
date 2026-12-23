@@ -255,6 +255,7 @@ public final class NpcGroups {
     public static void load(String worldKey) {
         clear();
         Path path = file(worldKey);
+        NpcStorage.unprotect(path);
         if (!Files.exists(path)) return;
         try (Reader reader = Files.newBufferedReader(path)) {
             FileData data = GSON.fromJson(reader, FileData.class);
@@ -287,6 +288,7 @@ public final class NpcGroups {
             });
         } catch (IOException | RuntimeException ex) {
             Cinema.LOGGER.warn("[Cinema] could not read {}", path, ex);
+            NpcStorage.keepBroken(path);
         }
     }
 
@@ -392,6 +394,7 @@ public final class NpcGroups {
 
     public static void save(String worldKey) {
         Path path = file(worldKey);
+        if (NpcStorage.isProtected(path)) return;
         if (GROUPS.isEmpty() && !Files.exists(path)) return;   // グループを使っていないワールドには、ファイルを作らない
         try {
             Files.createDirectories(path.getParent());
