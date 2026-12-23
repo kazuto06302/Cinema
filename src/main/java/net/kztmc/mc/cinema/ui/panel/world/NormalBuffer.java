@@ -152,6 +152,8 @@ public final class NormalBuffer {
         // どのパイプラインを、どう差し替えたか(最初の1回ずつ)。スキンなどが選べないときの手がかり
         Cinema.LOGGER.info("[Cinema][Normal] pipeline {} (vertex {}, defines {}, color targets {}, layouts {})",
                 p.getLocation(), vs, p.getShaderDefines(), p.getColorTargetStates().size(), p.getBindGroupLayouts().size());
+        Cinema.LOGGER.info("[Cinema][Normal]   depth {} / cull {} / vertex format {}", p.getDepthStencilState(), p.isCull(),
+                p.getVertexFormatBindings().isEmpty() ? "none" : p.getVertexFormatBinding(0));
 
         if (ns.equals("sodium") && path.equals("blocks/block_layer_opaque")) {
             return finish(p, "sodium",
@@ -195,8 +197,14 @@ public final class NormalBuffer {
         DepthStencilState depth = p.getDepthStencilState();
         if (depth != null) {
             // 色を書かないもの(手持ちのアイテムの影、パーティクルなど)は、深度も書かない。書くと、その後ろの地形の向きが残ったまま、手前の深度になる
-            b.withDepthStencilState(writeColor ? depth
-                    : new DepthStencilState(depth.depthTest(), false, depth.depthBiasScaleFactor(), depth.depthBiasConstant()));
+            // 色を書くもの(法線を出すもの)は、深度も書く。半透明のもの(OIT の最初の段など)は、元は深度を書かないが、
+            // 書かないと、法線の深度が後ろの地形のままになり、画面の深度(手前にスキンがある)と食い違って、除かれてしまう
+            CompareOp op = depth.depthTest();
+            if (writeColor && (op == CompareOp.ALWAYS_PASS || op == CompareOp.NEVER_PASS)) {
+                op = DepthStencilState.DEFAULT.depthTest();   // 深度で判定しない設定は、ふつうの判定に直す
+            }
+            b.withDepthStencilState(new DepthStencilState(op, writeColor,
+                    depth.depthBiasScaleFactor(), depth.depthBiasConstant()));
         }
         for (BindGroupLayout layout : p.getBindGroupLayouts()) b.withBindGroupLayout(layout);
         List<VertexFormat> bindings = p.getVertexFormatBindings();
