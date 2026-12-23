@@ -49,6 +49,7 @@ public final class FaceOverlay {
                     .withBindGroupLayout(BindGroupLayout.builder()
                             .withUniform("DepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("ColorSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("NormalDepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("FaceInfo", UniformType.UNIFORM_BUFFER)
                             .build())
                     .withColorTargetState(new ColorTargetState(
@@ -105,6 +106,11 @@ public final class FaceOverlay {
         return new float[] {u, v};
     }
 
+    /** 面の選択で、正確な向き(NormalBuffer)が要るか(NormalPassMixin が、法線を描く前に聞く) */
+    static boolean wantsExact() {
+        return !failed && FaceSelect.active && FaceSelect.exact && cursor() != null;
+    }
+
     private static void draw(RenderTarget target, float[] cursor) {
         Matrix4f inverseProjection = new Matrix4f(projection).invert();
         Matrix4f toWorld = new Matrix4f(viewRotation).invert();
@@ -120,7 +126,10 @@ public final class FaceOverlay {
             ubo = new MappableRingBuffer(() -> "Cinema face darkness",
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, UBO_SIZE);
         }
-        boolean useColor = cursor != null && FaceSelect.byColor;
+        // 向きの判定の仕方: 2 = 法線を描いた色(正確)/ 1 = NMS の色 / 0 = 深度
+        boolean exact = cursor != null && FaceSelect.exact && NormalBuffer.available(target.width, target.height);
+        boolean useColor = !exact && cursor != null && FaceSelect.byColor;
+        float mode = exact ? 2f : useColor ? 1f : 0f;
         if (useColor) {
             if (colorCopy == null) {
                 colorCopy = new TextureTarget("Cinema face colour", target.width, target.height,
@@ -135,7 +144,7 @@ public final class FaceOverlay {
             Std140Builder b = Std140Builder.intoBuffer(view.data())
                     .putMat4f(inverseProjection)
                     .putMat4f(toWorld)
-                    .putVec4(remap ? 1f : 0f, skyDepth, useColor ? 1f : 0f, 0f);
+                    .putVec4(remap ? 1f : 0f, skyDepth, mode, 0f);
             float[] a = FaceLight.all();
             for (int i = 0; i < 28; i += 4) {
                 b.putVec4(i < a.length ? a[i] : 0f, i + 1 < a.length ? a[i + 1] : 0f,
@@ -155,7 +164,10 @@ public final class FaceOverlay {
             pass.setUniform("DepthSampler", target.getDepthTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             // 色は、NMS の色で判定するときだけ読む(読まないときは、使わない見せかけとして、深度を渡す)
-            pass.setUniform("ColorSampler", useColor ? colorCopy.getColorTextureView() : target.getDepthTextureView(),
+            pass.setUniform("ColorSampler", exact ? NormalBuffer.colorView() : useColor ? colorCopy.getColorTextureView() : target.getDepthTextureView(),
+                    RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+            // 法線を描いたときの深度(正確な向きのときだけ使う。使わないときは、見せかけとして、画面の深度を渡す)
+            pass.setUniform("NormalDepthSampler", exact ? NormalBuffer.depthView() : target.getDepthTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             pass.draw(3, 1, 0, 0);
         }

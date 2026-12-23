@@ -54,6 +54,8 @@
     "world.CustomSkySwapMixin",
     "world.CustomSkyCloudMixin",
     "world.FaceOverlayMixin",
+    "world.NormalPassMixin",
+    "world.NormalPipelineMixin",
     "world.BiomeOverrideMixin",
     "world.BiomeOverrideDimensionMixin",
     "world.BiomeOverrideAttributeMixin",

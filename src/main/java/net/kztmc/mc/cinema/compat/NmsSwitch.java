@@ -53,6 +53,31 @@ public final class NmsSwitch {
     private static Field pipelineField;
     private static Field pipelinesPerDimensionField;
     private static Object settingsInstance;
+    private static Field versionCounterField;   // Sodium の地形のシェーダーを作り直させる番号(あれば)
+    private static int checkTicks;              // 切り替えた後、何 tick か、状態をログに出す
+
+    private static void log(String message, Object... args) {
+        Cinema.LOGGER.info("[Cinema][NMS] " + message, args);
+    }
+
+    /** Sodium が地形のシェーダーを持ち直すきっかけとして、番号を進める */
+    private static void bumpSodiumVersion(Object manager) throws ReflectiveOperationException {
+        if (versionCounterField == null) {
+            log("no versionCounterForSodiumShaderReload field");
+            return;
+        }
+        int before = versionCounterField.getInt(manager);
+        versionCounterField.setInt(manager, before + 1);
+        log("sodium shader version {} -> {}", before, before + 1);
+    }
+
+    private static boolean overridesShaders(Object pipeline) {
+        try {
+            return (boolean) pipeline.getClass().getMethod("shouldOverrideShaders").invoke(pipeline);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return false;
+        }
+    }
 
     /** NMS を出しているか */
     public static boolean isActive() {
@@ -70,6 +95,10 @@ public final class NmsSwitch {
         try {
             if (held && !active) activate(mc);
             else if (!held && active) deactivate(mc);
+            if (active && checkTicks > 0) {
+                checkTicks--;
+                logCurrent();
+            }
         } catch (ReflectiveOperationException | IOException | RuntimeException ex) {
             Cinema.LOGGER.error("[Cinema] NMS switching failed and was turned off", ex);
             failed = true;
@@ -79,6 +108,17 @@ public final class NmsSwitch {
                 // 戻せなかった
             }
         }
+    }
+
+    /** 切り替えの直後、Iris が実際に使っているパイプラインを、ログに出す */
+    @SuppressWarnings("unchecked")
+    private static void logCurrent() throws ReflectiveOperationException {
+        Object manager = getPipelineManager.invoke(null);
+        Object now = pipelineField.get(manager);
+        Map<Object, Object> map = (Map<Object, Object>) pipelinesPerDimensionField.get(manager);
+        log("in use: manager.pipeline is nms: {}, map entry is nms: {}, class {}",
+                now == nmsPipelines.get(dimension), map.get(dimension) == nmsPipelines.get(dimension),
+                now == null ? "null" : now.getClass().getSimpleName());
     }
 
     private static void init() throws ReflectiveOperationException {
@@ -98,6 +138,12 @@ public final class NmsSwitch {
         pipelinesPerDimensionField.setAccessible(true);
         Class<?> settings = Class.forName("net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings");
         settingsInstance = settings.getField("INSTANCE").get(null);
+        try {
+            versionCounterField = manager.getDeclaredField("versionCounterForSodiumShaderReload");
+            versionCounterField.setAccessible(true);
+        } catch (NoSuchFieldException ex) {
+            versionCounterField = null;
+        }
         initialized = true;
     }
 
@@ -125,8 +171,13 @@ public final class NmsSwitch {
         mainSettings = main;
         map.put(dim, nms);
         pipelineField.set(manager, nms);
+        log("activate: main={} (overrides shaders: {}), nms={} (overrides shaders: {})",
+                current.getClass().getSimpleName(), overridesShaders(current),
+                nms.getClass().getSimpleName(), overridesShaders(nms));
         restore(mc, settingsInstance, nmsSettings.get(dim), true);
+        bumpSodiumVersion(manager);
         active = true;
+        checkTicks = 3;
     }
 
     @SuppressWarnings("unchecked")
@@ -137,7 +188,9 @@ public final class NmsSwitch {
         if (dimension != null && originalPipeline != null) {
             map.put(dimension, originalPipeline);
             pipelineField.set(manager, originalPipeline);
+            log("deactivate: back to {}", originalPipeline.getClass().getSimpleName());
             restore(mc, settingsInstance, mainSettings, true);
+            bumpSodiumVersion(manager);
         }
         active = false;
         dimension = null;
@@ -190,10 +243,13 @@ public final class NmsSwitch {
                 .getMethod("createStandardEnvironmentDefines").invoke(null);
         Object nmsPack = ctor.newInstance(root, Map.of(), defines, !Files.isDirectory(pack));
 
+        log("creating the NMS pipeline from {} (zip: {})", pack.getFileName(), !Files.isDirectory(pack));
         Object saved = currentPackField.get(null);
         currentPackField.set(null, nmsPack);   // パイプラインは、いまのパックから作られる。作る間だけ、NMS にする
         try {
-            return createPipeline.invoke(null, dim);
+            Object created = createPipeline.invoke(null, dim);
+            log("created: {}", created == null ? "null" : created.getClass().getSimpleName());
+            return created;
         } catch (InvocationTargetException ex) {
             throw ex;
         } finally {
@@ -245,13 +301,17 @@ public final class NmsSwitch {
     private static void restore(Minecraft mc, Object settings, Map<String, Object> values, boolean rebuildIfChanged)
             throws ReflectiveOperationException {
         boolean changed = false;
+        StringBuilder names = new StringBuilder();
         for (Field f : settings.getClass().getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers()) || "reloadRequired".equals(f.getName())) continue;
             f.setAccessible(true);
             if (!values.containsKey(f.getName())) continue;
             Object now = f.get(settings);
             Object want = values.get(f.getName());
-            if (now != want && !Objects.equals(now, want)) changed = true;
+            if (now != want && !Objects.equals(now, want)) {
+                changed = true;
+                names.append(f.getName()).append(' ');
+            }
             f.set(settings, want);
         }
         try {
@@ -259,6 +319,7 @@ public final class NmsSwitch {
         } catch (NoSuchMethodException ignored) {
             // なければ、そのまま
         }
+        log("world settings changed: [{}] (rebuild: {})", names.toString().trim(), changed && rebuildIfChanged);
         if (changed && rebuildIfChanged && mc.levelExtractor != null) mc.levelExtractor.allChanged();
     }
 }

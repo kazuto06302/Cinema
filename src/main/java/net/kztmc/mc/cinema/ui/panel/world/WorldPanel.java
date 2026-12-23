@@ -439,6 +439,12 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
+        ModernCheckbox exact = scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.select.exact"), FaceSelect.exact, on -> {
+            if (building) return;
+            FaceSelect.exact = on;
+        }));
+        exact.active = FaceSelect.active;
+        y += sh;
         ModernCheckbox byColor = scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.select.color"), FaceSelect.byColor, on -> {
             if (building) return;
             FaceSelect.byColor = on;
