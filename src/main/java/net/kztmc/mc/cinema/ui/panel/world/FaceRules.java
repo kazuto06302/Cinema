@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 面の黒のルールの一覧。1つのルール = 面の向き(ワールドの向き、長さ1)と、その向きに重ねる黒の濃さ(0..1)。
+ * 面の黒のルールの一覧。1つのルール = 面の向き(ワールドの向き、長さ1)と、その向きに重ねる黒の濃さ(0..1)と、明るさの上げ幅(0..1)。
  * 面の選択でクリックした面の向きが、ルールになる。同じ向き(許容角度 FaceSelect.tolerance の内側)の画素に、黒を重ねる。
  * 実際に重ねるのは FaceOverlay。一覧は WorldSettings が保存する。
  */
@@ -16,7 +16,8 @@ public final class FaceRules {
 
     public static final class Rule {
         public float x, y, z;
-        public float strength = 0.5f;
+        public float strength = 0.5f;      // 黒の濃さ(0..1)
+        public float brightness;           // 明るさの上げ幅(0..1。1 で、色を2倍にする)
 
         public Rule() {}
 
@@ -58,7 +59,9 @@ public final class FaceRules {
             if (r == null || RULES.size() >= MAX) continue;
             float len = (float) Math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
             if (!(len > 0.5f) || Float.isInfinite(len)) continue;
-            RULES.add(new Rule(r.x / len, r.y / len, r.z / len, Math.clamp(r.strength, 0f, 1f)));
+            Rule n = new Rule(r.x / len, r.y / len, r.z / len, Math.clamp(r.strength, 0f, 1f));
+            n.brightness = Math.clamp(r.brightness, 0f, 1f);
+            RULES.add(n);
         }
     }
 

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.ui.panel.world.NormalBuffer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -43,16 +44,35 @@ public abstract class NormalPassMixin {
         cinema$prepared = prepared;
     }
 
+    // シェーダーパック(Iris)を使っていないとき: フレームを実行した直後(カメラの行列が残っている間)に描く
     @Inject(method = "render", at = @At(value = "INVOKE",
             target = "Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;execute(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder$Inspector;)V",
             shift = At.Shift.AFTER))
     private void cinema$normals(GraphicsResourceAllocator allocator, boolean renderOutline, CameraRenderState cameraState,
                                 GpuBufferSlice terrainFog, Vector4f fogColor, boolean shouldRenderSky,
                                 boolean consistentDepthRequired, CallbackInfo ci) {
-        ChunkSectionsToRender chunks = cinema$chunks;
-        FeatureRenderDispatcher.PreparedFrame prepared = cinema$prepared;
+        if (ShaderControl.inUse()) return;   // パックを使っているときは、Iris が仕上げたあと(下)に描く
+        cinema$drawNormals();
         cinema$chunks = null;
         cinema$prepared = null;
+    }
+
+    // シェーダーパックを使っているとき: Iris が世界の描画を仕上げて(最後の合成のあと、パイプラインの差し替えが止まる)から、
+    // 描いた世界の情報(PreparedFrame)を閉じる直前に描く。terrainTransformUBO など、描くのに要る行列は、描画の記録の中にあるので、行列を戻したあとでもよい
+    @Inject(method = "render", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;close()V"))
+    private void cinema$normalsAfterIris(GraphicsResourceAllocator allocator, boolean renderOutline, CameraRenderState cameraState,
+                                         GpuBufferSlice terrainFog, Vector4f fogColor, boolean shouldRenderSky,
+                                         boolean consistentDepthRequired, CallbackInfo ci) {
+        if (ShaderControl.inUse()) cinema$drawNormals();
+        cinema$chunks = null;
+        cinema$prepared = null;
+    }
+
+    @Unique
+    private void cinema$drawNormals() {
+        ChunkSectionsToRender chunks = cinema$chunks;
+        FeatureRenderDispatcher.PreparedFrame prepared = cinema$prepared;
         RenderPass pass = NormalBuffer.begin(gameRenderer.mainRenderTarget());   // 描かないときは、null
         if (pass == null) return;
         boolean ok = false;

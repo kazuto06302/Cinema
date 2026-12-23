@@ -8,10 +8,11 @@ uniform sampler2D ColorSampler;   // 法線を描いた色(NormalBuffer)
 layout(std140) uniform FaceInfo {
     mat4 InvProj;       // 投影行列の逆行列
     mat4 ToWorld;       // 画面(カメラ)の向き → ワールドの向き
-    vec4 Params;        // x: 深度を -1..1 に直すなら 1 / y: 空の深度 / z: 向きの判定(0 深度 / 2 法線を描いた色) / w: ルールの数
+    vec4 Params;        // x: 深度を -1..1 に直すなら 1 / y: 空の深度 / z: 向きの判定(0 深度 / 2 法線を描いた色 / 3 法線を描いた色(シェーダーパック)) / w: ルールの数
     vec4 Rules[8];      // 黒のルール。xyz: 向き(ワールド、長さ1) / w: 黒の濃さ
     vec4 Cursor;        // xy: カーソルの位置(0..1、下が 0) / z: 同じ向きと見なす角の cos / w: ぼかした外側の角の cos
     vec4 Highlight;     // rgb: 光らせる色 / a: 濃さ(0 なら光らせない)
+    vec4 Gain[8];       // ルールごとの明るさの上げ幅(x。0..1)
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -64,7 +65,7 @@ vec4 exactNormal(vec2 uv) {
     // 法線に入っていない物(手、エンティティの一部、半透明など)が手前にあるなら、その後ろの向きは使わない
     vec3 pn = viewPos(uv, texture(NormalDepthSampler, uv).r);
     vec3 pm = viewPos(uv, texture(DepthSampler, uv).r);
-    if (length(pn) - length(pm) > 0.05 + 0.002 * length(pm)) return vec4(0.0);
+    if (Params.z < 2.5 && length(pn) - length(pm) > 0.05 + 0.002 * length(pm)) return vec4(0.0);   // シェーダーパック(3)では、画面の深度が使えないので、判定しない
     vec3 v = t.rgb * 2.0 - 1.0;
     if (dot(v, v) < 0.25) return vec4(0.0);
     return vec4(normalize(v), 1.0);
@@ -72,7 +73,24 @@ vec4 exactNormal(vec2 uv) {
 
 void main() {
     int mode = int(Params.z + 0.5);
-    vec4 nd = mode == 2 ? exactNormal(texCoord) : worldNormal(texCoord);   // 画素の面の向き
+    vec4 nd = mode >= 2 ? exactNormal(texCoord) : worldNormal(texCoord);   // 画素の面の向き
+
+#ifdef BRIGHT
+    // 明るくする描画: 向きが近いルールごとの上げ幅を重ねて、出す(ブレンドで、元の色に (1 + 上げ幅) をかける)
+    float gain = 0.0;
+    int n = int(Params.w + 0.5);
+    if (n > 0 && nd.w > 0.25) {
+        float rest = 1.0;
+        for (int i = 0; i < 8; i++) {
+            if (i >= n) break;
+            float k = smoothstep(Cursor.w, Cursor.z, dot(nd.xyz, Rules[i].xyz)) * Gain[i].x;
+            rest *= 1.0 - k;
+        }
+        gain = 1.0 - rest;
+    }
+    fragColor = vec4(vec3(gain), 1.0);
+    return;
+#endif
 
     // 黒のルール: 向きが近いルールごとに、濃さを重ねる(境目は、許容角度の外側へ、薄くなる)
     float dark = 0.0;
@@ -92,7 +110,7 @@ void main() {
     if (Highlight.a > 0.0) {
         vec4 hf = nd;
         if (hf.w > 0.75) {   // 乱れている画素は、光らせない(点々の元)
-            vec4 nc = mode == 2 ? exactNormal(Cursor.xy) : worldNormal(Cursor.xy);
+            vec4 nc = mode >= 2 ? exactNormal(Cursor.xy) : worldNormal(Cursor.xy);
             if (nc.w > 0.75) {
                 vec3 c = nc.xyz;
                 vec3 ac = abs(c);

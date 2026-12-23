@@ -487,6 +487,14 @@ public final class WorldPanel {
                 host.refresh();
             }));
             y += sh + gap;
+            scroll.add(new ModernSlider(x + swatchW + sg, y, w - swatchW - sg, sh,
+                    Tr.get("cinema.ui.render.face.bright"), "%", 0, 100, 5,
+                    Math.round(r.brightness * 100), v -> {
+                if (building) return;
+                r.brightness = (float) (v / 100.0);
+                WorldSettings.markDirty();
+            }).setDefault(0));
+            y += sh + gap;
         }
         y += Theme.u(2);
         ModernButton clear = scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.face.reset"), ModernButton.Style.DEFAULT, () -> {

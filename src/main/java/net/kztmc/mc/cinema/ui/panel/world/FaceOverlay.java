@@ -8,6 +8,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -39,7 +40,7 @@ import org.joml.Vector4f;
 public final class FaceOverlay {
     private FaceOverlay() {}
 
-    private static final int UBO_SIZE = 64 + 64 + 16 + 16 * FaceRules.MAX + 16 + 16;   // 逆投影・向き・設定・ルール(vec4 が MAX 個)・カーソル・光らせる色
+    private static final int UBO_SIZE = 64 + 64 + 16 + 16 * FaceRules.MAX + 16 + 16 + 16 * FaceRules.MAX;   // 逆投影・向き・設定・ルール(vec4 が MAX 個)・カーソル・光らせる色
 
     // バニラの ENTITY_OUTLINE_BLIT と同じ作り(全画面の三角形、色だけ書く、アルファ合成)。起動時に登録する(あとからは、使えない)
     private static final RenderPipeline PIPELINE = RenderPipelines.register(
@@ -55,6 +56,25 @@ public final class FaceOverlay {
                             .build())
                     .withColorTargetState(new ColorTargetState(
                             Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, 7))
+                    .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                    .build());
+
+    // 明るくする描画: 画面の色に (1 + 上げ幅) をかける(結果 = 元の色 * 出す色 + 元の色)。黒の描画の前に、別に描く。BRIGHT を定義して、同じシェーダーを使う
+    private static final RenderPipeline PIPELINE_BRIGHT = RenderPipelines.register(
+            RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    .withLocation(Identifier.fromNamespaceAndPath("cinema", "pipeline/face_brighten"))
+                    .withVertexShader("core/screenquad")
+                    .withFragmentShader(Identifier.fromNamespaceAndPath("cinema", "post/face_darkness"))
+                    .withShaderDefine("BRIGHT")
+                    .withBindGroupLayout(BindGroupLayout.builder()
+                            .withUniform("DepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("ColorSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("NormalDepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("FaceInfo", UniformType.UNIFORM_BUFFER)
+                            .build())
+                    .withColorTargetState(new ColorTargetState(
+                            Optional.of(new BlendFunction(BlendFactor.DST_COLOR, BlendFactor.ONE, BlendFactor.ZERO, BlendFactor.ONE)),
+                            GpuFormat.RGBA8_UNORM, 7))
                     .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                     .build());
 
@@ -156,7 +176,8 @@ public final class FaceOverlay {
         }
         // 向きの判定の仕方: 2 = 法線を描いた色(正確)/ 0 = 深度(シェーダーパックを使っているときなど)
         boolean exact = FaceSelect.exact && NormalBuffer.available(target.width, target.height);
-        float mode = exact ? 2f : 0f;
+        // 3 = シェーダーパックを使っている(画面の深度は、世界の深度ではないので、法線を描いたときの深度だけを使う)
+        float mode = exact ? (net.kztmc.mc.cinema.compat.ShaderControl.inUse() ? 3f : 2f) : 0f;
 
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
             Std140Builder b = Std140Builder.intoBuffer(view.data())
@@ -175,11 +196,22 @@ public final class FaceOverlay {
             float outer = (float) Math.cos(Math.toRadians(Math.min(89f, FaceSelect.tolerance + FaceSelect.SOFT)));
             b.putVec4(cursor != null ? cursor[0] : 0f, cursor != null ? cursor[1] : 0f, inner, outer);
             b.putVec4(0.15f, 0.85f, 1.0f, cursor != null ? 0.55f : 0f);   // 光らせる色(水色)
+            for (int i = 0; i < FaceRules.MAX; i++) {   // 明るさの上げ幅(x)
+                b.putVec4(i < FaceRules.all().size() ? FaceRules.all().get(i).brightness : 0f, 0f, 0f, 0f);
+            }
         }
 
+        boolean bright = false;
+        for (FaceRules.Rule r : FaceRules.all()) if (r.brightness > 0f) bright = true;
+        if (bright) drawPass(target, PIPELINE_BRIGHT, exact);   // 明るくする(黒より先)
+        drawPass(target, PIPELINE, exact);
+        ubo.rotate();
+    }
+
+    private static void drawPass(RenderTarget target, RenderPipeline pipeline, boolean exact) {
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "Cinema face darkness", target.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
+            pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("FaceInfo", ubo.currentBuffer());
             pass.setUniform("DepthSampler", target.getDepthTextureView(),
@@ -192,6 +224,5 @@ public final class FaceOverlay {
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             pass.draw(3, 1, 0, 0);
         }
-        ubo.rotate();
     }
 }

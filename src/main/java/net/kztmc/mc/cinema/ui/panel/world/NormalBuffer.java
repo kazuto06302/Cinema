@@ -80,7 +80,7 @@ public final class NormalBuffer {
      */
     public static RenderPass begin(RenderTarget main) {
         ready = false;
-        if (failed || main == null || !main.hasDepth() || !FaceOverlay.wantsNormals() || ShaderControl.inUse()) return null;
+        if (failed || main == null || !main.hasDepth() || !FaceOverlay.wantsNormals()) return null;
         try {
             long key = (long) main.width << 32 | main.height;
             target = TARGETS.get(key);
@@ -139,7 +139,7 @@ public final class NormalBuffer {
      * 向き(ワールド、長さ1)を渡す。近くに法線が描かれた画素がなければ、cb には null を渡す。頼めなければ false。
      */
     public static boolean pick(float u, float v, Consumer<float[]> cb) {
-        if (failed || ShaderControl.inUse()) return false;
+        if (failed) return false;
         pendingU = u;
         pendingV = v;
         pendingCb = cb;
