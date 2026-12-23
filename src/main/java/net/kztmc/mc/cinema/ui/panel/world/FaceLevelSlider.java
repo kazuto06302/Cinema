@@ -50,12 +50,17 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable {
         return Theme.u(7);
     }
 
+    /** 両端の丸と、つまみが、はみ出さないように、トラックの端を、その分だけ内側にする */
+    private int edge() {
+        return Math.max(1, Theme.u(2)) + 1;   // つまみの半幅(ModernSlider と同じ)の分
+    }
+
     private int trackL() {
-        return getX() + side();
+        return getX() + side() + edge();
     }
 
     private int trackR() {
-        return getX() + getWidth() - side();
+        return getX() + getWidth() - side() - edge();
     }
 
     private int trackY() {
@@ -101,31 +106,25 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable {
         Theme.text(g, font, label, getX() + side, getY() + Theme.u(3), Theme.TEXT_LABEL);
         Theme.textRight(g, font, valueText(), getX() + getWidth() - side, getY() + Theme.u(3), Theme.TEXT);
 
-        int tt = Math.max(1, Theme.u(2));
+        int tt = Math.max(1, Theme.u(2));        // トラックの太さ(ModernSlider と同じ)
+        int tw = Math.max(1, Theme.u(2));        // つまみの半幅(ModernSlider と同じ)
         int cy = trackY() + tt / 2;
         int L = trackL(), R = trackR();
         int mid = xOf(0);
         int thumb = xOf(value);
-        int endR = Math.max(3, Theme.u(3));      // 両端の丸
-        int midR = Math.max(2, Theme.u(2));      // まん中の丸
-        int thumbR = Math.max(3, Theme.u(3)) + 1;
+        int endR = Math.max(1, Theme.u(1));      // 両端とまん中の丸
+        int line = 0xFFAAAAAA;                   // 端の丸の縁の色(まん中の丸の色にも使う)
 
         Theme.fill(g, L, trackY(), R, trackY() + tt, Theme.BORDER);
-        // まん中から、つまみまでを塗る(黒の側は暗く、明るさの側は白っぽく)
-        int fillColor = value < 0 ? 0xFF000000 : 0xFFE8EAF0;
-        if (value < 0) {
-            Theme.fill(g, thumb, trackY() - 1, mid, trackY() + tt + 1, 0xFFAAAAAA);   // 黒は、暗い背景で見えないので、縁をつける
-            Theme.fill(g, thumb, trackY(), mid, trackY() + tt, fillColor);
-        } else if (value > 0) {
-            Theme.fill(g, mid, trackY(), thumb, trackY() + tt, fillColor);
-        }
+        // まん中から、つまみまでを塗る
+        Theme.fill(g, Math.min(mid, thumb), trackY(), Math.max(mid, thumb), trackY() + tt, Theme.ACCENT);
 
-        ringDisc(g, L, cy, endR, 0xFF000000, 0xFFAAAAAA);          // 左端: 黒
-        ringDisc(g, R, cy, endR, 0xFFFFFFFF, 0xFFAAAAAA);          // 右端: 明るく
-        ringDisc(g, mid, cy, midR, Theme.SURFACE, 0xFFAAAAAA);     // まん中: そのまま
+        ringDisc(g, L, cy, endR, 0xFF000000, line);   // 左端: 黒
+        ringDisc(g, R, cy, endR, 0xFFFFFFFF, line);   // 右端: 明るく
+        disc(g, mid, cy, endR, line);                 // まん中: そのまま
 
-        int thumbFill = value < 0 ? 0xFF000000 : value > 0 ? 0xFFFFFFFF : Theme.ACCENT;
-        ringDisc(g, thumb, cy, thumbR, thumbFill, hov || dragging ? Theme.ACCENT : 0xFFD0D4DC);
+        // 現在の値(ModernSlider と同じ四角いつまみ)
+        Theme.fill(g, thumb - tw, trackY() - tw, thumb + tw, trackY() + tt + tw, hov || dragging ? 0xFFFFFFFF : Theme.ACCENT);
     }
 
     @Override

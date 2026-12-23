@@ -62,12 +62,13 @@ public abstract class NormalPassMixin {
     private void cinema$drawNormals() {
         ChunkSectionsToRender chunks = cinema$chunks;
         FeatureRenderDispatcher.PreparedFrame prepared = cinema$prepared;
+        Object[] irisPhase = ShaderControl.savePhase();   // Iris の「いまの描画の段階」。描いたあとに戻す
         RenderPass pass = NormalBuffer.begin(gameRenderer.mainRenderTarget());   // 描かないときは、null
         if (net.kztmc.mc.cinema.ui.panel.CameraPreview.capturing() != null && cinema$previewLogs++ < 4) {
             Cinema.LOGGER.info("[Cinema][Preview] normal pass for the camera preview: started {}, chunks {}, prepared {}",
                     pass != null, chunks != null, prepared != null);
         }
-        if (pass == null) return;
+        if (pass == null) return;   // (描かなかったので、Iris の段階は、変わっていない)
         boolean ok = false;
         try {
             if (chunks != null && prepared != null) {
@@ -96,6 +97,7 @@ public abstract class NormalPassMixin {
             NormalBuffer.fail(e);
         } finally {
             NormalBuffer.end(pass, ok);
+            ShaderControl.restorePhase(irisPhase);
         }
     }
 }

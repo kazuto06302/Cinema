@@ -441,13 +441,17 @@ public final class WorldPanel {
         int swatchW = Math.max(2, Theme.u(3));
         int sg = Math.max(2, Theme.u(4));
 
+        if (net.kztmc.mc.cinema.compat.ShaderControl.inUse()) {   // パックの使用中は、効かない
+            scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.pack"), w), x, y, Theme.CHANGED));
+            y += lay.th() + Theme.u(4);
+        }
+
         // 面の選択(カーソルの下の面と、同じ向きの面を、画面全体で光らせる)
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.select.mode"), FaceSelect.active, on -> {
             if (building) return;
             FaceSelect.active = on;
             host.refresh();
         }));
-        y += sh + gap;
         y += sh + gap;
         if (FaceSelect.active) {   // カーソルの下の面を見せる
             scroll.add(new FaceHoverRow(x, y, w, sh));

@@ -94,6 +94,10 @@ public final class FaceOverlay {
 
     private static void updateHover(float[] cursor) {
         if (CameraPreview.capturing() != null) return;   // プレビューの描画では、本画面の表示を消さない
+        if (net.kztmc.mc.cinema.compat.ShaderControl.inUse()) {   // パックの使用中は、向きを読めない
+            hoverN = null;
+            return;
+        }
         long now = System.currentTimeMillis();
         if (cursor == null) {
             hoverN = null;
@@ -111,12 +115,13 @@ public final class FaceOverlay {
 
     /** いまカーソルの下にある面の向き(ワールド、長さ1)。無ければ null */
     public static float[] hoverNormal() {
-        return hoverN;
+        float[] n = hoverN;
+        return n == null ? null : FaceRules.snap(n[0], n[1], n[2]);   // 追加されるときと同じ、軸に揃えた向き
     }
 
     /** カーソルの下の面と、同じ向きとみなす(許容角度の内)ルールの番号。無ければ -1 */
     public static int hoverRule() {
-        float[] n = hoverN;
+        float[] n = hoverNormal();
         if (n == null) return -1;
         float cos = (float) Math.cos(Math.toRadians(FaceSelect.tolerance));
         java.util.List<FaceRules.Rule> rules = FaceRules.all();
@@ -173,7 +178,7 @@ public final class FaceOverlay {
      * 面の選択でカーソルが世界の上にあるとき、または、黒のルールがあるとき(撮影・プレビューも含む)。
      */
     static boolean wantsNormals() {
-        if (failed || !FaceSelect.exact) return false;
+        if (failed || !FaceSelect.exact || net.kztmc.mc.cinema.compat.ShaderControl.inUse()) return false;
         return !FaceRules.isEmpty() || (FaceSelect.active && cursor() != null);
     }
 
@@ -183,7 +188,7 @@ public final class FaceOverlay {
      */
     public static boolean pickAtCursor() {
         float[] c = cursor();
-        if (c == null || !FaceSelect.exact) return false;
+        if (c == null || !FaceSelect.exact || net.kztmc.mc.cinema.compat.ShaderControl.inUse()) return false;   // パックの使用中は、向きを読めない
         boolean started = NormalBuffer.pick(c[0], c[1], n -> {
             int before = FaceRules.all().size();
             int i = n == null ? -1 : FaceRules.add(n[0], n[1], n[2], -0.5f);

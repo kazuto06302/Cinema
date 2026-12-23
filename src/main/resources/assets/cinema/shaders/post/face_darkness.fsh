@@ -9,10 +9,10 @@ layout(std140) uniform FaceInfo {
     mat4 InvProj;       // 投影行列の逆行列
     mat4 ToWorld;       // 画面(カメラ)の向き → ワールドの向き
     vec4 Params;        // x: 深度を -1..1 に直すなら 1 / y: 空の深度 / z: 向きの判定(0 深度 / 2 法線を描いた色 / 3 法線を描いた色(シェーダーパック)) / w: ルールの数
-    vec4 Rules[8];      // 黒のルール。xyz: 向き(ワールド、長さ1) / w: 黒の濃さ
+    vec4 Rules[32];      // 黒のルール。xyz: 向き(ワールド、長さ1) / w: 黒の濃さ
     vec4 Cursor;        // xy: カーソルの位置(0..1、下が 0) / z: 同じ向きと見なす角の cos / w: ぼかした外側の角の cos
     vec4 Highlight;     // rgb: 光らせる色 / a: 濃さ(0 なら光らせない)
-    vec4 Gain[8];       // ルールごとの明るさの上げ幅(x。0..1)
+    vec4 Gain[32];       // ルールごとの明るさの上げ幅(x。0..1)
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -81,7 +81,7 @@ void main() {
     int n = int(Params.w + 0.5);
     if (n > 0 && nd.w > 0.25) {
         float rest = 1.0;
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 32; i++) {
             if (i >= n) break;
             float k = smoothstep(Cursor.w, Cursor.z, dot(nd.xyz, Rules[i].xyz)) * Gain[i].x;
             rest *= 1.0 - k;
@@ -97,7 +97,7 @@ void main() {
     int count = int(Params.w + 0.5);
     if (count > 0 && nd.w > 0.25) {
         float keep = 1.0;
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 32; i++) {
             if (i >= count) break;
             float k = smoothstep(Cursor.w, Cursor.z, dot(nd.xyz, Rules[i].xyz)) * Rules[i].w;
             keep *= 1.0 - k;

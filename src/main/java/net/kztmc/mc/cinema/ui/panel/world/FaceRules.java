@@ -12,7 +12,7 @@ public final class FaceRules {
     private FaceRules() {}
 
     /** ルールの上限(シェーダーの配列の大きさと同じ) */
-    public static final int MAX = 8;
+    public static final int MAX = 32;
 
     public static final class Rule {
         public float x, y, z;
@@ -82,15 +82,16 @@ public final class FaceRules {
      * クリックした面の向きを、ルールに加える。向きは、軸に近ければ軸にぴったり揃える。
      * 同じ向きのルールがすでにあるなら加えず、そのルールの番号を返す。上限なら -1。加えたなら、新しい番号。
      */
-    public static int add(float nx, float ny, float nz, float level) {
+    /** 向きを、長さ1にして、軸(東西・南北・上下)に近ければ(SNAP 度の内)、軸にぴったり揃える。使えない向きは null */
+    public static float[] snap(float nx, float ny, float nz) {
         float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-        if (!(len > 0.5f)) return -1;
+        if (!(len > 0.5f)) return null;
         nx /= len;
         ny /= len;
         nz /= len;
         float ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
         float m = Math.max(ax, Math.max(ay, az));
-        if (m > Math.cos(Math.toRadians(FaceSelect.SNAP))) {   // 軸に近いときは、軸にぴったり揃える
+        if (m > Math.cos(Math.toRadians(FaceSelect.SNAP))) {
             if (ax == m) {
                 nx = Math.signum(nx); ny = 0f; nz = 0f;
             } else if (ay == m) {
@@ -99,6 +100,15 @@ public final class FaceRules {
                 nx = 0f; ny = 0f; nz = Math.signum(nz);
             }
         }
+        return new float[] {nx, ny, nz};
+    }
+
+    public static int add(float nx, float ny, float nz, float level) {
+        float[] n = snap(nx, ny, nz);
+        if (n == null) return -1;
+        nx = n[0];
+        ny = n[1];
+        nz = n[2];
         float same = (float) Math.cos(Math.toRadians(FaceSelect.tolerance));
         for (int i = 0; i < RULES.size(); i++) {
             Rule r = RULES.get(i);

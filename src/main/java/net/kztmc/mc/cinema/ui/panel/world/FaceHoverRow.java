@@ -34,6 +34,7 @@ final class FaceHoverRow extends AbstractWidget {
             String name = dir != null ? Tr.get("cinema.ui.render.face.name." + dir)
                     : Tr.get("cinema.ui.render.face.rule.custom", String.format("%.1f", n[0]), String.format("%.1f", n[1]), String.format("%.1f", n[2]));
             text = match >= 0 ? Tr.get("cinema.ui.render.face.hover.rule", name, match + 1)
+                    : FaceRules.all().size() >= FaceRules.MAX ? Tr.get("cinema.ui.render.face.hover.full", name)
                     : Tr.get("cinema.ui.render.face.hover.new", name);
         }
         var font = Minecraft.getInstance().font;
