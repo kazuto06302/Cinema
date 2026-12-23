@@ -182,6 +182,7 @@
   "key.cinema.tool_delete": "Use the delete tool (NPC you look at)",
   "key.cinema.tool_copy": "Use the copy tool (what you look at)",
   "key.cinema.tool_move": "Use the move tool (NPC you look at)",
+  "key.cinema.nms_hold": "Hold to switch rendering to NMS (normal map)",
   "cinema.ui.left.newgroup": "+ New group",
 
   "cinema.ui.right.basic": "Basic",
