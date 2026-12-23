@@ -87,6 +87,45 @@ public final class FaceOverlay {
     private static int previewLogs;
     private static MappableRingBuffer ubo;
 
+    // カーソルの下の面の向き(右パネルに見せる)。少し間をあけて、読み取りを頼む
+    private static float[] hoverN;
+    private static long hoverAt, hoverAsked;
+    private static final long HOVER_ASK_MS = 90, HOVER_KEEP_MS = 400;
+
+    private static void updateHover(float[] cursor) {
+        long now = System.currentTimeMillis();
+        if (cursor == null) {
+            hoverN = null;
+            return;
+        }
+        if (now - hoverAsked >= HOVER_ASK_MS && !NormalBuffer.hasPending()) {
+            hoverAsked = now;
+            NormalBuffer.pick(cursor[0], cursor[1], n -> {
+                hoverN = n;
+                hoverAt = System.currentTimeMillis();
+            });
+        }
+        if (hoverN != null && now - hoverAt > HOVER_KEEP_MS) hoverN = null;
+    }
+
+    /** いまカーソルの下にある面の向き(ワールド、長さ1)。無ければ null */
+    public static float[] hoverNormal() {
+        return hoverN;
+    }
+
+    /** カーソルの下の面と、同じ向きとみなす(許容角度の内)ルールの番号。無ければ -1 */
+    public static int hoverRule() {
+        float[] n = hoverN;
+        if (n == null) return -1;
+        float cos = (float) Math.cos(Math.toRadians(FaceSelect.tolerance));
+        java.util.List<FaceRules.Rule> rules = FaceRules.all();
+        for (int i = 0; i < rules.size(); i++) {
+            FaceRules.Rule r = rules.get(i);
+            if (n[0] * r.x + n[1] * r.y + n[2] * r.z >= cos) return i;
+        }
+        return -1;
+    }
+
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
     public static void init() {}
 
@@ -103,6 +142,7 @@ public final class FaceOverlay {
     public static void apply(RenderTarget target) {
         if (failed || !captured || target == null || !target.hasDepth()) return;
         float[] cursor = cursor();   // 面の選択で光らせるときだけ、カーソルの位置が入る
+        updateHover(cursor);
         if (cursor == null && FaceRules.isEmpty()) return;
         try {
             draw(target, cursor);

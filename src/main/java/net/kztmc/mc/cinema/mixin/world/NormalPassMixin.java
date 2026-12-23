@@ -45,27 +45,15 @@ public abstract class NormalPassMixin {
         cinema$prepared = prepared;
     }
 
-    // シェーダーパック(Iris)を使っていないとき: フレームを実行した直後(カメラの行列が残っている間)に描く
+    // フレームを実行した直後(カメラの行列も、Iris の描画の情報も残っている間)に描く。
+    // Iris が仕上げたあとでは、Iris の情報が無くて、executeSolid が落ちる
     @Inject(method = "render", at = @At(value = "INVOKE",
             target = "Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;execute(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder$Inspector;)V",
             shift = At.Shift.AFTER))
     private void cinema$normals(GraphicsResourceAllocator allocator, boolean renderOutline, CameraRenderState cameraState,
                                 GpuBufferSlice terrainFog, Vector4f fogColor, boolean shouldRenderSky,
                                 boolean consistentDepthRequired, CallbackInfo ci) {
-        if (ShaderControl.inUse()) return;   // パックを使っているときは、Iris が仕上げたあと(下)に描く
         cinema$drawNormals();
-        cinema$chunks = null;
-        cinema$prepared = null;
-    }
-
-    // シェーダーパックを使っているとき: Iris が世界の描画を仕上げて(最後の合成のあと、パイプラインの差し替えが止まる)から、
-    // 描いた世界の情報(PreparedFrame)を閉じる直前に描く。terrainTransformUBO など、描くのに要る行列は、描画の記録の中にあるので、行列を戻したあとでもよい
-    @Inject(method = "render", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;close()V"))
-    private void cinema$normalsAfterIris(GraphicsResourceAllocator allocator, boolean renderOutline, CameraRenderState cameraState,
-                                         GpuBufferSlice terrainFog, Vector4f fogColor, boolean shouldRenderSky,
-                                         boolean consistentDepthRequired, CallbackInfo ci) {
-        if (ShaderControl.inUse()) cinema$drawNormals();
         cinema$chunks = null;
         cinema$prepared = null;
     }

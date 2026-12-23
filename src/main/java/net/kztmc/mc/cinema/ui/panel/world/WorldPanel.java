@@ -454,7 +454,12 @@ public final class WorldPanel {
             FaceSelect.tolerance = (float) v;
             WorldSettings.markDirty();
         }).setDefault(10));
-        y += sh + gap + Theme.u(2);
+        y += sh + gap;
+        if (FaceSelect.active) {   // カーソルの下の面を見せる
+            scroll.add(new FaceHoverRow(x, y, w, sh));
+            y += sh + gap;
+        }
+        y += Theme.u(2);
 
         scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.description"), w), x, y, Theme.TEXT_DIM));
         y += lay.th() + Theme.u(2);
@@ -476,7 +481,7 @@ public final class WorldPanel {
             int sliderW = w - swatchW - sg - delW - sg;
             // 値の文字(黒 100% など)に、名前がかからないように、残りの幅に収める
             int labelW = Math.max(8, sliderW - Theme.textWidth(host.font(), Tr.get("cinema.ui.render.face.level.bright", "100")) - Theme.u(10));
-            scroll.add(new FaceSwatch(x, y, swatchW, sh, r.color()));
+            scroll.add(new FaceSwatch(x, y, swatchW, sh, r.color(), index));
             scroll.add(new ModernSlider(x + swatchW + sg, y, sliderW, sh,
                     Theme.fit(host.font(), (i + 1) + ". " + name, labelW), "%", -100, 100, 5,
                     Math.round(r.level * 100), v -> {

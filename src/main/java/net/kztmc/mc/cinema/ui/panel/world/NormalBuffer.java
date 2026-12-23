@@ -50,6 +50,11 @@ public final class NormalBuffer {
 
     private static boolean ready;
     private static boolean failed;
+    private static boolean packFailed;   // シェーダーパックを使っているときに失敗した(パックを外せば、また使える)
+
+    private static boolean off() {
+        return failed || (packFailed && ShaderControl.inUse());
+    }
 
     /** 「透明度の改善」の半透明の描画だけが失敗したとき(不透明の分は、使い続ける) */
     public static boolean oitFailed;
@@ -80,7 +85,7 @@ public final class NormalBuffer {
      */
     public static RenderPass begin(RenderTarget main) {
         ready = false;
-        if (failed || main == null || !main.hasDepth() || !FaceOverlay.wantsNormals()) return null;
+        if (off() || main == null || !main.hasDepth() || !FaceOverlay.wantsNormals()) return null;
         try {
             long key = (long) main.width << 32 | main.height;
             target = TARGETS.get(key);
@@ -139,12 +144,17 @@ public final class NormalBuffer {
      * 向き(ワールド、長さ1)を渡す。近くに法線が描かれた画素がなければ、cb には null を渡す。頼めなければ false。
      */
     public static boolean pick(float u, float v, Consumer<float[]> cb) {
-        if (failed) return false;
+        if (off()) return false;
         pendingU = u;
         pendingV = v;
         pendingCb = cb;
         pendingAt = System.currentTimeMillis();
         return true;
+    }
+
+    /** 頼まれて、まだ読んでいない読み取りがあるか */
+    public static boolean hasPending() {
+        return pendingCb != null;
     }
 
     /** end で、描き終えた直後に呼ぶ。頼まれていた読み取りを始める */
@@ -205,10 +215,12 @@ public final class NormalBuffer {
 
     /** 描いている途中の失敗。毎フレーム出続けないように、止める */
     public static void fail(RuntimeException e) {
-        failed = true;
+        boolean pack = ShaderControl.inUse();
+        if (pack) packFailed = true;
+        else failed = true;
         drawing = false;
         ready = false;
-        Cinema.LOGGER.error("[Cinema] the face normal pass failed and was turned off", e);
+        Cinema.LOGGER.error("[Cinema] the face normal pass failed and was turned off" + (pack ? " (while a shader pack is in use)" : ""), e);
     }
 
     public static void failOit(RuntimeException e) {
