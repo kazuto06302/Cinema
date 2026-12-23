@@ -371,6 +371,8 @@
   "cinema.ui.render.face.name.E": "East (E)",
   "cinema.ui.render.face.name.W": "West (W)",
   "cinema.ui.render.face.reset": "Reset all to 0%",
+  "cinema.ui.render.select.mode": "Face select (highlight faces with the same direction as the cursor)",
+  "cinema.ui.render.select.tolerance": "Same-direction angle",
   "cinema.dock.output": "Output",
   "cinema.ui.output.title": "Output",
   "cinema.ui.output.fail.all_cameras": "All cameras",

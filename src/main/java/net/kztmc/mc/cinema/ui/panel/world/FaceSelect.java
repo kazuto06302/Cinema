@@ -1,0 +1,21 @@
+package net.kztmc.mc.cinema.ui.panel.world;
+
+/**
+ * 面の選択(段階1): カーソルの下の面と、同じ向きの面を、画面全体で光らせる。
+ * 保存はしない(起動のたびに、切れた状態から始める)。光らせるのは FaceOverlay。
+ */
+public final class FaceSelect {
+    private FaceSelect() {}
+
+    /** 面の選択のモード(切っている間は、何もしない) */
+    public static boolean active;
+
+    /** 同じ向きと見なす角度(度) */
+    public static float tolerance = 10f;
+
+    /** 境目をぼかす幅(度)。許容角度の外側に、この幅で薄くなっていく */
+    public static final float SOFT = 4f;
+
+    /** 東西・南北・上下の軸に、これより近いとき(度)は、軸にぴったり揃える(シェーダーの 8.0 と同じ) */
+    public static final float SNAP = 8f;
+}

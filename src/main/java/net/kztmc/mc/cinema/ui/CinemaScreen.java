@@ -1034,6 +1034,16 @@ public class CinemaScreen extends Screen implements PanelHost {
         return !(hasRight && right.contains(mx, my));
     }
 
+    /** 面の選択: カーソルが、世界の見える所の上か(パネル・ドックの上ではないか) */
+    public boolean cursorOverWorld() {
+        Minecraft mc = Minecraft.getInstance();
+        double mx = mc.mouseHandler.getScaledXPos(mc.getWindow());
+        double my = mc.mouseHandler.getScaledYPos(mc.getWindow());
+        if (!overWorld(mx, my)) return false;
+        return !(hasWorld && mx >= layout.rightX() && mx < layout.rightX() + layout.panelW()
+                && my >= layout.panelY() && my < layout.panelY() + layout.panelH());
+    }
+
     @Override
     public <T extends AbstractWidget> T addChild(T widget) {
         addWidget(widget);   // 入力の対象にだけ入れる(描画の一覧には入れない)

@@ -16,7 +16,11 @@ import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import com.mojang.blaze3d.platform.Window;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.ui.CinemaScreen;
+import net.kztmc.mc.cinema.ui.panel.CameraPreview;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -33,7 +37,7 @@ import org.joml.Vector4f;
 public final class FaceOverlay {
     private FaceOverlay() {}
 
-    private static final int UBO_SIZE = 64 + 64 + 16 + 16 * 7;   // 逆投影・向き・設定・26方向ぶんの濃さ(vec4 が7つ)
+    private static final int UBO_SIZE = 64 + 64 + 16 + 16 * 7 + 16 + 16;   // 逆投影・向き・設定・向きごとの濃さ(vec4 が7つ)・カーソル・光らせる色
 
     // バニラの ENTITY_OUTLINE_BLIT と同じ作り(全画面の三角形、色だけ書く、アルファ合成)。起動時に登録する(あとからは、使えない)
     private static final RenderPipeline PIPELINE = RenderPipelines.register(
@@ -72,16 +76,33 @@ public final class FaceOverlay {
 
     /** target に描かれたレベル(色と深度)の上に、面ごとの黒を重ねる */
     public static void apply(RenderTarget target) {
-        if (failed || !captured || target == null || !target.hasDepth() || FaceLight.isDefault()) return;
+        if (failed || !captured || target == null || !target.hasDepth()) return;
+        float[] cursor = cursor();   // 面の選択で光らせるときだけ、カーソルの位置が入る
+        if (cursor == null && FaceLight.isDefault()) return;
         try {
-            draw(target);
+            draw(target, cursor);
         } catch (RuntimeException e) {
             failed = true;   // 毎フレーム出続けないように、止める
             Cinema.LOGGER.error("[Cinema] the face darkness overlay failed and was turned off", e);
         }
     }
 
-    private static void draw(RenderTarget target) {
+    /**
+     * 面の選択で光らせるときの、カーソルの位置(0..1、下が 0)。光らせないときは null。
+     * CinemaScreen を開いていて、カーソルが世界の上にあり、撮影(プレビュー)の最中ではないときだけ。
+     */
+    private static float[] cursor() {
+        if (!FaceSelect.active || CameraPreview.capturing() != null) return null;
+        Minecraft mc = Minecraft.getInstance();
+        if (!(mc.gui.screen() instanceof CinemaScreen screen) || !screen.cursorOverWorld()) return null;
+        Window window = mc.getWindow();
+        float u = (float) (mc.mouseHandler.getScaledXPos(window) / window.getGuiScaledWidth());
+        float v = 1f - (float) (mc.mouseHandler.getScaledYPos(window) / window.getGuiScaledHeight());
+        if (u < 0f || u > 1f || v < 0f || v > 1f) return null;
+        return new float[] {u, v};
+    }
+
+    private static void draw(RenderTarget target, float[] cursor) {
         Matrix4f inverseProjection = new Matrix4f(projection).invert();
         Matrix4f toWorld = new Matrix4f(viewRotation).invert();
 
@@ -106,6 +127,10 @@ public final class FaceOverlay {
                 b.putVec4(i < a.length ? a[i] : 0f, i + 1 < a.length ? a[i + 1] : 0f,
                         i + 2 < a.length ? a[i + 2] : 0f, i + 3 < a.length ? a[i + 3] : 0f);
             }
+            float inner = (float) Math.cos(Math.toRadians(FaceSelect.tolerance));
+            float outer = (float) Math.cos(Math.toRadians(Math.min(89f, FaceSelect.tolerance + FaceSelect.SOFT)));
+            b.putVec4(cursor != null ? cursor[0] : 0f, cursor != null ? cursor[1] : 0f, inner, outer);
+            b.putVec4(0.15f, 0.85f, 1.0f, cursor != null ? 0.55f : 0f);   // 光らせる色(水色)
         }
 
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(

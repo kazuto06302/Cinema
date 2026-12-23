@@ -371,6 +371,8 @@
   "cinema.ui.render.face.name.E": "東 (E)",
   "cinema.ui.render.face.name.W": "西 (W)",
   "cinema.ui.render.face.reset": "すべて 0% に戻す",
+  "cinema.ui.render.select.mode": "面の選択(カーソルの下の面と、同じ向きを光らせる)",
+  "cinema.ui.render.select.tolerance": "同じ向きと見なす角度",
   "cinema.dock.output": "出力",
   "cinema.ui.output.title": "出力",
   "cinema.ui.output.fail.all_cameras": "全カメラ",

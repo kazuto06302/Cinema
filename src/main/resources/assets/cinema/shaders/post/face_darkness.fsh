@@ -7,7 +7,9 @@ layout(std140) uniform FaceInfo {
     mat4 InvProj;       // 投影行列の逆行列
     mat4 ToWorld;       // 画面(カメラ)の向き → ワールドの向き
     vec4 Params;        // x: 深度を -1..1 に直すなら 1 / y: 空の深度
-    vec4 Alpha[7];      // 26方向ぶんの黒の濃さ。番号 c = (x+1)*9 + (y+1)*3 + (z+1)(x: 東が +、y: 上が +、z: 南が +)
+    vec4 Alpha[7];      // 向きごとの黒の濃さ。番号 c = (x+1)*9 + (y+1)*3 + (z+1)(x: 東が +、y: 上が +、z: 南が +)
+    vec4 Cursor;        // xy: カーソルの位置(0..1、下が 0) / z: 同じ向きと見なす角の cos / w: ぼかした外側の角の cos
+    vec4 Highlight;     // rgb: 光らせる色 / a: 濃さ(0 なら光らせない)
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -20,41 +22,63 @@ vec3 viewPos(vec2 uv, float depth) {
     return h.xyz / h.w;
 }
 
-void main() {
-    float d0 = texture(DepthSampler, texCoord).r;
-    if (abs(d0 - Params.y) < 0.000001) {   // 空は、重ねない
-        fragColor = vec4(0.0);
-        return;
-    }
+// その画素の面の向き(ワールド)。xyz: 向き / w: 1 なら有効、0 なら空か、向きが出せない
+vec4 worldNormal(vec2 uv) {
+    float d0 = texture(DepthSampler, uv).r;
+    if (abs(d0 - Params.y) < 0.000001) return vec4(0.0);   // 空
 
     vec2 texel = 1.0 / vec2(textureSize(DepthSampler, 0));
-    vec3 p0 = viewPos(texCoord, d0);
-    vec3 pl = viewPos(texCoord - vec2(texel.x, 0.0), texture(DepthSampler, texCoord - vec2(texel.x, 0.0)).r);
-    vec3 pr = viewPos(texCoord + vec2(texel.x, 0.0), texture(DepthSampler, texCoord + vec2(texel.x, 0.0)).r);
-    vec3 pd = viewPos(texCoord - vec2(0.0, texel.y), texture(DepthSampler, texCoord - vec2(0.0, texel.y)).r);
-    vec3 pu = viewPos(texCoord + vec2(0.0, texel.y), texture(DepthSampler, texCoord + vec2(0.0, texel.y)).r);
+    vec3 p0 = viewPos(uv, d0);
+    vec3 pl = viewPos(uv - vec2(texel.x, 0.0), texture(DepthSampler, uv - vec2(texel.x, 0.0)).r);
+    vec3 pr = viewPos(uv + vec2(texel.x, 0.0), texture(DepthSampler, uv + vec2(texel.x, 0.0)).r);
+    vec3 pd = viewPos(uv - vec2(0.0, texel.y), texture(DepthSampler, uv - vec2(0.0, texel.y)).r);
+    vec3 pu = viewPos(uv + vec2(0.0, texel.y), texture(DepthSampler, uv + vec2(0.0, texel.y)).r);
 
     // 段差をまたがないように、奥行きの差が小さい側の隣を使う
     vec3 dx = abs(pr.z - p0.z) < abs(p0.z - pl.z) ? pr - p0 : p0 - pl;
     vec3 dy = abs(pu.z - p0.z) < abs(p0.z - pd.z) ? pu - p0 : p0 - pd;
     vec3 n = cross(dx, dy);
-    if (dot(n, n) < 1e-12) {
-        fragColor = vec4(0.0);
-        return;
-    }
+    if (dot(n, n) < 1e-12) return vec4(0.0);
     n = normalize(n);
     if (dot(n, p0) > 0.0) n = -n;   // カメラの側を向ける
 
-    vec3 w = normalize((ToWorld * vec4(n, 0.0)).xyz);
+    return vec4(normalize((ToWorld * vec4(n, 0.0)).xyz), 1.0);
+}
 
-    // NMS が描く6つの向き(東西・上下・南北)のうち、近い向きの濃さを混ぜる(軸にぴったりなら、その面だけ)
+void main() {
+    vec4 nw = worldNormal(texCoord);
+    if (nw.w < 0.5) {
+        fragColor = vec4(0.0);
+        return;
+    }
+    vec3 w = nw.xyz;
+
+    // 6つの向き(東西・上下・南北)のうち、近い向きの濃さを混ぜる(軸にぴったりなら、その面だけ)
     // 番号 c = (x+1)*9 + (y+1)*3 + (z+1): 東 22、西 4、上 16、下 10、南 14、北 12
     vec3 weight = pow(abs(w), vec3(6.0));
     weight /= (weight.x + weight.y + weight.z);
     float ax = w.x > 0.0 ? Alpha[5][2] : Alpha[1][0];
     float ay = w.y > 0.0 ? Alpha[4][0] : Alpha[2][2];
     float az = w.z > 0.0 ? Alpha[3][2] : Alpha[3][0];
-    float alpha = weight.x * ax + weight.y * ay + weight.z * az;
+    float dark = weight.x * ax + weight.y * ay + weight.z * az;
 
-    fragColor = vec4(0.0, 0.0, 0.0, alpha);
+    // 面の選択: カーソルの下の面と、同じ向きの画素を光らせる
+    float glow = 0.0;
+    if (Highlight.a > 0.0) {
+        vec4 nc = worldNormal(Cursor.xy);
+        if (nc.w > 0.5) {
+            vec3 c = nc.xyz;
+            vec3 ac = abs(c);
+            float m = max(ac.x, max(ac.y, ac.z));
+            if (m > cos(radians(8.0))) {   // 軸に近いときは、軸にぴったり揃える
+                c = ac.x == m ? vec3(sign(c.x), 0.0, 0.0) : ac.y == m ? vec3(0.0, sign(c.y), 0.0) : vec3(0.0, 0.0, sign(c.z));
+            }
+            glow = smoothstep(Cursor.w, Cursor.z, dot(w, c)) * Highlight.a;
+        }
+    }
+
+    // 黒(dark)の上に、光らせる色(glow)を重ねる
+    float a = glow + dark * (1.0 - glow);
+    vec3 rgb = a > 0.0 ? Highlight.rgb * glow / a : vec3(0.0);
+    fragColor = vec4(rgb, a);
 }

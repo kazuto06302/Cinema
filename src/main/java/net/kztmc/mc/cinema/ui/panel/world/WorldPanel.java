@@ -432,6 +432,21 @@ public final class WorldPanel {
         int swatchW = Math.max(2, Theme.u(3));
         int sg = Math.max(2, Theme.u(4));
 
+        // 面の選択(カーソルの下の面と、同じ向きの面を、画面全体で光らせる)
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.select.mode"), FaceSelect.active, on -> {
+            if (building) return;
+            FaceSelect.active = on;
+            host.refresh();
+        }));
+        y += sh;
+        ModernSlider tol = scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.select.tolerance"), "\u00b0", 1, 45, 1,
+                FaceSelect.tolerance, v -> {
+            if (building) return;
+            FaceSelect.tolerance = (float) v;
+        }).setDefault(10));
+        tol.active = FaceSelect.active;
+        y += sh + gap + Theme.u(2);
+
         scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.description"), w), x, y, Theme.TEXT_DIM));
         y += lay.th() + Theme.u(2);
         scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.legend"), w), x, y, Theme.TEXT_DIM));
