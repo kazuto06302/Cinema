@@ -64,41 +64,6 @@ public final class ShaderControl {
         }
     }
 
-    /**
-     * Iris が「いま描いているのは何か」として持っている段階(WorldRenderingPhase)を控える。パックを使っていなければ null。
-     * 地形(executeSolid)を、もう一度描くと、Iris がこの段階を地形に書き換えて、戻さない。戻さないと、そのあとの手や GUI が、
-     * パックに、地形として描かれてしまう。描く前に控えて、描いたあとに restorePhase で戻す。
-     */
-    public static Object[] savePhase() {
-        init();
-        if (!loaded || !inUse()) return null;
-        try {
-            Object manager = irisClass.getMethod("getPipelineManager").invoke(null);
-            Object pipeline = manager.getClass().getMethod("getPipelineNullable").invoke(manager);
-            if (pipeline == null) return null;
-            Object phase = pipeline.getClass().getMethod("getPhase").invoke(pipeline);
-            return new Object[] {pipeline, phase};
-        } catch (ReflectiveOperationException | RuntimeException ex) {
-            return null;
-        }
-    }
-
-    /** savePhase で控えた段階に戻す */
-    public static void restorePhase(Object[] saved) {
-        if (saved == null) return;
-        try {
-            Object pipeline = saved[0];
-            for (Method m : pipeline.getClass().getMethods()) {
-                if (m.getName().equals("setPhase") && m.getParameterCount() == 1) {
-                    m.invoke(pipeline, saved[1]);
-                    return;
-                }
-            }
-        } catch (ReflectiveOperationException | RuntimeException ex) {
-            // 戻せなかったときは、そのまま
-        }
-    }
-
     /** いま使っているパックの名前。使っていなければ OFF、分からなければ null */
     public static String current() {
         init();
