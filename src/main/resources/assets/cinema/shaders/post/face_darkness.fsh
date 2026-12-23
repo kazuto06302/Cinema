@@ -8,8 +8,8 @@ uniform sampler2D ColorSampler;   // 法線を描いた色(NormalBuffer)
 layout(std140) uniform FaceInfo {
     mat4 InvProj;       // 投影行列の逆行列
     mat4 ToWorld;       // 画面(カメラ)の向き → ワールドの向き
-    vec4 Params;        // x: 深度を -1..1 に直すなら 1 / y: 空の深度 / z: 向きの判定(0 深度 / 2 法線を描いた色)
-    vec4 Alpha[7];      // 向きごとの黒の濃さ。番号 c = (x+1)*9 + (y+1)*3 + (z+1)(x: 東が +、y: 上が +、z: 南が +)
+    vec4 Params;        // x: 深度を -1..1 に直すなら 1 / y: 空の深度 / z: 向きの判定(0 深度 / 2 法線を描いた色) / w: ルールの数
+    vec4 Rules[8];      // 黒のルール。xyz: 向き(ワールド、長さ1) / w: 黒の濃さ
     vec4 Cursor;        // xy: カーソルの位置(0..1、下が 0) / z: 同じ向きと見なす角の cos / w: ぼかした外側の角の cos
     vec4 Highlight;     // rgb: 光らせる色 / a: 濃さ(0 なら光らせない)
 };
@@ -71,26 +71,26 @@ vec4 exactNormal(vec2 uv) {
 }
 
 void main() {
-    vec4 nw = worldNormal(texCoord);
+    int mode = int(Params.z + 0.5);
+    vec4 nd = mode == 2 ? exactNormal(texCoord) : worldNormal(texCoord);   // 画素の面の向き
 
-    // 6つの向き(東西・上下・南北)のうち、近い向きの濃さを混ぜる(軸にぴったりなら、その面だけ)
-    // 番号 c = (x+1)*9 + (y+1)*3 + (z+1): 東 22、西 4、上 16、下 10、南 14、北 12
+    // 黒のルール: 向きが近いルールごとに、濃さを重ねる(境目は、許容角度の外側へ、薄くなる)
     float dark = 0.0;
-    if (nw.w > 0.25) {
-        vec3 w = nw.xyz;
-        vec3 weight = pow(abs(w), vec3(6.0));
-        weight /= (weight.x + weight.y + weight.z);
-        float ax = w.x > 0.0 ? Alpha[5][2] : Alpha[1][0];
-        float ay = w.y > 0.0 ? Alpha[4][0] : Alpha[2][2];
-        float az = w.z > 0.0 ? Alpha[3][2] : Alpha[3][0];
-        dark = weight.x * ax + weight.y * ay + weight.z * az;
+    int count = int(Params.w + 0.5);
+    if (count > 0 && nd.w > 0.25) {
+        float keep = 1.0;
+        for (int i = 0; i < 8; i++) {
+            if (i >= count) break;
+            float k = smoothstep(Cursor.w, Cursor.z, dot(nd.xyz, Rules[i].xyz)) * Rules[i].w;
+            keep *= 1.0 - k;
+        }
+        dark = 1.0 - keep;
     }
 
     // 面の選択: カーソルの下の面と、同じ向きの画素を光らせる(向きは、深度から出すか、法線を描いた色から戻す)
     float glow = 0.0;
     if (Highlight.a > 0.0) {
-        int mode = int(Params.z + 0.5);
-        vec4 hf = mode == 2 ? exactNormal(texCoord) : nw;
+        vec4 hf = nd;
         if (hf.w > 0.75) {   // 乱れている画素は、光らせない(点々の元)
             vec4 nc = mode == 2 ? exactNormal(Cursor.xy) : worldNormal(Cursor.xy);
             if (nc.w > 0.75) {

@@ -40,7 +40,8 @@ public final class WorldSettings {
         String biomeId = "minecraft:plains";
         boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
         float fogScale = 1f;
-        float[] faceDark = new float[FaceLight.COUNT];   // 向きごとに重ねる黒の濃さ(26方向。FaceLight の並び)
+        float faceTolerance = 10f;   // 同じ向きと見なす角度
+        java.util.List<FaceRules.Rule> faceRules = new java.util.ArrayList<>();   // 面の黒のルール(向きと濃さ)
     }
 
     public static boolean textureFixed;
@@ -71,7 +72,8 @@ public final class WorldSettings {
             ClientOverrides.skyYaw = Math.max(-100f, Math.min(100f, d.skyYaw));
             ClientOverrides.skyPitch = Math.max(-90f, Math.min(90f, d.skyPitch));
             ClientOverrides.skySize = Math.max(CustomSky.MIN_SIZE, Math.min(CustomSky.MAX_SIZE, d.skySize));
-            if (d.faceDark != null && d.faceDark.length == FaceLight.COUNT) FaceLight.setAll(d.faceDark);
+            if (d.faceTolerance >= FaceSelect.TOLERANCE_MIN && d.faceTolerance <= FaceSelect.TOLERANCE_MAX) FaceSelect.tolerance = d.faceTolerance;
+            FaceRules.setAll(d.faceRules);
             RenderSync.ownFogOn = d.fogOn;
             RenderSync.ownFogScale = Math.max(RenderSync.FOG_MIN, Math.min(RenderSync.FOG_MAX, d.fogScale));
             if (d.render != null) for (RenderToggles.Item i : RenderToggles.Item.values()) {
@@ -103,7 +105,8 @@ public final class WorldSettings {
             d.biomeOn = ClientOverrides.biomeOn;
             d.biomeParticles = ClientOverrides.biomeParticles;
             d.biomeId = ClientOverrides.biomeId;
-            d.faceDark = FaceLight.all();
+            d.faceTolerance = FaceSelect.tolerance;
+            d.faceRules = new java.util.ArrayList<>(FaceRules.all());
             d.fogOn = RenderSync.ownFogOn;
             d.fogScale = RenderSync.ownFogScale;
             for (RenderToggles.Item i : RenderToggles.Item.values()) d.render.put(i.name(), i.on());

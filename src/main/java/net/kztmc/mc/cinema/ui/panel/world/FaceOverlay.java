@@ -37,7 +37,7 @@ import org.joml.Vector4f;
 public final class FaceOverlay {
     private FaceOverlay() {}
 
-    private static final int UBO_SIZE = 64 + 64 + 16 + 16 * 7 + 16 + 16;   // 逆投影・向き・設定・向きごとの濃さ(vec4 が7つ)・カーソル・光らせる色
+    private static final int UBO_SIZE = 64 + 64 + 16 + 16 * FaceRules.MAX + 16 + 16;   // 逆投影・向き・設定・ルール(vec4 が MAX 個)・カーソル・光らせる色
 
     // バニラの ENTITY_OUTLINE_BLIT と同じ作り(全画面の三角形、色だけ書く、アルファ合成)。起動時に登録する(あとからは、使えない)
     private static final RenderPipeline PIPELINE = RenderPipelines.register(
@@ -80,7 +80,7 @@ public final class FaceOverlay {
     public static void apply(RenderTarget target) {
         if (failed || !captured || target == null || !target.hasDepth()) return;
         float[] cursor = cursor();   // 面の選択で光らせるときだけ、カーソルの位置が入る
-        if (cursor == null && FaceLight.isDefault()) return;
+        if (cursor == null && FaceRules.isEmpty()) return;
         try {
             draw(target, cursor);
         } catch (RuntimeException e) {
@@ -104,9 +104,32 @@ public final class FaceOverlay {
         return new float[] {u, v};
     }
 
-    /** 面の選択で、正確な向き(NormalBuffer)が要るか(NormalPassMixin が、法線を描く前に聞く) */
-    static boolean wantsExact() {
-        return !failed && FaceSelect.active && FaceSelect.exact && cursor() != null;
+    /**
+     * 正確な向き(NormalBuffer)が要るか(NormalPassMixin が、法線を描く前に聞く)。
+     * 面の選択でカーソルが世界の上にあるとき、または、黒のルールがあるとき(撮影・プレビューも含む)。
+     */
+    static boolean wantsNormals() {
+        if (failed || !FaceSelect.exact) return false;
+        return !FaceRules.isEmpty() || (FaceSelect.active && cursor() != null);
+    }
+
+    /**
+     * 面の選択中のクリック: カーソルの下の面の向きを読んで、ルールに加える。加えたら(読み取りは少し遅れて終わる)、画面の更新を頼む。
+     * 向きが読めない(シェーダーパック、正確に判定しない、世界の上ではない)ときは、false。
+     */
+    public static boolean pickAtCursor() {
+        float[] c = cursor();
+        if (c == null || !FaceSelect.exact) return false;
+        return NormalBuffer.pick(c[0], c[1], n -> {
+            int before = FaceRules.all().size();
+            int i = FaceRules.add(n[0], n[1], n[2], 0.5f);
+            if (i >= 0 && FaceRules.all().size() != before) {
+                WorldSettings.markDirty();
+                Minecraft.getInstance().execute(() -> {
+                    if (Minecraft.getInstance().gui.screen() instanceof CinemaScreen s) s.refresh();
+                });
+            }
+        });
     }
 
     private static void draw(RenderTarget target, float[] cursor) {
@@ -125,21 +148,24 @@ public final class FaceOverlay {
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, UBO_SIZE);
         }
         // 向きの判定の仕方: 2 = 法線を描いた色(正確)/ 0 = 深度(シェーダーパックを使っているときなど)
-        boolean exact = cursor != null && FaceSelect.exact && NormalBuffer.available(target.width, target.height);
+        boolean exact = FaceSelect.exact && NormalBuffer.available(target.width, target.height);
         float mode = exact ? 2f : 0f;
 
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
             Std140Builder b = Std140Builder.intoBuffer(view.data())
                     .putMat4f(inverseProjection)
                     .putMat4f(toWorld)
-                    .putVec4(remap ? 1f : 0f, skyDepth, mode, 0f);
-            float[] a = FaceLight.all();
-            for (int i = 0; i < 28; i += 4) {
-                b.putVec4(i < a.length ? a[i] : 0f, i + 1 < a.length ? a[i + 1] : 0f,
-                        i + 2 < a.length ? a[i + 2] : 0f, i + 3 < a.length ? a[i + 3] : 0f);
+                    .putVec4(remap ? 1f : 0f, skyDepth, mode, (float) Math.min(FaceRules.MAX, FaceRules.all().size()));
+            for (int i = 0; i < FaceRules.MAX; i++) {
+                if (i < FaceRules.all().size()) {
+                    FaceRules.Rule r = FaceRules.all().get(i);
+                    b.putVec4(r.x, r.y, r.z, r.strength);
+                } else {
+                    b.putVec4(0f, 0f, 0f, 0f);
+                }
             }
-            float inner = (float) Math.cos(Math.toRadians(FaceSelect.TOLERANCE));
-            float outer = (float) Math.cos(Math.toRadians(Math.min(89f, FaceSelect.TOLERANCE + FaceSelect.SOFT)));
+            float inner = (float) Math.cos(Math.toRadians(FaceSelect.tolerance));
+            float outer = (float) Math.cos(Math.toRadians(Math.min(89f, FaceSelect.tolerance + FaceSelect.SOFT)));
             b.putVec4(cursor != null ? cursor[0] : 0f, cursor != null ? cursor[1] : 0f, inner, outer);
             b.putVec4(0.15f, 0.85f, 1.0f, cursor != null ? 0.55f : 0f);   // 光らせる色(水色)
         }

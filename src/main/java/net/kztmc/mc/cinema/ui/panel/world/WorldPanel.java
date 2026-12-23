@@ -444,6 +444,13 @@ public final class WorldPanel {
             FaceSelect.exact = on;
         }));
         exact.active = FaceSelect.active;
+        y += sh + gap;
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.select.tolerance"), "\u00b0",
+                (int) FaceSelect.TOLERANCE_MIN, (int) FaceSelect.TOLERANCE_MAX, 1, Math.round(FaceSelect.tolerance), v -> {
+            if (building) return;
+            FaceSelect.tolerance = (float) v;
+            WorldSettings.markDirty();
+        }).setDefault(10));
         y += sh + gap + Theme.u(2);
 
         scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.description"), w), x, y, Theme.TEXT_DIM));
@@ -451,24 +458,40 @@ public final class WorldPanel {
         scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.legend"), w), x, y, Theme.TEXT_DIM));
         y += lay.th() + Theme.u(4);
 
-        for (int[] d : FaceLight.directions(1)) {
-            int dx = d[0], dy = d[1], dz = d[2];
-            scroll.add(new FaceSwatch(x, y, swatchW, sh, FaceLight.color(dx, dy, dz)));
-            scroll.add(new ModernSlider(x + swatchW + sg, y, w - swatchW - sg, sh,
-                    Tr.get("cinema.ui.render.face.name." + FaceLight.name(dx, dy, dz)), "%", 0, 100, 5,
-                    Math.round(FaceLight.alpha(dx, dy, dz) * 100), v -> {
+        List<FaceRules.Rule> rules = FaceRules.all();
+        if (rules.isEmpty()) {
+            scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.empty"), w), x, y, Theme.TEXT_DIM));
+            y += lay.th() + Theme.u(4);
+        }
+        int delW = Math.max(sh, Theme.u(10));
+        for (int i = 0; i < rules.size(); i++) {
+            final int index = i;
+            FaceRules.Rule r = rules.get(i);
+            String dir = FaceRules.directionKey(r);
+            String name = dir != null ? Tr.get("cinema.ui.render.face.name." + dir)
+                    : Tr.get("cinema.ui.render.face.rule.custom", String.format("%.2f", r.x), String.format("%.2f", r.y), String.format("%.2f", r.z));
+            scroll.add(new FaceSwatch(x, y, swatchW, sh, r.color()));
+            scroll.add(new ModernSlider(x + swatchW + sg, y, w - swatchW - sg - delW - sg, sh,
+                    Theme.fit(host.font(), (i + 1) + ". " + name, Math.max(8, w / 3)), "%", 0, 100, 5,
+                    Math.round(r.strength * 100), v -> {
                 if (building) return;
-                FaceLight.setAlpha(dx, dy, dz, (float) (v / 100.0));
+                r.strength = (float) (v / 100.0);
                 WorldSettings.markDirty();
-            }).setDefault(0));
+            }).setDefault(50));
+            scroll.add(new ModernButton(x + w - delW, y, delW, sh, "\u00d7", ModernButton.Style.DANGER, () -> {
+                FaceRules.remove(index);
+                WorldSettings.save();
+                host.refresh();
+            }));
             y += sh + gap;
         }
         y += Theme.u(2);
-        scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.face.reset"), ModernButton.Style.DEFAULT, () -> {
-            FaceLight.reset();
+        ModernButton clear = scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.face.reset"), ModernButton.Style.DEFAULT, () -> {
+            FaceRules.clear();
             WorldSettings.save();
             host.refresh();
         }));
+        clear.active = !rules.isEmpty();
         return y + lay.btnH();
     }
 

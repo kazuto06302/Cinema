@@ -16,8 +16,11 @@ public final class FaceSelect {
      */
     public static boolean exact = true;
 
-    /** 同じ向きと見なす角度(度) */
-    public static final float TOLERANCE = 10f;
+    public static final float TOLERANCE_MIN = 1f;
+    public static final float TOLERANCE_MAX = 45f;
+
+    /** 同じ向きと見なす角度(度)。パネルのスライダーで変える(保存する) */
+    public static float tolerance = 10f;
 
     /** 境目をぼかす幅(度)。許容角度の外側に、この幅で薄くなっていく */
     public static final float SOFT = 4f;

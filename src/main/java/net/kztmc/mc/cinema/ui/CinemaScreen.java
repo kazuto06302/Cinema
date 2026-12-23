@@ -615,6 +615,13 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         boolean handled = super.mouseClicked(event, doubleClick);
 
+        // 面の選択中: 世界の面を右クリックすると、その向きが、黒のルールに加わる
+        if (!handled && Theme.isRightClick(event.button()) && net.kztmc.mc.cinema.ui.panel.world.FaceSelect.active
+                && cursorOverWorld() && net.kztmc.mc.cinema.ui.panel.world.FaceOverlay.pickAtCursor()) {
+            pressed = null;
+            return true;
+        }
+
         if (!handled && hasGroup && Theme.isClick(event.button()) && overWorld(event.x(), event.y())) {
             UUID groupId = NpcGroups.selectedId();
             if (groupId != null) {   // クローンを選ぶ。何もなければ、選択を外す
