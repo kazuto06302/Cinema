@@ -182,7 +182,6 @@
   "key.cinema.tool_delete": "Use the delete tool (NPC you look at)",
   "key.cinema.tool_copy": "Use the copy tool (what you look at)",
   "key.cinema.tool_move": "Use the move tool (NPC you look at)",
-  "key.cinema.nms_hold": "Hold to switch rendering to NMS (normal map)",
   "cinema.ui.left.newgroup": "+ New group",
 
   "cinema.ui.right.basic": "Basic",
@@ -374,8 +373,6 @@
   "cinema.ui.render.face.reset": "Reset all to 0%",
   "cinema.ui.render.select.mode": "Face select (highlight faces with the same direction as the cursor)",
   "cinema.ui.render.select.exact": "Exact detection (draws again; not with shader packs)",
-  "cinema.ui.render.select.color": "Judge by NMS colors (when NMS is on)",
-  "cinema.ui.render.select.tolerance": "Same-direction angle",
   "cinema.dock.output": "Output",
   "cinema.ui.output.title": "Output",
   "cinema.ui.output.fail.all_cameras": "All cameras",

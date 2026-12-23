@@ -444,19 +444,6 @@ public final class WorldPanel {
             FaceSelect.exact = on;
         }));
         exact.active = FaceSelect.active;
-        y += sh;
-        ModernCheckbox byColor = scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.select.color"), FaceSelect.byColor, on -> {
-            if (building) return;
-            FaceSelect.byColor = on;
-        }));
-        byColor.active = FaceSelect.active;
-        y += sh;
-        ModernSlider tol = scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.select.tolerance"), "\u00b0", 1, 45, 1,
-                FaceSelect.tolerance, v -> {
-            if (building) return;
-            FaceSelect.tolerance = (float) v;
-        }).setDefault(10));
-        tol.active = FaceSelect.active;
         y += sh + gap + Theme.u(2);
 
         scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.description"), w), x, y, Theme.TEXT_DIM));

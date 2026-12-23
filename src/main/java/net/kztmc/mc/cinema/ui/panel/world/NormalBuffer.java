@@ -46,6 +46,9 @@ public final class NormalBuffer {
 
     private static boolean ready;
     private static boolean failed;
+
+    /** 「透明度の改善」の半透明の描画だけが失敗したとき(不透明の分は、使い続ける) */
+    public static boolean oitFailed;
     private static TextureTarget target;
 
     private static final Map<RenderPipeline, RenderPipeline> VARIANTS = new HashMap<>();
@@ -120,6 +123,11 @@ public final class NormalBuffer {
         Cinema.LOGGER.error("[Cinema] the face normal pass failed and was turned off", e);
     }
 
+    public static void failOit(RuntimeException e) {
+        oitFailed = true;
+        Cinema.LOGGER.error("[Cinema] the face normal pass could not draw translucent models with improved transparency; they are skipped", e);
+    }
+
     /** p を描くとき、代わりに使うパイプライン(差し替えないなら p のまま) */
     public static RenderPipeline variant(RenderPipeline p) {
         if (OWN.contains(p)) return p;
@@ -141,6 +149,9 @@ public final class NormalBuffer {
         Identifier vs = p.getShaders().get(ShaderType.VERTEX);
         String ns = vs == null ? "" : vs.getNamespace();
         String path = vs == null ? "" : vs.getPath();
+        // どのパイプラインを、どう差し替えたか(最初の1回ずつ)。スキンなどが選べないときの手がかり
+        Cinema.LOGGER.info("[Cinema][Normal] pipeline {} (vertex {}, defines {}, color targets {}, layouts {})",
+                p.getLocation(), vs, p.getShaderDefines(), p.getColorTargetStates().size(), p.getBindGroupLayouts().size());
 
         if (ns.equals("sodium") && path.equals("blocks/block_layer_opaque")) {
             return finish(p, "sodium",
@@ -152,7 +163,12 @@ public final class NormalBuffer {
                     Identifier.fromNamespaceAndPath("cinema", "normal/entity"),
                     Identifier.fromNamespaceAndPath("cinema", "normal/entity"), true);
         }
-        // それ以外: 元のシェーダーのまま、色を書かない(深度だけ)
+        if (path.equals("core/item") && hasElements(p, "Position", "UV0", "Normal")) {
+            return finish(p, "item",
+                    Identifier.fromNamespaceAndPath("cinema", "normal/item"),
+                    Identifier.fromNamespaceAndPath("cinema", "normal/entity"), true);
+        }
+        // それ以外: 元のシェーダーのまま、色も深度も書かない(手前にあっても、法線には入らない。画面の深度との比較で、除かれる)
         return finish(p, "mask", vs, p.getShaders().get(ShaderType.FRAGMENT), false);
     }
 
@@ -177,7 +193,11 @@ public final class NormalBuffer {
                 .withPrimitiveTopology(p.getPrimitiveTopology())
                 .withPushConstantSize(p.pushConstantSize());
         DepthStencilState depth = p.getDepthStencilState();
-        if (depth != null) b.withDepthStencilState(depth);
+        if (depth != null) {
+            // 色を書かないもの(手持ちのアイテムの影、パーティクルなど)は、深度も書かない。書くと、その後ろの地形の向きが残ったまま、手前の深度になる
+            b.withDepthStencilState(writeColor ? depth
+                    : new DepthStencilState(depth.depthTest(), false, depth.depthBiasScaleFactor(), depth.depthBiasConstant()));
+        }
         for (BindGroupLayout layout : p.getBindGroupLayouts()) b.withBindGroupLayout(layout);
         List<VertexFormat> bindings = p.getVertexFormatBindings();
         for (int i = 0; i < bindings.size(); i++) b.withVertexBinding(i, bindings.get(i));

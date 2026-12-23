@@ -2,7 +2,6 @@ package net.kztmc.mc.cinema.ui.panel.world;
 
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
@@ -64,7 +63,6 @@ public final class FaceOverlay {
     private static boolean captured;
     private static boolean failed;
     private static MappableRingBuffer ubo;
-    private static TextureTarget colorCopy;   // NMS の色で判定するとき、描き終わった色を読むための写し(描画先は、同じパスで読めない)
 
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
     public static void init() {}
@@ -126,19 +124,9 @@ public final class FaceOverlay {
             ubo = new MappableRingBuffer(() -> "Cinema face darkness",
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, UBO_SIZE);
         }
-        // 向きの判定の仕方: 2 = 法線を描いた色(正確)/ 1 = NMS の色 / 0 = 深度
+        // 向きの判定の仕方: 2 = 法線を描いた色(正確)/ 0 = 深度(シェーダーパックを使っているときなど)
         boolean exact = cursor != null && FaceSelect.exact && NormalBuffer.available(target.width, target.height);
-        boolean useColor = !exact && cursor != null && FaceSelect.byColor;
-        float mode = exact ? 2f : useColor ? 1f : 0f;
-        if (useColor) {
-            if (colorCopy == null) {
-                colorCopy = new TextureTarget("Cinema face colour", target.width, target.height,
-                        target.getColorTexture().getFormat(), target.getDepthTexture().getFormat());
-            } else if (colorCopy.width != target.width || colorCopy.height != target.height) {
-                colorCopy.resize(target.width, target.height);
-            }
-            colorCopy.copyColorFrom(target);   // パスを開く前に写す
-        }
+        float mode = exact ? 2f : 0f;
 
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
             Std140Builder b = Std140Builder.intoBuffer(view.data())
@@ -150,8 +138,8 @@ public final class FaceOverlay {
                 b.putVec4(i < a.length ? a[i] : 0f, i + 1 < a.length ? a[i + 1] : 0f,
                         i + 2 < a.length ? a[i + 2] : 0f, i + 3 < a.length ? a[i + 3] : 0f);
             }
-            float inner = (float) Math.cos(Math.toRadians(FaceSelect.tolerance));
-            float outer = (float) Math.cos(Math.toRadians(Math.min(89f, FaceSelect.tolerance + FaceSelect.SOFT)));
+            float inner = (float) Math.cos(Math.toRadians(FaceSelect.TOLERANCE));
+            float outer = (float) Math.cos(Math.toRadians(Math.min(89f, FaceSelect.TOLERANCE + FaceSelect.SOFT)));
             b.putVec4(cursor != null ? cursor[0] : 0f, cursor != null ? cursor[1] : 0f, inner, outer);
             b.putVec4(0.15f, 0.85f, 1.0f, cursor != null ? 0.55f : 0f);   // 光らせる色(水色)
         }
@@ -163,8 +151,8 @@ public final class FaceOverlay {
             pass.setUniform("FaceInfo", ubo.currentBuffer());
             pass.setUniform("DepthSampler", target.getDepthTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-            // 色は、NMS の色で判定するときだけ読む(読まないときは、使わない見せかけとして、深度を渡す)
-            pass.setUniform("ColorSampler", exact ? NormalBuffer.colorView() : useColor ? colorCopy.getColorTextureView() : target.getDepthTextureView(),
+            // 法線を描いた色(正確な向きのときだけ使う。使わないときは、見せかけとして、深度を渡す)
+            pass.setUniform("ColorSampler", exact ? NormalBuffer.colorView() : target.getDepthTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             // 法線を描いたときの深度(正確な向きのときだけ使う。使わないときは、見せかけとして、画面の深度を渡す)
             pass.setUniform("NormalDepthSampler", exact ? NormalBuffer.depthView() : target.getDepthTextureView(),

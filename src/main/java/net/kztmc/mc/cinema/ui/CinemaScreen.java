@@ -715,7 +715,6 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         // Cinema のキー(設定のコントロールで変えられる)。文字を入力している間は、使わない
         if (!textFieldFocused()) {
-            if (net.kztmc.mc.cinema.CinemaKeys.handleNmsKey(event, true)) return true;   // 押している間だけ NMS(離すと、戻る)
             if (net.kztmc.mc.cinema.CinemaKeys.isOpenKey(event)) {   // 開くキーで、閉じる
                 onClose();
                 return true;
@@ -1033,12 +1032,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (CameraPreview.contains(mx, my)) return false;
         if (hasGroup && groupPanel.contains(mx, my)) return false;
         return !(hasRight && right.contains(mx, my));
-    }
-
-    @Override
-    public boolean keyReleased(KeyEvent event) {
-        if (net.kztmc.mc.cinema.CinemaKeys.handleNmsKey(event, false)) return true;
-        return super.keyReleased(event);
     }
 
     /** 面の選択: カーソルが、世界の見える所の上か(パネル・ドックの上ではないか) */

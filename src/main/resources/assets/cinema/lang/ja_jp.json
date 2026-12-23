@@ -182,7 +182,6 @@
   "key.cinema.tool_delete": "削除の道具を使う(視線の先のNPC)",
   "key.cinema.tool_copy": "コピーの道具を使う(視線の先)",
   "key.cinema.tool_move": "移動の道具を使う(視線の先のNPC)",
-  "key.cinema.nms_hold": "押している間だけ、描画をNMS(法線マップ)にする",
   "cinema.ui.left.newgroup": "+ 新しいグループ",
 
   "cinema.ui.right.basic": "基本",
@@ -374,8 +373,6 @@
   "cinema.ui.render.face.reset": "すべて 0% に戻す",
   "cinema.ui.render.select.mode": "面の選択(カーソルの下の面と、同じ向きを光らせる)",
   "cinema.ui.render.select.exact": "正確に判定する(もう一度描く。シェーダーパックでは使えない)",
-  "cinema.ui.render.select.color": "NMSの色で判定する(NMSを使っているとき)",
-  "cinema.ui.render.select.tolerance": "同じ向きと見なす角度",
   "cinema.dock.output": "出力",
   "cinema.ui.output.title": "出力",
   "cinema.ui.output.fail.all_cameras": "全カメラ",

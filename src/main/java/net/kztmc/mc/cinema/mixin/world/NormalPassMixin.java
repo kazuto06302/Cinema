@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.oit.OitStage;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
@@ -31,6 +32,7 @@ public abstract class NormalPassMixin {
     @Shadow
     protected abstract void executeSolid(ChunkSectionsToRender chunks, FeatureRenderDispatcher.PreparedFrame prepared, RenderPass pass);
 
+    @Unique private static boolean cinema$logged;
     @Unique private ChunkSectionsToRender cinema$chunks;
     @Unique private FeatureRenderDispatcher.PreparedFrame cinema$prepared;
 
@@ -57,6 +59,24 @@ public abstract class NormalPassMixin {
         try {
             if (chunks != null && prepared != null) {
                 executeSolid(chunks, prepared, pass);
+                // 半透明のエンティティ(スキンなど)。通常の透明度なら、半透明の段階で描かれる。
+                // 「透明度の改善」(OIT)を使っているときは、別の段階で描かれる。OIT の最初の段(DEPTH_BOUNDS)は、アルファだけを書く
+                // 軽いパイプラインで、同じ形(ポリゴン)を描くので、それを法線用に差し替えて使う
+                boolean improved = gameRenderer.useImprovedTransparency();
+                if (!improved) {
+                    prepared.executeTranslucent(pass);
+                    prepared.executeTranslucentAfterTerrain(pass);
+                } else if (!NormalBuffer.oitFailed) {
+                    try {
+                        prepared.executeOit(OitStage.DEPTH_BOUNDS, pass);
+                    } catch (RuntimeException e) {
+                        NormalBuffer.failOit(e);   // 半透明だけ止める(不透明の分は、そのまま使う)
+                    }
+                }
+                if (!cinema$logged) {
+                    cinema$logged = true;
+                    Cinema.LOGGER.info("[Cinema] face normal pass ran (improved transparency: {})", improved);
+                }
                 ok = true;
             }
         } catch (RuntimeException e) {

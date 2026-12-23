@@ -3,12 +3,12 @@
 
 uniform sampler2D DepthSampler;
 uniform sampler2D NormalDepthSampler;   // 法線を描いたときの深度
-uniform sampler2D ColorSampler;   // NMS の色で判定するときの、描き終わった色(写し)
+uniform sampler2D ColorSampler;   // 法線を描いた色(NormalBuffer)
 
 layout(std140) uniform FaceInfo {
     mat4 InvProj;       // 投影行列の逆行列
     mat4 ToWorld;       // 画面(カメラ)の向き → ワールドの向き
-    vec4 Params;        // x: 深度を -1..1 に直すなら 1 / y: 空の深度 / z: 向きの判定(0 深度 / 1 NMS の色 / 2 法線を描いた色)
+    vec4 Params;        // x: 深度を -1..1 に直すなら 1 / y: 空の深度 / z: 向きの判定(0 深度 / 2 法線を描いた色)
     vec4 Alpha[7];      // 向きごとの黒の濃さ。番号 c = (x+1)*9 + (y+1)*3 + (z+1)(x: 東が +、y: 上が +、z: 南が +)
     vec4 Cursor;        // xy: カーソルの位置(0..1、下が 0) / z: 同じ向きと見なす角の cos / w: ぼかした外側の角の cos
     vec4 Highlight;     // rgb: 光らせる色 / a: 濃さ(0 なら光らせない)
@@ -57,18 +57,6 @@ vec4 worldNormal(vec2 uv) {
     return vec4(n1.xyz, steady ? 1.0 : 0.5);
 }
 
-// NMS の色から、面の向き(ワールド)を戻す。NMS は、向きを「向き * 0.5 + 0.5」の色にして描く。
-// 空と、防具の色(各色が 0 か 1 に近い)は、向きが出せない。明るさ違い(エンティティ)の分は、誤差になる
-vec4 colorNormal(vec2 uv) {
-    float d = texture(DepthSampler, uv).r;
-    if (abs(d - Params.y) < 0.000001) return vec4(0.0);   // 空
-    vec3 c = texture(ColorSampler, uv).rgb;
-    if (all(lessThan(min(c, 1.0 - c), vec3(0.05)))) return vec4(0.0);
-    vec3 v = c * 2.0 - 1.0;
-    if (length(v) < 0.3) return vec4(0.0);
-    return vec4(normalize(v), 1.0);
-}
-
 // 法線を描いた色(NormalBuffer)から、面の向き(ワールド)を戻す。アルファが 0 の所は、何も描かれていない(空・描かれなかった物)
 vec4 exactNormal(vec2 uv) {
     vec4 t = texture(ColorSampler, uv);
@@ -98,13 +86,13 @@ void main() {
         dark = weight.x * ax + weight.y * ay + weight.z * az;
     }
 
-    // 面の選択: カーソルの下の面と、同じ向きの画素を光らせる(向きは、深度から出すか、NMS の色から戻す)
+    // 面の選択: カーソルの下の面と、同じ向きの画素を光らせる(向きは、深度から出すか、法線を描いた色から戻す)
     float glow = 0.0;
     if (Highlight.a > 0.0) {
         int mode = int(Params.z + 0.5);
-        vec4 hf = mode == 2 ? exactNormal(texCoord) : mode == 1 ? colorNormal(texCoord) : nw;
+        vec4 hf = mode == 2 ? exactNormal(texCoord) : nw;
         if (hf.w > 0.75) {   // 乱れている画素は、光らせない(点々の元)
-            vec4 nc = mode == 2 ? exactNormal(Cursor.xy) : mode == 1 ? colorNormal(Cursor.xy) : worldNormal(Cursor.xy);
+            vec4 nc = mode == 2 ? exactNormal(Cursor.xy) : worldNormal(Cursor.xy);
             if (nc.w > 0.75) {
                 vec3 c = nc.xyz;
                 vec3 ac = abs(c);

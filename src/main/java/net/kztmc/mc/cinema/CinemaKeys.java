@@ -30,27 +30,12 @@ public final class CinemaKeys {
     private static final KeyMapping TOOL_COPY = register("tool_copy", InputConstants.KEY_N);
     private static final KeyMapping TOOL_MOVE = register("tool_move", InputConstants.KEY_M);
 
-    // 押している間だけ、Iris の描画を NMS(法線マップ)に切り替える
-    private static final KeyMapping NMS_HOLD = register("nms_hold", InputConstants.KEY_X);
-    private static boolean nmsScreenHeld;   // 画面を開いている間は、キーの状態が更新されないので、画面から教えてもらう
-
     private static KeyMapping register(String name, int key) {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.cinema." + name, key, CATEGORY));
     }
 
     public static void init() {
         ClientTickEvents.END_CLIENT_TICK.register(CinemaKeys::tick);
-        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            if (mc.gui.screen() == null) nmsScreenHeld = false;
-            net.kztmc.mc.cinema.compat.NmsSwitch.update(mc, NMS_HOLD.isDown() || nmsScreenHeld);
-        });
-    }
-
-    /** Cinema の画面の中で、NMS に切り替えるキーの押し下げ・離しを控える。そのキーなら true */
-    public static boolean handleNmsKey(KeyEvent event, boolean pressed) {
-        if (!NMS_HOLD.matches(event)) return false;
-        nmsScreenHeld = pressed;
-        return true;
     }
 
     /** Cinema の画面の中で、「Cinema を開く」のキーか(画面を閉じる) */

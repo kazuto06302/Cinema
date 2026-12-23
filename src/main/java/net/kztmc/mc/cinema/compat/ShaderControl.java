@@ -110,11 +110,6 @@ public final class ShaderControl {
         return list;
     }
 
-    /** shaderpacks フォルダ(分からなければ null) */
-    public static Path packsDirectory() {
-        return packsDir();
-    }
-
     private static Path packsDir() {
         init();
         if (loaded) {
