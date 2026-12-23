@@ -20,11 +20,13 @@ import com.mojang.blaze3d.platform.Window;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
+import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
@@ -120,16 +122,21 @@ public final class FaceOverlay {
     public static boolean pickAtCursor() {
         float[] c = cursor();
         if (c == null || !FaceSelect.exact) return false;
-        return NormalBuffer.pick(c[0], c[1], n -> {
+        boolean started = NormalBuffer.pick(c[0], c[1], n -> {
             int before = FaceRules.all().size();
             int i = FaceRules.add(n[0], n[1], n[2], 0.5f);
-            if (i >= 0 && FaceRules.all().size() != before) {
-                WorldSettings.markDirty();
-                Minecraft.getInstance().execute(() -> {
+            boolean added = i >= 0 && FaceRules.all().size() != before;
+            if (added) WorldSettings.markDirty();
+            Minecraft.getInstance().execute(() -> {
+                if (added) {
                     if (Minecraft.getInstance().gui.screen() instanceof CinemaScreen s) s.refresh();
-                });
-            }
+                } else {
+                    UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 0.6f, 1.0f);   // 加わらなかった(同じ向きがある・上限)
+                }
+            });
         });
+        if (started) UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 1.5f, 1.0f);   // 右クリックの音
+        return started;
     }
 
     private static void draw(RenderTarget target, float[] cursor) {

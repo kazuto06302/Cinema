@@ -1,0 +1,29 @@
+package net.kztmc.mc.cinema.ui.panel.world;
+
+import net.kztmc.mc.cinema.ui.core.Tr;
+import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.widget.Tooltips;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+
+/**
+ * 面の選択中に、画面の上に出す、使い方のヒント(右クリックの画像と文字)。
+ */
+public final class FaceHint {
+    private FaceHint() {}
+
+    public static void draw(GuiGraphicsExtractor g, Font font, int screenWidth) {
+        if (!FaceSelect.active) return;
+        String text = Tr.get("cinema.ui.render.face.hint");   // {rmb} は、右クリックの画像(textures/gui/click/rmb.png)
+        int padX = Theme.u(6), padY = Theme.u(4);
+        int lineH = Math.max(Tooltips.iconSize(), Theme.textH()) + Theme.u(2);
+        int textW = Tooltips.lineWidth(font, text);
+        int h = lineH + padY * 2;
+        int w = padX * 2 + textW;
+        int x = (screenWidth - w) / 2;
+        int y = Theme.u(4);
+
+        Theme.roundRect(g, x, y, w, h, Theme.TOOLTIP_BG);
+        Tooltips.drawLine(g, font, text, x + padX, y + padY, lineH);
+    }
+}

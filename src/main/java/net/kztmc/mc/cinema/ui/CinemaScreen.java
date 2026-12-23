@@ -487,30 +487,34 @@ public class CinemaScreen extends Screen implements PanelHost {
                 Math.round(Mth.lerp(panelAnim, from[3], layout.panelH()))};
     }
 
-    /** dock の「描画」: 右パネル(ワールド設定)を開いて、「面の黒」を開いた状態にする */
+    /** dock の「描画」: 右パネル「描画」(描画の設定・面の黒)を開く。もう一度押すと閉じる */
     private void openRender() {
-        WorldPanel.showFace();
+        openSidePanel(WorldPanel.Kind.RENDER);
+    }
+
+    private void toggleWorld() {
+        openSidePanel(WorldPanel.Kind.WORLD);
+    }
+
+    // 右のパネル(ワールド設定 / 描画)を開く。同じ種類が開いていたら閉じ、別の種類が開いていたら、中身を入れ替える
+    private void openSidePanel(WorldPanel.Kind kind) {
         if (CinemaState.worldOpen) {
+            if (WorldPanel.kind == kind) {
+                closeWorldPanel();
+                return;
+            }
+            WorldPanel.kind = kind;
+            if (kind == WorldPanel.Kind.RENDER) WorldPanel.showFace();
             refresh();
             return;
         }
+        WorldPanel.kind = kind;
+        if (kind == WorldPanel.Kind.RENDER) WorldPanel.showFace();
         NpcManager.select(null);
         NpcGroups.select(null);
         CinemaState.worldOpen = true;
         UiSounds.open();
         refresh();
-    }
-
-    private void toggleWorld() {
-        if (CinemaState.worldOpen) {
-            closeWorldPanel();
-        } else {
-            NpcManager.select(null);
-            NpcGroups.select(null);
-            CinemaState.worldOpen = true;
-            UiSounds.open();
-            refresh();
-        }
     }
 
     // 左パネルの背景。広がりきっていないときは、四角から広がる途中の大きさで描く
@@ -786,6 +790,8 @@ public class CinemaScreen extends Screen implements PanelHost {
         int popupY = modal ? -1 : mouseY;
 
         if (hasWorld) world.tick();
+        // 面の選択は、描画のパネルが開いている間だけ(切るチェックボックスが、そこにしかない)
+        if (!(hasWorld && WorldPanel.kind == WorldPanel.Kind.RENDER)) net.kztmc.mc.cinema.ui.panel.world.FaceSelect.active = false;
         updateLeftPanel();
         updateSidePanelAnimation();
         modeBar.tick();
@@ -857,6 +863,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (openDropdown != null && openDropdown.isOpen()) {
             openDropdown.extractPopup(g, popupX, popupY);
         }
+        net.kztmc.mc.cinema.ui.panel.world.FaceHint.draw(g, this.font, this.width);
         menu.extract(g, this.font, popupX, popupY);
         ColorPopup.extract(g, popupX, popupY, delta);
         confirm.extract(g, this.width, this.height, mouseX, mouseY, delta);

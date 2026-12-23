@@ -12,9 +12,9 @@ public final class FaceSelect {
 
     /**
      * 同じ向きかどうかを、もう一度、地形とエンティティを描いて(NormalBuffer)、ポリゴンの本当の向きで判定する。
-     * 深度や NMS の色より、正確。選択中は、描画が少し重くなる。シェーダーパックを使っているときは、使えない(深度に戻る)。
+     * 深度や NMS の色より、正確。常にオン。選択中・ルールがあるときは、描画が少し重くなる。シェーダーパックを使っているときは、使えない(深度に戻る)。
      */
-    public static boolean exact = true;
+    public static final boolean exact = true;   // 常にオン(切り替えは、なくした)
 
     public static final float TOLERANCE_MIN = 1f;
     public static final float TOLERANCE_MAX = 45f;

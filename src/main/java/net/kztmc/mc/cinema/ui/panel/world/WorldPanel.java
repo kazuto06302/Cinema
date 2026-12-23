@@ -31,6 +31,12 @@ public final class WorldPanel {
             "cinema.ui.world.moon.phase.4", "cinema.ui.world.moon.phase.5",
             "cinema.ui.world.moon.phase.6", "cinema.ui.world.moon.phase.7"};
 
+    /** 右パネルの種類。ワールド設定(天気・時間など)と、描画(描画の設定・面の黒)は、別のパネルとして開く */
+    public enum Kind { WORLD, RENDER }
+
+    /** いま開いている(開く)パネルの種類。dock の「ワールド設定」「描画」が切り替える */
+    public static Kind kind = Kind.WORLD;
+
     private final ScrollArea scroll = new ScrollArea();
     private final List<Label> labels = new ArrayList<>();         // 固定(タイトルと説明)
     private final List<Label> scrollLabels = new ArrayList<>();   // スクロールする
@@ -72,7 +78,7 @@ public final class WorldPanel {
         int fullW = lay.panelW() - lay.pad() * 2;
         int y = lay.panelY() + Theme.u(8);
 
-        labels.add(new Label(Tr.get("cinema.ui.world.title"), fullX, y, Theme.ACCENT));
+        labels.add(new Label(Tr.get(kind == Kind.RENDER ? "cinema.ui.render.title" : "cinema.ui.world.title"), fullX, y, Theme.ACCENT));
         y += lay.th() + Theme.u(8);
 
         // 右上: 閉じる(ドックのボタンでも閉じられる)
@@ -94,14 +100,17 @@ public final class WorldPanel {
         y += Theme.u(3);
 
         // セクション(増やすときは、ここに1行足して、sectionXxx メソッドを書く)
-        y = section("weather", Tr.get("cinema.ui.world.section.weather"), this::sectionWeather, y);
-        y = section("time", Tr.get("cinema.ui.world.section.time"), this::sectionTime, y);
-        y = section("moon", Tr.get("cinema.ui.world.section.moon"), this::sectionMoon, y);
-        y = section("sky", Tr.get("cinema.ui.world.section.sky"), this::sectionSky, y);
-        y = section("biome", Tr.get("cinema.ui.world.section.biome"), this::sectionBiome, y);
-        y = section("texture", Tr.get("cinema.ui.world.section.texture"), this::sectionTexture, y);
-        y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
-        y = section("face", Tr.get("cinema.ui.world.section.face"), this::sectionFace, y);
+        if (kind == Kind.RENDER) {
+            y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
+            y = section("face", Tr.get("cinema.ui.world.section.face"), this::sectionFace, y);
+        } else {
+            y = section("weather", Tr.get("cinema.ui.world.section.weather"), this::sectionWeather, y);
+            y = section("time", Tr.get("cinema.ui.world.section.time"), this::sectionTime, y);
+            y = section("moon", Tr.get("cinema.ui.world.section.moon"), this::sectionMoon, y);
+            y = section("sky", Tr.get("cinema.ui.world.section.sky"), this::sectionSky, y);
+            y = section("biome", Tr.get("cinema.ui.world.section.biome"), this::sectionBiome, y);
+            y = section("texture", Tr.get("cinema.ui.world.section.texture"), this::sectionTexture, y);
+        }
 
         scroll.end(y, barX, barW);
     }
@@ -438,12 +447,6 @@ public final class WorldPanel {
             FaceSelect.active = on;
             host.refresh();
         }));
-        y += sh;
-        ModernCheckbox exact = scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.select.exact"), FaceSelect.exact, on -> {
-            if (building) return;
-            FaceSelect.exact = on;
-        }));
-        exact.active = FaceSelect.active;
         y += sh + gap;
         scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.select.tolerance"), "\u00b0",
                 (int) FaceSelect.TOLERANCE_MIN, (int) FaceSelect.TOLERANCE_MAX, 1, Math.round(FaceSelect.tolerance), v -> {
