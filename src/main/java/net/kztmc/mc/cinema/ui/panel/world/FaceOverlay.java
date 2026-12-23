@@ -84,6 +84,7 @@ public final class FaceOverlay {
     private static float far = 256f;
     private static boolean captured;
     private static boolean failed;
+    private static int previewLogs;
     private static MappableRingBuffer ubo;
 
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
@@ -144,7 +145,7 @@ public final class FaceOverlay {
         if (c == null || !FaceSelect.exact) return false;
         boolean started = NormalBuffer.pick(c[0], c[1], n -> {
             int before = FaceRules.all().size();
-            int i = n == null ? -1 : FaceRules.add(n[0], n[1], n[2], 0.5f);
+            int i = n == null ? -1 : FaceRules.add(n[0], n[1], n[2], -0.5f);
             boolean added = i >= 0 && FaceRules.all().size() != before;
             if (added) WorldSettings.markDirty();
             Minecraft.getInstance().execute(() -> {
@@ -187,7 +188,7 @@ public final class FaceOverlay {
             for (int i = 0; i < FaceRules.MAX; i++) {
                 if (i < FaceRules.all().size()) {
                     FaceRules.Rule r = FaceRules.all().get(i);
-                    b.putVec4(r.x, r.y, r.z, r.strength);
+                    b.putVec4(r.x, r.y, r.z, r.dark());
                 } else {
                     b.putVec4(0f, 0f, 0f, 0f);
                 }
@@ -197,12 +198,16 @@ public final class FaceOverlay {
             b.putVec4(cursor != null ? cursor[0] : 0f, cursor != null ? cursor[1] : 0f, inner, outer);
             b.putVec4(0.15f, 0.85f, 1.0f, cursor != null ? 0.55f : 0f);   // 光らせる色(水色)
             for (int i = 0; i < FaceRules.MAX; i++) {   // 明るさの上げ幅(x)
-                b.putVec4(i < FaceRules.all().size() ? FaceRules.all().get(i).brightness : 0f, 0f, 0f, 0f);
+                b.putVec4(i < FaceRules.all().size() ? FaceRules.all().get(i).gain() : 0f, 0f, 0f, 0f);
             }
         }
 
+        if (CameraPreview.capturing() != null && previewLogs++ < 4) {
+            Cinema.LOGGER.info("[Cinema][Preview] face overlay drawn on the camera preview: {}x{}, rules {}, exact {}, shader pack {}",
+                    target.width, target.height, FaceRules.all().size(), exact, net.kztmc.mc.cinema.compat.ShaderControl.inUse());
+        }
         boolean bright = false;
-        for (FaceRules.Rule r : FaceRules.all()) if (r.brightness > 0f) bright = true;
+        for (FaceRules.Rule r : FaceRules.all()) if (r.gain() > 0f) bright = true;
         if (bright) drawPass(target, PIPELINE_BRIGHT, exact);   // 明るくする(黒より先)
         drawPass(target, PIPELINE, exact);
         ubo.rotate();

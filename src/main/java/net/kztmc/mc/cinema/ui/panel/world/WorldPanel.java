@@ -472,28 +472,24 @@ public final class WorldPanel {
             FaceRules.Rule r = rules.get(i);
             String dir = FaceRules.directionKey(r);
             String name = dir != null ? Tr.get("cinema.ui.render.face.name." + dir)
-                    : Tr.get("cinema.ui.render.face.rule.custom", String.format("%.2f", r.x), String.format("%.2f", r.y), String.format("%.2f", r.z));
+                    : Tr.get("cinema.ui.render.face.rule.custom", String.format("%.1f", r.x), String.format("%.1f", r.y), String.format("%.1f", r.z));
+            int sliderW = w - swatchW - sg - delW - sg;
+            // 値の文字(黒 100% など)に、名前がかからないように、残りの幅に収める
+            int labelW = Math.max(8, sliderW - Theme.textWidth(host.font(), Tr.get("cinema.ui.render.face.level.bright", "100")) - Theme.u(10));
             scroll.add(new FaceSwatch(x, y, swatchW, sh, r.color()));
-            scroll.add(new ModernSlider(x + swatchW + sg, y, w - swatchW - sg - delW - sg, sh,
-                    Theme.fit(host.font(), (i + 1) + ". " + name, Math.max(8, w / 3)), "%", 0, 100, 5,
-                    Math.round(r.strength * 100), v -> {
+            scroll.add(new ModernSlider(x + swatchW + sg, y, sliderW, sh,
+                    Theme.fit(host.font(), (i + 1) + ". " + name, labelW), "%", -100, 100, 5,
+                    Math.round(r.level * 100), v -> {
                 if (building) return;
-                r.strength = (float) (v / 100.0);
+                r.level = (float) (v / 100.0);
                 WorldSettings.markDirty();
-            }).setDefault(50));
+            }).setValueFormatter(v -> v < -0.5 ? Tr.get("cinema.ui.render.face.level.black", String.valueOf(Math.round(-v)))
+                    : v > 0.5 ? Tr.get("cinema.ui.render.face.level.bright", String.valueOf(Math.round(v))) : "0%").setDefault(0));
             scroll.add(new ModernButton(x + w - delW, y, delW, sh, "\u00d7", ModernButton.Style.DANGER, () -> {
                 FaceRules.remove(index);
                 WorldSettings.save();
                 host.refresh();
             }));
-            y += sh + gap;
-            scroll.add(new ModernSlider(x + swatchW + sg, y, w - swatchW - sg, sh,
-                    Tr.get("cinema.ui.render.face.bright"), "%", 0, 100, 5,
-                    Math.round(r.brightness * 100), v -> {
-                if (building) return;
-                r.brightness = (float) (v / 100.0);
-                WorldSettings.markDirty();
-            }).setDefault(0));
             y += sh + gap;
         }
         y += Theme.u(2);

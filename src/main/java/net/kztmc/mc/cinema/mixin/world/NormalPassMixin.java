@@ -34,6 +34,7 @@ public abstract class NormalPassMixin {
     protected abstract void executeSolid(ChunkSectionsToRender chunks, FeatureRenderDispatcher.PreparedFrame prepared, RenderPass pass);
 
     @Unique private static boolean cinema$logged;
+    @Unique private static int cinema$previewLogs;
     @Unique private ChunkSectionsToRender cinema$chunks;
     @Unique private FeatureRenderDispatcher.PreparedFrame cinema$prepared;
 
@@ -74,6 +75,10 @@ public abstract class NormalPassMixin {
         ChunkSectionsToRender chunks = cinema$chunks;
         FeatureRenderDispatcher.PreparedFrame prepared = cinema$prepared;
         RenderPass pass = NormalBuffer.begin(gameRenderer.mainRenderTarget());   // 描かないときは、null
+        if (net.kztmc.mc.cinema.ui.panel.CameraPreview.capturing() != null && cinema$previewLogs++ < 4) {
+            Cinema.LOGGER.info("[Cinema][Preview] normal pass for the camera preview: started {}, chunks {}, prepared {}",
+                    pass != null, chunks != null, prepared != null);
+        }
         if (pass == null) return;
         boolean ok = false;
         try {

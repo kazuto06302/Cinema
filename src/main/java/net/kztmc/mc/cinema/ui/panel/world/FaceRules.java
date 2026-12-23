@@ -16,16 +16,27 @@ public final class FaceRules {
 
     public static final class Rule {
         public float x, y, z;
-        public float strength = 0.5f;      // 黒の濃さ(0..1)
-        public float brightness;           // 明るさの上げ幅(0..1。1 で、色を2倍にする)
+        public float level = -0.5f;        // -1..1。マイナス = 黒(-1 で真っ黒)、プラス = 明るく(1 で、色を2倍にする)、0 = そのまま
+        public float strength;             // 古い保存(黒の濃さ)の読み込み用。いまは使わない
+        public float brightness;           // 古い保存(明るさ)の読み込み用。いまは使わない
+
+        /** 黒の濃さ(0..1) */
+        public float dark() {
+            return Math.max(0f, -level);
+        }
+
+        /** 明るさの上げ幅(0..1) */
+        public float gain() {
+            return Math.max(0f, level);
+        }
 
         public Rule() {}
 
-        Rule(float x, float y, float z, float strength) {
+        Rule(float x, float y, float z, float level) {
             this.x = x;
             this.y = y;
             this.z = z;
-            this.strength = strength;
+            this.level = level;
         }
 
         /** 向きの色(ARGB)。NMS と同じ色分け(向きの x・y・z を赤・緑・青にする) */
@@ -59,9 +70,11 @@ public final class FaceRules {
             if (r == null || RULES.size() >= MAX) continue;
             float len = (float) Math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
             if (!(len > 0.5f) || Float.isInfinite(len)) continue;
-            Rule n = new Rule(r.x / len, r.y / len, r.z / len, Math.clamp(r.strength, 0f, 1f));
-            n.brightness = Math.clamp(r.brightness, 0f, 1f);
-            RULES.add(n);
+            float level = r.level;
+            if (r.strength > 0f || r.brightness > 0f) {   // 古い保存(黒と明るさが別々だった): 明るさがあれば明るさ、なければ黒
+                level = r.brightness > 0f ? Math.clamp(r.brightness, 0f, 1f) : -Math.clamp(r.strength, 0f, 1f);
+            }
+            RULES.add(new Rule(r.x / len, r.y / len, r.z / len, Math.clamp(level, -1f, 1f)));
         }
     }
 
@@ -69,7 +82,7 @@ public final class FaceRules {
      * クリックした面の向きを、ルールに加える。向きは、軸に近ければ軸にぴったり揃える。
      * 同じ向きのルールがすでにあるなら加えず、そのルールの番号を返す。上限なら -1。加えたなら、新しい番号。
      */
-    public static int add(float nx, float ny, float nz, float strength) {
+    public static int add(float nx, float ny, float nz, float level) {
         float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
         if (!(len > 0.5f)) return -1;
         nx /= len;
@@ -92,7 +105,7 @@ public final class FaceRules {
             if (r.x * nx + r.y * ny + r.z * nz > same) return i;
         }
         if (RULES.size() >= MAX) return -1;
-        RULES.add(new Rule(nx, ny, nz, Math.clamp(strength, 0f, 1f)));
+        RULES.add(new Rule(nx, ny, nz, Math.clamp(level, -1f, 1f)));
         return RULES.size() - 1;
     }
 
