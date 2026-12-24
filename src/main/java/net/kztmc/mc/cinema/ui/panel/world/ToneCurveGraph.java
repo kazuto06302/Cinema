@@ -1,6 +1,9 @@
 package net.kztmc.mc.cinema.ui.panel.world;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import java.util.Arrays;
 import java.util.List;
+import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.ui.core.Draggable;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
@@ -10,6 +13,9 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -115,15 +121,118 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
         return (a << 24) | (color & 0xFFFFFF);
     }
 
-    private void curve(GuiGraphicsExtractor g, int c, int color, int thick) {
-        int w = plotW();
-        int prev = sy(ToneCurve.eval(c, 0f));
-        for (int px = 0; px < w; px++) {
-            int cur = sy(ToneCurve.eval(c, px / (float) (w - 1)));
-            int y0 = Math.min(prev, cur), y1 = Math.max(prev, cur);
-            Theme.fill(g, plotL() + px, y0, plotL() + px + 1, y1 + thick, color);
-            prev = cur;
+    /** 画面の実際の1画素あたりの、GUI の1マスの数(GUI の倍率) */
+    private static int scale() {
+        return Math.max(1, Minecraft.getInstance().getWindow().getGuiScale());
+    }
+
+    // ---- カーブの絵: 画面の実際の画素の細かさで、縁をなめらかにして、1枚の画像に描く ----
+    // 毎フレーム描き直すと重いので、カーブ・チャンネル・大きさが変わったときだけ描き直し、ふだんは1枚を貼るだけにする
+
+    private static final Identifier TEX_ID = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "dynamic/tone_curve");
+    private static DynamicTexture tex;
+    private static int texW, texH, texKey;
+    private static boolean texFailed;
+
+    private void drawCurves(GuiGraphicsExtractor g) {
+        if (texFailed) return;
+        int k = scale();
+        int w = plotW() * k, h = plotH() * k;
+        if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return;
+        try {
+            boolean recreated = false;
+            if (tex == null || texW != w || texH != h) {
+                if (tex != null) Minecraft.getInstance().getTextureManager().release(TEX_ID);
+                tex = new DynamicTexture(() -> "cinema_tone_curve", w, h, true);
+                Minecraft.getInstance().getTextureManager().register(TEX_ID, tex);
+                texW = w;
+                texH = h;
+                recreated = true;
+            }
+            int key = Arrays.hashCode(new int[] {channel, w, h, Arrays.hashCode(ToneCurve.flat(0)),
+                    Arrays.hashCode(ToneCurve.flat(1)), Arrays.hashCode(ToneCurve.flat(2)), Arrays.hashCode(ToneCurve.flat(3))});
+            if (recreated || key != texKey) {
+                raster(tex.getPixels(), w, h, k);
+                tex.upload();
+                texKey = key;
+            }
+            g.blit(RenderPipelines.GUI_TEXTURED, TEX_ID, plotL(), plotT(), 0f, 0f, plotW(), plotH(), w, h, w, h,
+                    Theme.faded(0xFFFFFFFF));
+        } catch (RuntimeException ex) {
+            texFailed = true;
+            Cinema.LOGGER.warn("[Cinema] the tone curve image could not be drawn", ex);
         }
+    }
+
+    private void raster(NativeImage img, int w, int h, int k) {
+        img.fillRect(0, 0, w, h, 0);
+        // 何も変えない線(斜め)
+        aaLine(img, 0.5f * k, h - 0.5f * k, w - 0.5f * k, 0.5f * k, Math.max(1.2f, 0.6f * k), alpha(0xFFFFFF, 0x50));
+        for (int c = 0; c < ToneCurve.CHANNELS; c++) {   // 選んでいないチャンネルは、薄く
+            if (c != channel && !ToneCurve.isDefault(c)) polyline(img, c, k, alpha(COLORS[c], 0x66), 0.8f);
+        }
+        polyline(img, channel, k, COLORS[channel], 1.1f);
+    }
+
+    private void polyline(NativeImage img, int c, int k, int color, float thickness) {
+        List<float[]> pts = ToneCurve.points(c);
+        float t = Math.max(1.5f, thickness * k);
+        int pw = plotW(), ph = plotH();
+        for (int i = 0; i + 1 < pts.size(); i++) {
+            float[] a = pts.get(i), b = pts.get(i + 1);
+            aaLine(img, (a[0] * (pw - 1) + 0.5f) * k, ((1f - a[1]) * (ph - 1) + 0.5f) * k,
+                    (b[0] * (pw - 1) + 0.5f) * k, ((1f - b[1]) * (ph - 1) + 0.5f) * k, t, color);
+        }
+    }
+
+    /** 画素の座標(x0, y0)-(x1, y1)の、太さ t の線。縁の画素は、かかった割合だけ薄く */
+    private static void aaLine(NativeImage img, float x0, float y0, float x1, float y1, float t, int color) {
+        float len = (float) Math.hypot(x1 - x0, y1 - y0);
+        if (len < 1e-4f) return;
+        boolean steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
+        float p0 = steep ? y0 : x0, s0 = steep ? x0 : y0, p1 = steep ? y1 : x1, s1 = steep ? x1 : y1;
+        if (p0 > p1) {
+            float tp = p0; p0 = p1; p1 = tp;
+            float ts = s0; s0 = s1; s1 = ts;
+        }
+        float span = p1 - p0;
+        if (span < 1e-4f) return;
+        float slope = (s1 - s0) / span;
+        float th = t * len / span;   // 長い方の向きに沿った、線の幅
+        for (int p = (int) Math.floor(p0); p < (int) Math.ceil(p1); p++) {
+            float cp = Math.min(p + 1f, p1) - Math.max(p, p0);   // この画素の列のうち、線がある割合
+            if (cp <= 0f) continue;
+            float pc = Math.max(p0, Math.min(p1, p + 0.5f));
+            float sc = s0 + slope * (pc - p0);
+            float lo = sc - th / 2f, hi = sc + th / 2f;
+            int top = (int) Math.floor(lo), bot = (int) Math.floor(hi);
+            if (top == bot) {
+                dot(img, steep, p, top, (hi - lo) * cp, color);
+            } else {
+                dot(img, steep, p, top, (top + 1f - lo) * cp, color);
+                for (int q = top + 1; q < bot; q++) dot(img, steep, p, q, cp, color);
+                dot(img, steep, p, bot, (hi - bot) * cp, color);
+            }
+        }
+    }
+
+    private static void dot(NativeImage img, boolean steep, int p, int s, float cov, int color) {
+        if (cov < 0.02f) return;
+        int x = steep ? s : p, y = steep ? p : s;
+        if (x < 0 || y < 0 || x >= img.getWidth() || y >= img.getHeight()) return;
+        float sa = Math.min(1f, cov) * ((color >>> 24) & 0xFF) / 255f;
+        int d = img.getPixel(x, y);
+        float da = (d >>> 24) / 255f;
+        float oa = sa + da * (1f - sa);
+        if (oa <= 0f) return;
+        int r = mix((color >> 16) & 0xFF, (d >> 16) & 0xFF, sa, da, oa);
+        int gg = mix((color >> 8) & 0xFF, (d >> 8) & 0xFF, sa, da, oa);
+        int b = mix(color & 0xFF, d & 0xFF, sa, da, oa);
+        img.setPixel(x, y, (Math.round(oa * 255f) << 24) | (r << 16) | (gg << 8) | b);
+    }
+
+    private static int mix(int sc, int dc, float sa, float da, float oa) {
+        return Math.min(255, Math.round((sc * sa + dc * da * (1f - sa)) / oa));
     }
 
     @Override
@@ -157,15 +266,7 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
             Theme.fill(g, L, gy, L + W, gy + 1, Theme.BORDER);
         }
         Theme.outline(g, L - 1, T - 1, W + 2, H + 2, Theme.PANEL_BORDER);
-        for (int px = 0; px < W; px++) {   // 何も変えない線(斜め)
-            int py = sy(px / (float) (W - 1));
-            Theme.fill(g, L + px, py, L + px + 1, py + 1, alpha(0xFFFFFF, 0x40));
-        }
-        int thick = Math.max(1, Theme.u(1));
-        for (int c = 0; c < ToneCurve.CHANNELS; c++) {   // 選んでいないチャンネルは、薄く
-            if (c != channel && !ToneCurve.isDefault(c)) curve(g, c, alpha(COLORS[c], 0x55), thick);
-        }
-        curve(g, channel, COLORS[channel], thick);
+        drawCurves(g);   // 斜めの線と、カーブ(1枚の絵)
 
         List<float[]> l = ToneCurve.points(channel);
         int hs = Math.max(2, Theme.u(2));
