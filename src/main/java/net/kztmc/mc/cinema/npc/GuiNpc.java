@@ -116,7 +116,7 @@ public final class GuiNpc {
                 ps.rotate(new Quaternionf().rotateY((float) Math.PI));
                 ps.scale(s, -s, s);
                 out.submitText(ps, 0f, 0f, Component.literal(text).getVisualOrderText(), false, Font.DisplayMode.POLYGON_OFFSET,
-                        FULL_BRIGHT, i < 4 ? 0xFF000000 : 0xFF80FF20, 0, 0);
+                        FULL_BRIGHT, fade(i < 4 ? 0xFF000000 : 0xFF80FF20), 0, 0);
             } finally {
                 ps.popPose();
             }
@@ -151,7 +151,7 @@ public final class GuiNpc {
             ps.rotate(new Quaternionf().rotateY((float) Math.PI));
             ps.scale(s, -s, s);
             out.submitText(ps, 0f, 0f, Component.literal(text).getVisualOrderText(), true, Font.DisplayMode.POLYGON_OFFSET,
-                    FULL_BRIGHT, 0xFFFFFFFF, 0, 0);
+                    FULL_BRIGHT, fade(0xFFFFFFFF), 0, 0);
         } finally {
             ps.popPose();
         }
@@ -475,6 +475,7 @@ public final class GuiNpc {
             float hh = (float) halfHeight(d);
             float u1 = Math.min(1f, (float) regionW(d) / size.width());
             float v1 = Math.min(1f, (float) regionH(d) / size.height());
+            tint = NpcManager.whiteAlpha(d);
             ps.pushPose();
             try {
                 ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
@@ -491,6 +492,7 @@ public final class GuiNpc {
                 }
             } finally {
                 ps.popPose();
+                tint = -1;
             }
         }
     }
@@ -642,8 +644,15 @@ public final class GuiNpc {
         vertex(pose, vc, -hw, hh, u1, 0f);
     }
 
+    private static int tint = -1;   // 描画中のGUI板の、不透明度(ARGBの白)。描画スレッドだけで使う
+
+    /** 色のアルファに、板の不透明度を掛ける */
+    private static int fade(int argb) {
+        return (Math.round((argb >>> 24) * ((tint >>> 24) / 255f)) << 24) | (argb & 0xFFFFFF);
+    }
+
     private static void vertex(PoseStack.Pose pose, VertexConsumer vc, float x, float y, float u, float v) {
-        vc.addVertex(pose, x, y, 0f).setColor(-1).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
+        vc.addVertex(pose, x, y, 0f).setColor(tint).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(FULL_BRIGHT).setNormal(pose, 0f, 0f, -1f);
     }
 

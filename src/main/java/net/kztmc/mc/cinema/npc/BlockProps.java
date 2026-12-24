@@ -423,6 +423,7 @@ public final class BlockProps {
         NpcData d = p.def;
         // 明るさを取る位置は、ブロックの上の端(床に埋まった位置だと、真っ暗になる)
         BlockPos lightPos = BlockPos.containing(d.x(), d.y() + 0.98 * scale, d.z());
+        float opacity = NpcManager.opacity(d);
 
         MovingBlockRenderState moving = new MovingBlockRenderState();   // 描くのは後なので、ブロックごとに作る
         moving.randomSeedPos = p.pos;
@@ -431,7 +432,30 @@ public final class BlockProps {
         moving.biome = p.level.getBiome(lightPos);
         moving.cardinalLighting = rotated(p.level.cardinalLighting(), rotation);
         moving.lightEngine = p.level.getLightEngine();
+        if (opacity < 1f && outline == 0) {   // 透明度: 半透明の描画の種類で、色のアルファを下げて描く
+            submitFaded(out, ps, moving, p, lightPos, opacity);
+            return;
+        }
         out.submitMovingBlock(ps, moving, outline);
+    }
+
+    private static void submitFaded(SubmitNodeCollector out, PoseStack ps, MovingBlockRenderState moving, Prop p,
+                                    BlockPos lightPos, float opacity) {
+        Minecraft mc = Minecraft.getInstance();
+        var model = mc.getModelManager().getBlockStateModelSet().get(p.state);
+        var renderer = new net.minecraft.client.renderer.block.ModelBlockRenderer(
+                mc.options.ambientOcclusion().get(), mc.options.cutoutLeaves().get(), mc.getBlockColors());
+        long seed = p.state.getSeed(p.pos);
+        out.submitCustomGeometry(ps, net.minecraft.client.renderer.rendertype.RenderTypes.translucentMovingBlock(), (pose, vc) ->
+                renderer.tesselateBlock((x, y, z, quad, qi) -> {
+                    for (int i = 0; i < 4; i++) {
+                        int c = qi.getColor(i);
+                        qi.setColor(i, (Math.round((c >>> 24) * opacity) << 24) | (c & 0xFFFFFF));
+                    }
+                    var pp = pose.copy();
+                    pp.translate(x, y, z);
+                    vc.putBakedQuad(pp, quad, qi);
+                }, 0f, 0f, 0f, moving, lightPos, p.state, model, seed));
     }
 
     /** 面の陰影は、ブロック側の面の向きで決まるので、回転後のワールドの向きに合わせて作り直す */

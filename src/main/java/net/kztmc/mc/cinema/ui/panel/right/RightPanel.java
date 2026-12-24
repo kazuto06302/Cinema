@@ -336,6 +336,25 @@ public final class RightPanel{
 
     // ================= タブ「基本」 =================
     private int buildMain(NpcData d, int y) {
+        y = buildMainBody(d, y);
+        // 透明度: プレイヤー・モブは「モディファイア」の中。カメラにはない。それ以外は、専用のセクション
+        boolean modifierKind = !NpcData.CAMERA.equals(d.kind()) && !NpcData.BLOCK.equals(d.kind()) && !NpcData.PARTICLE.equals(d.kind())
+                && !NpcData.IMAGE.equals(d.kind()) && !NpcData.MODEL.equals(d.kind()) && !NpcData.GUI.equals(d.kind());
+        if (!NpcData.CAMERA.equals(d.kind()) && !modifierKind) y = run("opacity", yy -> sectionOpacity(d, yy), y);
+        return y;
+    }
+
+    // ---- 透明度 ----
+    private int sectionOpacity(NpcData d, int y) {
+        int sh = lay.sliderH();
+        label(Tr.get("cinema.ui.right.opacity"), x, y, Theme.SECTION);
+        y += lay.th() + Theme.u(3);
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.opacity"), "%", 0, 100, d.option(NpcManager.OPACITY, 100),
+                v -> edit(id, cur -> cur.withOption(NpcManager.OPACITY, (int) v))).setDefault(100));
+        return y + sh + lay.gap();
+    }
+
+    private int buildMainBody(NpcData d, int y) {
         if (NpcData.CAMERA.equals(d.kind())) {   // カメラ: 位置・向き・画角と、プレビュー
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("camera", yy -> sectionCamera(d, yy), y);
@@ -830,7 +849,6 @@ public final class RightPanel{
         List<NpcPose> poses = NpcData.PLAYER.equals(d.kind())
                 ? NpcPose.PLAYER : profile.poses();
         boolean hasPoseOptions = poses.size() > 1 || NpcData.PLAYER.equals(d.kind());
-        if (flags.isEmpty() && specs.isEmpty() && !hasPoseOptions) return y;
 
         label(Tr.get("cinema.ui.right.modifier"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
@@ -899,6 +917,12 @@ public final class RightPanel{
             }
             y += side + g;
         }
+
+        // 透明度(火・子供などのボタンの下)
+        int opacityH = lay.sliderH();
+        add(new ModernSlider(x, y, w, opacityH, Tr.get("cinema.ui.right.opacity"), "%", 0, 100, d.option(NpcManager.OPACITY, 100),
+                v -> edit(id, cur -> cur.withOption(NpcManager.OPACITY, (int) v))).setDefault(100));
+        y += opacityH + Theme.rowExtra();
 
         // エンティティ固有の設定(色・種類など。プロフィールが宣言したものだけ)
         boolean isPlayer = NpcData.PLAYER.equals(d.kind());

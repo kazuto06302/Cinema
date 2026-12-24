@@ -250,12 +250,13 @@ public final class ImageNpc {
             if (t == null) continue;
             float hw = (float) (width(d) / 2.0);
             float hh = hw * t.height() / t.width();
+            int col = NpcManager.whiteAlpha(d);
             RenderType type = RenderTypes.entityTranslucent(t.id());
             ps.pushPose();
             try {
                 ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
                 ps.rotate(rotationOf(d));
-                out.submitCustomGeometry(ps, type, (pose, vc) -> quad(pose, vc, hw, hh));
+                out.submitCustomGeometry(ps, type, (pose, vc) -> quad(pose, vc, hw, hh, col));
             } catch (RuntimeException ex) {
                 if (!warnedRender) {
                     warnedRender = true;
@@ -268,15 +269,15 @@ public final class ImageNpc {
     }
 
     // 前(-Z)から見て、左上・左下・右下・右上の順。左が +X
-    private static void quad(PoseStack.Pose pose, VertexConsumer vc, float hw, float hh) {
-        vertex(pose, vc, hw, hh, 0f, 0f);
-        vertex(pose, vc, hw, -hh, 0f, 1f);
-        vertex(pose, vc, -hw, -hh, 1f, 1f);
-        vertex(pose, vc, -hw, hh, 1f, 0f);
+    private static void quad(PoseStack.Pose pose, VertexConsumer vc, float hw, float hh, int col) {
+        vertex(pose, vc, hw, hh, 0f, 0f, col);
+        vertex(pose, vc, hw, -hh, 0f, 1f, col);
+        vertex(pose, vc, -hw, -hh, 1f, 1f, col);
+        vertex(pose, vc, -hw, hh, 1f, 0f, col);
     }
 
-    private static void vertex(PoseStack.Pose pose, VertexConsumer vc, float x, float y, float u, float v) {
-        vc.addVertex(pose, x, y, 0f).setColor(-1).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
+    private static void vertex(PoseStack.Pose pose, VertexConsumer vc, float x, float y, float u, float v, int col) {
+        vc.addVertex(pose, x, y, 0f).setColor(col).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(FULL_BRIGHT).setNormal(pose, 0f, 0f, -1f);
     }
 

@@ -41,6 +41,7 @@ public final class NpcManager {
     private static int saveCooldown;
     private static UUID selected;
     public static final String LOCK = "locked";
+    public static final String OPACITY = "opacity";   // 透明度(0〜100。100 = 不透明。無いときも 100)
     public static final String HIDE = "hidden";   // 非表示(1 = 描かない・出さない)
 
     private static int nextEntityId = 0x40000000;
@@ -688,6 +689,30 @@ public final class NpcManager {
 
     public static boolean isLocked(UUID id) {
         return get(id).map(NpcManager::isLocked).orElse(false);
+    }
+
+    /** 不透明度(0〜1) */
+    public static float opacity(NpcData d) {
+        return Math.clamp(d.option(OPACITY, 100), 0, 100) / 100f;
+    }
+
+    /** 不透明度を掛けた、白(ARGB)。頂点の色に使う */
+    public static int whiteAlpha(NpcData d) {
+        return (Math.round(opacity(d) * 255f) << 24) | 0xFFFFFF;
+    }
+
+    /** このエンティティ(または、その部品)の、NPCの不透明度。NPCでなければ 1 */
+    static float opacityOfEntity(Entity entity) {
+        for (NpcData d : DEFS) {
+            if (d.option(OPACITY, 100) >= 100) continue;
+            Entity live = LIVE.get(d.id());
+            if (live == null) continue;
+            if (live == entity) return opacity(d);
+            for (Entity part : EntityIds.subEntities(live)) {
+                if (part == entity) return opacity(d);
+            }
+        }
+        return 1f;
     }
 
     /** 非表示のNPCか(グループは対象外) */

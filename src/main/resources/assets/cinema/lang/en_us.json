@@ -232,6 +232,7 @@
 
   "cinema.ui.right.lock": "Lock",
   "cinema.ui.right.unlock": "Unlock",
+  "cinema.ui.right.opacity": "Opacity",
   "cinema.ui.right.hide": "Hide",
   "cinema.ui.right.show": "Show",
   "cinema.ui.left.hide": "Hide",

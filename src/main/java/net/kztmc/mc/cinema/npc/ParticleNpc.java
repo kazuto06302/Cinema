@@ -201,6 +201,7 @@ public final class ParticleNpc {
                 // 寿命は、そのままにする(MAX にすると、経過÷寿命で大きさが決まる種類が、0 になって見えない。例: note)。
                 // 動かないので、寿命は進まない。経過は 1 にして、生まれた直後の「大きさ 0」を避ける
                 ((ParticleAccessor) (Object) p).cinema$setAge(Math.min(1, p.getLifetime()));
+                applyAlpha(p, NpcManager.opacity(d));
                 engine.add(p);
                 s.list.add(p);
             }
@@ -215,7 +216,7 @@ public final class ParticleNpc {
 
         // 位置や範囲が変わったら、置き直す(前回の位置も揃えて、補間で滑らないようにする)
         long sig = java.util.Objects.hash(d.x(), d.y(), d.z(), d.option(SIZE_X, DEFAULT_SIZE),
-                d.option(SIZE_Y, DEFAULT_SIZE), d.option(SIZE_Z, DEFAULT_SIZE), s.list.size());
+                d.option(SIZE_Y, DEFAULT_SIZE), d.option(SIZE_Z, DEFAULT_SIZE), s.list.size(), d.option(NpcManager.OPACITY, 100));
         if (sig != s.signature) {
             for (int i = 0; i < s.list.size(); i++) {
                 Vec3 at = positionOf(d, i);
@@ -225,8 +226,16 @@ public final class ParticleNpc {
                 a.cinema$setXo(at.x);
                 a.cinema$setYo(at.y);
                 a.cinema$setZo(at.z);
+                applyAlpha(p, NpcManager.opacity(d));
             }
             s.signature = sig;
+        }
+    }
+
+    /** 透明度を、パーティクルに反映する(板のパーティクルだけ。それ以外は、そのまま) */
+    private static void applyAlpha(Particle p, float alpha) {
+        if (p instanceof net.minecraft.client.particle.SingleQuadParticle) {
+            ((net.kztmc.mc.cinema.mixin.world.SingleQuadParticleAccessor) (Object) p).cinema$setAlpha(alpha);
         }
     }
 

@@ -505,6 +505,8 @@ public final class ModelNpc {
             Model m = model(d.entityType());
             if (m == null) continue;
             float s = (float) scale(d);
+            int col = NpcManager.whiteAlpha(d);
+            boolean fade = NpcManager.opacity(d) < 1f;
             ps.pushPose();
             try {
                 ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
@@ -512,8 +514,8 @@ public final class ModelNpc {
                 ps.scale(s, s, s);
                 for (Map.Entry<Identifier, List<Quad>> en : m.byTexture.entrySet()) {
                     List<Quad> quads = en.getValue();
-                    out.submitCustomGeometry(ps, RenderTypes.entityCutout(en.getKey()), (pose, vc) -> {
-                        for (Quad q : quads) emit(pose, vc, q);
+                    out.submitCustomGeometry(ps, fade ? RenderTypes.entityTranslucent(en.getKey()) : RenderTypes.entityCutout(en.getKey()), (pose, vc) -> {
+                        for (Quad q : quads) emit(pose, vc, q, col);
                     });
                 }
             } catch (RuntimeException ex) {
@@ -527,9 +529,9 @@ public final class ModelNpc {
         }
     }
 
-    private static void emit(PoseStack.Pose pose, VertexConsumer vc, Quad q) {
+    private static void emit(PoseStack.Pose pose, VertexConsumer vc, Quad q, int col) {
         for (int i = 0; i < 4; i++) {
-            vc.addVertex(pose, q.pos()[i * 3], q.pos()[i * 3 + 1], q.pos()[i * 3 + 2]).setColor(-1)
+            vc.addVertex(pose, q.pos()[i * 3], q.pos()[i * 3 + 1], q.pos()[i * 3 + 2]).setColor(col)
                     .setUv(q.uv()[i * 2], q.uv()[i * 2 + 1]).setOverlay(OverlayTexture.NO_OVERLAY)
                     .setLight(FULL_BRIGHT).setNormal(pose, q.nx(), q.ny(), q.nz());
         }

@@ -25,6 +25,9 @@ public final class NpcFill {
     /** 描画の情報に付ける印: このNPCは、描かない */
     public static final RenderStateDataKey<Boolean> HIDDEN_KEY = RenderStateDataKey.create(() -> "cinema:fill_hidden");
 
+    /** 描画の情報に付ける印: このNPCの不透明度(0〜1。不透明なら付けない) */
+    public static final RenderStateDataKey<Float> OPACITY_KEY = RenderStateDataKey.create(() -> "cinema:opacity");
+
     /** memberId が null でなければ、そのスロットには、本物のNPC(2体目以降)が入る。null なら複製 */
     private record Slot(int index, long cell, double x, double z, UUID templateId, UUID cloneId, UUID memberId,
                         boolean removed) {}
@@ -88,6 +91,8 @@ public final class NpcFill {
 
     public static void markHidden(Entity e, EntityRenderState state) {
         if (HIDDEN.containsKey(e) || REMOVED.contains(e) || NpcManager.isHiddenEntity(e)) state.setData(HIDDEN_KEY, Boolean.TRUE);
+        float opacity = NpcManager.opacityOfEntity(e);
+        if (opacity < 1f) state.setData(OPACITY_KEY, opacity);
     }
 
     /** 2体目以降の本物のNPCには、スロットの位置をかぶせる(保存の定義は、そのまま)。NpcManager#applyState の先頭から呼ぶ */
