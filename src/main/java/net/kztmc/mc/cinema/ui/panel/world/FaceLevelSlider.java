@@ -6,6 +6,8 @@ import net.kztmc.mc.cinema.ui.core.Modifiers;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.kztmc.mc.cinema.ui.widget.ModernNumberField;
+import net.kztmc.mc.cinema.ui.widget.TypingSlider;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -20,7 +22,7 @@ import net.minecraft.util.Mth;
  * 左端が黒(丸が黒)、まん中が0(そのまま。丸の印)、右端が明るく(丸が白)。つまみは、まん中から離れた分だけ、色が付く。
  * 「変更された」黄色は付けない。Shift+クリックで 0 に戻す。
  */
-final class FaceLevelSlider extends AbstractWidget implements Draggable {
+final class FaceLevelSlider extends AbstractWidget implements Draggable, TypingSlider {
     private static final int MIN = -100, MAX = 100, STEP = 5;
 
     private final String label;
@@ -29,11 +31,43 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable {
     private boolean dragging;
     private double dragMouseX;
 
+    // 値を押して、数値を入力する(ModernSlider と同じ)
+    private static final double CLICK_SLOP = 3.0;
+    private final ModernNumberField field;
+    private boolean valuePressed;
+    private double valueMoved;
+
     FaceLevelSlider(int x, int y, int w, int h, String label, int value, DoubleConsumer onChange) {
         super(x, y, w, h, Component.literal(label));
         this.label = label;
         this.value = snap(value);
         this.onChange = onChange;
+        this.field = new ModernNumberField(x, y, 1, 1, "", Theme.TEXT, this.value, v -> {
+            int n = (int) Mth.clamp(Math.round(v), MIN, MAX);
+            if (n == this.value) return;
+            this.value = n;
+            this.onChange.accept(n);
+        }).range(MIN, MAX).dragSpeed(1, 1).framed().integer();
+    }
+
+    @Override
+    public ModernNumberField editingField() {
+        return field.isEditing() ? field : null;
+    }
+
+    private int valueH() {
+        return Theme.textH() + Theme.u(3);
+    }
+
+    private int fieldW() {
+        return Math.min(getWidth() / 2, Theme.u(64));
+    }
+
+    private boolean overValue(double mx, double my) {
+        int right = getX() + getWidth();
+        int textLeft = right - side() - Theme.textWidth(Minecraft.getInstance().font, valueText());
+        int left = field.isEditing() ? right - fieldW() : Math.min(textLeft - Theme.u(3), right - Theme.u(28));
+        return mx >= left && mx < right && my >= getY() && my < getY() + valueH();
     }
 
     private static int snap(double v) {
@@ -104,7 +138,19 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable {
         int side = side();
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), hov || dragging ? Theme.SURFACE_HOVER : Theme.SURFACE);
         Theme.text(g, font, label, getX() + side, getY() + Theme.u(3), Theme.TEXT_LABEL);
-        Theme.textRight(g, font, valueText(), getX() + getWidth() - side, getY() + Theme.u(3), Theme.TEXT);
+        if (field.isEditing()) {
+            field.setX(getX() + getWidth() - fieldW());
+            field.setY(getY());
+            field.setWidth(fieldW());
+            field.setHeight(valueH());
+            field.extractRenderState(g, mx, my, delta);
+        } else {
+            if (!dragging && overValue(mx, my)) {   // 押せることが分かるように、枠を出す
+                int left = getX() + getWidth() - side - Theme.textWidth(font, valueText()) - Theme.u(3);
+                Theme.outline(g, left, getY(), getX() + getWidth() - left, valueH(), Theme.TEXT_DIM);
+            }
+            Theme.textRight(g, font, valueText(), getX() + getWidth() - side, getY() + Theme.u(3), Theme.TEXT);
+        }
 
         int tt = Math.max(1, Theme.u(2));        // トラックの太さ(ModernSlider と同じ)
         int tw = Math.max(1, Theme.u(2));        // つまみの半幅(ModernSlider と同じ)
@@ -138,6 +184,12 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable {
             UiSounds.click();
             return true;
         }
+        valuePressed = overValue(event.x(), event.y());
+        if (valuePressed) {   // 離したときに、入力を始める(動かしたら、ふつうのドラッグにする)
+            valueMoved = 0;
+            dragMouseX = event.x();
+            return true;
+        }
         dragging = true;
         dragMouseX = event.x();
         UiSounds.click();
@@ -162,6 +214,7 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         if (!active || !visible || !isMouseOver(mx, my) || scrollY == 0) return false;
+        if (field.isEditing()) field.commitEditing();
         int top = trackY() - Theme.u(4), bottom = trackY() + Theme.u(6);
         if (my < top || my >= bottom) return false;
         set((int) Mth.clamp(value + Math.signum(scrollY) * STEP, MIN, MAX));
@@ -170,6 +223,18 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable {
 
     @Override
     public void dragBy(double dx, double dy) {
+        if (valuePressed) {
+            if (field.isEditing()) return;
+            dragMouseX += dx;
+            valueMoved += Math.abs(dx);
+            if (valueMoved <= CLICK_SLOP) return;
+            valuePressed = false;
+            field.setFocused(false);
+            dragging = true;
+            UiSounds.click();
+            setFromMouse(dragMouseX);
+            return;
+        }
         if (!dragging) return;
         dragMouseX += dx;
         setFromMouse(dragMouseX);
@@ -177,6 +242,12 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable {
 
     @Override
     public void dragEnd(double mouseX, double mouseY) {
+        if (valuePressed) {
+            valuePressed = false;
+            field.setValueSilently(value);
+            field.tap(mouseX);
+            UiSounds.click();
+        }
         dragging = false;
     }
 

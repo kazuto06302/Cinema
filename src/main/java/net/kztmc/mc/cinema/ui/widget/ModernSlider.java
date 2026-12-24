@@ -18,7 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /** 自前スライダー。ラベル+値を上段、トラックを下段に描く。刻み幅を指定できる(既定は1)。 */
-public class ModernSlider extends AbstractWidget implements Draggable {
+public class ModernSlider extends AbstractWidget implements Draggable, TypingSlider {
     private final String label;
     private final String unit;
     private final double min;
@@ -72,7 +72,8 @@ public class ModernSlider extends AbstractWidget implements Draggable {
     }
 
     /** 入力中の欄(なければ null) */
-    ModernNumberField editingField() {
+    @Override
+    public ModernNumberField editingField() {
         return field != null && field.isEditing() ? field : null;
     }
 

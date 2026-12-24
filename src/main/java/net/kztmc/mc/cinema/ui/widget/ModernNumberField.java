@@ -115,7 +115,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     }
 
     /** スライダーの値の欄として使うとき: 入力を始める。入力中なら、カーソルを動かす */
-    void tap(double mouseX) {
+    public void tap(double mouseX) {
         if (editing) setCursor(indexAt(mouseX), false);
         else startEditing();
     }

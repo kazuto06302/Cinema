@@ -103,6 +103,7 @@ public final class WorldPanel {
         if (kind == Kind.RENDER) {
             y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
             y = section("color", Tr.get("cinema.ui.world.section.color"), this::sectionColor, y);
+            y = section("curve", Tr.get("cinema.ui.world.section.curve"), this::sectionCurve, y);
             y = section("face", Tr.get("cinema.ui.world.section.face"), this::sectionFace, y);
         } else {
             y = section("weather", Tr.get("cinema.ui.world.section.weather"), this::sectionWeather, y);
@@ -473,24 +474,24 @@ public final class WorldPanel {
             host.refresh();
         }));
         reset.active = !ColorGrade.isDefault();
-        y += lay.btnH() + Theme.u(6);
+        return y + lay.btnH();
+    }
 
-        // トーンカーブ(折れ線。RGB / R / G / B)
-        scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.curve.title"), w), x, y, Theme.TEXT_LABEL));
-        y += lay.th() + Theme.u(2);
+    /** トーンカーブ(折れ線。RGB / R / G / B) */
+    private int sectionCurve(int y) {
         scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.curve.hint"), w), x, y, Theme.TEXT_DIM));
         y += lay.th() + Theme.u(3);
         int gh = ToneCurveGraph.heightFor(w);
-        scroll.add(new ToneCurveGraph(x, y, w, gh, () -> {
+        ToneCurveGraph graph = scroll.add(new ToneCurveGraph(x, y, w, gh, () -> {
             if (!building) WorldSettings.markDirty();
         }));
         y += gh + Theme.u(3);
         ModernButton curveReset = scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.curve.reset"), ModernButton.Style.DEFAULT, () -> {
-            ToneCurve.reset();
+            ToneCurve.reset(ToneCurveGraph.channel());   // 開いているチャンネルだけ
             WorldSettings.save();
-            host.refresh();
         }));
-        curveReset.active = !ToneCurve.isDefault();
+        graph.resetButton = curveReset;
+        curveReset.active = !ToneCurve.isDefault(ToneCurveGraph.channel());
         return y + lay.btnH();
     }
 

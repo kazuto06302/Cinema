@@ -62,6 +62,7 @@ public final class ScrollArea implements ScrollPanel {
 
     /** スクロールする部品として登録する(描画は、extractScrollItems が、切り取りながら行う) */
     public <T extends AbstractWidget> T add(T widget) {
+        if (widget instanceof net.kztmc.mc.cinema.ui.widget.ModernSlider slider) slider.typable();   // 値を押して、数値を入力できる
         host.addChild(widget);
         items.add(new Item(widget, widget.getY()));
         return widget;

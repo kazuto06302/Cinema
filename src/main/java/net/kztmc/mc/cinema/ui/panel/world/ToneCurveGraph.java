@@ -2,11 +2,9 @@ package net.kztmc.mc.cinema.ui.panel.world;
 
 import java.util.List;
 import net.kztmc.mc.cinema.ui.core.Draggable;
-import net.kztmc.mc.cinema.ui.core.Modifiers;
 import net.kztmc.mc.cinema.ui.panel.Theme;
-import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
-import net.kztmc.mc.cinema.ui.widget.Tooltips;
+import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -18,8 +16,7 @@ import net.minecraft.util.Mth;
 
 /**
  * トーンカーブのグラフ(RGB / R / G / B の切り替え付き)。
- * 何もないところを左クリック=点を足す(そのままドラッグ)、点をドラッグ=動かす、点を右クリック=消す、
- * Shift+チャンネルをクリック=そのチャンネルをまっすぐに戻す。
+ * 何もないところを左クリック=点を足す(そのままドラッグ)、点をドラッグ=動かす、点を右クリック=消す。
  */
 final class ToneCurveGraph extends AbstractWidget implements Draggable {
     private static final String[] NAMES = {"RGB", "R", "G", "B"};
@@ -27,6 +24,13 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
 
     /** 選んでいるチャンネル(パネルを作り直しても、そのまま) */
     private static int channel;
+
+    /** 「このチャンネルをリセット」のボタン(選んだチャンネルが変わっていないときは、押せなくする) */
+    ModernButton resetButton;
+
+    static int channel() {
+        return channel;
+    }
 
     private final Runnable onChange;
     private int dragIndex = -1;
@@ -142,8 +146,7 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
             }
         }
 
-        // チャンネルの上では、Shift+クリックの使い方を、ツールチップで知らせる
-        if (isMouseOver(mx, my) && my < getY() + tabH()) Tooltips.request(this, Tr.get("cinema.ui.render.curve.tab.tip"));
+        if (resetButton != null) resetButton.active = resetButton.visible && !ToneCurve.isDefault(channel);
 
         // グラフ
         int L = plotL(), T = plotT(), W = plotW(), H = plotH();
@@ -190,12 +193,6 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
             int cellW = (getWidth() - pad() * 2) / NAMES.length;
             int c = (int) Math.floor((mx - (getX() + pad())) / cellW);
             if (c < 0 || c >= NAMES.length) return false;
-            if (Modifiers.shift()) {
-                if (!ToneCurve.isDefault(c)) {
-                    ToneCurve.reset(c);
-                    onChange.run();
-                }
-            }
             channel = c;
             UiSounds.click();
             return true;

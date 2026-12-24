@@ -569,6 +569,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     private ModernNumberField editingField() {
         for (GuiEventListener child : children()) {
             if (child instanceof ModernNumberField field && field.isEditing()) return field;
+            if (child instanceof TypingSlider slider && slider.editingField() != null) return slider.editingField();
             if (child instanceof ScrollPane pane) {
                 ModernNumberField inner = pane.editingField();
                 if (inner != null) return inner;
