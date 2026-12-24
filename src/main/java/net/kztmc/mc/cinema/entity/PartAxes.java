@@ -32,6 +32,7 @@ public final class PartAxes {
     }
 
     public static void store(String p, Vec3 o, Vec3 x, Vec3 y, Vec3 z, double len) {
+        if (net.kztmc.mc.cinema.ui.panel.CameraPreview.capturing() != null) return;   // プレビュー撮影の描画では、本画面の軸を上書きしない(チカチカの原因)
         path = p;
         origin = o;
         perBlock[0] = x;

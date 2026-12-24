@@ -52,6 +52,7 @@ public final class CameraPreview {
 
     private static NpcData capturing;        // 撮影中だけ、撮っているカメラ
     private static RenderTarget target;
+    private static float shownAspect = 9f / 16f;   // 表示する枠の 高さ/幅(描画先の大きさとは限らない)
     private static UUID captured;            // target に写っているカメラ
     private static long lastCapture;         // 最後に撮った時刻(ナノ秒)
     private static FogRenderer previewFog;   // プレビュー専用の fog のバッファ
@@ -215,6 +216,12 @@ public final class CameraPreview {
         RenderTarget main = renderer.mainRenderTarget();
         if (main.width <= 0 || main.height <= 0 || !main.hasDepth()) return;
         int[] size = CameraNpc.size(d);   // カメラごとの、解像度と比率
+        if (!shot) size = previewSize(size, main);   // プレビューは、表示する大きさまでで足りる(撮影は、カメラの解像度のまま)
+        int[] winSize = size;   // 投影の比率を決める、ウィンドウの大きさ(カメラの比率)
+        // シェーダー(Iris)は、描画先の大きさが変わるたびにバッファを作り直すので、プレビューの描画先は本画面と同じ大きさのまま。
+        // 比率は、ウィンドウの大きさ(投影)だけで合わせる。描画先には縦横に伸びて入るが、カメラの比率の枠に貼れば、元に戻る
+        if (!shot && net.kztmc.mc.cinema.compat.ShaderControl.inUse()) size = new int[] {main.width, main.height};
+        shownAspect = (float) winSize[1] / winSize[0];
         if (target == null) {
             target = new TextureTarget("Cinema camera preview", size[0], size[1],
                     main.getColorTexture().getFormat(), main.getDepthTexture().getFormat());
@@ -240,8 +247,8 @@ public final class CameraPreview {
         renderer.mainCamera().enablePanoramicMode();   // 手に持った物などを出さない
         renderer.setRenderBlockOutline(false);
         try {
-            window.setWidth(size[0]);    // 画面の比率(投影)は、ウィンドウの大きさから決まる
-            window.setHeight(size[1]);
+            window.setWidth(winSize[0]);    // 画面の比率(投影)は、ウィンドウの大きさから決まる
+            window.setHeight(winSize[1]);
             access.cinema$setFogRenderer(previewFog);
             access.cinema$setMainTarget(target);
             sky.cinema$setRenderTarget(target);
@@ -296,6 +303,20 @@ public final class CameraPreview {
         }
     }
 
+    /** プレビューを撮る解像度。カメラの解像度(1920×1080 など)で毎回描くと重いので、画面に出す大きさ(ドット)までに下げる。比率は、そのまま */
+    private static int[] previewSize(int[] full, RenderTarget main) {
+        if (net.kztmc.mc.cinema.compat.ShaderControl.inUse() && main.width > 0 && main.height > 0) {
+            double k = Math.min((double) main.width / full[0], (double) main.height / full[1]);   // 本画面の中に収まる、カメラの比率の大きさ
+            return new int[] {Math.max(16, (int) Math.round(full[0] * k)), Math.max(16, (int) Math.round(full[1] * k))};
+        }
+        int shown = rect != null ? (int) Math.round(rect[2] * Minecraft.getInstance().getWindow().getGuiScale()) : 640;
+        int cap = Math.clamp(shown, 320, 1280);
+        int longSide = Math.max(full[0], full[1]);
+        if (longSide <= cap) return full;
+        double k = (double) cap / longSide;
+        return new int[] {Math.max(16, (int) Math.round(full[0] * k)), Math.max(16, (int) Math.round(full[1] * k))};
+    }
+
     private static void failShot() {
         java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> sink = shotSink;
         shotCamera = null;
@@ -324,7 +345,7 @@ public final class CameraPreview {
 
     private static int bodyH(List<NpcData> list, int w) {
         if (list.isEmpty()) return Theme.textH() * 3;
-        return Math.round(w * (target != null ? (float) target.height / target.width : 9f / 16f));
+        return Math.round(w * (target != null ? shownAspect : 9f / 16f));
     }
 
     /** 編集画面で、left〜right の間の上側に、ウィンドウを描く(動かした・大きさを変えたあとは、その位置と大きさ) */
