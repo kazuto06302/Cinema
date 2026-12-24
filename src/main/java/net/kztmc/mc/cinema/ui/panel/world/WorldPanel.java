@@ -102,6 +102,7 @@ public final class WorldPanel {
         // セクション(増やすときは、ここに1行足して、sectionXxx メソッドを書く)
         if (kind == Kind.RENDER) {
             y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
+            y = section("color", Tr.get("cinema.ui.world.section.color"), this::sectionColor, y);
             y = section("face", Tr.get("cinema.ui.world.section.face"), this::sectionFace, y);
         } else {
             y = section("weather", Tr.get("cinema.ui.world.section.weather"), this::sectionWeather, y);
@@ -435,6 +436,46 @@ public final class WorldPanel {
     }
 
     /** 面の黒: NMS が描く6色の向きごとに、画面の上から黒を重ねる濃さ */
+    private int sectionColor(int y) {
+        int sh = lay.sliderH();
+        int gap = Theme.rowGap(3);
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.color.brightness"), "%", -100, 100, 1,
+                Math.round(ColorGrade.brightness * 100), v -> {
+            if (building) return;
+            ColorGrade.brightness = (float) (v / 100.0);
+            WorldSettings.markDirty();
+        }).setDefault(0));
+        y += sh + gap;
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.color.saturation"), "%", -100, 100, 1,
+                Math.round(ColorGrade.saturation * 100), v -> {
+            if (building) return;
+            ColorGrade.saturation = (float) (v / 100.0);
+            WorldSettings.markDirty();
+        }).setDefault(0));
+        y += sh + gap;
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.color.luminance"), "%", -100, 100, 1,
+                Math.round(ColorGrade.luminance * 100), v -> {
+            if (building) return;
+            ColorGrade.luminance = (float) (v / 100.0);
+            WorldSettings.markDirty();
+        }).setDefault(0));
+        y += sh + gap;
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.color.hue"), "\u00b0", -180, 180, 1,
+                Math.round(ColorGrade.hue), v -> {
+            if (building) return;
+            ColorGrade.hue = (float) v;
+            WorldSettings.markDirty();
+        }).setDefault(0));
+        y += sh + gap + Theme.u(2);
+        ModernButton reset = scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.color.reset"), ModernButton.Style.DEFAULT, () -> {
+            ColorGrade.reset();
+            WorldSettings.save();
+            host.refresh();
+        }));
+        reset.active = !ColorGrade.isDefault();
+        return y + lay.btnH();
+    }
+
     private int sectionFace(int y) {
         int sh = lay.sliderH();
         int gap = Theme.rowGap(3);

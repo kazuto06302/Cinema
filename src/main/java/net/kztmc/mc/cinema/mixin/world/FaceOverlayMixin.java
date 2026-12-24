@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.mixin.world;
 
+import net.kztmc.mc.cinema.ui.panel.world.ColorGrade;
 import net.kztmc.mc.cinema.ui.panel.world.FaceOverlay;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,5 +19,6 @@ public abstract class FaceOverlayMixin {
             target = "Lnet/minecraft/client/renderer/GameRenderer;render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"))
     private void cinema$faceOverlay(CallbackInfo ci) {
         FaceOverlay.apply(((GameRenderer) (Object) this).mainRenderTarget());
+        ColorGrade.apply(((GameRenderer) (Object) this).mainRenderTarget());   // 画面全体の色の調整(面の黒・明るさのあと)
     }
 }

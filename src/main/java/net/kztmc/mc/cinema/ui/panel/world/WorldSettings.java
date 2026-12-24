@@ -41,6 +41,7 @@ public final class WorldSettings {
         boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
         float fogScale = 1f;
         java.util.List<FaceRules.Rule> faceRules = new java.util.ArrayList<>();   // 面の黒のルール(向きと濃さ)
+        float colorBrightness, colorSaturation, colorLuminance, colorHue;   // 画面全体の色の調整
     }
 
     public static boolean textureFixed;
@@ -72,6 +73,10 @@ public final class WorldSettings {
             ClientOverrides.skyPitch = Math.max(-90f, Math.min(90f, d.skyPitch));
             ClientOverrides.skySize = Math.max(CustomSky.MIN_SIZE, Math.min(CustomSky.MAX_SIZE, d.skySize));
             FaceRules.setAll(d.faceRules);
+            ColorGrade.brightness = Math.max(-1f, Math.min(1f, d.colorBrightness));
+            ColorGrade.saturation = Math.max(-1f, Math.min(1f, d.colorSaturation));
+            ColorGrade.luminance = Math.max(-1f, Math.min(1f, d.colorLuminance));
+            ColorGrade.hue = Math.max(-180f, Math.min(180f, d.colorHue));
             RenderSync.ownFogOn = d.fogOn;
             RenderSync.ownFogScale = Math.max(RenderSync.FOG_MIN, Math.min(RenderSync.FOG_MAX, d.fogScale));
             if (d.render != null) for (RenderToggles.Item i : RenderToggles.Item.values()) {
@@ -104,6 +109,10 @@ public final class WorldSettings {
             d.biomeParticles = ClientOverrides.biomeParticles;
             d.biomeId = ClientOverrides.biomeId;
             d.faceRules = new java.util.ArrayList<>(FaceRules.all());
+            d.colorBrightness = ColorGrade.brightness;
+            d.colorSaturation = ColorGrade.saturation;
+            d.colorLuminance = ColorGrade.luminance;
+            d.colorHue = ColorGrade.hue;
             d.fogOn = RenderSync.ownFogOn;
             d.fogScale = RenderSync.ownFogScale;
             for (RenderToggles.Item i : RenderToggles.Item.values()) d.render.put(i.name(), i.on());

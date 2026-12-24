@@ -53,6 +53,7 @@ public class Cinema implements ClientModInitializer {
         CinemaHud.init();
         CameraPreview.init();
         net.kztmc.mc.cinema.ui.panel.world.FaceOverlay.init();
+        net.kztmc.mc.cinema.ui.panel.world.ColorGrade.init();
         net.kztmc.mc.cinema.ui.panel.output.ScreenshotBatch.init();
         PauseMenuButton.init();
         //item
