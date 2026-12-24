@@ -465,6 +465,12 @@ public final class LeftPanel {
                 }
                 host.refresh();
             }, false));
+            if (gr.group().isFillSuspended()) {   // 数が多くて生成を止めている: 解除する
+                entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.fillrelease"), () -> {
+                    NpcGroups.setFillSuspended(groupId, false);
+                    host.refresh();
+                }, false));
+            }
             if (NpcGroups.depthOf(groupId) < NpcGroups.MAX_DEPTH) {   // 入れ子のグループ(深さの上限まで)
                 entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.newsubgroup"), () -> {
                     NpcGroups.Group sub = NpcGroups.add(NpcGroups.nextDefaultName());

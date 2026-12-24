@@ -164,8 +164,24 @@ public final class GroupPanel {
         y += lay.btnH();
         cards.add(new int[] {top, y});
 
+        if (group.mode() == NpcGroups.Mode.FILL && group.isFillSuspended()) {   // 数が多くて、生成を止めている
+            y += sectionGap;
+            int warnTop = y;
+            int red = 0xFFE5534B;
+            labels.add(new Label(Tr.get("cinema.ui.group.fill.suspended"), x, y, red));
+            y += lay.th() + Theme.u(2);
+            labels.add(new Label(Tr.get("cinema.ui.group.fill.suspended.detail", group.fill().estimate(), NpcGroups.FILL_LIMIT), cx, y, Theme.TEXT_DIM));
+            y += lay.th() + Theme.u(3);
+            add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.release"), ModernButton.Style.DEFAULT, () -> {
+                NpcGroups.setFillSuspended(groupId, false);
+                host.refresh();
+            }));
+            y += lay.btnH();
+            cards.add(new int[] {warnTop, y});
+        }
+
         int end = y;
-        if (group.mode() == NpcGroups.Mode.FILL) {
+        if (group.mode() == NpcGroups.Mode.FILL && !group.isFillSuspended()) {
             y += sectionGap;
             y = collapsible("fill", y, () -> buildFill(group, y0(), cx, cw, gap));
             y += sectionGap;

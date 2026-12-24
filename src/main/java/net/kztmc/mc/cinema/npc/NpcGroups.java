@@ -35,6 +35,8 @@ public final class NpcGroups {
         private String name;
         private boolean open = true;
         private Mode mode = Mode.NORMAL;
+        private boolean fillSuspended;   // 数が多すぎるので、Fill を生成していない
+        private boolean fillApproved;    // 解除した(次からは、止めない)
         private final Fill fill = new Fill();
         public Fill fill() { return fill; }
 
@@ -48,6 +50,9 @@ public final class NpcGroups {
         public boolean isOpen() { return open; }
         public Mode mode() { return mode; }
 
+        /** Fill の複製を生成していないか(数が上限を超えていて、止めている) */
+        public boolean isFillSuspended() { return fillSuspended; }
+
         /** 一覧・パネルに出す名前(空なら「グループ」) */
         public String displayName() { return name.isBlank() ? Tr.get("cinema.ui.npc.group") : name; }
     }
@@ -57,6 +62,8 @@ public final class NpcGroups {
         String name;
         boolean open = true;
         String mode;
+        boolean suspended;
+        boolean approved;
         FillData fill;
     }
 
@@ -296,6 +303,8 @@ public final class NpcGroups {
     private static Group readGroup(GroupData gd, UUID id, Map<UUID, UUID> idMap) {
         Group g = new Group(id, gd.name == null ? "" : gd.name);
         g.open = gd.open;
+        g.fillSuspended = gd.suspended;
+        g.fillApproved = gd.approved;
         try {
             if (gd.mode != null) g.mode = Mode.valueOf(gd.mode);
         } catch (IllegalArgumentException ignored) {
@@ -348,6 +357,8 @@ public final class NpcGroups {
         gd.name = g.name;
         gd.open = g.open;
         gd.mode = g.mode.name();
+        gd.suspended = g.fillSuspended;
+        gd.approved = g.fillApproved;
         gd.fill = new FillData();
         gd.fill.shape = g.fill.shape.name();
         gd.fill.spacingX = g.fill.spacingX;
@@ -388,6 +399,7 @@ public final class NpcGroups {
         if (gd == null) return null;
         Group g = readGroup(gd, UUID.randomUUID(), idMap);
         GROUPS.add(g);
+        checkOversized(g);
         NpcManager.markDirty();
         return g;
     }
@@ -457,8 +469,71 @@ public final class NpcGroups {
     }
 
 
+    /** Fill の複製の数の上限。これを超える Fill は、ワールドに入るとき・読み込むときに、生成しない */
+    public static final int FILL_LIMIT = 500;
+
+    private static int notice;   // 止めたグループの数(チャットで知らせるまで)
+
+    /** 上限を超える Fill のグループを、生成しない状態にする(まだ解除していないものだけ) */
+    private static void checkOversized(Group g) {
+        if (g.mode == Mode.FILL && !g.fillApproved && !g.fillSuspended && g.fill.estimate() > FILL_LIMIT) {
+            g.fillSuspended = true;
+            notice++;
+        }
+    }
+
+    /** ワールドに入るとき: 全グループを調べる */
+    public static void suspendOversized() {
+        for (Group g : GROUPS) checkOversized(g);
+    }
+
+    static void requeueNotice(int n) {
+        notice += n;
+    }
+
+    /** 止めたことを知らせる数を取り出す(取り出すと 0 に戻る) */
+    public static int takeNotice() {
+        int n = notice;
+        notice = 0;
+        return n;
+    }
+
+    /** Fill の生成を、止める・解除する。解除したものは、次からは止めない */
+    public static void setFillSuspended(UUID id, boolean suspended) {
+        Group g = find(id);
+        if (g == null) return;
+        g.fillSuspended = suspended;
+        if (!suspended) g.fillApproved = true;
+        NpcManager.markDirty();
+    }
+
     /** Fill モードの設定 */
     public static final class Fill {
+        /** 生成される複製の数のおおよそ(生成せずに、数だけ求める) */
+        public long estimate() {
+            long nx = Math.max(1, count);
+            long nz = Math.max(1, countZ);
+            switch (shape) {
+                case LINE:
+                    return nx;
+                case RECT:
+                    return hollow && nx > 1 && nz > 1 ? 2 * nx + 2 * nz - 4 : nx * nz;
+                default: {
+                    double r0 = Math.max(0.1, radius);
+                    long total = hollow ? nx : nx + 1;
+                    if (!hollow) {
+                        double gap = Math.max(0.5, 2 * Math.PI * r0 / nx);
+                        for (int k = 1; ; k++) {
+                            double r = r0 - k * gap;
+                            if (r < gap * 0.5) break;
+                            total += Math.max(1, Math.round(nx * r / r0));
+                        }
+                    }
+                    return total;
+                }
+            }
+        }
+
         public FillShape shape = FillShape.LINE;
         public double spacingX = 2.0;
         public double spacingZ = 2.0;

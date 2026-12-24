@@ -300,7 +300,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
             int size = Math.min(rowH - Theme.u(6), w - zone - Theme.u(3));
             int gix = x + zone + (w - zone - size) / 2 + off;
             int giy = ry + (rowH - size) / 2;
-            GroupIcon.paint(g, gix, giy, size, sel ? 0xFFFFFFFF : Theme.SECTION, gr.group().isOpen() || drop);
+            GroupIcon.paint(g, gix, giy, size, gr.group().isFillSuspended() ? SUSPENDED : (sel ? 0xFFFFFFFF : Theme.SECTION), gr.group().isOpen() || drop);
             // 人数: アイコンの右上
             String n = String.valueOf(gr.count());
             int nw = Theme.textWidth(font, n);
@@ -316,7 +316,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         // アイコン。入れられる状態(ドラッグ中に、この行の上)のときは、開いた形にする
         int ix = x + padL + s * 2 + Theme.u(4) + off;
         int iconSize = rowH - Theme.u(4);
-        GroupIcon.paint(g, ix, ry + (rowH - iconSize) / 2, iconSize, sel ? 0xFFFFFFFF : Theme.SECTION,
+        GroupIcon.paint(g, ix, ry + (rowH - iconSize) / 2, iconSize, gr.group().isFillSuspended() ? SUSPENDED : (sel ? 0xFFFFFFFF : Theme.SECTION),
                 gr.group().isOpen() || drop);
         int tx = ix + iconSize + Theme.u(3);
         int ty = ry + (rowH - th) / 2;
@@ -327,12 +327,13 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         boolean editing = gr.group().id().equals(editingGroup);
         if (!editing) {
             Theme.text(g, font, Theme.fit(font, gr.group().displayName(), textRight - tx - countW), tx, ty,
-                    ghosted ? Theme.TEXT_DIM : (sel ? 0xFFFFFFFF : Theme.SECTION)
+                    gr.group().isFillSuspended() ? SUSPENDED : (ghosted ? Theme.TEXT_DIM : (sel ? 0xFFFFFFFF : Theme.SECTION))
             );
             Theme.textRight(g, font, count, textRight, ty, Theme.TEXT_DIM);
         }
     }
 
+    private static final int SUSPENDED = 0xFFE5534B;   // Fill を生成していないグループ(赤)
     private static final int GROUP_TINT = 0x244A7BE0;      // 青
     private static final int CAMERA_TINT = 0x24E6B800;     // 黄色
     private static final int PARTICLE_TINT = 0x244CAF50;   // 緑

@@ -131,6 +131,14 @@ public final class NpcFill {
     // ================= 毎tick =================
 
     public static void refresh(ClientLevel level) {
+        int stopped = NpcGroups.takeNotice();   // 数が多すぎて止めた Fill を、チャットで知らせる
+        net.minecraft.client.player.LocalPlayer me = net.minecraft.client.Minecraft.getInstance().player;
+        if (stopped > 0 && me != null) {
+            me.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    net.kztmc.mc.cinema.ui.core.Tr.get("cinema.ui.group.fill.notice", NpcGroups.FILL_LIMIT, stopped)));
+        } else if (stopped > 0) {
+            NpcGroups.requeueNotice(stopped);
+        }
         String dim = level.dimension().identifier().toString();
         Set<UUID> alive = new HashSet<>();
         Map<UUID, double[]> arranged = new HashMap<>();
@@ -139,7 +147,7 @@ public final class NpcFill {
         REMOVED.clear();
 
         for (NpcGroups.Group g : NpcGroups.groups()) {
-            if (g.mode() != NpcGroups.Mode.FILL || NpcGroups.isIgnored(g.id())) continue;   // Fill・Ride のグループの中のグループは、無視(Normal の中なら、そのまま)
+            if (g.mode() != NpcGroups.Mode.FILL || NpcGroups.isIgnored(g.id()) || g.isFillSuspended()) continue;   // Fill・Ride のグループの中のグループは、無視(Normal の中なら、そのまま)
             List<NpcData> members = membersOf(g.id());
             if (members.isEmpty()) continue;
             NpcData base = members.getLast();   // 一覧のいちばん後ろ(下)が基準

@@ -62,6 +62,7 @@ public final class NpcManager {
             DEFS.addAll(NpcStorage.load(worldKey, registries));
             NpcTexts.load(worldKey);
             NpcGroups.load(worldKey);
+            NpcGroups.suspendOversized();   // 数が多すぎる Fill は、生成しない
             LIVE.clear();
             NpcFill.reset();
             BlockProps.reset();
