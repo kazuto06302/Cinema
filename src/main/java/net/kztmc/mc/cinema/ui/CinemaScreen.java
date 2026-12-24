@@ -352,29 +352,29 @@ public class CinemaScreen extends Screen implements PanelHost {
         return new int[] {layout.leftX(), layout.panelY() + slot * (s + dockGap()), s, s};
     }
 
-    // ワールド: メイン(0)、パーツ(1。NPC選択時のみ)の次
+    // ワールド: メイン(0)、パーツ(1。NPC未選択のときは、灰色)の次
     private int[] worldDockRect() {
-        return slotRect(NpcManager.selectedData().isPresent() ? 2 : 1);
+        return slotRect(2);
     }
 
     // カメラの視点: ワールドの次
     private int[] cameraDockRect() {
-        return slotRect(NpcManager.selectedData().isPresent() ? 3 : 2);
+        return slotRect(3);
     }
 
     // 描画: カメラの次
     private int[] renderDockRect() {
-        return slotRect(NpcManager.selectedData().isPresent() ? 4 : 3);
+        return slotRect(4);
     }
 
     // 出力: 描画の次
     private int[] outputDockRect() {
-        return slotRect(NpcManager.selectedData().isPresent() ? 5 : 4);
+        return slotRect(5);
     }
 
     // 設定: 出力の次
     private int[] settingsRect() {
-        return slotRect(NpcManager.selectedData().isPresent() ? 6 : 5);
+        return slotRect(6);
     }
 
     // 左側の四角のボタン。今後、エクスポート・設定などを、ここに足す
@@ -477,9 +477,8 @@ public class CinemaScreen extends Screen implements PanelHost {
             w.active = partsShown;
         }
         for (DockButton b : dock) {
-            boolean show = closed && (b != partsDock || hasRight);   // パーツのボタンは、NPC を選んでいるときだけ
-            b.visible = show;
-            b.active = show;
+            b.visible = closed;
+            b.active = closed && (b != partsDock || hasRight);   // パーツのボタンは、NPC を選んでいるときだけ押せる(それ以外は、灰色)
         }
         if (minimize != null) {
             int ms = minimize.getWidth();   // コンパクトのときは、細いパネルの真ん中の上

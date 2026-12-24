@@ -108,7 +108,7 @@ public class ModernButton extends AbstractWidget {
         int bg = Theme.lerp(base, hot, hover);
         int fg = Theme.lerp(textBase, textHot, hover);
         if (style == Style.GHOST) fg = Theme.lerp(fg, Theme.ACCENT, selAnim);
-        if (disabled) {            // 追加
+        if (disabled || !this.active) {   // 押せないときは、灰色
             bg = Theme.SURFACE;
             fg = Theme.DISABLED;
         }

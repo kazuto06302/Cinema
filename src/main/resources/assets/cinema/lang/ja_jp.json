@@ -232,6 +232,11 @@
 
   "cinema.ui.right.lock": "ロックする",
   "cinema.ui.right.unlock": "ロックを解除する",
+  "cinema.ui.right.hide": "非表示にする",
+  "cinema.ui.right.show": "表示する",
+  "cinema.ui.left.hide": "非表示にする",
+  "cinema.ui.left.show": "表示する",
+  "cinema.ui.left.menu": "メニュー",
 
   "cinema.ui.right.block": "ブロック",
 

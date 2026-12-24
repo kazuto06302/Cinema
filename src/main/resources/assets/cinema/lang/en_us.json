@@ -232,6 +232,11 @@
 
   "cinema.ui.right.lock": "Lock",
   "cinema.ui.right.unlock": "Unlock",
+  "cinema.ui.right.hide": "Hide",
+  "cinema.ui.right.show": "Show",
+  "cinema.ui.left.hide": "Hide",
+  "cinema.ui.left.show": "Show",
+  "cinema.ui.left.menu": "Menu",
 
   "cinema.ui.right.block": "Block",
 

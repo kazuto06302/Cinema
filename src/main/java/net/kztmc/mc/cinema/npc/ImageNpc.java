@@ -245,7 +245,7 @@ public final class ImageNpc {
         String dimension = mc.level.dimension().identifier().toString();
         Vec3 cam = levelState.cameraRenderState.pos;
         for (NpcData d : NpcManager.defs()) {
-            if (!is(d) || !d.dimension().equals(dimension)) continue;
+            if (!is(d) || NpcManager.isHidden(d) || !d.dimension().equals(dimension)) continue;
             Tex t = texture(d.entityType());
             if (t == null) continue;
             float hw = (float) (width(d) / 2.0);
@@ -287,7 +287,7 @@ public final class ImageNpc {
         String dimension = mc.level.dimension().identifier().toString();
         UUID selected = NpcManager.selectedId();
         for (NpcData d : NpcManager.defs()) {
-            if (!is(d) || !d.dimension().equals(dimension)) continue;
+            if (!is(d) || NpcManager.isHidden(d) || !d.dimension().equals(dimension)) continue;
             int color = d.id().equals(selected) ? SELECTED_COLOR : COLOR;
             Vec3[] c = corners(d);
             for (int i = 0; i < 4; i++) Gizmos.line(c[i], c[(i + 1) % 4], color, 2f);

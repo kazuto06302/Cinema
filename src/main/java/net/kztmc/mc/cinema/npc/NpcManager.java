@@ -41,6 +41,7 @@ public final class NpcManager {
     private static int saveCooldown;
     private static UUID selected;
     public static final String LOCK = "locked";
+    public static final String HIDE = "hidden";   // 非表示(1 = 描かない・出さない)
 
     private static int nextEntityId = 0x40000000;
     private static boolean transientApply;   // 複製の反映中は、Ride の積み直しをしない
@@ -687,6 +688,43 @@ public final class NpcManager {
 
     public static boolean isLocked(UUID id) {
         return get(id).map(NpcManager::isLocked).orElse(false);
+    }
+
+    /** 非表示のNPCか(グループは対象外) */
+    public static boolean isHidden(NpcData d) {
+        return d.option(HIDE, 0) == 1;
+    }
+
+    public static boolean isHidden(UUID id) {
+        return get(id).map(NpcManager::isHidden).orElse(false);
+    }
+
+    /** 非表示の切り替え。ロック中でも、切り替えられる(編集ではなく、表示の設定) */
+    public static void setHidden(UUID id, boolean hidden) {
+        for (int i = 0; i < DEFS.size(); i++) {
+            NpcData old = DEFS.get(i);
+            if (!old.id().equals(id)) continue;
+            NpcData next = old.withOption(HIDE, hidden ? 1 : 0);
+            DEFS.set(i, next);
+            if (NpcData.BLOCK.equals(next.kind()) && liveLevel != null) BlockProps.sync(liveLevel, next);
+            if (ParticleNpc.is(next) && liveLevel != null) ParticleNpc.sync(liveLevel, next);
+            dirty = true;
+            return;
+        }
+    }
+
+    /** このエンティティ(または、その部品)が、非表示のNPCのものか */
+    static boolean isHiddenEntity(Entity entity) {
+        for (NpcData d : DEFS) {
+            if (!isHidden(d)) continue;
+            Entity live = LIVE.get(d.id());
+            if (live == null) continue;
+            if (live == entity) return true;
+            for (Entity part : EntityIds.subEntities(live)) {
+                if (part == entity) return true;
+            }
+        }
+        return false;
     }
 
     /** 当たり判定の範囲。エンティティなら、その範囲。ブロックなら、大きさに合わせた範囲。なければ null */

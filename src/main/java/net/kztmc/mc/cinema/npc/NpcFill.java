@@ -87,7 +87,7 @@ public final class NpcFill {
     }
 
     public static void markHidden(Entity e, EntityRenderState state) {
-        if (HIDDEN.containsKey(e) || REMOVED.contains(e)) state.setData(HIDDEN_KEY, Boolean.TRUE);
+        if (HIDDEN.containsKey(e) || REMOVED.contains(e) || NpcManager.isHiddenEntity(e)) state.setData(HIDDEN_KEY, Boolean.TRUE);
     }
 
     /** 2体目以降の本物のNPCには、スロットの位置をかぶせる(保存の定義は、そのまま)。NpcManager#applyState の先頭から呼ぶ */

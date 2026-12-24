@@ -121,7 +121,7 @@ public final class CameraNpc {
         Vec3 eye = mc.gameRenderer.mainCamera().position();
         UUID selected = NpcManager.selectedId();
         for (NpcData d : NpcManager.defs()) {
-            if (!isCamera(d) || !d.dimension().equals(dimension)) continue;
+            if (!isCamera(d) || NpcManager.isHidden(d) || !d.dimension().equals(dimension)) continue;
             if (eye.distanceTo(new Vec3(d.x(), d.y(), d.z())) < HIDE_DISTANCE) continue;
             draw(d, d.id().equals(selected) ? SELECTED_COLOR : COLOR);
         }

@@ -168,6 +168,10 @@ public final class ParticleNpc {
         Minecraft mc = Minecraft.getInstance();
         ParticleEngine engine = mc.particleEngine;
         if (engine == null) return;
+        if (NpcManager.isHidden(d)) {   // 非表示: 出しているパーティクルを消す
+            remove(d.id());
+            return;
+        }
         String type = d.entityType();
         int seed = d.option(SEED, 0);
         int count = count(d);
@@ -282,7 +286,7 @@ public final class ParticleNpc {
         String dimension = mc.level.dimension().identifier().toString();
         UUID selected = NpcManager.selectedId();
         for (NpcData d : NpcManager.defs()) {
-            if (!is(d) || !d.dimension().equals(dimension)) continue;
+            if (!is(d) || NpcManager.isHidden(d) || !d.dimension().equals(dimension)) continue;
             int color = d.id().equals(selected) ? SELECTED_COLOR : COLOR;
             double hx = size(d, SIZE_X) / 2.0;
             double hy = size(d, SIZE_Y) / 2.0;

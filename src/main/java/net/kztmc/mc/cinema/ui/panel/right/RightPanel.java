@@ -133,7 +133,7 @@ public final class RightPanel{
         iconX = x;
         iconY = y;
         int nameX = x + iconSize + lay.gap();
-        String shownName = Theme.fit(host.font(), name, w - delW - iconSize - lockSize - lay.gap() * 3);
+        String shownName = Theme.fit(host.font(), name, w - delW - iconSize - lockSize * 2 - lay.gap() * 4);
         fixedLabels.add(new Label(shownName, nameX, y + (lay.btnH() - lay.th()) / 2, Theme.TEXT_TITLE));
         String idText = NpcData.PLAYER.equals(d.kind()) ? d.entityType() + " (" + d.skin().orElse("") + ")" : d.entityType();
         host.add(new NameTip(nameX, y, Math.max(1, Theme.textWidth(host.font(), shownName)), lay.btnH(), idText));
@@ -142,6 +142,13 @@ public final class RightPanel{
         // 削除(ロック中は、押せない)
         host.add(new ModernButton(x + w - delW, y, delW, lay.btnH(), Tr.get("cinema.ui.delete"),
                 ModernButton.Style.DANGER, () -> host.confirmDelete(npcId)).setDisabled(locked));
+
+        // 目: 押すと、表示と非表示を切り替える(鍵の左)
+        host.add(new net.kztmc.mc.cinema.ui.widget.HideButton(x + w - delW - lay.gap() * 2 - lockSize * 2, y, lockSize,
+                () -> NpcManager.isHidden(npcId), () -> {
+            NpcManager.setHidden(npcId, !NpcManager.isHidden(npcId));
+            host.refresh();
+        }));
 
         // 鍵: 押すと、ロックと解除を切り替える
         host.add(new LockButton(x + w - delW - lay.gap() - lockSize, y, lockSize,

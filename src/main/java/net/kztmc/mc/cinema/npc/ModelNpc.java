@@ -501,7 +501,7 @@ public final class ModelNpc {
         String dimension = mc.level.dimension().identifier().toString();
         Vec3 cam = levelState.cameraRenderState.pos;
         for (NpcData d : NpcManager.defs()) {
-            if (!is(d) || !d.dimension().equals(dimension)) continue;
+            if (!is(d) || NpcManager.isHidden(d) || !d.dimension().equals(dimension)) continue;
             Model m = model(d.entityType());
             if (m == null) continue;
             float s = (float) scale(d);
@@ -544,7 +544,7 @@ public final class ModelNpc {
         String dimension = mc.level.dimension().identifier().toString();
         UUID selected = NpcManager.selectedId();
         for (NpcData d : NpcManager.defs()) {
-            if (!is(d) || !d.dimension().equals(dimension)) continue;
+            if (!is(d) || NpcManager.isHidden(d) || !d.dimension().equals(dimension)) continue;
             int color = d.id().equals(selected) ? SELECTED_COLOR : COLOR;
             Vec3[] c = boxCorners(d);
             for (int[] e : EDGES) Gizmos.line(c[e[0]], c[e[1]], color, 2f);

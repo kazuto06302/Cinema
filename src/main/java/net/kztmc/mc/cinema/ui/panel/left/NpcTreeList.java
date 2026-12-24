@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcGroups;
+import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.core.Draggable;
 import net.kztmc.mc.cinema.ui.core.NpcNames;
 import net.kztmc.mc.cinema.ui.panel.Theme;
@@ -19,6 +20,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
@@ -69,6 +72,32 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
 
     public void setCompact(boolean compact) {
         this.compact = compact;
+    }
+
+    /** 行の右の「⋮」を押したときに、右クリックと同じメニューを開く(行, メニューを出す x, y) */
+    public interface MenuOpener {
+        void open(NpcRow row, int x, int y);
+    }
+
+    private MenuOpener onMenu;
+    private float dotsHover;
+
+    public void setOnMenu(MenuOpener onMenu) {
+        this.onMenu = onMenu;
+    }
+
+    private static final Identifier DOTS = Identifier.fromNamespaceAndPath(net.kztmc.mc.cinema.Cinema.MOD_ID, "textures/gui/list/dots.png");
+
+    private int dotsW() {
+        return Theme.u(12);
+    }
+
+    /** 「⋮」の押せる範囲の、左端のx(行の右端から、dotsW ぶん) */
+    private int dotsLeft() {
+        boolean overflow = maxScroll() > 0;
+        int bar = Math.max(1, Theme.u(2));
+        int right = getX() + getWidth() - (overflow ? bar + Theme.u(3) : Theme.u(3));
+        return right - dotsW();
     }
 
     private UUID editingGroup;   // 名前を編集中のグループ(その行は、名前を描かない。入力欄が重なる)
@@ -191,6 +220,8 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         int x = getX(), y = getY(), w = getWidth(), h = getHeight();
         int rowH = rowH();
         int th = Theme.textH();
+        lastMx = mx;
+        lastMy = my;
 
         Theme.roundRect(g, x, y, w, h, Theme.SURFACE);
         if (rows.isEmpty()) {
@@ -356,15 +387,32 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         NpcFaces.paint(g, d, textX - Theme.u(3), ry + (rowH - size) / 2, size);
         textX += size + Theme.u(3);
 
-        String sub = NpcData.PLAYER.equals(d.kind()) ? "Player" : "Mob";
-        int subW = Theme.textWidth(font, sub) + Theme.u(6);
+        int dotsL = dotsLeft();
         int ty = ry + (rowH - th) / 2;
         boolean ghosted = dragging && pressRow == nr;   // ドラッグ中の行は、薄くする
-        int color = ghosted ? Theme.TEXT_DIM : (sel ? 0xFFFFFFFF : Theme.TEXT);
+        boolean hiddenNpc = NpcManager.isHidden(d);   // 非表示: 文字を薄くする
+        int color = ghosted || hiddenNpc ? Theme.TEXT_DIM : (sel ? 0xFFFFFFFF : Theme.TEXT);
+        drawDots(g, ry, dotsL, rowH, hov);
         if (d.id().equals(editingNpc)) return;   // 名前の入力欄が重なるので、名前は描かない
-        Theme.text(g, font, Theme.fit(font, NpcNames.of(d), textRight - textX - subW), textX, ty, color);
-        Theme.textRight(g, font, sub, textRight, ty, Theme.TEXT_DIM);
+        Theme.text(g, font, Theme.fit(font, NpcNames.of(d), dotsL - textX - Theme.u(2)), textX, ty, color);
     }
+
+    /** 行の右の「⋮」(縦に3点)。押すと、右クリックと同じメニューが開く */
+    private void drawDots(GuiGraphicsExtractor g, int ry, int left, int rowH, boolean rowHover) {
+        int mx = lastMx, my = lastMy;
+        boolean over = rowHover && mx >= left && mx < left + dotsW();
+        dotsHover += ((over ? 1f : 0f) - dotsHover) * (over ? 0.35f : 0.02f);
+        if (over) {
+            Theme.fill(g, left, ry + 1, left + dotsW(), ry + rowH - 1, Theme.SURFACE_HOVER);
+            Tooltips.request(this, net.kztmc.mc.cinema.ui.core.Tr.get("cinema.ui.left.menu"));
+        }
+        int size = Math.min(rowH - Theme.u(2), Theme.u(12));
+        int color = over ? Theme.TEXT : Theme.TEXT_DIM;
+        g.blit(RenderPipelines.GUI_TEXTURED, DOTS, left + (dotsW() - size) / 2, ry + (rowH - size) / 2, 0f, 0f,
+                size, size, 16, 16, 16, 16, Theme.faded(color));
+    }
+
+    private int lastMx, lastMy;
 
     private static String ghostName(Row row) {
         return row instanceof NpcRow nr ? NpcNames.of(nr.data()) : ((GroupRow) row).group().displayName();
@@ -507,11 +555,17 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
+        Row hit = rowAt(event.y());
+        if (!compact && onMenu != null && hit instanceof NpcRow nr && event.x() >= dotsLeft()) {   // 「⋮」: すぐにメニューを開く
+            UiSounds.click();
+            onMenu.open(nr, (int) event.x(), (int) event.y());
+            return true;
+        }
         pressing = true;
         dragging = false;
         moved = 0;
         pressX = event.x();   // 追加
-        pressRow = rowAt(event.y());
+        pressRow = hit;
         return true;
     }
 

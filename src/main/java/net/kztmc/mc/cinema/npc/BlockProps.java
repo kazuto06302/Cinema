@@ -252,6 +252,7 @@ public final class BlockProps {
         BlockEntityRenderDispatcher disp = dispatcherOf(renderer);
         if (disp == null) return;
         for (Prop p : PROPS.values()) {
+            if (NpcManager.isHidden(p.def)) continue;   // 非表示
             if (NpcFill.isHiddenBlock(p.def.id())) continue;   // Fill の基準・削除した位置は、描かない
             draw(disp, p, ps, levelState, out, 0);
             drawShadow(p, ps, levelState, out);
@@ -262,7 +263,7 @@ public final class BlockProps {
     public static void submitOutline(LevelRenderer renderer, PoseStack ps, LevelRenderState levelState,
                                      SubmitNodeCollector storage, UUID id, int color) {
         Prop p = PROPS.get(id);
-        if (p == null) return;
+        if (p == null || NpcManager.isHidden(p.def)) return;
         BlockEntityRenderDispatcher disp = dispatcherOf(renderer);
         if (disp == null) return;
         draw(disp, p, ps, levelState, tinted(storage, color), color);

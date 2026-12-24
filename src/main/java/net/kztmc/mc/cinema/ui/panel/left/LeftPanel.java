@@ -186,6 +186,7 @@ public final class LeftPanel {
                 },
                 this::handleDrop);
         npcTree.setCompact(CinemaState.npcCompact);
+        npcTree.setOnMenu(this::openRowMenu);
         npcTree.setRows(treeRows());
         npcTree.setScroll(npcScroll);
         if (revealGroup != null) {
@@ -401,14 +402,24 @@ public final class LeftPanel {
 
         NpcTreeList.Row row = npcTree.rowAt(event.y());
         if (row == null) return true;   // 行のない所: 何もしない
+        openRowMenu(row, (int) event.x(), (int) event.y());
+        return true;
+    }
 
+    /** 行のメニュー(右クリックと、行の右の「⋮」ボタンで、同じものを開く) */
+    public void openRowMenu(NpcTreeList.Row row, int ex, int ey) {
         List<ContextMenu.Entry> entries = new ArrayList<>();
         if (row instanceof NpcTreeList.NpcRow nr) {
             UUID id = nr.data().id();
             NpcManager.select(id);
             host.refresh();
-            int mx = (int) event.x();
-            int my = (int) event.y();
+            int mx = ex;
+            int my = ey;
+            boolean hiddenNow = NpcManager.isHidden(nr.data());
+            entries.add(new ContextMenu.Entry(Tr.get(hiddenNow ? "cinema.ui.left.show" : "cinema.ui.left.hide"), () -> {
+                NpcManager.setHidden(id, !hiddenNow);
+                host.refresh();
+            }, false));
             if (NpcData.CAMERA.equals(nr.data().kind())) {   // カメラ: 名前をつけられる
                 entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.rename"), () -> {
                     renamingGroup = null;
@@ -477,8 +488,7 @@ public final class LeftPanel {
             }, true));
         }
         UiSounds.tab();
-        host.openContextMenu((int) event.x(), (int) event.y(), entries);
-        return true;
+        host.openContextMenu(ex, ey, entries);
     }
 
     /** + のメニュー(モブ・プレイヤー・グループ)。右クリックのメニューと、同じ見た目 */
