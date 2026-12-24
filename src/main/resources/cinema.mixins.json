@@ -16,6 +16,7 @@
     "entity.EntityRendererMixin",
     "entity.CapeOpacityMixin",
     "entity.LivingOpacityMixin",
+    "entity.LivingRimMixin",
     "entity.ItemInHandEditMixin",
     "entity.LevelRendererSelectionMixin",
     "entity.LevelExtractorCarryMixin",

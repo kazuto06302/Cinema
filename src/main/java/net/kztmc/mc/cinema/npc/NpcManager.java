@@ -41,6 +41,9 @@ public final class NpcManager {
     private static int saveCooldown;
     private static UUID selected;
     public static final String LOCK = "locked";
+    public static final String RIM = "rim";   // リムライトの白さ(0〜100。0 = なし)
+    public static final String RIM_RANGE = "rimrange";   // リムライトの範囲(0〜100)
+    public static final String RIM_ANGLE = "rimangle";   // リムライトの向き(度。画面で、右 = 0、上 = 90)
     public static final String OPACITY = "opacity";   // 透明度(0〜100。100 = 不透明。無いときも 100)
     public static final String HIDE = "hidden";   // 非表示(1 = 描かない・出さない)
 
@@ -700,6 +703,29 @@ public final class NpcManager {
     /** 不透明度を掛けた、白(ARGB)。頂点の色に使う */
     public static int whiteAlpha(NpcData d) {
         return (Math.round(opacity(d) * 255f) << 24) | 0xFFFFFF;
+    }
+
+    /**
+     * リムライトの設定を、頂点の色(ARGB)に詰めたもの。R = 白さ、G = 範囲、B = 向き。なければ 0。
+     * 不透明度が低いときは、白さにも掛ける。
+     */
+    public static int rimTint(NpcData d) {
+        int strength = Math.clamp(d.option(RIM, 0), 0, 100);
+        if (strength <= 0) return 0;
+        int s = Math.round(255f * strength / 100f * opacity(d));
+        if (s <= 0) return 0;
+        int range = Math.round(255f * Math.clamp(d.option(RIM_RANGE, 50), 0, 100) / 100f);
+        int angle = Math.round(255f * Math.floorMod(d.option(RIM_ANGLE, 0), 360) / 360f);
+        return 0xFF000000 | s << 16 | range << 8 | angle;
+    }
+
+    /** このエンティティの、リムライトの色。なければ 0 */
+    static int rimTintOfEntity(Entity entity) {
+        for (NpcData d : DEFS) {
+            if (d.option(RIM, 0) <= 0) continue;
+            if (LIVE.get(d.id()) == entity) return rimTint(d);
+        }
+        return 0;
     }
 
     /** このエンティティ(または、その部品)の、NPCの不透明度。NPCでなければ 1 */
