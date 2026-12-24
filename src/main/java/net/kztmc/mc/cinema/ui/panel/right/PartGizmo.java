@@ -123,15 +123,7 @@ public final class PartGizmo {
     }
 
     private static void drawLine(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1, int color, int width) {
-        double dx = x1 - x0;
-        double dy = y1 - y0;
-        double length = Math.hypot(dx, dy);
-        if (length < 1) return;
-        g.pose().pushMatrix();
-        g.pose().translate((float) x0, (float) y0);
-        g.pose().rotate((float) Math.atan2(dy, dx));
-        Theme.fill(g, 0, -width / 2, (int) Math.ceil(length), Math.max(1, width - width / 2), color);
-        g.pose().popMatrix();
+        net.kztmc.mc.cinema.ui.widget.AaLine.draw(g, x0, y0, x1, y1, color, width);   // 縁をなめらかにした線
     }
 
     // マウスの位置に、いちばん近い軸(掴める距離にあるもの)。なければ -1
