@@ -140,6 +140,18 @@ public class CinemaScreen extends Screen implements PanelHost {
         pendingRefresh = true;
     }
 
+    private boolean idleRefresh;   // 操作が終わったら、作り直す
+
+    @Override
+    public void refreshWhenIdle() {
+        idleRefresh = true;
+    }
+
+    private boolean idle() {
+        return pressed == null && editingField() == null && !textFieldFocused() && !ColorPopup.isOpen()
+                && (openDropdown == null || !openDropdown.isOpen());
+    }
+
     @Override
     public void closeRightPanel() {
         if (!hasRight || sidePanelAnimating) return;
@@ -567,9 +579,13 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     /** 検索欄・ユーザー名欄に、フォーカスがあるか(あれば、Del/Backspace は文字の削除に使う) */
     private boolean textFieldFocused() {
+        return focusedTextField() != null;
+    }
+
+    private ModernTextField focusedTextField() {
         GuiEventListener focused = getFocused();
         if (focused instanceof ScrollPane pane) focused = pane.focusedChild();
-        return focused instanceof ModernTextField field && field.isFocused();
+        return focused instanceof ModernTextField field && field.isFocused() ? field : null;
     }
 
     @Override
@@ -586,6 +602,9 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (editing != null && !editing.isMouseOver(event.x(), event.y())) {
             editing.commitEditing();
         }
+        // 文字の欄も、押した部品が動く前に確定する(あとから確定すると、部品が変えた値を上書きしてしまう)
+        ModernTextField typing = focusedTextField();
+        if (typing != null && !typing.isMouseOver(event.x(), event.y())) typing.commit();
 
         if (openDropdown != null && openDropdown.isOpen()) {
             if (openDropdown.popupClicked(event)) {
@@ -767,8 +786,10 @@ public class CinemaScreen extends Screen implements PanelHost {
     // ================= 描画 =================
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        if (idleRefresh && idle()) pendingRefresh = true;
         if (pendingRefresh) {
             pendingRefresh = false;
+            idleRefresh = false;
             left.saveScroll();
             parts.saveScroll();
             rebuildWidgets();
@@ -1007,6 +1028,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     @Override
     public void onClose() {
+        setFocused(null);   // 入力中の欄を、確定してから閉じる
         UiSounds.slideClose();
         super.onClose();
     }

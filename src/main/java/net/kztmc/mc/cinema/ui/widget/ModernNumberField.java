@@ -5,6 +5,7 @@ import java.util.function.DoubleConsumer;
 
 import net.kztmc.mc.cinema.ui.core.Draggable;
 import net.kztmc.mc.cinema.ui.core.Modifiers;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.Minecraft;
@@ -111,6 +112,12 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
     /** 画面から呼ぶ: ほかをクリックしたときに、確定する */
     public void commitEditing() {
         commit();
+    }
+
+    /** スライダーの値の欄として使うとき: 入力を始める。入力中なら、カーソルを動かす */
+    void tap(double mouseX) {
+        if (editing) setCursor(indexAt(mouseX), false);
+        else startEditing();
     }
 
     private String format(double v) {
@@ -253,6 +260,7 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         }
 
         boolean changed = isChanged() && !disabled;
+        if (hov && changed && !editing && !pressing) Tooltips.request(this, Tr.get("cinema.ui.tip.reset"));   // 変えた欄だけ、戻し方を出す
         int labelCol = disabled ? Theme.DISABLED : changed ? Theme.CHANGED : labelColor;
         int valueCol = disabled ? Theme.DISABLED : changed ? Theme.CHANGED : Theme.TEXT;
 

@@ -186,6 +186,7 @@
 
   "cinema.ui.right.basic": "Basic",
   "cinema.ui.right.parts": "Parts",
+  "cinema.ui.tip.reset": "{shift}{lmb} Reset to default",
   "cinema.ui.right.transform": "Transform",
   "cinema.ui.right.transform.position": "Position",
   "cinema.ui.right.transform.position.ride": "Position (follows the base while riding)",

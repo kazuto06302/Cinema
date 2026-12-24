@@ -186,7 +186,8 @@
 
   "cinema.ui.right.basic": "基本",
   "cinema.ui.right.parts": "パーツ",
-  "cinema.ui.right.transform": "外観",
+  "cinema.ui.tip.reset": "{shift}{lmb} 初期値に戻す",
+  "cinema.ui.right.transform": "配置",
   "cinema.ui.right.transform.position": "位置",
   "cinema.ui.right.transform.position.ride": "位置(ライド中は、土台に合わせます)",
   "cinema.ui.right.transform.rotation": "回転",

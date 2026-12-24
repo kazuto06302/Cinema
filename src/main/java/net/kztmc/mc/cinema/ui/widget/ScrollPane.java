@@ -121,6 +121,7 @@ public class ScrollPane extends AbstractWidget implements Draggable {
     public ModernNumberField editingField() {
         for (Item it : items) {
             if (it.widget instanceof ModernNumberField f && f.isEditing()) return f;
+            if (it.widget instanceof ModernSlider s && s.editingField() != null) return s.editingField();
         }
         return null;
     }
@@ -225,13 +226,16 @@ public class ScrollPane extends AbstractWidget implements Draggable {
             if (!w.visible || !w.active) continue;
             if (!w.mouseClicked(event, doubleClick)) continue;
 
-            if (innerFocus != null && innerFocus != w) {
+            // 文字を受け取る部品。スライダーは、値を押したときだけ、中の入力欄
+            AbstractWidget text = w instanceof ModernTextField || w instanceof ModernNumberField ? w
+                    : w instanceof ModernSlider s ? s.pressedField() : null;
+            if (innerFocus != null && innerFocus != text) {
                 innerFocus.setFocused(false);
                 innerFocus = null;
             }
-            if (w instanceof ModernTextField || w instanceof ModernNumberField) {
-                w.setFocused(true);
-                innerFocus = w;
+            if (text != null) {
+                text.setFocused(true);
+                innerFocus = text;
             }
             pressedChild = w instanceof Draggable d ? d : null;
             return true;

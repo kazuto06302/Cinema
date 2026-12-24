@@ -17,12 +17,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
@@ -78,7 +76,6 @@ public final class ModelNpc {
 
     private static final Map<String, Model> CACHE = new HashMap<>();
     private static final Map<String, Long> CHECKED = new HashMap<>();
-    private static final Set<String> FAILED = new HashSet<>();
     private static final Map<Path, Identifier> FILE_TEXTURES = new HashMap<>();
     private static final Map<Path, Long> FILE_TEXTURE_TIME = new HashMap<>();
     private static int counter;
@@ -104,16 +101,15 @@ public final class ModelNpc {
         return Math.max(0.01, d.option(EntityFlags.SCALE, 100) / 100.0);
     }
 
-    /** そのモデルが読めない状態か(まだ読んでいなければ false) */
+    /** そのモデルが読めないか(まだなら、ここで読む) */
     public static boolean isFailed(String ref) {
-        return FAILED.contains(ref);
+        return model(ref) == null;
     }
 
     /** ワールドを出入りしたとき・リソースを読み直したとき(読み直す) */
     public static void reset() {
         CACHE.clear();
         CHECKED.clear();
-        FAILED.clear();
         for (Identifier id : FILE_TEXTURES.values()) Minecraft.getInstance().getTextureManager().release(id);
         FILE_TEXTURES.clear();
         FILE_TEXTURE_TIME.clear();
@@ -177,13 +173,11 @@ public final class ModelNpc {
             Path path = filePath(ref.substring(FILE_PREFIX.length()));
             if (path == null || !Files.isRegularFile(path)) {
                 CACHE.remove(ref);
-                markFailed(ref);
                 return null;
             }
             try {
                 modified = Files.getLastModifiedTime(path).toMillis();
             } catch (IOException ex) {
-                markFailed(ref);
                 return null;
             }
             if (cached != null && cached.modified == modified) return cached;
@@ -192,24 +186,16 @@ public final class ModelNpc {
             Model m = build(ref);
             if (m == null || m.empty()) {
                 CACHE.remove(ref);
-                markFailed(ref);
                 return null;
             }
             m.modified = modified;
             CACHE.put(ref, m);
-            FAILED.remove(ref);
             return m;
         } catch (RuntimeException ex) {
             Cinema.LOGGER.warn("[Cinema] could not read the model {}", ref, ex);
             CACHE.remove(ref);
-            markFailed(ref);
             return null;
         }
-    }
-
-    private static void markFailed(String ref) {
-        if (FAILED.size() > 200) FAILED.clear();
-        FAILED.add(ref);
     }
 
     /** models/ の中の、安全なパス(外に出る指定は null) */

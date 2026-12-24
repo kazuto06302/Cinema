@@ -71,6 +71,11 @@ public final class RightPanel{
     private boolean indented;        // 小見出しの下の項目を、右へ寄せている最中か(x・w をずらしている)
     private int indentW;             // そのずらした幅(小見出しの、2文字目くらいから)
     private final ModernNumberField[] scaleFields = new ModernNumberField[3];
+    // ギズモで動かしている間、表示を合わせる欄(出していないものは null)
+    private final ModernNumberField[] bodyPosFields = new ModernNumberField[3];
+    private final ModernNumberField[] bodyRotFields = new ModernNumberField[3];
+    private final ModernNumberField[] partPosFields = new ModernNumberField[3];
+    private final ModernNumberField[] partRotFields = new ModernNumberField[3];
 
     private ScrollPane pane;
     private Layout lay;
@@ -100,6 +105,9 @@ public final class RightPanel{
         barRows.clear();
         indented = false;
         sectionSpans.clear();
+        for (ModernNumberField[] fields : List.of(scaleFields, bodyPosFields, bodyRotFields, partPosFields, partRotFields)) {
+            java.util.Arrays.fill(fields, null);
+        }
         if (!d.id().equals(partsNpc)) {
             partsNpc = d.id();
             PartSelection.select(null);
@@ -141,9 +149,6 @@ public final class RightPanel{
             edit(npcId, cur -> cur.withOption(NpcManager.LOCK, NpcManager.isLocked(cur) ? 0 : 1));
             host.refresh();
         }));
-
-        // 削除
-        host.add(new ModernButton(x + w - delW, y, delW, lay.btnH(), Tr.get("cinema.ui.delete"), ModernButton.Style.DANGER, () -> host.confirmDelete(npcId)));
 
         // ← (戻る): 右パネルの左の外に、独立したボタンとして出す(選択を外して、ワールド設定へ戻る)
         backW = Theme.u(26);
@@ -259,6 +264,7 @@ public final class RightPanel{
     }
 
     private <T extends AbstractWidget> T add(T widget) {
+        if (widget instanceof ModernSlider slider) slider.typable();   // 値を押して、数値を入力できる
         if (barTop >= 0 && widget.getY() > barNoteY) barRows.add(widget.getY());   // 小見出しの下の、行を数える(同じ行の部品は、1行)
         return pane.add(widget);
     }
@@ -387,7 +393,7 @@ public final class RightPanel{
         else note(positionText, x, y);
         y += lay.th() + Theme.u(2);
         double[] position = {d.x(), d.y(), d.z()};
-        y = numberRow(y, position, 0.05, 0.1, this::changePosition, null, null, locked);
+        y = numberRow(y, position, 0.05, 0.1, this::changePosition, bodyPosFields, null, locked);
         y += lay.gap();
 
         // 回転(パーティクルには、向きがない)
@@ -423,10 +429,7 @@ public final class RightPanel{
     private int rotationRows(NpcData d, int y) {
         note(Tr.get("cinema.ui.right.transform.rotation"), x, y);
         y += lay.th() + Theme.u(2);
-        // カメラの X は、上下の向き(プラスが下)
-        double pitch = NpcData.CAMERA.equals(d.kind()) ? d.xRot() : d.option(EntityRotation.X, 0) / 100.0;
-        double[] rotation = {pitch, Mth.wrapDegrees(d.bodyYRot()), d.option(EntityRotation.Z, 0) / 100.0};
-        y = numberRow(y, rotation, 1.0, 1.0, this::changeRotation, null,
+        y = numberRow(y, rotationValues(d), 1.0, 1.0, this::changeRotation, bodyRotFields,
                 new double[] {0, Double.NaN, 0},false);
         return y + lay.gap();
     }
@@ -457,6 +460,16 @@ public final class RightPanel{
         return y + labelH + lay.sliderH();
     }
 
+    /** 画像・モデルの指定の欄: 確定したとき(Enter・ほかをクリック)に反映して、「読めません」の表示も新しくする */
+    private void commitRef(ModernTextField field) {
+        UUID npcId = id;   // 確定は、別のNPCを選んだあとに来ることがある
+        field.setOnCommit(s -> {
+            String v = s.strip();
+            if (!v.isEmpty()) edit(npcId, cur -> cur.withEntityType(v));
+            host.refreshWhenIdle();
+        });
+    }
+
     // ---- GUI画面(画像・幅・切り出し) ----
     private int sectionGui(NpcData d, int y) {
         int sh = lay.sliderH();
@@ -477,10 +490,7 @@ public final class RightPanel{
         ref.setHint(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_TEXTURE);
         ref.setMaxLength(160);
         ref.setValue(d.entityType());
-        ref.setOnChange(s -> {
-            String v = s.strip();
-            if (!v.isEmpty()) edit(id, cur -> cur.withEntityType(v));
-        });
+        commitRef(ref);
         add(ref);
         y += lay.btnH() + lay.gap();
 
@@ -632,10 +642,7 @@ public final class RightPanel{
         ref.setHint(net.kztmc.mc.cinema.npc.ModelNpc.DEFAULT_REF);
         ref.setMaxLength(160);
         ref.setValue(d.entityType());
-        ref.setOnChange(s -> {
-            String v = s.strip();
-            if (!v.isEmpty()) edit(id, cur -> cur.withEntityType(v));
-        });
+        commitRef(ref);
         add(ref);
         y += lay.btnH() + lay.gap();
 
@@ -1361,7 +1368,7 @@ public final class RightPanel{
         y += lay.th() + Theme.u(2);
         y = numberRow(y, channelValues(d, path, PartEdits.Channel.PX, PartEdits.Channel.PY, PartEdits.Channel.PZ),
                 0.1, 0.5, (axis, v) -> setChannel(path, PartEdits.Channel.position(axis), v),
-                null, new double[] {0, 0, 0}, !visible);
+                partPosFields, new double[] {0, 0, 0}, !visible);
         y += lay.gap();
 
         // 回転(足し算。度)
@@ -1369,7 +1376,7 @@ public final class RightPanel{
         y += lay.th() + Theme.u(2);
         y = numberRow(y, channelValues(d, path, PartEdits.Channel.RX, PartEdits.Channel.RY, PartEdits.Channel.RZ),
                 1.0, 1.0, (axis, v) -> setChannel(path, PartEdits.Channel.rotation(axis), v),
-                null, new double[] {0, 0, 0}, !visible);
+                partRotFields, new double[] {0, 0, 0}, !visible);
         y += lay.gap();
 
         // 大きさ(%): 位置・回転と同じ XYZ。右上のリンクがオンなら、1つ変えると、3軸が割合を保ったまま変わる
@@ -1585,19 +1592,56 @@ public final class RightPanel{
         @Override
         public boolean isPartsTab() {return tab == RightTab.POSE;}
         @Override
-        public void setChannel(String path, PartEdits.Channel channel, double value) {RightPanel.this.setChannel(path, channel, value);}
+        public void setChannel(String path, PartEdits.Channel channel, double value) {
+            RightPanel.this.setChannel(path, channel, value);
+            syncPartFields(path);
+        }
         @Override
         public void changeScale(String path, int axis, double value, boolean linked) {RightPanel.this.changeScale(path, axis, value, linked);}
         @Override
-        public void changePosition(int axis, double blocks) {RightPanel.this.changePosition(axis, blocks);}
+        public void changePosition(int axis, double blocks) {
+            RightPanel.this.changePosition(axis, blocks);
+            syncBodyFields();
+        }
         @Override
-        public void changeRotation(int axis, double degrees) {RightPanel.this.changeRotation(axis, degrees);}
+        public void changeRotation(int axis, double degrees) {
+            RightPanel.this.changeRotation(axis, degrees);
+            syncBodyFields();
+        }
         @Override
         public void refresh() {RightPanel.this.host.refresh();}
         @Override
         public Font font() {return RightPanel.this.host.font();}
     });
     public RightGizmo gizmo() {return gizmo;}
+
+    /** 全体の回転の、欄に出す値(度)。カメラの X は、上下の向き(プラスが下) */
+    private static double[] rotationValues(NpcData d) {
+        double pitch = NpcData.CAMERA.equals(d.kind()) ? d.xRot() : d.option(EntityRotation.X, 0) / 100.0;
+        return new double[] {pitch, Mth.wrapDegrees(d.bodyYRot()), d.option(EntityRotation.Z, 0) / 100.0};
+    }
+
+    /** ギズモで全体を動かしている間、位置と回転の欄を、いまの値にする */
+    private void syncBodyFields() {
+        NpcManager.get(id).ifPresent(d -> {
+            show(bodyPosFields, new double[] {d.x(), d.y(), d.z()});
+            show(bodyRotFields, rotationValues(d));
+        });
+    }
+
+    /** ギズモでパーツを動かしている間、位置と回転の欄を、いまの値にする(大きさは putScale が合わせる) */
+    private void syncPartFields(String path) {
+        NpcManager.get(id).ifPresent(d -> {
+            show(partPosFields, channelValues(d, path, PartEdits.Channel.PX, PartEdits.Channel.PY, PartEdits.Channel.PZ));
+            show(partRotFields, channelValues(d, path, PartEdits.Channel.RX, PartEdits.Channel.RY, PartEdits.Channel.RZ));
+        });
+    }
+
+    private static void show(ModernNumberField[] fields, double[] values) {
+        for (int i = 0; i < 3; i++) {
+            if (fields[i] != null) fields[i].setValueSilently(values[i]);
+        }
+    }
 
     // 位置の変更(軸: 0=X, 1=Y, 2=Z)。数値入力と、ギズモで共通
     private void changePosition(int axis, double v) {

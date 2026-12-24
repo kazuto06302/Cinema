@@ -47,6 +47,8 @@ public class ModernTextField extends AbstractWidget {
 
     private Consumer<String> onChange = s -> {};
     private Consumer<String> onEnter = s -> {};
+    private Consumer<String> onCommit;    // 確定したとき(Enter・フォーカスが外れたとき)。変わっていなければ、呼ばない
+    private String committed = "";        // 最後に確定した値
     private IntPredicate charFilter = cp -> true;
 
     public ModernTextField(int x, int y, int w, int h) {
@@ -83,6 +85,7 @@ public class ModernTextField extends AbstractWidget {
         this.cursor = this.value.length();
         this.selectionAnchor = this.cursor;
         this.scrollPx = 0;
+        this.committed = this.value;
 
         return this;
     }
@@ -99,6 +102,19 @@ public class ModernTextField extends AbstractWidget {
     public ModernTextField setOnEnter(Consumer<String> onEnter) {
         this.onEnter = onEnter == null ? s -> {} : onEnter;
         return this;
+    }
+
+    /** 1文字ごとではなく、確定したとき(Enter・ほかをクリック)にだけ受け取る */
+    public ModernTextField setOnCommit(Consumer<String> onCommit) {
+        this.onCommit = onCommit;
+        return this;
+    }
+
+    /** いまの文字で確定する(変わっていなければ、何もしない) */
+    public void commit() {
+        if (onCommit == null || value.equals(committed)) return;
+        committed = value;
+        onCommit.accept(value);
     }
 
     public ModernTextField setCharFilter(IntPredicate charFilter) {
@@ -505,6 +521,7 @@ public class ModernTextField extends AbstractWidget {
         // SDLのReturnキーコードは13、キーパッドEnterは1073741912
         if (key == 13 || key == 1073741912) {
             onEnter.accept(value);
+            if (onCommit != null) setFocused(false);   // 確定して、入力を終える
             return true;
         }
 
@@ -578,6 +595,7 @@ public class ModernTextField extends AbstractWidget {
         super.setFocused(focused);
 
         Minecraft.getInstance().onTextInputFocusChange(this, focused);
+        if (!focused) commit();
     }
 
     @Override

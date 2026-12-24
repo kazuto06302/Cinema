@@ -18,6 +18,9 @@ public interface PanelHost {
     /** ウィジェットのクリック処理中に作り直すと危ないので、次の描画の頭で、画面を作り直す */
     void refresh();
 
+    /** refresh と同じだが、押している・入力している・選択肢を開いている間は待つ(その操作を、途中で切らない) */
+    void refreshWhenIdle();
+
     void closeRightPanel();
     void closeWorldPanel();
     void closeGroupPanel();
