@@ -473,6 +473,24 @@ public final class WorldPanel {
             host.refresh();
         }));
         reset.active = !ColorGrade.isDefault();
+        y += lay.btnH() + Theme.u(6);
+
+        // トーンカーブ(折れ線。RGB / R / G / B)
+        scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.curve.title"), w), x, y, Theme.TEXT_LABEL));
+        y += lay.th() + Theme.u(2);
+        scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.curve.hint"), w), x, y, Theme.TEXT_DIM));
+        y += lay.th() + Theme.u(3);
+        int gh = ToneCurveGraph.heightFor(w);
+        scroll.add(new ToneCurveGraph(x, y, w, gh, () -> {
+            if (!building) WorldSettings.markDirty();
+        }));
+        y += gh + Theme.u(3);
+        ModernButton curveReset = scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.curve.reset"), ModernButton.Style.DEFAULT, () -> {
+            ToneCurve.reset();
+            WorldSettings.save();
+            host.refresh();
+        }));
+        curveReset.active = !ToneCurve.isDefault();
         return y + lay.btnH();
     }
 

@@ -42,6 +42,7 @@ public final class WorldSettings {
         float fogScale = 1f;
         java.util.List<FaceRules.Rule> faceRules = new java.util.ArrayList<>();   // 面の黒のルール(向きと濃さ)
         float colorBrightness, colorSaturation, colorLuminance, colorHue;   // 画面全体の色の調整
+        float[] curveRgb, curveR, curveG, curveB;   // トーンカーブ(x, y, x, y, ...)。なければ、何も変えない
     }
 
     public static boolean textureFixed;
@@ -77,6 +78,10 @@ public final class WorldSettings {
             ColorGrade.saturation = Math.max(-1f, Math.min(1f, d.colorSaturation));
             ColorGrade.luminance = Math.max(-1f, Math.min(1f, d.colorLuminance));
             ColorGrade.hue = Math.max(-180f, Math.min(180f, d.colorHue));
+            ToneCurve.setFlat(0, d.curveRgb);
+            ToneCurve.setFlat(1, d.curveR);
+            ToneCurve.setFlat(2, d.curveG);
+            ToneCurve.setFlat(3, d.curveB);
             RenderSync.ownFogOn = d.fogOn;
             RenderSync.ownFogScale = Math.max(RenderSync.FOG_MIN, Math.min(RenderSync.FOG_MAX, d.fogScale));
             if (d.render != null) for (RenderToggles.Item i : RenderToggles.Item.values()) {
@@ -113,6 +118,10 @@ public final class WorldSettings {
             d.colorSaturation = ColorGrade.saturation;
             d.colorLuminance = ColorGrade.luminance;
             d.colorHue = ColorGrade.hue;
+            if (!ToneCurve.isDefault(0)) d.curveRgb = ToneCurve.flat(0);
+            if (!ToneCurve.isDefault(1)) d.curveR = ToneCurve.flat(1);
+            if (!ToneCurve.isDefault(2)) d.curveG = ToneCurve.flat(2);
+            if (!ToneCurve.isDefault(3)) d.curveB = ToneCurve.flat(3);
             d.fogOn = RenderSync.ownFogOn;
             d.fogScale = RenderSync.ownFogScale;
             for (RenderToggles.Item i : RenderToggles.Item.values()) d.render.put(i.name(), i.on());

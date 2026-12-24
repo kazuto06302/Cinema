@@ -24,7 +24,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /**
- * 画面全体の色の調整(明るさ・彩度・輝度・色相)。世界を描き終えた画面(手を描く前)の色を、まるごと変える。
+ * 画面全体の色の調整(明るさ・彩度・輝度・色相・トーンカーブ)。世界を描き終えた画面(手を描く前)の色を、まるごと変える。
  * 本画面にも、カメラのプレビュー(撮影)にも、効く。どれも 0 なら、何もしない。
  * 色は、描画先に書きながら読めないので、コピーを読んで、元の描画先に書き戻す。
  */
@@ -65,6 +65,8 @@ public final class ColorGrade {
                     .build());
 
     private static final Map<Long, TextureTarget> COPIES = new HashMap<>();
+    /** 明るさなどの vec4(16) + 点の数の vec4(16) + 点の vec4 × (4 チャンネル × MAX_POINTS) */
+    private static final int UBO_SIZE = 32 + ToneCurve.CHANNELS * ToneCurve.MAX_POINTS * 16;
     private static MappableRingBuffer ubo;
     private static boolean failed;
 
@@ -73,7 +75,7 @@ public final class ColorGrade {
 
     /** target に描かれたレベルの色を、調整する */
     public static void apply(RenderTarget target) {
-        if (failed || isDefault() || target == null || target.width <= 0 || target.height <= 0) return;
+        if (failed || (isDefault() && ToneCurve.isDefault()) || target == null || target.width <= 0 || target.height <= 0) return;
         try {
             draw(target);
         } catch (RuntimeException e) {
@@ -98,14 +100,24 @@ public final class ColorGrade {
 
         if (ubo == null) {
             ubo = new MappableRingBuffer(() -> "Cinema color grade",
-                    GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 16);
+                    GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, UBO_SIZE);
         }
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
-            Std140Builder.intoBuffer(view.data()).putVec4(
+            Std140Builder b = Std140Builder.intoBuffer(view.data()).putVec4(
                     Math.max(0f, 1f + brightness),
                     Math.max(0f, 1f + saturation),
                     luminance * 0.5f,
                     (float) Math.toRadians(hue));
+            // トーンカーブ: 点の数(RGB, R, G, B)と、点(チャンネルごとに MAX_POINTS 個。足りない分は 0)
+            b.putVec4(ToneCurve.points(0).size(), ToneCurve.points(1).size(),
+                    ToneCurve.points(2).size(), ToneCurve.points(3).size());
+            for (int c = 0; c < ToneCurve.CHANNELS; c++) {
+                java.util.List<float[]> pts = ToneCurve.points(c);
+                for (int i = 0; i < ToneCurve.MAX_POINTS; i++) {
+                    if (i < pts.size()) b.putVec4(pts.get(i)[0], pts.get(i)[1], 0f, 0f);
+                    else b.putVec4(0f, 0f, 0f, 0f);
+                }
+            }
         }
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "Cinema color grade", target.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {
