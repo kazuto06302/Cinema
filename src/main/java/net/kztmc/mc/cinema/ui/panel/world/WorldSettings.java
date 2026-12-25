@@ -139,6 +139,7 @@ public final class WorldSettings {
 
     /** 毎フレーム呼んでよい。印があり、前回の書き込みから間があいていれば、書く */
     public static void flush() {
+        FaceLines.flush();
         if (dirty && System.currentTimeMillis() - lastWrite >= FLUSH_INTERVAL_MS) save();
     }
 

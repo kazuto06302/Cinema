@@ -14,7 +14,9 @@ public final class FaceHint {
 
     public static void draw(GuiGraphicsExtractor g, Font font, int screenWidth) {
         if (!FaceSelect.active) return;
-        String text = Tr.get("cinema.ui.render.face.hint");   // {rmb} は、右クリックの画像(textures/gui/click/rmb.png)
+        String text = Tr.get(FaceLines.drawMode
+                ? (FaceLines.waitingForEnd() ? "cinema.ui.render.line.hint.end" : "cinema.ui.render.line.hint.start")
+                : "cinema.ui.render.face.hint");   // {rmb} は、右クリックの画像(textures/gui/click/rmb.png)
         int padX = Theme.u(6), padY = Theme.u(4);
         int lineH = Math.max(Tooltips.iconSize(), Theme.textH()) + Theme.u(2);
         int textW = Tooltips.lineWidth(font, text);

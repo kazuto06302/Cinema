@@ -69,6 +69,7 @@ public final class NpcManager {
             NpcTexts.load(worldKey);
             NpcGroups.load(worldKey);
             net.kztmc.mc.cinema.ui.panel.world.RenderToggles.loadWorld(worldKey);   // 描画のオン/オフは、ワールドごと
+            net.kztmc.mc.cinema.ui.panel.world.FaceLines.loadWorld(worldKey);   // 面の上の線も、ワールドごと
             NpcGroups.suspendOversized();   // 数が多すぎる Fill は、生成しない
             LIVE.clear();
             NpcFill.reset();
@@ -103,6 +104,7 @@ public final class NpcManager {
         NpcTexts.clear();
         NpcGroups.clear();
         net.kztmc.mc.cinema.ui.panel.world.RenderToggles.leaveWorld();
+        net.kztmc.mc.cinema.ui.panel.world.FaceLines.leaveWorld();
         liveLevel = null;
         worldKey = null;
         selected = null;

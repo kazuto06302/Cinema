@@ -82,6 +82,7 @@ public final class FaceOverlay {
     private static final Matrix4f projection = new Matrix4f();
     private static final Matrix4f viewRotation = new Matrix4f();
     private static float far = 256f;
+    private static net.minecraft.world.phys.Vec3 cameraPos = net.minecraft.world.phys.Vec3.ZERO;   // 最後に描いたレベルのカメラの位置(ワールド)
     private static boolean captured;
     private static boolean failed;
     private static int previewLogs;
@@ -129,7 +130,9 @@ public final class FaceOverlay {
     }
 
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
-    public static void init() {}
+    public static void init() {
+        FaceLineOverlay.init();
+    }
 
     /** レベルの描画のたびに、そのカメラを控える */
     public static void capture(CameraRenderState camera) {
@@ -137,6 +140,7 @@ public final class FaceOverlay {
         projection.set(camera.projectionMatrix);
         viewRotation.set(camera.viewRotationMatrix);
         far = camera.depthFar > 0f ? camera.depthFar : 256f;
+        if (camera.pos != null) cameraPos = camera.pos;
         captured = true;
     }
 
@@ -145,7 +149,7 @@ public final class FaceOverlay {
         if (failed || !captured || target == null || !target.hasDepth()) return;
         float[] cursor = cursor();   // 面の選択で光らせるときだけ、カーソルの位置が入る
         updateHover(cursor);
-        if (cursor == null && FaceRules.isEmpty()) return;
+        if (cursor == null && FaceRules.isEmpty() && FaceLines.isEmpty() && !FaceLineOverlay.hasPending()) return;
         try {
             draw(target, cursor);
         } catch (RuntimeException e) {
@@ -175,7 +179,7 @@ public final class FaceOverlay {
      */
     static boolean wantsNormals() {
         if (failed || !FaceSelect.exact) return false;
-        return !FaceRules.isEmpty() || (FaceSelect.active && cursor() != null);
+        return !FaceRules.isEmpty() || !FaceLines.isEmpty() || (FaceSelect.active && cursor() != null);
     }
 
     /**
@@ -200,6 +204,26 @@ public final class FaceOverlay {
         });
         if (started) UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 1.5f, 1.0f);   // 右クリックの音
         return started;
+    }
+
+    /**
+     * 線を引くモード中のクリック: カーソルの下の面の向きと位置を読んで、始点・終点にする。
+     * 読めない(世界の上ではない、など)ときは false。
+     */
+    public static boolean pickLineAtCursor() {
+        float[] c = cursor();
+        if (c == null || !FaceLines.drawMode) return false;
+        return FaceLineOverlay.requestPick(c[0], c[1], r -> {
+            boolean ok = FaceLines.onPicked(r);
+            Minecraft.getInstance().execute(() -> {
+                if (ok) {
+                    UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 1.5f, 1.0f);
+                    if (Minecraft.getInstance().gui.screen() instanceof CinemaScreen s) s.refresh();
+                } else {
+                    UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 0.6f, 1.0f);   // 読めなかった・違う面
+                }
+            });
+        });
     }
 
     private static void draw(RenderTarget target, float[] cursor) {
@@ -253,6 +277,7 @@ public final class FaceOverlay {
         if (bright) drawPass(target, PIPELINE_BRIGHT, exact);   // 明るくする(黒より先)
         drawPass(target, PIPELINE, exact);
         ubo.rotate();
+        FaceLineOverlay.draw(target, inverseProjection, toWorld, remap, skyDepth, mode, exact, cameraPos);   // 面の上の線
     }
 
     private static void drawPass(RenderTarget target, RenderPipeline pipeline, boolean exact) {

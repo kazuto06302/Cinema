@@ -640,7 +640,9 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         // 面の選択中: 世界の面を右クリックすると、その向きが、黒のルールに加わる
         if (!handled && Theme.isRightClick(event.button()) && net.kztmc.mc.cinema.ui.panel.world.FaceSelect.active
-                && cursorOverWorld() && net.kztmc.mc.cinema.ui.panel.world.FaceOverlay.pickAtCursor()) {
+                && cursorOverWorld() && (net.kztmc.mc.cinema.ui.panel.world.FaceLines.drawMode
+                ? net.kztmc.mc.cinema.ui.panel.world.FaceOverlay.pickLineAtCursor()
+                : net.kztmc.mc.cinema.ui.panel.world.FaceOverlay.pickAtCursor())) {
             pressed = null;
             return true;
         }
@@ -812,7 +814,10 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         if (hasWorld) world.tick();
         // 面の選択は、描画のパネルが開いている間だけ(切るチェックボックスが、そこにしかない)
-        if (!(hasWorld && WorldPanel.kind == WorldPanel.Kind.RENDER)) net.kztmc.mc.cinema.ui.panel.world.FaceSelect.active = false;
+        if (!(hasWorld && WorldPanel.kind == WorldPanel.Kind.RENDER)) {
+            net.kztmc.mc.cinema.ui.panel.world.FaceSelect.active = false;
+            net.kztmc.mc.cinema.ui.panel.world.FaceLines.setDrawMode(false);
+        }
         updateLeftPanel();
         updateSidePanelAnimation();
         modeBar.tick();
