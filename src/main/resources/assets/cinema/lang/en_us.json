@@ -238,6 +238,7 @@
   "cinema.ui.right.lock": "Lock",
   "cinema.ui.right.unlock": "Unlock",
   "cinema.ui.right.rim": "Rim light",
+  "cinema.ui.right.rim.on": "Use rim light",
   "cinema.ui.right.rim.strength": "Brightness",
   "cinema.ui.right.rim.range": "Range",
   "cinema.ui.right.rim.taper": "Taper (thinner toward the ends)",

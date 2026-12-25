@@ -238,6 +238,7 @@
   "cinema.ui.right.lock": "ロックする",
   "cinema.ui.right.unlock": "ロックを解除する",
   "cinema.ui.right.rim": "リムライト",
+  "cinema.ui.right.rim.on": "リムライトを使う",
   "cinema.ui.right.rim.strength": "白さ",
   "cinema.ui.right.rim.range": "範囲",
   "cinema.ui.right.rim.taper": "先細り(端へいくほど細く)",

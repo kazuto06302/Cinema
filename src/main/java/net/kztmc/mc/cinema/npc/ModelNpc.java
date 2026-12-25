@@ -529,6 +529,35 @@ public final class ModelNpc {
         }
     }
 
+    /** リムライト用に、このモデルの形を、設定の色(tint)で塗る描画に出す(縁取りの描画の種類。光や色は付かない) */
+    public static void submitRim(PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out, NpcData d, int tint) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || !is(d) || !d.dimension().equals(mc.level.dimension().identifier().toString())) return;
+        Model m = model(d.entityType());
+        if (m == null) return;
+        Vec3 cam = levelState.cameraRenderState.pos;
+        float s = (float) scale(d);
+        ps.pushPose();
+        try {
+            ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
+            ps.rotate(rotationOf(d));
+            ps.scale(s, s, s);
+            for (Map.Entry<Identifier, List<Quad>> en : m.byTexture.entrySet()) {
+                List<Quad> quads = en.getValue();
+                out.submitCustomGeometry(ps, RenderTypes.outline(en.getKey()), (pose, vc) -> {
+                    for (Quad q : quads) emit(pose, vc, q, tint);
+                });
+            }
+        } catch (RuntimeException ex) {
+            if (!warnedRender) {
+                warnedRender = true;
+                Cinema.LOGGER.warn("[Cinema] could not render a model's rim light", ex);
+            }
+        } finally {
+            ps.popPose();
+        }
+    }
+
     private static void emit(PoseStack.Pose pose, VertexConsumer vc, Quad q, int col) {
         for (int i = 0; i < 4; i++) {
             vc.addVertex(pose, q.pos()[i * 3], q.pos()[i * 3 + 1], q.pos()[i * 3 + 2]).setColor(col)

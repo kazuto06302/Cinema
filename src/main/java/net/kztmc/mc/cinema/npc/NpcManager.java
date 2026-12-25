@@ -41,7 +41,8 @@ public final class NpcManager {
     private static int saveCooldown;
     private static UUID selected;
     public static final String LOCK = "locked";
-    public static final String RIM = "rim";   // リムライトの白さ(0〜100。0 = なし)
+    public static final String RIM_ON = "rimon";   // リムライトを使うか(1 = 使う)
+    public static final String RIM = "rim";   // リムライトの白さ(0〜100。0 = 出ない。無いときは 100)
     public static final String RIM_RANGE = "rimrange";   // リムライトの範囲(0〜100)
     public static final String RIM_TAPER = "rimtaper";   // リムライトの先細り(0〜100。端へいくほど細くする量)
     public static final String RIM_BLUR = "rimblur";   // リムライトのぼかし量(0〜100)
@@ -713,7 +714,8 @@ public final class NpcManager {
      * 不透明度が低いときは、白さにも掛ける。
      */
     public static int rimTint(NpcData d) {
-        int strength = Math.clamp(d.option(RIM, 0), 0, 100);
+        if (!rimOn(d)) return 0;
+        int strength = Math.clamp(d.option(RIM, 100), 0, 100);
         if (strength <= 0) return 0;
         int s = Math.round(63f * strength / 100f * opacity(d));
         if (s <= 0) return 0;
@@ -725,13 +727,17 @@ public final class NpcManager {
         return 0xFF000000 | bits;
     }
 
-    /** リムライトを付けているNPCの、エンティティと、色(rimTint)を渡す */
-    public static void forEachRim(java.util.function.BiConsumer<Entity, Integer> action) {
+    /** リムライトを使っているか。切り替えを入れる前に白さを上げていたNPCは、使っている扱い */
+    public static boolean rimOn(NpcData d) {
+        return d.option(RIM_ON, d.option(RIM, 0) > 0 ? 1 : 0) == 1;
+    }
+
+    /** リムライトを付けているNPCを、定義と、色(rimTint)で渡す。非表示のものは除く */
+    public static void forEachRim(java.util.function.BiConsumer<NpcData, Integer> action) {
         for (NpcData d : DEFS) {
-            if (d.option(RIM, 0) <= 0) continue;
-            Entity live = LIVE.get(d.id());
+            if (!rimOn(d) || isHidden(d)) continue;
             int tint = rimTint(d);
-            if (live != null && tint != 0) action.accept(live, tint);
+            if (tint != 0) action.accept(d, tint);
         }
     }
 

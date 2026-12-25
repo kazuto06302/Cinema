@@ -15,10 +15,15 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
+import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.npc.BlockProps;
+import net.kztmc.mc.cinema.npc.ModelNpc;
+import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.ShaderManager;
 import net.minecraft.client.renderer.SubmitNodeStorage;
@@ -28,6 +33,7 @@ import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fStack;
 import org.joml.Vector4f;
@@ -47,15 +53,34 @@ public final class RimPass {
     private static RenderTarget mainTarget;
     private static RenderTarget previewTarget;
     private static RenderTarget target;   // いまの描画に使っているほう
-    private static SubmitNodeStorage storage;
+    private static SubmitNodeStorage storage;   // 生き物・ブロック・モデル(バニラの輪郭の描画に出す。モデルは、縁取りの描画の種類なので、輪郭の段に入る)
+    private static boolean warned;
     private static boolean active;
 
     /** リムライトを付けたNPCを、塗り用の描画に出す(レベルのエンティティを集める段で呼ぶ) */
-    public static void submit(EntityRenderDispatcher dispatcher, LevelRenderState levelRenderState, PoseStack poseStack,
-                              boolean improvedTransparency) {
+    public static void submit(LevelRenderer renderer, EntityRenderDispatcher dispatcher, LevelRenderState levelRenderState,
+                              PoseStack poseStack, boolean improvedTransparency) {
         storage = null;
         Vec3 cam = levelRenderState.cameraRenderState.pos;
-        NpcManager.forEachRim((entity, tint) -> {
+        NpcManager.forEachRim((d, tint) -> {
+            if (NpcData.MODEL.equals(d.kind())) {
+                if (storage == null) {
+                    storage = new SubmitNodeStorage();
+                    storage.setUseImprovedTransparency(improvedTransparency);
+                }
+                ModelNpc.submitRim(poseStack, levelRenderState, storage, d, tint);
+                return;
+            }
+            if (NpcData.BLOCK.equals(d.kind())) {
+                if (storage == null) {
+                    storage = new SubmitNodeStorage();
+                    storage.setUseImprovedTransparency(improvedTransparency);
+                }
+                BlockProps.submitOutline(renderer, poseStack, levelRenderState, storage, d.id(), tint);
+                return;
+            }
+            Entity entity = NpcManager.entityOf(d.id());   // 生き物。防具・持ち物も、体と一緒に塗られる
+            if (entity == null) return;
             EntityRenderState state = SelectionOutline.extractFresh(dispatcher, entity, levelRenderState.worldPartialTicks);
             if (state == null || state.isInvisible || Boolean.TRUE.equals(state.getData(NpcFill.HIDDEN_KEY))) return;
             if (storage == null) {
@@ -123,6 +148,11 @@ public final class RimPass {
                 @Override public void afterExecutePass(String name) {}
             });
             active = true;
+        } catch (RuntimeException ex) {
+            if (!warned) {
+                warned = true;
+                Cinema.LOGGER.warn("[Cinema] could not draw the rim light", ex);
+            }
         } finally {
             if (prepared != null) prepared.close();
             modelViewStack.popMatrix();

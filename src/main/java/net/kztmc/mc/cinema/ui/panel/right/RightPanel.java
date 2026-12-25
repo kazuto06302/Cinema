@@ -341,7 +341,8 @@ public final class RightPanel{
         boolean modifierKind = !NpcData.CAMERA.equals(d.kind()) && !NpcData.BLOCK.equals(d.kind()) && !NpcData.PARTICLE.equals(d.kind())
                 && !NpcData.IMAGE.equals(d.kind()) && !NpcData.MODEL.equals(d.kind()) && !NpcData.GUI.equals(d.kind());
         if (!NpcData.CAMERA.equals(d.kind()) && !modifierKind) y = run("opacity", yy -> sectionOpacity(d, yy), y);
-        if (modifierKind) y = run("rim", yy -> sectionRim(d, yy), y);   // リムライトは、生き物(プレイヤー・モブ)だけ
+        // リムライト: 生き物(プレイヤー・モブ)・ブロック・モデル
+        if (modifierKind || NpcData.BLOCK.equals(d.kind()) || NpcData.MODEL.equals(d.kind())) y = run("rim", yy -> sectionRim(d, yy), y);
         return y;
     }
 
@@ -350,8 +351,15 @@ public final class RightPanel{
         int sh = lay.sliderH();
         label(Tr.get("cinema.ui.right.rim"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.strength"), "%", 0, 100, d.option(NpcManager.RIM, 0),
-                v -> edit(id, cur -> cur.withOption(NpcManager.RIM, (int) v))).setDefault(0));
+        boolean on = NpcManager.rimOn(d);
+        add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.right.rim.on"), on, v -> {
+            edit(id, cur -> cur.withOption(NpcManager.RIM_ON, v ? 1 : 0));
+            host.refresh();   // 使う/使わないで、下の設定の欄を出し入れする
+        }));
+        y += sh + lay.gap();
+        if (!on) return y;   // 使わないときは、設定を出さない
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.strength"), "%", 0, 100, d.option(NpcManager.RIM, 100),
+                v -> edit(id, cur -> cur.withOption(NpcManager.RIM, (int) v))).setDefault(100));
         y += sh + Theme.rowExtra();
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.range"), "%", 0, 100, d.option(NpcManager.RIM_RANGE, 50),
                 v -> edit(id, cur -> cur.withOption(NpcManager.RIM_RANGE, (int) v))).setDefault(50));
