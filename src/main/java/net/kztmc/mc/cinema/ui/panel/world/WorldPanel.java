@@ -597,22 +597,13 @@ public final class WorldPanel {
                 host.refresh();
             }));
             y += sh + gap;
-            ModernSlider width = new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.line.width"), "cm",
-                    1, 100, Math.round(l.width * 100), v -> {
-                if (building) return;
-                l.width = (float) (v / 100.0);
-                FaceLines.markDirty();
-            });
-            width.setDefault(8);
-            scroll.add(width);
-            y += sh + gap;
             ModernSlider blur = new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.line.blur"), "%",
                     0, 100, Math.round(l.blur * 100), v -> {
                 if (building) return;
                 l.blur = (float) (v / 100.0);
                 FaceLines.markDirty();
             });
-            blur.setDefault(50);
+            blur.setDefault(80);
             scroll.add(blur);
             y += sh + gap + Theme.u(4);
         }
