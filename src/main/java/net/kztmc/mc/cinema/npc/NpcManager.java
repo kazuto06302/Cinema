@@ -68,6 +68,7 @@ public final class NpcManager {
             DEFS.addAll(NpcStorage.load(worldKey, registries));
             NpcTexts.load(worldKey);
             NpcGroups.load(worldKey);
+            net.kztmc.mc.cinema.ui.panel.world.RenderToggles.loadWorld(worldKey);   // 描画のオン/オフは、ワールドごと
             NpcGroups.suspendOversized();   // 数が多すぎる Fill は、生成しない
             LIVE.clear();
             NpcFill.reset();
@@ -101,6 +102,7 @@ public final class NpcManager {
         DEFS.clear();
         NpcTexts.clear();
         NpcGroups.clear();
+        net.kztmc.mc.cinema.ui.panel.world.RenderToggles.leaveWorld();
         liveLevel = null;
         worldKey = null;
         selected = null;

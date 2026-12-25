@@ -45,6 +45,71 @@ public final class RenderToggles {
         return item.on;
     }
 
+    // ---- ワールドごとの保存 ----
+    private static final com.google.gson.Gson GSON = new com.google.gson.GsonBuilder().setPrettyPrinting().create();
+    private static String world;   // いま入っているワールド(なければ null)
+    /** 前から、全ワールド共通で保存していた設定。ワールド別のファイルがまだないワールドには、これを写す */
+    private static java.util.Map<String, Boolean> seed = new java.util.HashMap<>();
+
+    private static java.nio.file.Path file(String worldKey) {
+        return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("cinema").resolve(worldKey + ".render.json");
+    }
+
+    /** 共通の設定(world_panel.json)から読んだ値。ワールド別のファイルがないワールドの、最初の値になる */
+    public static void setSeed(java.util.Map<String, Boolean> values) {
+        seed = values == null ? new java.util.HashMap<>() : new java.util.HashMap<>(values);
+        // ワールドに入っていない間(タイトル画面など)は、全部オン
+    }
+
+    public static java.util.Map<String, Boolean> seed() {
+        return seed;
+    }
+
+    /** ワールドに入ったとき: そのワールドの設定を読む。まだなければ、前からの設定を写して、保存する */
+    public static void loadWorld(String worldKey) {
+        world = worldKey;
+        resetAll();
+        java.nio.file.Path path = file(worldKey);
+        java.util.Map<String, Boolean> values = null;
+        try {
+            if (java.nio.file.Files.exists(path)) {
+                values = GSON.fromJson(java.nio.file.Files.readString(path),
+                        new com.google.gson.reflect.TypeToken<java.util.Map<String, Boolean>>() {}.getType());
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            net.kztmc.mc.cinema.Cinema.LOGGER.warn("[Cinema] could not read {}", path, e);
+        }
+        boolean copied = values == null;
+        if (copied) values = seed;
+        for (Item item : Item.values()) {
+            Boolean v = values.get(item.name());
+            if (v != null) item.on = v;
+        }
+        if (copied) saveWorld();
+    }
+
+    /** いまのワールドの設定を、保存する */
+    public static void saveWorld() {
+        if (world == null) return;
+        java.util.Map<String, Boolean> values = new java.util.LinkedHashMap<>();
+        for (Item item : Item.values()) values.put(item.name(), item.on);
+        try {
+            java.nio.file.Path path = file(world);
+            java.nio.file.Files.createDirectories(path.getParent());
+            java.nio.file.Files.writeString(path, GSON.toJson(values));
+        } catch (java.io.IOException e) {
+            net.kztmc.mc.cinema.Cinema.LOGGER.warn("[Cinema] could not write the render settings", e);
+        }
+    }
+
+    /** ワールドを出たとき: 保存して、全部オンに戻す(次のワールドへ、持ち越さない) */
+    public static void leaveWorld() {
+        if (world == null) return;
+        saveWorld();
+        world = null;
+        resetAll();
+    }
+
     public static void resetAll() {
         for (Item item : Item.values()) item.on = true;
     }

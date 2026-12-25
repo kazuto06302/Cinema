@@ -84,10 +84,7 @@ public final class WorldSettings {
             ToneCurve.setFlat(3, d.curveB);
             RenderSync.ownFogOn = d.fogOn;
             RenderSync.ownFogScale = Math.max(RenderSync.FOG_MIN, Math.min(RenderSync.FOG_MAX, d.fogScale));
-            if (d.render != null) for (RenderToggles.Item i : RenderToggles.Item.values()) {
-                Boolean v = d.render.get(i.name());
-                if (v != null) i.set(v);
-            }
+            RenderToggles.setSeed(d.render);   // 描画のオン/オフは、ワールドごとに保存する。ここのは、まだ設定のないワールドへ写す元
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read world_panel.json", e);
         }
@@ -124,7 +121,8 @@ public final class WorldSettings {
             if (!ToneCurve.isDefault(3)) d.curveB = ToneCurve.flat(3);
             d.fogOn = RenderSync.ownFogOn;
             d.fogScale = RenderSync.ownFogScale;
-            for (RenderToggles.Item i : RenderToggles.Item.values()) d.render.put(i.name(), i.on());
+            d.render.putAll(RenderToggles.seed());   // 共通の値は、そのまま残す(描画のオン/オフは、ワールド別のファイルへ)
+            RenderToggles.saveWorld();
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, GSON.toJson(d));
             dirty = false;
