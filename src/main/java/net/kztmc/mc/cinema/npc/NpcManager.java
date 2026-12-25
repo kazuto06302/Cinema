@@ -719,13 +719,14 @@ public final class NpcManager {
         return 0xFF000000 | s << 16 | range << 8 | angle;
     }
 
-    /** このエンティティの、リムライトの色。なければ 0 */
-    static int rimTintOfEntity(Entity entity) {
+    /** リムライトを付けているNPCの、エンティティと、色(rimTint)を渡す */
+    public static void forEachRim(java.util.function.BiConsumer<Entity, Integer> action) {
         for (NpcData d : DEFS) {
             if (d.option(RIM, 0) <= 0) continue;
-            if (LIVE.get(d.id()) == entity) return rimTint(d);
+            Entity live = LIVE.get(d.id());
+            int tint = rimTint(d);
+            if (live != null && tint != 0) action.accept(live, tint);
         }
-        return 0;
     }
 
     /** このエンティティ(または、その部品)の、NPCの不透明度。NPCでなければ 1 */

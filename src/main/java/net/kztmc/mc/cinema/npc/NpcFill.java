@@ -28,9 +28,6 @@ public final class NpcFill {
     /** 描画の情報に付ける印: このNPCの不透明度(0〜1。不透明なら付けない) */
     public static final RenderStateDataKey<Float> OPACITY_KEY = RenderStateDataKey.create(() -> "cinema:opacity");
 
-    /** 描画の情報に付ける印: リムライトの色(ARGB に詰めた設定。なければ付けない) */
-    public static final RenderStateDataKey<Integer> RIM_KEY = RenderStateDataKey.create(() -> "cinema:rim");
-
     /** memberId が null でなければ、そのスロットには、本物のNPC(2体目以降)が入る。null なら複製 */
     private record Slot(int index, long cell, double x, double z, UUID templateId, UUID cloneId, UUID memberId,
                         boolean removed) {}
@@ -96,8 +93,6 @@ public final class NpcFill {
         if (HIDDEN.containsKey(e) || REMOVED.contains(e) || NpcManager.isHiddenEntity(e)) state.setData(HIDDEN_KEY, Boolean.TRUE);
         float opacity = NpcManager.opacityOfEntity(e);
         if (opacity < 1f) state.setData(OPACITY_KEY, opacity);
-        int rim = NpcManager.rimTintOfEntity(e);
-        if (rim != 0) state.setData(RIM_KEY, rim);
     }
 
     /** 2体目以降の本物のNPCには、スロットの位置をかぶせる(保存の定義は、そのまま)。NpcManager#applyState の先頭から呼ぶ */

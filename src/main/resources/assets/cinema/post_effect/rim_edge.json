@@ -1,0 +1,23 @@
+{
+    "targets": {
+        "swap": {}
+    },
+    "passes": [
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "cinema:post/rim_edge",
+            "inputs": [
+                { "sampler_name": "In", "target": "cinema:rim_edge" }
+            ],
+            "output": "swap"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "cinema:post/rim_copy",
+            "inputs": [
+                { "sampler_name": "In", "target": "swap" }
+            ],
+            "output": "cinema:rim_edge"
+        }
+    ]
+}

@@ -1,0 +1,141 @@
+package net.kztmc.mc.cinema.entity;
+
+import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
+import com.mojang.blaze3d.framegraph.FramePass;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
+import com.mojang.blaze3d.resource.ResourceHandle;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.Set;
+import net.kztmc.mc.cinema.npc.NpcFill;
+import net.kztmc.mc.cinema.npc.NpcManager;
+import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.PostChain;
+import net.minecraft.client.renderer.ShaderManager;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4fStack;
+import org.joml.Vector4f;
+
+/**
+ * NPCのリムライト(縁を白く光らせる)。選択中の輪郭と同じ仕組みで、NPCの形(装備・持ち物も含む)を、
+ * 設定の色で専用の描画先に塗り、その縁だけを白くして、メインの画面に重ねる。
+ * 画面の後処理なので、シェーダーパックが入っていても同じに見える。
+ */
+public final class RimPass {
+    private RimPass() {}
+
+    public static final Identifier CHAIN_ID = Identifier.fromNamespaceAndPath("cinema", "rim_edge");
+    public static final Identifier TARGET_ID = Identifier.fromNamespaceAndPath("cinema", "rim_edge");
+
+    private static RenderTarget target;
+    private static SubmitNodeStorage storage;
+    private static boolean active;
+
+    /** リムライトを付けたNPCを、塗り用の描画に出す(レベルのエンティティを集める段で呼ぶ) */
+    public static void submit(EntityRenderDispatcher dispatcher, LevelRenderState levelRenderState, PoseStack poseStack,
+                              boolean improvedTransparency) {
+        storage = null;
+        Vec3 cam = levelRenderState.cameraRenderState.pos;
+        NpcManager.forEachRim((entity, tint) -> {
+            EntityRenderState state = SelectionOutline.extractFresh(dispatcher, entity, levelRenderState.worldPartialTicks);
+            if (state == null || state.isInvisible || Boolean.TRUE.equals(state.getData(NpcFill.HIDDEN_KEY))) return;
+            if (storage == null) {
+                storage = new SubmitNodeStorage();
+                storage.setUseImprovedTransparency(improvedTransparency);
+            }
+            state.outlineColor = tint;
+            dispatcher.submit(state, levelRenderState.cameraRenderState,
+                    state.x - cam.x(), state.y - cam.y(), state.z - cam.z(), poseStack, storage);
+        });
+    }
+
+    /** フレームの終わりに、塗って、縁を出す(選択中の輪郭と同じ、バニラのフレームが閉じた後) */
+    public static void draw(GraphicsResourceAllocator allocator, CameraRenderState cameraState, GpuBufferSlice terrainFog,
+                            GameRenderer gameRenderer, FeatureRenderDispatcher featureRenderDispatcher, ShaderManager shaderManager) {
+        active = false;
+        SubmitNodeStorage pending = storage;
+        storage = null;
+        if (pending == null) return;
+
+        RenderTarget main = gameRenderer.mainRenderTarget();
+        if (target == null) {
+            target = new TextureTarget("Cinema Rim Light", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
+        } else if (target.width != main.width || target.height != main.height) {
+            target.resize(main.width, main.height);
+        }
+
+        PostChain chain = shaderManager.getPostChain(CHAIN_ID, Set.of(TARGET_ID));
+        if (chain == null) return;
+
+        Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
+        modelViewStack.pushMatrix();
+        modelViewStack.mul(cameraState.viewRotationMatrix);
+        FeatureRenderDispatcher.PreparedFrame prepared = null;
+        try {
+            RenderSystem.setShaderFog(terrainFog);
+            gameRenderer.lighting().setupFor(Lighting.Entry.LEVEL);
+
+            prepared = featureRenderDispatcher.prepareFrame(pending);
+            if (!prepared.hasAnyOutline()) return;
+            final FeatureRenderDispatcher.PreparedFrame frameToDraw = prepared;
+            final RenderTarget rimTarget = target;
+
+            FrameGraphBuilder frame = new FrameGraphBuilder();
+            ResourceHandle<RenderTarget> handle = frame.importExternal("cinema_rim_light", rimTarget);
+            FramePass pass = frame.addPass("cinema_rim");
+            handle = pass.readsAndWrites(handle);
+            pass.executes(() -> {
+                try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder()
+                        .createRenderPass(() -> "Cinema Rim", rimTarget.getColorTextureView(),
+                                Optional.of(new Vector4f(0.0F)), null, OptionalDouble.empty())) {
+                    RenderSystem.bindDefaultUniforms(renderPass);
+                    frameToDraw.executeOutline(renderPass);
+                }
+            });
+            chain.addToFrame(frame, main.width, main.height, PostChain.TargetBundle.of(TARGET_ID, handle));
+            frame.execute(allocator, new FrameGraphBuilder.Inspector() {
+                @Override public void beforeExecutePass(String name) {}
+                @Override public void afterExecutePass(String name) {}
+            });
+            active = true;
+        } finally {
+            if (prepared != null) prepared.close();
+            modelViewStack.popMatrix();
+        }
+    }
+
+    /** メインの画面へ重ねる(選択中の輪郭の合成のあとで呼ぶ) */
+    public static void blit(GameRenderer gameRenderer) {
+        if (active && target != null) {
+            target.blitAndBlendToTexture(gameRenderer.mainRenderTarget().getColorTextureView(),
+                    gameRenderer.mainRenderTarget().getDepthTextureView());
+        }
+    }
+
+    public static void resize(int width, int height) {
+        if (target != null) target.resize(width, height);
+    }
+
+    public static void close() {
+        if (target != null) {
+            target.destroyBuffers();
+            target = null;
+        }
+    }
+}

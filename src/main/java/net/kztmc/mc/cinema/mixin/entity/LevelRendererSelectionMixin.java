@@ -79,6 +79,7 @@ public abstract class LevelRendererSelectionMixin {
         cinema$storage = null;
         List<SelectionOutline.Collected> selected = SelectionOutline.take();
         if (preview) return;
+        net.kztmc.mc.cinema.entity.RimPass.submit(entityRenderDispatcher, levelRenderState, poseStack, gameRenderer.useImprovedTransparency());   // リムライト(縁を白く)
         // 選んだパーツの方向軸と、定点カメラの線(Gizmos に、この1フレームぶんを足す)
         try (var scope = ((LevelRenderer) (Object) this).collectPerFrameRenderThreadGizmos()) {
             PartAxes.emit();
@@ -129,6 +130,7 @@ public abstract class LevelRendererSelectionMixin {
                                     CameraRenderState cameraState, GpuBufferSlice terrainFog, Vector4f fogColor,
                                     boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
         cinema$active = false;
+        net.kztmc.mc.cinema.entity.RimPass.draw(allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher, shaderManager);
         SubmitNodeStorage storage = cinema$storage;
         cinema$storage = null;
         if (storage == null) return;
@@ -186,6 +188,7 @@ public abstract class LevelRendererSelectionMixin {
     /** バニラの発光の合成の後ろで、メイン画面へ合成する */
     @Inject(method = "blitEntityOutline", at = @At("TAIL"))
     private void cinema$blit(CallbackInfo ci) {
+        net.kztmc.mc.cinema.entity.RimPass.blit(gameRenderer);
         if (cinema$active && cinema$target != null) {
             cinema$target.blitAndBlendToTexture(
                     gameRenderer.mainRenderTarget().getColorTextureView(),
@@ -197,10 +200,12 @@ public abstract class LevelRendererSelectionMixin {
     @Inject(method = "resize", at = @At("TAIL"))
     private void cinema$resize(int width, int height, CallbackInfo ci) {
         if (cinema$target != null) cinema$target.resize(width, height);
+        net.kztmc.mc.cinema.entity.RimPass.resize(width, height);
     }
 
     @Inject(method = "close", at = @At("TAIL"))
     private void cinema$close(CallbackInfo ci) {
+        net.kztmc.mc.cinema.entity.RimPass.close();
         if (cinema$target != null) {
             cinema$target.destroyBuffers();
             cinema$target = null;
