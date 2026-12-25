@@ -78,8 +78,8 @@ public abstract class LevelRendererSelectionMixin {
         GuiNpc.submit(poseStack, levelRenderState, output);
         cinema$storage = null;
         List<SelectionOutline.Collected> selected = SelectionOutline.take();
+        net.kztmc.mc.cinema.entity.RimPass.submit(entityRenderDispatcher, levelRenderState, poseStack, gameRenderer.useImprovedTransparency());   // リムライト(縁を白く。プレビュー・撮影にも出す)
         if (preview) return;
-        net.kztmc.mc.cinema.entity.RimPass.submit(entityRenderDispatcher, levelRenderState, poseStack, gameRenderer.useImprovedTransparency());   // リムライト(縁を白く)
         // 選んだパーツの方向軸と、定点カメラの線(Gizmos に、この1フレームぶんを足す)
         try (var scope = ((LevelRenderer) (Object) this).collectPerFrameRenderThreadGizmos()) {
             PartAxes.emit();

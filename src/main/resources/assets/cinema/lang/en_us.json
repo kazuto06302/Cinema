@@ -240,6 +240,8 @@
   "cinema.ui.right.rim": "Rim light",
   "cinema.ui.right.rim.strength": "Brightness",
   "cinema.ui.right.rim.range": "Range",
+  "cinema.ui.right.rim.taper": "Taper (thinner toward the ends)",
+  "cinema.ui.right.rim.blur": "Blur",
   "cinema.ui.right.rim.angle": "Direction (right = 0°, up = 90°)",
   "cinema.ui.right.opacity": "Opacity",
   "cinema.ui.right.hide": "Hide",

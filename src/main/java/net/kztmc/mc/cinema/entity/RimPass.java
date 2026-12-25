@@ -43,7 +43,10 @@ public final class RimPass {
     public static final Identifier CHAIN_ID = Identifier.fromNamespaceAndPath("cinema", "rim_edge");
     public static final Identifier TARGET_ID = Identifier.fromNamespaceAndPath("cinema", "rim_edge");
 
-    private static RenderTarget target;
+    // 本画面用と、カメラのプレビュー用(大きさが違うので、別に持つ。毎回作り直さないため)
+    private static RenderTarget mainTarget;
+    private static RenderTarget previewTarget;
+    private static RenderTarget target;   // いまの描画に使っているほう
     private static SubmitNodeStorage storage;
     private static boolean active;
 
@@ -74,11 +77,17 @@ public final class RimPass {
         if (pending == null) return;
 
         RenderTarget main = gameRenderer.mainRenderTarget();
-        if (target == null) {
-            target = new TextureTarget("Cinema Rim Light", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
-        } else if (target.width != main.width || target.height != main.height) {
-            target.resize(main.width, main.height);
+        boolean preview = net.kztmc.mc.cinema.ui.panel.CameraPreview.capturing() != null;
+        RenderTarget mine = preview ? previewTarget : mainTarget;
+        if (mine == null) {
+            mine = new TextureTarget(preview ? "Cinema Rim Light (preview)" : "Cinema Rim Light",
+                    main.width, main.height, GpuFormat.RGBA8_UNORM, null);
+        } else if (mine.width != main.width || mine.height != main.height) {
+            mine.resize(main.width, main.height);
         }
+        if (preview) previewTarget = mine;
+        else mainTarget = mine;
+        target = mine;
 
         PostChain chain = shaderManager.getPostChain(CHAIN_ID, Set.of(TARGET_ID));
         if (chain == null) return;
@@ -129,13 +138,14 @@ public final class RimPass {
     }
 
     public static void resize(int width, int height) {
-        if (target != null) target.resize(width, height);
+        if (mainTarget != null) mainTarget.resize(width, height);
     }
 
     public static void close() {
-        if (target != null) {
-            target.destroyBuffers();
-            target = null;
-        }
+        if (mainTarget != null) mainTarget.destroyBuffers();
+        if (previewTarget != null) previewTarget.destroyBuffers();
+        mainTarget = null;
+        previewTarget = null;
+        target = null;
     }
 }

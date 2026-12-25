@@ -240,6 +240,8 @@
   "cinema.ui.right.rim": "リムライト",
   "cinema.ui.right.rim.strength": "白さ",
   "cinema.ui.right.rim.range": "範囲",
+  "cinema.ui.right.rim.taper": "先細り(端へいくほど細く)",
+  "cinema.ui.right.rim.blur": "ぼかし",
   "cinema.ui.right.rim.angle": "向き(右 = 0°、上 = 90°)",
   "cinema.ui.right.opacity": "透明度",
   "cinema.ui.right.hide": "非表示にする",

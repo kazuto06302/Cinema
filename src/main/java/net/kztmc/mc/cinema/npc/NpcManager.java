@@ -43,6 +43,8 @@ public final class NpcManager {
     public static final String LOCK = "locked";
     public static final String RIM = "rim";   // リムライトの白さ(0〜100。0 = なし)
     public static final String RIM_RANGE = "rimrange";   // リムライトの範囲(0〜100)
+    public static final String RIM_TAPER = "rimtaper";   // リムライトの先細り(0〜100。端へいくほど細くする量)
+    public static final String RIM_BLUR = "rimblur";   // リムライトのぼかし量(0〜100)
     public static final String RIM_ANGLE = "rimangle";   // リムライトの向き(度。画面で、右 = 0、上 = 90)
     public static final String OPACITY = "opacity";   // 透明度(0〜100。100 = 不透明。無いときも 100)
     public static final String HIDE = "hidden";   // 非表示(1 = 描かない・出さない)
@@ -706,17 +708,21 @@ public final class NpcManager {
     }
 
     /**
-     * リムライトの設定を、頂点の色(ARGB)に詰めたもの。R = 白さ、G = 範囲、B = 向き。なければ 0。
+     * リムライトの設定を、色(RGB の24ビット)に詰めたもの。A は常に 255(形の中)。なければ 0。
+     * 下のビットから: 白さ 6、向き 7、範囲 4、ぼかし 4、先細り 3。シェーダー(rim_edge.fsh)が同じ並びで読む。
      * 不透明度が低いときは、白さにも掛ける。
      */
     public static int rimTint(NpcData d) {
         int strength = Math.clamp(d.option(RIM, 0), 0, 100);
         if (strength <= 0) return 0;
-        int s = Math.round(255f * strength / 100f * opacity(d));
+        int s = Math.round(63f * strength / 100f * opacity(d));
         if (s <= 0) return 0;
-        int range = Math.round(255f * Math.clamp(d.option(RIM_RANGE, 50), 0, 100) / 100f);
-        int angle = Math.round(255f * Math.floorMod(d.option(RIM_ANGLE, 0), 360) / 360f);
-        return 0xFF000000 | s << 16 | range << 8 | angle;
+        int angle = Math.round(127f * Math.floorMod(d.option(RIM_ANGLE, 0), 360) / 360f) & 127;
+        int range = Math.round(15f * Math.clamp(d.option(RIM_RANGE, 50), 0, 100) / 100f);
+        int blur = Math.round(15f * Math.clamp(d.option(RIM_BLUR, 30), 0, 100) / 100f);
+        int taper = Math.round(7f * Math.clamp(d.option(RIM_TAPER, 50), 0, 100) / 100f);
+        int bits = s | angle << 6 | range << 13 | blur << 17 | taper << 21;
+        return 0xFF000000 | bits;
     }
 
     /** リムライトを付けているNPCの、エンティティと、色(rimTint)を渡す */
