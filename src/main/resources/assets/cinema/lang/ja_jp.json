@@ -438,6 +438,8 @@
   "cinema.ui.output.cameras": "カメラ %s/%s",
   "cinema.ui.output.shaders": "シェーダー %s/%s",
   "cinema.ui.output.shader.off": "シェーダーなし",
+  "cinema.ui.output.cut": "cut(NPCごとに分けて出力・NPCは単体、地形は別に出力)",
+  "cinema.ui.output.summary.cut": "カメラ %s × シェーダー %s × (地形 + NPC %s体) = %s枚",
   "cinema.ui.output.summary": "カメラ %s × シェーダー %s = %s枚",
   "cinema.ui.output.no_iris": "(Irisがないので、シェーダーなしのみ)",
   "cinema.ui.output.start": "撮影開始",

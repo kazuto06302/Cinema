@@ -102,6 +102,58 @@ public final class CameraPreview {
     public static void cancelShot() {
         shotCamera = null;
         shotSink = null;
+        cutMaskSink = null;
+        cutKind = 0;
+        cutNpc = null;
+    }
+
+    // ---- cut(NPCごと・地形だけの撮影) ----
+    /** 0 = 通常、1 = 1体のNPCだけ(地形・空・ほかのものは描かない)、2 = 地形だけ(NPCは描かない) */
+    private static int cutKind;
+    private static UUID cutNpc;
+
+    // NPCだけの撮影のとき、本画像と一緒に読み出す、NPCの形(白)。null なら読まない
+    private static java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> cutMaskSink;
+
+    /** 次の1枚撮りで、NPCの形(NPCのある画素が白)も、一緒に読み出して渡す(NPCだけの撮影のとき)。requestShot の前に呼ぶ */
+    public static void setMaskSink(java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> sink) {
+        cutMaskSink = sink;
+    }
+
+    /** 次の1枚撮り(requestShot)の、cut の設定。requestShot の前に呼ぶ。kind 3 = 何も描かない(地形もNPCも。NPCの切り抜きの比べ元) */
+    public static void setCut(int kind, UUID npc) {
+        cutKind = kind;
+        cutNpc = npc;
+    }
+
+    /** 1枚撮りの描画中で、cut が有効か */
+    public static boolean cutting() {
+        return capturing != null && shotCamera != null && cutKind != 0;
+    }
+
+    /** 地形を描かない撮影中か(NPCだけ・何もなし) */
+    public static boolean cuttingNoTerrain() {
+        return cutting() && (cutKind == 1 || cutKind == 3);
+    }
+
+    /** NPCを1体も描かない撮影中か(地形だけ・何もなし) */
+    public static boolean cuttingNoNpc() {
+        return cutting() && (cutKind == 2 || cutKind == 3);
+    }
+
+    /** 1体のNPCだけを描く撮影中か */
+    public static boolean cuttingNpc() {
+        return cutting() && cutKind == 1;
+    }
+
+    /** 地形だけを描く撮影中か */
+    public static boolean cuttingTerrain() {
+        return cutting() && cutKind == 2;
+    }
+
+    /** 1体のNPCだけを描く撮影中に描くNPC */
+    public static UUID cutNpc() {
+        return cutNpc;
     }
 
     /** 撮影中のカメラ。撮影中でなければ null */
@@ -258,11 +310,12 @@ public final class CameraPreview {
             renderer.extract(delta, true);
             // 何も描かれない部分は、本来の画面と同じ fog の色で埋める(透明のままにしない)
             Vector4f fog = renderer.gameRenderState().levelRenderState.cameraRenderState.fogData.color;
+            float fr = fog.x(), fg = fog.y(), fb = fog.z();
             // 描かれずに透明のまま残る画素は、表示時に捨てられて背景が透ける。表示側でも、同じ色を下に敷く
-            backdrop = 0xFF000000 | Math.round(Math.clamp(fog.x(), 0f, 1f) * 255) << 16
-                    | Math.round(Math.clamp(fog.y(), 0f, 1f) * 255) << 8 | Math.round(Math.clamp(fog.z(), 0f, 1f) * 255);
+            backdrop = 0xFF000000 | Math.round(Math.clamp(fr, 0f, 1f) * 255) << 16
+                    | Math.round(Math.clamp(fg, 0f, 1f) * 255) << 8 | Math.round(Math.clamp(fb, 0f, 1f) * 255);
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
-                    target.getColorTexture(), new Vector4f(fog.x(), fog.y(), fog.z(), 1f),
+                    target.getColorTexture(), new Vector4f(fr, fg, fb, 1f),
                     target.getDepthTexture(), 1.0);
             updateGlobals(renderer);   // シェーダーに渡すカメラ位置も、定点カメラにする
             renderer.renderLevel();
@@ -277,6 +330,13 @@ public final class CameraPreview {
                 shotCamera = null;
                 shotSink = null;
                 net.minecraft.client.Screenshot.takeScreenshot(target, sink);
+                java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> maskOut = cutMaskSink;
+                cutMaskSink = null;
+                if (maskOut != null) {
+                    RenderTarget maskTarget = net.kztmc.mc.cinema.entity.RimPass.maskTarget();
+                    if (maskTarget == null) maskOut.accept(null);   // 形が塗れなかった(NPCが画面に入っていない・描けなかった)
+                    else net.minecraft.client.Screenshot.takeScreenshot(maskTarget, maskOut);
+                }
             }
         } catch (RuntimeException ex) {
             if (shot) failShot();

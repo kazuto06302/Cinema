@@ -41,6 +41,26 @@ public final class ScreenshotBatch {
 
     private static boolean autoAdvance;   // 地形が揃ったら、待ち時間の残りを待たずに、次へ進む
 
+    private static boolean cutOption;   // 出力画面の cut: NPCごとに分けて、地形だけの画像も別に出す
+
+    public static boolean cutOption() { return cutOption; }
+    public static void setCutOption(boolean v) { cutOption = v; }
+
+    /** cut で、1体ずつ出力するNPC(いまのディメンションの、見えている・非表示でないもの) */
+    public static List<NpcData> cutTargets() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return List.of();
+        String dimension = mc.level.dimension().identifier().toString();
+        List<NpcData> list = new ArrayList<>();
+        for (NpcData d : net.kztmc.mc.cinema.npc.NpcManager.defs()) {
+            if (!d.dimension().equals(dimension) || net.kztmc.mc.cinema.npc.NpcManager.isHidden(d)) continue;
+            String k = d.kind();
+            if (NpcData.PLAYER.equals(k) || NpcData.MOB.equals(k) || NpcData.BLOCK.equals(k)
+                    || NpcData.MODEL.equals(k) || NpcData.IMAGE.equals(k)) list.add(d);
+        }
+        return list;
+    }
+
     public static boolean autoAdvance() { return autoAdvance; }
     public static void setAutoAdvance(boolean v) { autoAdvance = v; }
     public static float shaderWaitSec() { return shaderWaitSec; }
@@ -150,7 +170,7 @@ public final class ScreenshotBatch {
     }
 
     public static int total() {
-        return shaders.size() * cameras.size();
+        return shaders.size() * cameras.size() * outputsPerCamera();
     }
 
     public static int done() {
@@ -170,6 +190,10 @@ public final class ScreenshotBatch {
         if (running() || shaderList.isEmpty() || cameraList.isEmpty()) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;
+        cut = cutOption;
+        cutNpcs = cut ? cutTargets() : List.of();
+        jobIndex = 0;
+        freeMatte();
         shaders = new ArrayList<>(shaderList);
         cameras = new ArrayList<>(cameraList);
         shaderIndex = 0;
@@ -216,7 +240,7 @@ public final class ScreenshotBatch {
                 } else {
                     if (!ShaderControl.apply(name)) {
                         // 切り替えられない: このシェーダーの分は、撮らない
-                        fail(name, allCameras(), Tr.get("cinema.ui.output.fail.apply"), cameras.size());
+                        fail(name, allCameras(), Tr.get("cinema.ui.output.fail.apply"), cameras.size() * outputsPerCamera());
                         shaderIndex++;
                         return;
                     }
@@ -241,7 +265,7 @@ public final class ScreenshotBatch {
                     phase = Phase.WARM;
                 } else if (waited >= SHADER_TIMEOUT_TICKS) {
                     fail(name, allCameras(), Tr.get("cinema.ui.output.fail.shader_timeout", SHADER_TIMEOUT_TICKS / 20),
-                            cameras.size());
+                            cameras.size() * outputsPerCamera());
                     shaderIndex++;
                     phase = Phase.NEXT_SHADER;
                 } else {
@@ -251,6 +275,8 @@ public final class ScreenshotBatch {
             case WARM -> {
                 if (--wait > 0) return;
                 cameraIndex = 0;
+                jobIndex = 0;
+                freeMatte();
                 phase = Phase.CAMERA;
             }
             case CAMERA -> {
@@ -271,7 +297,9 @@ public final class ScreenshotBatch {
                 }
                 if (camera == null) {   // 消された・別のディメンション
                     fail(shaders.get(shaderIndex), cameraName(cameras.get(cameraIndex)),
-                            Tr.get("cinema.ui.output.fail.no_camera"), 1);
+                            Tr.get("cinema.ui.output.fail.no_camera"), outputsPerCamera());
+                    jobIndex = 0;
+                    freeMatte();
                     cameraIndex++;
                     return;
                 }
@@ -280,7 +308,24 @@ public final class ScreenshotBatch {
                 wait = SHOT_TIMEOUT_TICKS + Math.round(cameraWaitSec * 20);
                 pendingNumber = number;
                 currentCamera = cameraName(cameras.get(cameraIndex));
-                CameraPreview.requestShot(camera, Math.round(cameraWaitSec * 1000), autoAdvance, image -> {
+                // cut: 0番 = 地形だけ、1番〜 = NPCだけ(NPCの形も一緒に読み出して、背景を透明にする)。
+                // 地形はもう読み込み済みなので、2枚目以降は、待たずに撮る
+                boolean first = jobIndex == 0;
+                if (cut && jobIndex == 0) CameraPreview.setCut(2, null);
+                else if (cut) CameraPreview.setCut(1, cutNpcs.get(jobIndex - 1).id());
+                else CameraPreview.setCut(0, null);
+                freeMatte();
+                if (cut && jobIndex > 0) {
+                    CameraPreview.setMaskSink(mask -> {
+                        if (token != shotToken) {
+                            if (mask != null) mask.close();
+                            return;
+                        }
+                        maskResult = mask;
+                        maskArrived = true;
+                    });
+                }
+                CameraPreview.requestShot(camera, first ? Math.round(cameraWaitSec * 1000) : 0, first ? autoAdvance : true, image -> {
                     if (token != shotToken) {   // もう待っていない: 使わずに、メモリを手放す
                         if (image != null) image.close();
                         return;
@@ -291,22 +336,37 @@ public final class ScreenshotBatch {
                 phase = Phase.WAIT_SHOT;
             }
             case WAIT_SHOT -> {
-                if (arrived) {
+                boolean needMask = cut && jobIndex > 0;
+                if (arrived && (!needMask || maskArrived || result == null)) {
                     NativeImage image = result;
                     result = null;
                     if (image == null) {
                         fail(shaders.get(shaderIndex), cameraName(cameras.get(cameraIndex)),
                                 Tr.get("cinema.ui.output.fail.render"), 1);
+                        freeMatte();
+                        nextJob();
+                    } else if (!cut) {
+                        write(image, pendingNumber, shaders.get(shaderIndex), "");
+                        nextJob();
+                    } else if (jobIndex == 0) {
+                        write(image, pendingNumber, shaders.get(shaderIndex), "_terrain");
+                        nextJob();
                     } else {
-                        write(image, pendingNumber, shaders.get(shaderIndex));
+                        NpcData npc = cutNpcs.get(jobIndex - 1);
+                        String suffix = "_npc" + jobIndex + "_" + fileSafe(net.kztmc.mc.cinema.ui.core.NpcNames.of(npc));
+                        NativeImage mask = maskResult;
+                        maskResult = null;
+                        maskArrived = false;
+                        write(cutout(image, mask), pendingNumber, shaders.get(shaderIndex), suffix);
+                        nextJob();
                     }
-                    cameraIndex++;
                     phase = Phase.CAMERA;
                 } else if (--wait <= 0) {
                     dropShot();
+                    freeMatte();
                     fail(shaders.get(shaderIndex), cameraName(cameras.get(cameraIndex)),
                             Tr.get("cinema.ui.output.fail.timeout"), 1);
-                    cameraIndex++;
+                    nextJob();
                     phase = Phase.CAMERA;
                 }
             }
@@ -319,6 +379,69 @@ public final class ScreenshotBatch {
 
     private static int pendingNumber;
 
+    // ---- cut ----
+    private static boolean cut;                       // この撮影は cut か
+    private static List<NpcData> cutNpcs = List.of();  // cut で、1体ずつ撮るNPC
+    private static int jobIndex;                      // 通常は 0 のみ。cut: 0 = 地形だけ、1〜 = NPC
+    private static volatile NativeImage maskResult;   // NPCの形(NPCだけの撮影で、本画像と一緒に読み出す)
+    private static volatile boolean maskArrived;
+
+    // 撮影の回数(カメラ1つあたり)
+    private static int jobsPerCamera() {
+        return cut ? 1 + cutNpcs.size() : 1;
+    }
+
+    // 保存される画像の枚数(カメラ1つあたり)
+    private static int outputsPerCamera() {
+        return cut ? 1 + cutNpcs.size() : 1;
+    }
+
+    private static void freeMatte() {
+        NativeImage m = maskResult;
+        maskResult = null;
+        maskArrived = false;
+        if (m != null) m.close();
+    }
+
+    // 次の撮影へ(同じカメラの、次のNPC。全部撮ったら、次のカメラ)
+    private static void nextJob() {
+        if (++jobIndex >= jobsPerCamera()) {
+            jobIndex = 0;
+            cameraIndex++;
+        }
+    }
+
+    /**
+     * 撮れた絵(image)の背景を、NPCの形(mask: NPCのある画素が白、ほかは黒)で、透明にする。
+     * 形はシェーダーに関係なく、NPCそのものを塗ったものなので、背景をシェーダーが描いていても、きれいに切れる。
+     * mask が null のときは、NPCが画面に写っていない(全部透明)。image・mask は close する
+     */
+    private static NativeImage cutout(NativeImage image, NativeImage mask) {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        NativeImage out = new NativeImage(width, height, true);
+        boolean[] in = new boolean[width * height];
+        if (mask != null) {
+            int mw = Math.min(width, mask.getWidth());
+            int mh = Math.min(height, mask.getHeight());
+            for (int y = 0; y < mh; y++) {
+                for (int x = 0; x < mw; x++) in[y * width + x] = (mask.getPixel(x, y) & 0xFFFFFF) != 0;
+            }
+        }
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int i = y * width + x;
+                // 縁の1画素は、背景と混ざった色なので、型の縁から1画素は、削る(まわりが全部型の中のときだけ残す)
+                boolean solid = in[i] && x > 0 && y > 0 && x < width - 1 && y < height - 1
+                        && in[i - 1] && in[i + 1] && in[i - width] && in[i + width];
+                out.setPixel(x, y, solid ? 0xFF000000 | (image.getPixel(x, y) & 0xFFFFFF) : 0);
+            }
+        }
+        image.close();
+        if (mask != null) mask.close();
+        return out;
+    }
+
     /** 待っている撮影を取り消して、受け取り済みで使っていない画像があれば、手放す */
     private static void dropShot() {
         shotToken++;
@@ -329,8 +452,8 @@ public final class ScreenshotBatch {
         if (unused != null) unused.close();
     }
 
-    private static void write(NativeImage image, int cameraNumber, String shader) {
-        String file = "camera" + cameraNumber + "_" + fileSafe(shaderLabel(shader)) + ".png";
+    private static void write(NativeImage image, int cameraNumber, String shader, String suffix) {
+        String file = "camera" + cameraNumber + "_" + fileSafe(shaderLabel(shader)) + suffix + ".png";
         Path target = dir.resolve(file);
         String cameraLabel = Tr.get("cinema.ui.npc.camera") + " " + cameraNumber;
         writing.incrementAndGet();
@@ -353,6 +476,7 @@ public final class ScreenshotBatch {
     private static void finish(boolean cancelled) {
         phase = Phase.IDLE;
         dropShot();
+        freeMatte();
         Minecraft mc = Minecraft.getInstance();
         // 元のシェーダーに戻す(分からないときは、触らない)
         if (original != null && !ShaderControl.matches(original)) ShaderControl.apply(original);

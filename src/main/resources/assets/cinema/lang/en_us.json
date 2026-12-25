@@ -438,6 +438,8 @@
   "cinema.ui.output.cameras": "Cameras %s/%s",
   "cinema.ui.output.shaders": "Shaders %s/%s",
   "cinema.ui.output.shader.off": "No shader",
+  "cinema.ui.output.cut": "cut (split per NPC; NPC alone, terrain exported separately)",
+  "cinema.ui.output.summary.cut": "Cameras %s x Shaders %s x (terrain + %s NPCs) = %s images",
   "cinema.ui.output.summary": "%s cameras x %s shaders = %s shots",
   "cinema.ui.output.no_iris": "(No Iris: only 'No shader')",
   "cinema.ui.output.start": "Start",

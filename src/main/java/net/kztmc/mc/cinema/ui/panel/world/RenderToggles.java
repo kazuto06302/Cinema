@@ -34,6 +34,14 @@ public final class RenderToggles {
     }
 
     public static boolean isOn(Item item) {
+        // cut の撮影中: NPCだけ・地形だけに絞る(普段の設定は、そのまま残す)
+        if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cutting()) {
+            return switch (item) {
+                case BLOCKS -> net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingTerrain();
+                case ENTITIES, PLAYERS, PARTICLES -> false;
+                default -> item.on;
+            };
+        }
         return item.on;
     }
 

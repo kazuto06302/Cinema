@@ -757,6 +757,9 @@ public final class NpcManager {
 
     /** 非表示のNPCか(グループは対象外) */
     public static boolean isHidden(NpcData d) {
+        // cut の撮影中: 地形だけなら、NPCは全部描かない。NPCだけなら、そのNPC以外は描かない
+        if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNoNpc()) return true;
+        if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNpc()) return !d.id().equals(net.kztmc.mc.cinema.ui.panel.CameraPreview.cutNpc());
         return d.option(HIDE, 0) == 1;
     }
 

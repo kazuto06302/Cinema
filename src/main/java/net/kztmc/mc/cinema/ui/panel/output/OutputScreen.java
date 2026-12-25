@@ -108,7 +108,7 @@ public class OutputScreen extends Screen {
         leftX = x;
         rightX = x + colW + gap;
 
-        int settingsH = ci * 2 + rowH + gap + sliderH;
+        int settingsH = ci * 2 + rowH * 2 + gap * 2 + sliderH;
         int progH = th + gap + barH;
         int bottomH = settingsH + gap + progH + gap + btnH;
         int cardTop = y;
@@ -144,6 +144,13 @@ public class OutputScreen extends Screen {
                 ScreenshotBatch.autoAdvance(), ScreenshotBatch::setAutoAdvance);
         auto.active = !running;
         addRenderableWidget(auto);
+        sy += rowH + gap;
+        ModernCheckbox cutBox = new ModernCheckbox(x + ci, sy, sw, rowH, Tr.get("cinema.ui.output.cut"),
+                ScreenshotBatch.cutOption(), on -> {
+                    ScreenshotBatch.setCutOption(on);
+                });
+        cutBox.active = !running;
+        addRenderableWidget(cutBox);
         sy += rowH + gap;
         int sliderW = (sw - gap) / 2;
         ModernSlider shaderWait = new ModernSlider(x + ci, sy, sliderW, sliderH, Tr.get("cinema.ui.output.wait_shader"),
@@ -281,8 +288,16 @@ public class OutputScreen extends Screen {
 
         // 集計: 「3 × 2 = 6枚」を、目立たせる
         int total = selectedCameras.size() * selectedShaders.size();
-        Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.output.summary", selectedCameras.size(),
-                selectedShaders.size(), total), inner / 2), panelX + pad, summaryY, total == 0 ? Theme.TEXT_DIM : Theme.TEXT);
+        String summary;
+        if (ScreenshotBatch.cutOption() && !running) {
+            int npcs = ScreenshotBatch.cutTargets().size();
+            total *= 1 + npcs;
+            summary = Tr.get("cinema.ui.output.summary.cut", selectedCameras.size(), selectedShaders.size(), npcs, total);
+        } else {
+            summary = Tr.get("cinema.ui.output.summary", selectedCameras.size(), selectedShaders.size(), total);
+        }
+        Theme.text(g, font, Theme.fit(font, summary, inner / 2), panelX + pad, summaryY,
+                total == 0 ? Theme.TEXT_DIM : Theme.TEXT);
         if (!ShaderControl.available()) {
             Theme.textRight(g, font, Theme.fit(font, Tr.get("cinema.ui.output.no_iris"), inner / 2),
                     panelX + panelW - pad, summaryY, Theme.CHANGED);
