@@ -66,10 +66,74 @@ public final class FaceLines {
     static boolean onPicked(double[] r) {
         if (r == null || r.length < 13) return false;
         if (pending == null) return start(r);
-        // 2点目を、1点目の面の上に落とす
+        return finish(r[3], r[4], r[5]);
+    }
+
+    /** 線を引くモード中の、動かしている点(なければ null)と、どちらの点か(0 = 1点目、1 = 2点目) */
+    static Line dragLine;
+    static int dragWhich;
+    /** 2点目を置こうとしているときの、カーソルの下の候補(1点目の面の上)。面の外・カーソルが世界の外なら null */
+    static double[] preview;
+
+    public static boolean dragging() {
+        return dragLine != null;
+    }
+
+    public static void endDrag() {
+        if (dragLine != null && dragLine != pending) markDirty();
+        dragLine = null;
+    }
+
+    /** 面の上の点 p を、面の縁の内側に収める。edge なら、さらに、いちばん近い縁に吸着する */
+    static double[] inFace(Line l, double[] p, boolean edge) {
+        double[] n = {l.nx, l.ny, l.nz};
+        double[] u = {l.ux, l.uy, l.uz};
+        double[] v = cross(n, u);
+        double[] r = {p[0] - l.ox, p[1] - l.oy, p[2] - l.oz};
+        double s = Math.max(-l.e0, Math.min(l.e1, dot(r, u)));
+        double t = Math.max(-l.f0, Math.min(l.f1, dot(r, v)));
+        if (edge) {
+            double d0 = s + l.e0, d1 = l.e1 - s, d2 = t + l.f0, d3 = l.f1 - t;
+            double m = Math.min(Math.min(d0, d1), Math.min(d2, d3));
+            if (m == d0) s = -l.e0;
+            else if (m == d1) s = l.e1;
+            else if (m == d2) t = -l.f0;
+            else t = l.f1;
+        }
+        return new double[] {l.ox + u[0] * s + v[0] * t, l.oy + u[1] * s + v[1] * t, l.oz + u[2] * s + v[2] * t};
+    }
+
+    /** 面の上の点 p が、面の縁の内側か(margin だけ、はみ出してよい) */
+    static boolean inside(Line l, double[] p, double margin) {
+        double[] u = {l.ux, l.uy, l.uz};
+        double[] v = cross(new double[] {l.nx, l.ny, l.nz}, u);
+        double[] r = {p[0] - l.ox, p[1] - l.oy, p[2] - l.oz};
+        double s = dot(r, u), t = dot(r, v);
+        return s >= -l.e0 - margin && s <= l.e1 + margin && t >= -l.f0 - margin && t <= l.f1 + margin;
+    }
+
+    /** 点を動かす。1点目は、面の縁の上(吸着)、2点目は、面の中 */
+    static void movePoint(Line l, int which, double[] hit) {
+        double[] q = inFace(l, hit, which == 0);
+        if (which == 0) {
+            l.ax = q[0];
+            l.ay = q[1];
+            l.az = q[2];
+        } else {
+            l.bx = q[0];
+            l.by = q[1];
+            l.bz = q[2];
+        }
+    }
+
+    /** 2点目(1点目の面の上の点)を受け取って、線を加える。面の外・1点目と近すぎる・上限なら false */
+    static boolean finish(double px, double py, double pz) {
         Line l = pending;
-        double off = (r[3] - l.ox) * l.nx + (r[4] - l.oy) * l.ny + (r[5] - l.oz) * l.nz;
-        double bx = r[3] - l.nx * off, by = r[4] - l.ny * off, bz = r[5] - l.nz * off;
+        if (l == null) return false;
+        if (!inside(l, new double[] {px, py, pz}, 0.02)) return false;   // 1点目と同じ面の上にしか、置けない
+        // 念のため、1点目の面の上に落とす
+        double off = (px - l.ox) * l.nx + (py - l.oy) * l.ny + (pz - l.oz) * l.nz;
+        double bx = px - l.nx * off, by = py - l.ny * off, bz = pz - l.nz * off;
         double dx = bx - l.ax, dy = by - l.ay, dz = bz - l.az;
         if (dx * dx + dy * dy + dz * dz < 0.03 * 0.03) return false;   // 1点目とほぼ同じ
         l.bx = bx;

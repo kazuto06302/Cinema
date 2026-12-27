@@ -647,6 +647,13 @@ public class CinemaScreen extends Screen implements PanelHost {
             return true;
         }
 
+        // 線を引くモード: 左クリックで、1点目・2点目の丸をつかんで、動かす(1点目は面の縁の上、2点目は同じ面の中)
+        if (!handled && Theme.isClick(event.button()) && net.kztmc.mc.cinema.ui.panel.world.FaceLines.drawMode
+                && cursorOverWorld() && net.kztmc.mc.cinema.ui.panel.world.FaceOverlay.grabPointAtCursor()) {
+            pressed = null;
+            return true;
+        }
+
         if (!handled && hasGroup && Theme.isClick(event.button()) && overWorld(event.x(), event.y())) {
             UUID groupId = NpcGroups.selectedId();
             if (groupId != null) {   // クローンを選ぶ。何もなければ、選択を外す
@@ -675,6 +682,10 @@ public class CinemaScreen extends Screen implements PanelHost {
             ColorPopup.drag(event.x(), event.y());
             return true;
         }
+        if (net.kztmc.mc.cinema.ui.panel.world.FaceLines.dragging()) {
+            net.kztmc.mc.cinema.ui.panel.world.FaceOverlay.dragPointToCursor();
+            return true;
+        }
         if (CameraPreview.drag(dx, dy)) return true;
         if (hasRight && right.gizmo().dragging()) {
             right.gizmo().drag(dx, dy);
@@ -693,6 +704,10 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (confirm.isOpen()) return true;
         if (ColorPopup.dragging()) {
             ColorPopup.release();
+            return true;
+        }
+        if (net.kztmc.mc.cinema.ui.panel.world.FaceLines.dragging()) {
+            net.kztmc.mc.cinema.ui.panel.world.FaceLines.endDrag();
             return true;
         }
         if (CameraPreview.release()) return true;

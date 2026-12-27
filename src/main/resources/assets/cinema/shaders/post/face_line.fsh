@@ -206,6 +206,16 @@ void main() {
     vec3 pm = worldPos(texCoord);
     float rad = max(0.03, 0.012 * length(pm));   // 遠くても、画面で同じくらいの大きさ
     vec4 outc = vec4(0.0);
+    // 1点目と2点目を結ぶ線
+    for (int i = 0; i < 16; i++) {
+        if (i >= mc) break;
+        if (LineB[i].w < 0.5) continue;
+        vec3 sa = LineA[i].xyz;
+        vec3 sab = LineB[i].xyz - sa;
+        float st = clamp(dot(pm - sa, sab) / max(dot(sab, sab), 1e-8), 0.0, 1.0);
+        if (length(pm - (sa + sab * st)) < rad * 0.28) outc = vec4(1.0, 1.0, 1.0, 0.9);
+    }
+    // 点の丸(線の上に重ねる)
     for (int i = 0; i < 16; i++) {
         if (i >= mc) break;
         for (int e = 0; e < 2; e++) {
@@ -253,18 +263,30 @@ void main() {
         vec3 a = LineA[i].xyz;
         vec3 ba = LineB[i].xyz - a;
         float w = dot(p - a, ba) / max(dot(ba, ba), 1e-8);
-        if (w < -1.0 || w > 1.0) continue;
+        if (w > 1.0) continue;   // 2点目を通る直角の線より先は、範囲の外(後ろ側は、面の縁まで)
         // 1点目で最も強く、2点目に向かって薄れる(ぼかし = 薄れ始める位置。1 で、1点目からずっと薄れる)
-        // 1点目より後ろ(2点目と反対側)の面は、同じ明暗のまま、1点目から離れるほど薄れる(同じ幅)
         float blur = max(LineF[i].y, 0.02);
-        float k = (1.0 - smoothstep(1.0 - blur, 1.0, abs(w))) * facing * onPlane;
-        keep *= 1.0 - k * LineF[i].z;
-        rest *= 1.0 - k * LineF[i].w;
+        // 変化の曲線(1点目 = 0 → 線分の長さ分離れる = 1)。前側(2点目に向かって)も、後ろ側も、同じ曲線を使う
+        float f = smoothstep(1.0 - blur, 1.0, abs(w));
+        float dk = LineF[i].z;   // 影の濃さ
+        float gn = LineF[i].w;   // 光の上げ幅
+        float k = facing * onPlane;
+        if (w < 0.0) {
+            // 後ろ側(2点目と反対側): 1点目の濃さから、同じ曲線で、100% まで上がる(線分の長さ分離れた所で 100%、あとは面の縁まで 100%)
+            if (dk > 0.0) dk += (1.0 - dk) * f;
+            if (gn > 0.0) gn += (1.0 - gn) * f;
+        } else {
+            k *= 1.0 - f;   // 前側: 1点目の濃さから、2点目に向かって 0 まで薄れる
+        }
+        keep *= 1.0 - clamp(k * dk, 0.0, 1.0);
+        rest *= 1.0 - clamp(k * gn, 0.0, 1.0);
     }
+    // 8 ビットの段差(縞)が目立たないように、ごくわずかなノイズを足す
+    float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
 #ifdef BRIGHT
-    fragColor = vec4(vec3(1.0 - rest), 1.0);
+    fragColor = vec4(vec3(clamp(1.0 - rest + dither, 0.0, 1.0)), 1.0);
 #else
-    fragColor = vec4(0.0, 0.0, 0.0, 1.0 - keep);
+    fragColor = vec4(0.0, 0.0, 0.0, clamp(1.0 - keep + dither, 0.0, 1.0));
 #endif
 }
 #endif

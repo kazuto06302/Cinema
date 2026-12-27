@@ -154,10 +154,11 @@ public final class FaceLineOverlay {
                     b.putVec4(l == null ? 0f : (float) (l.ax - camera.x), l == null ? 0f : (float) (l.ay - camera.y),
                             l == null ? 0f : (float) (l.az - camera.z), 0f);
                 }
-                for (int i = 0; i < FaceLines.MAX; i++) {   // 2点目
+                for (int i = 0; i < FaceLines.MAX; i++) {   // 2点目(引きかけの線は、カーソルの下の候補)
                     FaceLines.Line l = i < n ? lines.get(i) : null;
-                    b.putVec4(l == null ? 0f : (float) (l.bx - camera.x), l == null ? 0f : (float) (l.by - camera.y),
-                            l == null ? 0f : (float) (l.bz - camera.z), l == null || l == open ? 0f : 1f);
+                    double[] q = l == null ? null : (l == open ? FaceLines.preview : new double[] {l.bx, l.by, l.bz});
+                    b.putVec4(q == null ? 0f : (float) (q[0] - camera.x), q == null ? 0f : (float) (q[1] - camera.y),
+                            q == null ? 0f : (float) (q[2] - camera.z), q == null ? 0f : 1f);
                 }
             }
             if (effects > 0) {

@@ -213,6 +213,15 @@ public final class FaceOverlay {
     public static boolean pickLineAtCursor() {
         float[] c = cursor();
         if (c == null || !FaceLines.drawMode) return false;
+        if (FaceLines.waitingForEnd()) {
+            // 2点目: カーソルの下の面ではなく、カーソルから伸ばした視線が、1点目の面(の延長)と交わる点にする。
+            // 別の面や空を指しても、1点目の面の上の、見えている通りの位置になる
+            double[] hit = rayOnPlane(c[0], c[1], FaceLines.pending);
+            boolean ok = hit != null && FaceLines.finish(hit[0], hit[1], hit[2]);
+            UiSounds.play(SoundEvents.UI_BUTTON_CLICK, ok ? 1.5f : 0.6f, 1.0f);
+            if (ok && Minecraft.getInstance().gui.screen() instanceof CinemaScreen s) s.refresh();
+            return ok;
+        }
         return FaceLineOverlay.requestPick(c[0], c[1], r -> {
             boolean ok = FaceLines.onPicked(r);
             Minecraft.getInstance().execute(() -> {
@@ -226,7 +235,86 @@ public final class FaceOverlay {
         });
     }
 
+    // 画面の位置 (u, v)(0..1、下が 0)から伸ばした視線が、線の面と交わる点(ワールド)。平行・後ろ向きなら null
+    private static double[] rayOnPlane(float u, float v, FaceLines.Line l) {
+        float x = u * 2f - 1f, y = v * 2f - 1f;
+        Matrix4f inverse = new Matrix4f(projection).invert();
+        Vector4f a = inverse.transform(new Vector4f(x, y, 0f, 1f));
+        Vector4f b = inverse.transform(new Vector4f(x, y, 1f, 1f));
+        if (a.w == 0f || b.w == 0f) return null;
+        org.joml.Vector3f d = new org.joml.Vector3f(b.x / b.w - a.x / a.w, b.y / b.w - a.y / a.w, b.z / b.w - a.z / a.w);
+        if (d.lengthSquared() < 1e-12f) return null;
+        if (d.z > 0f) d.negate();   // 画面の向きは、-Z が前
+        Vector4f w = new Matrix4f(viewRotation).invert().transform(new Vector4f(d.x, d.y, d.z, 0f));
+        double dx = w.x, dy = w.y, dz = w.z;
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        dx /= len;
+        dy /= len;
+        dz /= len;
+        double denom = dx * l.nx + dy * l.ny + dz * l.nz;
+        if (Math.abs(denom) < 1e-3) return null;
+        double t = ((l.ox - cameraPos.x) * l.nx + (l.oy - cameraPos.y) * l.ny + (l.oz - cameraPos.z) * l.nz) / denom;
+        if (!(t > 0.0) || t > 512.0) return null;
+        return new double[] {cameraPos.x + dx * t, cameraPos.y + dy * t, cameraPos.z + dz * t};
+    }
+
+    // ワールドの点の、画面の位置(0..1、下が 0)。後ろ・画面の外なら null
+    private static float[] screenOf(double x, double y, double z) {
+        Vector4f v = new Vector4f((float) (x - cameraPos.x), (float) (y - cameraPos.y), (float) (z - cameraPos.z), 0f);
+        new Matrix4f(viewRotation).transform(v);
+        Vector4f c = new Vector4f(v.x, v.y, v.z, 1f);
+        projection.transform(c);
+        if (c.w <= 0f) return null;
+        return new float[] {c.x / c.w * 0.5f + 0.5f, c.y / c.w * 0.5f + 0.5f};
+    }
+
+    /** 線を引くモード中の左クリック: カーソルの近くの点(1点目・2点目)をつかむ。つかめたら true */
+    public static boolean grabPointAtCursor() {
+        float[] c = cursor();
+        if (c == null || !FaceLines.drawMode) return false;
+        Window w = Minecraft.getInstance().getWindow();
+        double best = 9.0 * 9.0;   // 画面上で、この距離(GUI の画素)より近い点だけ
+        FaceLines.Line found = null;
+        int which = 0;
+        java.util.List<FaceLines.Line> all = new java.util.ArrayList<>(FaceLines.all());
+        if (FaceLines.pending != null) all.add(FaceLines.pending);
+        for (FaceLines.Line l : all) {
+            for (int k = 0; k < 2; k++) {
+                if (k == 1 && l == FaceLines.pending) continue;   // 2点目は、まだない
+                float[] s = k == 0 ? screenOf(l.ax, l.ay, l.az) : screenOf(l.bx, l.by, l.bz);
+                if (s == null) continue;
+                double dx = (s[0] - c[0]) * w.getGuiScaledWidth(), dy = (s[1] - c[1]) * w.getGuiScaledHeight();
+                double d = dx * dx + dy * dy;
+                if (d < best) {
+                    best = d;
+                    found = l;
+                    which = k;
+                }
+            }
+        }
+        if (found == null) return false;
+        FaceLines.dragLine = found;
+        FaceLines.dragWhich = which;
+        UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 1.2f, 1.0f);
+        return true;
+    }
+
+    /** つかんでいる点を、カーソルの位置(その点の面の上)へ動かす */
+    public static void dragPointToCursor() {
+        FaceLines.Line l = FaceLines.dragLine;
+        float[] c = cursor();
+        if (l == null || c == null) return;
+        double[] hit = rayOnPlane(c[0], c[1], l);
+        if (hit != null) FaceLines.movePoint(l, FaceLines.dragWhich, hit);
+    }
+
     private static void draw(RenderTarget target, float[] cursor) {
+        // 2点目の候補(1点目の面の上で、カーソルの下)。目印と線の、プレビューに使う
+        FaceLines.preview = null;
+        if (cursor != null && FaceLines.drawMode && FaceLines.pending != null) {
+            double[] h = rayOnPlane(cursor[0], cursor[1], FaceLines.pending);
+            if (h != null && FaceLines.inside(FaceLines.pending, h, 0.0)) FaceLines.preview = h;
+        }
         Matrix4f inverseProjection = new Matrix4f(projection).invert();
         Matrix4f toWorld = new Matrix4f(viewRotation).invert();
 
