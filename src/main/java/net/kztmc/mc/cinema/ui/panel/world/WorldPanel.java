@@ -38,6 +38,8 @@ public final class WorldPanel {
     public static Kind kind = Kind.WORLD;
 
     private final ScrollArea scroll = new ScrollArea();
+    // 単色の空の見本: 緑・青(クロマキー用)・マゼンタ・白・黒
+    private static final int[] SKY_PRESETS = {0x00FF00, 0x00B140, 0x0000FF, 0x0047BB, 0xFF00FF, 0xFFFFFF, 0x000000};
     private final List<Label> labels = new ArrayList<>();         // 固定(タイトルと説明)
     private final List<Label> scrollLabels = new ArrayList<>();   // スクロールする
     private final List<int[]> spans = new ArrayList<>();          // 各セクションの上と下(スクロール前の座標)
@@ -236,9 +238,34 @@ public final class WorldPanel {
     private int sectionSky(int y) {
         int sh = lay.sliderH();
 
+        // 単色(グリーンバック用)。画像の差し替えとは、どちらか一方
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.sky.solid"), ClientOverrides.skySolid, on -> {
+            if (building) return;
+            ClientOverrides.skySolid = on;
+            if (on) ClientOverrides.skyOn = false;
+            WorldSettings.save();
+            host.refresh();
+        }));
+        y += sh;
+        if (ClientOverrides.skySolid) {
+            // 左に名前、右に小さい四角。押すと、パレットが開く
+            final int sw = Theme.u(15);
+            final int sx = x + w - sw;
+            scrollLabels.add(new Label(Tr.get("cinema.ui.world.sky.color"), x, y + (sw - Theme.textH()) / 2, Theme.TEXT));
+            final ColorSwatch[] swatch = new ColorSwatch[1];
+            swatch[0] = scroll.add(new ColorSwatch(sx, y, sw, sw, () -> ClientOverrides.skyColor,
+                    () -> ColorPopup.toggle(this, swatch[0].getX(), swatch[0].getY(), sw, sw,   // スクロール後の、いまの位置
+                            host.screen().width, host.screen().height, ClientOverrides.skyColor, SKY_PRESETS, rgb -> {
+                                ClientOverrides.skyColor = rgb;
+                                WorldSettings.markDirty();
+                            })));
+            y += sw + lay.gap();
+        }
+
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.sky.override"), ClientOverrides.skyOn, on -> {
             if (building) return;
             ClientOverrides.skyOn = on;
+            if (on) ClientOverrides.skySolid = false;
             WorldSettings.save();
             host.refresh();
         }));

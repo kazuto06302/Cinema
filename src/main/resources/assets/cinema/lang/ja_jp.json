@@ -306,6 +306,8 @@
   "cinema.ui.world.time.evening": "夕",
   "cinema.ui.world.time.night": "夜",
   "cinema.ui.world.moon.override": "月の形を上書きする",
+  "cinema.ui.world.sky.solid": "空を単色にする(グリーンバック用)",
+  "cinema.ui.world.sky.color": "色",
   "cinema.ui.world.sky.override": "空を自分の画像に差し替える",
   "cinema.ui.world.sky.pick": "画像を選ぶ…",
   "cinema.ui.world.sky.picked": "画像: %s",

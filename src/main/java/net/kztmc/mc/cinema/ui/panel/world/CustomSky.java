@@ -55,7 +55,7 @@ public final class CustomSky {
 
     /** 差し替えが有効か(オンで、画像が読めている) */
     public static boolean active() {
-        return ClientOverrides.skyOn && texture != null;
+        return (ClientOverrides.skyOn || ClientOverrides.skySolid) && texture != null;
     }
 
     /** バニラの空を止めて、丸ごと置き換えるか。シェーダー使用中は false(シェーダーの空はそのまま残し、画像を上に重ねるだけ) */
@@ -129,6 +129,10 @@ public final class CustomSky {
      * 選び直した・ファイルが書き換わったときは、読み直す。
      */
     public static void prepare() {
+        if (ClientOverrides.skySolid) {
+            prepareSolid();
+            return;
+        }
         if (!ClientOverrides.skyOn) {   // オフの間は、画像を持ち続けない(オンに戻したら、読み直す)
             if (texture != null || loadedFile != null) {
                 release();
@@ -177,6 +181,29 @@ public final class CustomSky {
         }
     }
 
+    /** 単色の空: その色の、1x1 の画像を作る(色が変わったときだけ)。霧の色も、同じ色にする */
+    private static void prepareSolid() {
+        int color = ClientOverrides.skyColor & 0xFFFFFF;
+        String key = "#" + color;
+        if (texture != null && key.equals(loadedFile)) return;
+        release();
+        loadedFile = key;
+        loadedModified = -1;
+        NativeImage image = new NativeImage(1, 1, false);
+        image.setPixel(0, 0, 0xFF000000 | color);
+        imageW = 1;
+        imageH = 1;
+        horizonR = ((color >> 16) & 0xFF) / 255f;
+        horizonG = ((color >> 8) & 0xFF) / 255f;
+        horizonB = (color & 0xFF) / 255f;
+        horizonKnown = true;
+        DynamicTexture created = new DynamicTexture(() -> "cinema_sky_color", image);
+        Identifier id = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "dynamic/sky_" + (counter++));
+        Minecraft.getInstance().getTextureManager().register(id, created);
+        texture = created;
+        textureId = id;
+    }
+
     /** 画像と、頂点のバッファを手放す(ワールドを出入りするときなど) */
     public static void reset() {
         forced = false;
@@ -215,10 +242,17 @@ public final class CustomSky {
         float halfH = halfW * imageH / imageW;
         float offX = ClientOverrides.skyYaw / 100f * screenHalfW;
         float offY = ClientOverrides.skyPitch / 100f * screenHalfH;
+        boolean solid = ClientOverrides.skySolid;
+        if (solid) {   // 単色は、画面全体を覆う(大きさ・位置の設定は使わない。揺れで端が出ないように、少し大きく)
+            halfW = screenHalfW * 1.2f;
+            halfH = screenHalfH * 1.2f;
+            offX = 0f;
+            offY = 0f;
+        }
 
         // カメラの回転を使わず(単位行列から)、カメラの前(-Z)に、画面と平行に貼る
         Matrix4f model = new Matrix4f().translate(offX, offY, 0f).rotateY((float) Math.PI).scale(halfW, halfH, 1f);
-        float light = ClientOverrides.skyBright ? worldBrightness(mc) : 1f;
+        float light = !solid && ClientOverrides.skyBright ? worldBrightness(mc) : 1f;   // 単色は、昼夜で暗くしない
         GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(model, new org.joml.Vector4f(light, light, light, 1f));
         var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
         GpuBuffer indexBuffer = indices.getBuffer(6);
@@ -265,7 +299,7 @@ public final class CustomSky {
     /** 差し替え中の、空気中の霧の色(FogOverrideMixin が使う)。差し替えていない・シェーダー使用中は null */
     public static org.joml.Vector4f fogColor() {
         if (!horizonKnown || !(replacing() || forced)) return null;
-        float light = ClientOverrides.skyBright ? worldBrightness(Minecraft.getInstance()) : 1f;
+        float light = !ClientOverrides.skySolid && ClientOverrides.skyBright ? worldBrightness(Minecraft.getInstance()) : 1f;
         return FOG.set(horizonR * light, horizonG * light, horizonB * light, 1f);
     }
 

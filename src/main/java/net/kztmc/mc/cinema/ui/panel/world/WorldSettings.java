@@ -30,6 +30,8 @@ public final class WorldSettings {
         boolean moonOn;
         int moonPhase;
         boolean skyOn;
+        boolean skySolid;
+        int skyColor = 0x00FF00;
         String skyFile = "";
         float skyYaw;
         float skyPitch;
@@ -65,6 +67,8 @@ public final class WorldSettings {
             ClientOverrides.moonOn = d.moonOn;
             ClientOverrides.moonPhase = Math.max(0, Math.min(7, d.moonPhase));
             ClientOverrides.skyOn = d.skyOn;
+            ClientOverrides.skySolid = d.skySolid;
+            ClientOverrides.skyColor = d.skyColor & 0xFFFFFF;
             ClientOverrides.skyBright = d.skyBright;
             ClientOverrides.biomeOn = d.biomeOn;
             ClientOverrides.biomeParticles = d.biomeParticles;
@@ -102,6 +106,8 @@ public final class WorldSettings {
             d.moonOn = ClientOverrides.moonOn;
             d.moonPhase = ClientOverrides.moonPhase;
             d.skyOn = ClientOverrides.skyOn;
+            d.skySolid = ClientOverrides.skySolid;
+            d.skyColor = ClientOverrides.skyColor;
             d.skyFile = ClientOverrides.skyFile;
             d.skyYaw = ClientOverrides.skyYaw;
             d.skyPitch = ClientOverrides.skyPitch;

@@ -13,6 +13,8 @@ public final class ClientOverrides {
 
     // 空を、自分の画像に差し替える(CustomSky)
     public static boolean skyOn;
+    public static boolean skySolid;            // 空を、1色で塗る(グリーンバック用)。画像の差し替えとは、どちらか一方
+    public static int skyColor = 0x00FF00;     // そのときの色(0xRRGGBB)
     public static String skyFile = "";   // config/cinema/images/ の中のファイル名
     public static float skyYaw;           // 左右の位置 -100〜100(画面の幅に対する%)
     public static float skyPitch;          // 上下の位置 -90〜90(画面の高さに対する%。プラスが上)
