@@ -767,6 +767,23 @@ public class CinemaScreen extends Screen implements PanelHost {
             return true;
         }
 
+        // Ctrl+Z: 元に戻す / Ctrl+Y(または Ctrl+Shift+Z): やり直す。文字を入力している間と、つまみなどを操作している間は、使わない
+        if (!textFieldFocused() && pressed == null && event.hasControlDownWithQuirk()) {
+            // 文字キーの値は、小文字の文字コード(全選択の A が 97 なのと同じ)
+            boolean undo = key == 'z' && !event.hasShiftDown();
+            boolean redo = key == 'y' || (key == 'z' && event.hasShiftDown());
+            if (undo || redo) {
+                if (undo ? NpcManager.undo() : NpcManager.redo()) {
+                    if (undo) UiSounds.undo();
+                    else UiSounds.redo();
+                    refresh();
+                } else {
+                    UiSounds.deny();   // 戻せるものが、もう無い
+                }
+                return true;
+            }
+        }
+
         // Cinema のキー(設定のコントロールで変えられる)。文字を入力している間は、使わない
         if (!textFieldFocused()) {
             if (net.kztmc.mc.cinema.CinemaKeys.isOpenKey(event)) {   // 開くキーで、閉じる

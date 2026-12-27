@@ -46,6 +46,16 @@ public final class UiSounds {
         play(SoundEvents.UI_BUTTON_CLICK, 2f, 0.4f);
     }
 
+    /** 元に戻した(低めの音) */
+    public static void undo() {
+        play(SoundEvents.UI_BUTTON_CLICK, 0.7f, 1.0f);
+    }
+
+    /** やり直した(高めの音) */
+    public static void redo() {
+        play(SoundEvents.UI_BUTTON_CLICK, 1.4f, 1.0f);
+    }
+
     public static void tab() {
         play(SoundEvents.UI_BUTTON_CLICK, 2.0f, 1.0f);
     }

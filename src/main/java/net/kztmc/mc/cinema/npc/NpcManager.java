@@ -66,6 +66,7 @@ public final class NpcManager {
             NpcStorage.migrate(client, worldKey);
             SkinResolver.retryAll();   // あきらめたスキンを、もう一度試す
             DEFS.clear();
+            clearHistory();   // 前のワールドの、元に戻す・やり直すは、持ち越さない
             DEFS.addAll(NpcStorage.load(worldKey, registries));
             NpcTexts.load(worldKey);
             NpcGroups.load(worldKey);
@@ -102,6 +103,7 @@ public final class NpcManager {
         net.kztmc.mc.cinema.CinemaTools.reset();
         SceneFreeze.clearRegistry();
         DEFS.clear();
+        clearHistory();
         NpcTexts.clear();
         NpcGroups.clear();
         net.kztmc.mc.cinema.ui.panel.world.RenderToggles.leaveWorld();
@@ -140,6 +142,7 @@ public final class NpcManager {
     }
 
     public static void add(NpcData data) {
+        record(BATCH_ADD);
         DEFS.add(data);
         selected = data.id();
         NpcGroups.select(null);   // 追加
@@ -165,6 +168,7 @@ public final class NpcManager {
             if (DEFS.get(i).id().equals(data.id())) {
                 NpcData old = DEFS.get(i);
                 if (isLocked(old) && isLocked(data) && !old.equals(data)) return;
+                if (!old.equals(data)) record(data.id());   // スライダーなどの、続けての変更は、ひとつにまとめる
                 DEFS.set(i, data);
                 if (NpcData.BLOCK.equals(data.kind()) && liveLevel != null) BlockProps.sync(liveLevel, data);
                 if (ParticleNpc.is(data) && liveLevel != null) ParticleNpc.sync(liveLevel, data);
@@ -201,6 +205,7 @@ public final class NpcManager {
     }
 
     private static void forceRemove(UUID id) {
+        if (get(id).isPresent()) record(BATCH_REMOVE);
         DEFS.removeIf(d -> d.id().equals(id));
         NpcTexts.remove(id);
         NpcGroups.forgetNpc(id);
@@ -211,6 +216,7 @@ public final class NpcManager {
     }
 
     public static void clear() {
+        if (!DEFS.isEmpty()) record(null);
         for (NpcData d : List.copyOf(DEFS)) despawn(d.id());
         DEFS.clear();
         NpcTexts.clear();
@@ -224,6 +230,126 @@ public final class NpcManager {
         NpcData d = get(id).orElse(null);
         Entity e = LIVE.get(id);
         if (d != null && e != null && !e.isRemoved()) applyState(e, d);
+    }
+
+    // ---- 元に戻す・やり直す(NPCの追加・削除・並べ替え・設定の変更。ワールドごとに、20回まで) ----
+
+    private static final int UNDO_MAX = 20;
+    private static final long UNDO_MERGE_MS = 700;   // 同じNPCへの変更が、これより短い間隔で続くあいだは、ひとつの操作にまとめる
+    private static final UUID BATCH_ADD = new UUID(0L, 1L);      // 続けての追加(グループの貼り付けなど)は、ひとつにまとめる
+    private static final UUID BATCH_REMOVE = new UUID(0L, 2L);   // 続けての削除も、同じ
+
+    /** ある時点の、NPCの定義・選択・グループへの所属・文字の設定 */
+    private record Snapshot(List<NpcData> defs, UUID selected, Map<UUID, UUID> groups, Map<UUID, Map<String, String>> texts) {}
+
+    private static final ArrayDeque<Snapshot> UNDO = new ArrayDeque<>();
+    private static final ArrayDeque<Snapshot> REDO = new ArrayDeque<>();
+    private static UUID mergeId;
+    private static long mergeAt;
+    private static boolean restoring;
+
+    private static void clearHistory() {
+        UNDO.clear();
+        REDO.clear();
+        mergeId = null;
+        mergeAt = 0;
+    }
+
+    private static Snapshot snapshot() {
+        Map<UUID, UUID> groups = new HashMap<>();
+        Map<UUID, Map<String, String>> texts = new HashMap<>();
+        for (NpcData d : DEFS) {
+            NpcGroups.Group g = NpcGroups.groupOf(d.id());
+            if (g != null) groups.put(d.id(), g.id());
+            Map<String, String> t = NpcTexts.snapshot(d.id());
+            if (!t.isEmpty()) texts.put(d.id(), t);
+        }
+        return new Snapshot(List.copyOf(DEFS), selected, groups, texts);
+    }
+
+    /** 変更の直前に呼ぶ。mergeWith が、直前の変更と同じで、間が短いときは、新しい操作にしない */
+    private static void record(UUID mergeWith) {
+        if (restoring || worldKey == null) return;
+        long now = System.currentTimeMillis();
+        if (mergeWith != null && mergeWith.equals(mergeId) && now - mergeAt < UNDO_MERGE_MS) {
+            mergeAt = now;
+            return;
+        }
+        UNDO.addLast(snapshot());
+        while (UNDO.size() > UNDO_MAX) UNDO.removeFirst();
+        REDO.clear();   // 新しい操作をしたら、やり直しは使えなくなる
+        mergeId = mergeWith;
+        mergeAt = now;
+    }
+
+    public static boolean canUndo() {
+        return !UNDO.isEmpty();
+    }
+
+    public static boolean canRedo() {
+        return !REDO.isEmpty();
+    }
+
+    /** ひとつ前の状態に戻す。戻せたら true */
+    public static boolean undo() {
+        if (UNDO.isEmpty() || worldKey == null) return false;
+        REDO.addLast(snapshot());
+        while (REDO.size() > UNDO_MAX) REDO.removeFirst();
+        restore(UNDO.removeLast());
+        return true;
+    }
+
+    /** 戻したものを、やり直す。やり直せたら true */
+    public static boolean redo() {
+        if (REDO.isEmpty() || worldKey == null) return false;
+        UNDO.addLast(snapshot());
+        while (UNDO.size() > UNDO_MAX) UNDO.removeFirst();
+        restore(REDO.removeLast());
+        return true;
+    }
+
+    private static void restore(Snapshot s) {
+        restoring = true;
+        try {
+            Map<UUID, NpcData> before = new HashMap<>();
+            for (NpcData d : DEFS) before.put(d.id(), d);
+            Set<UUID> next = new HashSet<>();
+            for (NpcData d : s.defs()) next.add(d.id());
+            for (UUID id : before.keySet()) {
+                if (next.contains(id)) continue;
+                despawn(id);   // 戻したことで無くなるNPC
+                NpcTexts.remove(id);
+                NpcGroups.forgetNpc(id);
+            }
+            DEFS.clear();
+            DEFS.addAll(s.defs());
+            for (NpcData d : s.defs()) {
+                NpcData old = before.get(d.id());
+                if (old == null) {   // 戻ってきたNPC: 文字の設定と、グループへの所属も戻す(エンティティは、tick で出す)
+                    NpcTexts.restore(d.id(), s.texts().getOrDefault(d.id(), Map.of()));
+                    UUID group = s.groups().get(d.id());
+                    if (group != null) NpcGroups.assign(d.id(), group);
+                    continue;
+                }
+                if (old.equals(d)) continue;
+                if (!old.kind().equals(d.kind()) || !old.entityType().equals(d.entityType()) || !old.skin().equals(d.skin())) {
+                    despawn(d.id());   // 種類やスキンが違う: 作り直す(tick で出す)
+                    continue;
+                }
+                if (NpcData.BLOCK.equals(d.kind()) && liveLevel != null) BlockProps.sync(liveLevel, d);
+                if (ParticleNpc.is(d) && liveLevel != null) ParticleNpc.sync(liveLevel, d);
+                Entity e = LIVE.get(d.id());
+                if (e != null && !e.isRemoved()) applyState(e, d);
+            }
+            selected = s.selected() != null && next.contains(s.selected()) ? s.selected() : null;
+            if (selected != null) NpcGroups.select(null);
+            NpcRides.refresh();
+            dirty = true;
+        } finally {
+            restoring = false;
+            mergeId = null;   // このあとの変更は、新しい操作にする
+            mergeAt = 0;
+        }
     }
 
     // ---- tick ----
@@ -680,6 +806,7 @@ public final class NpcManager {
     public static void move(UUID id, UUID target, boolean before) {
         NpcData moving = get(id).orElse(null);
         if (moving == null) return;
+        record(null);
         DEFS.remove(moving);
         int index = DEFS.size();
         if (target != null) {
@@ -783,6 +910,7 @@ public final class NpcManager {
             NpcData old = DEFS.get(i);
             if (!old.id().equals(id)) continue;
             NpcData next = old.withOption(HIDE, hidden ? 1 : 0);
+            if (!old.equals(next)) record(null);
             DEFS.set(i, next);
             if (NpcData.BLOCK.equals(next.kind()) && liveLevel != null) BlockProps.sync(liveLevel, next);
             if (ParticleNpc.is(next) && liveLevel != null) ParticleNpc.sync(liveLevel, next);
