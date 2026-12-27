@@ -622,7 +622,9 @@ public class CinemaScreen extends Screen implements PanelHost {
             }
         }
 
-        CameraPreview.Click camera = CameraPreview.click(event.x(), event.y(), event.button());
+        // プレビューは、パネルより奥に描かれる。パネルと重なる所のクリックは、パネルへ渡す(プレビューに取らせない)
+        CameraPreview.Click camera = overPanel(event.x(), event.y())
+                ? CameraPreview.Click.OUTSIDE : CameraPreview.click(event.x(), event.y(), event.button());
         if (camera != CameraPreview.Click.OUTSIDE) {
             pressed = null;
             if (camera == CameraPreview.Click.CHANGED) refresh();
@@ -1084,6 +1086,15 @@ public class CinemaScreen extends Screen implements PanelHost {
             return inside(mx, my, dockRect(CinemaState.LeftView.PARTS));   // 押せないときも、枠は出ているので、世界のクリックは通さない
         }
         return inside(mx, my, leftRect());
+    }
+
+    // 左・右・ワールド・グループのパネルか、モードバーの上か(カメラのプレビューより手前に描かれるもの)
+    private boolean overPanel(double mx, double my) {
+        if (overLeftPanel(mx, my) || modeBar.contains(mx, my)) return true;
+        if (hasRight && right.contains(mx, my)) return true;
+        if (hasGroup && groupPanel.contains(mx, my)) return true;
+        return hasWorld && mx >= layout.rightX() && mx < layout.rightX() + layout.panelW()
+                && my >= layout.panelY() && my < layout.panelY() + layout.panelH();
     }
 
     // パネル(左・右・戻るボタン)の外で、世界が見えている所か
