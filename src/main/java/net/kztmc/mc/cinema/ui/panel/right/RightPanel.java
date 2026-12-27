@@ -376,18 +376,15 @@ public final class RightPanel{
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.angle"), "°", 0, 359, d.option(NpcManager.RIM_ANGLE, 0),
                 v -> edit(id, cur -> cur.withOption(NpcManager.RIM_ANGLE, (int) v))).setDefault(0));
         y += sh + Theme.rowExtra();
-        // 色: 左に名前、右に小さい四角(発光の色と同じ)。押すと、パレットが開く
-        final int sw = Theme.u(15);
-        final int sx = x + w - sw;   // x と w は、組み立てのあいだに変わるので、いまの値を控えておく
-        final int sy = y;
-        info(Tr.get("cinema.ui.right.rim.color"), x, sy + (sw - Theme.textH()) / 2);
+        // 色の行。見た目は、上のチェックの行と同じ。押すと、パレットが開く
         java.util.function.IntSupplier current = () -> NpcManager.get(id).map(NpcManager::rimColor).orElse(0xFFFFFF);
-        // パネルをスクロールすると、四角の画面上の位置が変わるので、押したときの、四角のいまの位置で開く
-        final ColorSwatch[] swatch = new ColorSwatch[1];
-        swatch[0] = add(new ColorSwatch(sx, sy, sw, sw, current,
-                () -> ColorPopup.toggle(this, swatch[0].getX(), swatch[0].getY(), sw, sw, host.screen().width, host.screen().height,
-                        current.getAsInt(), GLOW_PRESETS, rgb -> edit(id, cur -> cur.withOption(NpcManager.RIM_COLOR, rgb)))));
-        return sy + sw + lay.gap();
+        // パネルをスクロールすると、行の画面上の位置が変わるので、押したときの、いまの位置で開く
+        final ColorRow[] row = new ColorRow[1];
+        row[0] = add(new ColorRow(x, y, w, sh, Tr.get("cinema.ui.right.rim.color"), current,
+                () -> ColorPopup.toggle(this, row[0].swatchX(), row[0].swatchY(), row[0].swatchSize(), row[0].swatchSize(),
+                        host.screen().width, host.screen().height, current.getAsInt(), GLOW_PRESETS,
+                        rgb -> edit(id, cur -> cur.withOption(NpcManager.RIM_COLOR, rgb)))));
+        return y + sh + lay.gap();
     }
 
     // ---- 透明度 ----

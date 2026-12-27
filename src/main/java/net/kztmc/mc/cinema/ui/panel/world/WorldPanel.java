@@ -248,18 +248,15 @@ public final class WorldPanel {
         }));
         y += sh;
         if (ClientOverrides.skySolid) {
-            // 左に名前、右に小さい四角。押すと、パレットが開く
-            final int sw = Theme.u(15);
-            final int sx = x + w - sw;
-            scrollLabels.add(new Label(Tr.get("cinema.ui.world.sky.color"), x, y + (sw - Theme.textH()) / 2, Theme.TEXT));
-            final ColorSwatch[] swatch = new ColorSwatch[1];
-            swatch[0] = scroll.add(new ColorSwatch(sx, y, sw, sw, () -> ClientOverrides.skyColor,
-                    () -> ColorPopup.toggle(this, swatch[0].getX(), swatch[0].getY(), sw, sw,   // スクロール後の、いまの位置
+            // 色の行。見た目は、上下のチェックの行と同じ。押すと、パレットが開く
+            final ColorRow[] row = new ColorRow[1];
+            row[0] = scroll.add(new ColorRow(x, y, w, sh, Tr.get("cinema.ui.world.sky.color"), () -> ClientOverrides.skyColor,
+                    () -> ColorPopup.toggle(this, row[0].swatchX(), row[0].swatchY(), row[0].swatchSize(), row[0].swatchSize(),   // スクロール後の、いまの位置
                             host.screen().width, host.screen().height, ClientOverrides.skyColor, SKY_PRESETS, rgb -> {
                                 ClientOverrides.skyColor = rgb;
                                 WorldSettings.markDirty();
                             })));
-            y += sw + lay.gap();
+            y += sh;
         }
 
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.sky.override"), ClientOverrides.skyOn, on -> {
