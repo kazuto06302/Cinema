@@ -445,13 +445,18 @@ public class CinemaScreen extends Screen implements PanelHost {
         animStart = System.currentTimeMillis();
     }
 
+    /** パーツのボタンを押せるか: パーツ(ポーズ)のあるNPC を選んでいるとき。カメラ・ブロックなどは、押せない */
+    private boolean partsUsable() {
+        return hasRight && NpcManager.selectedData().map(RightPanel::hasParts).orElse(false);
+    }
+
     // アニメーションを進めて、広がり具合に合わせて、ウィジェットの表示を切り替える
     private void updateLeftPanel() {
         // 右パネルからの切り替えの要求(パーツのタブを開いた・閉じた)
         CinemaState.LeftView request = CinemaState.leftRequest;
         if (request != null) {
             CinemaState.leftRequest = null;
-            if (request != CinemaState.LeftView.PARTS || NpcManager.selectedData().isPresent()) setLeftView(request);
+            if (request != CinemaState.LeftView.PARTS || partsUsable()) setLeftView(request);
         }
 
         if (panelAnim != animTo) {
@@ -478,7 +483,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         }
         for (DockButton b : dock) {
             b.visible = closed;
-            b.active = closed && (b != partsDock || hasRight);   // パーツのボタンは、NPC を選んでいるときだけ押せる(それ以外は、灰色)
+            b.active = closed && (b != partsDock || partsUsable());   // パーツのボタンは、パーツのあるNPC を選んでいるときだけ押せる(それ以外は、灰色)
         }
         if (minimize != null) {
             int ms = minimize.getWidth();   // コンパクトのときは、細いパネルの真ん中の上
@@ -538,10 +543,10 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (panelAnim <= 0.001f && animTo == 0f) {
             int[] m = dockRect(CinemaState.LeftView.MAIN);
             Theme.panel(g, m[0], m[1], m[2], m[3]);
-            if (hasRight) {
-                int[] p = dockRect(CinemaState.LeftView.PARTS);
-                Theme.panel(g, p[0], p[1], p[2], p[3]);
-            }
+            // パーツ: パーツのあるNPC を選んでいないときは押せないので、枠も、押せないときの灰色にする(アイコンと同じ薄さ)
+            int[] p = dockRect(CinemaState.LeftView.PARTS);
+            if (partsUsable()) Theme.panel(g, p[0], p[1], p[2], p[3]);
+            else Theme.panel(g, p[0], p[1], p[2], p[3], Theme.lerp(Theme.PANEL, Theme.DISABLED, 0.35f));
             int[] wd = worldDockRect();
             Theme.panel(g, wd[0], wd[1], wd[2], wd[3]);
             int[] cd = cameraDockRect();
@@ -1076,7 +1081,7 @@ public class CinemaScreen extends Screen implements PanelHost {
             if (inside(mx, my, renderDockRect())) return true;
             if (inside(mx, my, cameraDockRect())) return true;
             if (inside(mx, my, worldDockRect())) return true;
-            return hasRight && inside(mx, my, dockRect(CinemaState.LeftView.PARTS));
+            return inside(mx, my, dockRect(CinemaState.LeftView.PARTS));   // 押せないときも、枠は出ているので、世界のクリックは通さない
         }
         return inside(mx, my, leftRect());
     }

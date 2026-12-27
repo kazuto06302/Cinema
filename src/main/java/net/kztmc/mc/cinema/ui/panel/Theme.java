@@ -79,12 +79,16 @@ public final class Theme {
 
     public record IconLabel(String icon, String text) {}
     public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+        panel(g, x, y, w, h, PANEL_BORDER);
+    }
+    /** 枠の色を指定する版(押せないものの枠を、灰色にするときなど) */
+    public static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h, int border) {
         roundRect(g, x, y, w, h, PANEL);
         int c = rounded ? 2 : 0;   // 丸めるときは、角を、2px空ける
-        fill(g, x + c, y, x + w - c, y + 1, PANEL_BORDER);
-        fill(g, x + c, y + h - 1, x + w - c, y + h, PANEL_BORDER);
-        fill(g, x, y + c, x + 1, y + h - c, PANEL_BORDER);
-        fill(g, x + w - 1, y + c, x + w, y + h - c, PANEL_BORDER);
+        fill(g, x + c, y, x + w - c, y + 1, border);
+        fill(g, x + c, y + h - 1, x + w - c, y + h, border);
+        fill(g, x, y + c, x + 1, y + h - c, border);
+        fill(g, x + w - 1, y + c, x + w, y + h - c, border);
     }
     public static int lerp(int a, int b, float t) {
         t = Math.clamp(t, 0f, 1f);

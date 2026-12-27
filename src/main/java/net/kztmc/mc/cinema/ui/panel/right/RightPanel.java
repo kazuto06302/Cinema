@@ -113,8 +113,7 @@ public final class RightPanel{
             PartSelection.select(null);
         }
         // ブロックとカメラには、パーツがない
-        boolean block = NpcData.BLOCK.equals(d.kind()) || NpcData.CAMERA.equals(d.kind()) || NpcData.PARTICLE.equals(d.kind())
-                || NpcData.IMAGE.equals(d.kind()) || NpcData.MODEL.equals(d.kind()) || NpcData.GUI.equals(d.kind());
+        boolean block = !hasParts(d);
         if (block) tab = RightTab.MAIN;
         PartGlow.setActive(tab == RightTab.POSE);
         PartGlow.setBodyActive(tab == RightTab.MAIN);
@@ -218,10 +217,15 @@ public final class RightPanel{
         host.refresh();
     }
 
+    /** パーツ(ポーズ)を持つNPCか。ブロック・カメラ・パーティクル・画像・モデル・GUIには、ない */
+    public static boolean hasParts(NpcData d) {
+        return !(NpcData.BLOCK.equals(d.kind()) || NpcData.CAMERA.equals(d.kind()) || NpcData.PARTICLE.equals(d.kind())
+                || NpcData.IMAGE.equals(d.kind()) || NpcData.MODEL.equals(d.kind()) || NpcData.GUI.equals(d.kind()));
+    }
+
     // 左側のパーツのボタンから、パーツのタブを開く
     public void showPartsTab() {
-        if (NpcManager.get(id).map(n -> NpcData.BLOCK.equals(n.kind()) || NpcData.CAMERA.equals(n.kind()) || NpcData.PARTICLE.equals(n.kind())
-                || NpcData.IMAGE.equals(n.kind()) || NpcData.MODEL.equals(n.kind()) || NpcData.GUI.equals(n.kind())).orElse(false)) return;
+        if (NpcManager.get(id).map(n -> !hasParts(n)).orElse(false)) return;
         if (tab == RightTab.POSE) {
             CinemaState.leftRequest = CinemaState.LeftView.PARTS;   // タブは、そのまま。左のパネルだけ開く
             host.refresh();
