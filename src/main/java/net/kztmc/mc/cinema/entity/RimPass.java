@@ -73,6 +73,10 @@ public final class RimPass {
     private static final java.util.Set<com.mojang.renderpearl.api.pipeline.RenderPipeline> DEPTH_OWN =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private static SubmitNodeStorage maskStorage;
+    // リムライトの色: NPCの形を、設定の色で塗ったもの(白以外の色があるときだけ塗る。縁の色に使う)
+    private static SubmitNodeStorage colorStorage;
+    private static RenderTarget colorTarget;
+    private static boolean colorReady;
 
     /**
      * cut の撮影で塗ったNPCの形(NPCのある画素は白、ほかは黒)。撮影の読み出しに使う。塗れていなければ null。
@@ -118,6 +122,17 @@ public final class RimPass {
         };
         maskStorage = null;
         NpcManager.forEachRim(body);   // リムライト(cut のNPCだけの撮影でも、そのNPCの分は出す)
+        colorStorage = null;
+        boolean[] colored = {false};
+        NpcManager.forEachRim((d, t) -> { if (NpcManager.rimColor(d) != 0xFFFFFF) colored[0] = true; });
+        if (colored[0]) {
+            // 白以外の色のNPCがいるとき: 同じ形を、色そのもので、もう一度塗る(縁をその色にするため)
+            SubmitNodeStorage normal = storage;
+            storage = null;
+            NpcManager.forEachRim((d, t) -> body.accept(d, 0xFF000000 | NpcManager.rimColor(d)));
+            colorStorage = storage;
+            storage = normal;
+        }
         if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNpc()) {
             // cut(NPCだけの撮影): そのNPCを、リムライトの設定に関係なく、真っ白に塗って、別に持つ(背景を切り抜く型)
             SubmitNodeStorage rim = storage;
@@ -135,6 +150,9 @@ public final class RimPass {
         maskReady = false;
         SubmitNodeStorage rimPending = storage;
         storage = null;
+        SubmitNodeStorage colorPending = colorStorage;
+        colorStorage = null;
+        colorReady = false;
         SubmitNodeStorage maskPending = maskStorage;
         maskStorage = null;
         if (rimPending == null && maskPending == null) return;
@@ -181,6 +199,14 @@ public final class RimPass {
         PostChain chain = shaderManager.getPostChain(CHAIN_ID, Set.of(TARGET_ID));
         if (chain == null) return;
         active = paint(rimPending, mine, keep, chain, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
+        if (active && colorPending != null) {
+            if (colorTarget == null) {
+                colorTarget = new TextureTarget("Cinema Rim Color", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
+            } else if (colorTarget.width != main.width || colorTarget.height != main.height) {
+                colorTarget.resize(main.width, main.height);
+            }
+            colorReady = paint(colorPending, colorTarget, null, null, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
+        }
     }
 
     // pending を dest に塗る。chain があれば、縁だけにする(なければ、塗っただけ)。塗れたら true
@@ -312,13 +338,15 @@ public final class RimPass {
 
     /** メインの画面へ重ねる(選択中の輪郭の合成のあとで呼ぶ)。NPCが、手前の物に隠れている所には重ねない */
     public static void blit(GameRenderer gameRenderer) {
-        if (active && target != null) RimBlend.draw(target, depthKeep != null ? depthKeep : target, sceneDepth != null ? sceneDepth : gameRenderer.mainRenderTarget(), gameRenderer.mainRenderTarget());
+        if (active && target != null) RimBlend.draw(target, depthKeep != null ? depthKeep : target, sceneDepth != null ? sceneDepth : gameRenderer.mainRenderTarget(),
+                colorReady ? colorTarget : null, gameRenderer.mainRenderTarget());
     }
 
     public static void resize(int width, int height) {
         if (mainTarget != null) mainTarget.resize(width, height);
         if (mainDepthKeep != null) mainDepthKeep.resize(width, height);
         if (sceneDepth != null) sceneDepth.resize(width, height);
+        if (colorTarget != null) colorTarget.resize(width, height);
     }
 
     public static void close() {
@@ -333,6 +361,8 @@ public final class RimPass {
         depthKeep = null;
         if (sceneDepth != null) sceneDepth.destroyBuffers();
         sceneDepth = null;
+        if (colorTarget != null) colorTarget.destroyBuffers();
+        colorTarget = null;
         if (maskOnly != null) maskOnly.destroyBuffers();
         maskOnly = null;
         target = null;

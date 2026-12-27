@@ -46,6 +46,7 @@ public final class NpcManager {
     public static final String RIM_RANGE = "rimrange";   // リムライトの範囲(0〜100)
     public static final String RIM_TAPER = "rimtaper";   // リムライトの先細り(0〜100。端へいくほど細くする量)
     public static final String RIM_BLUR = "rimblur";   // リムライトのぼかし量(0〜100)
+    public static final String RIM_COLOR = "rimcolor";   // リムライトの色(0xRRGGBB。無いときは白)
     public static final String RIM_ANGLE = "rimangle";   // リムライトの向き(度。画面で、右 = 0、上 = 90)
     public static final String OPACITY = "opacity";   // 透明度(0〜100。100 = 不透明。無いときも 100)
     public static final String HIDE = "hidden";   // 非表示(1 = 描かない・出さない)
@@ -729,6 +730,11 @@ public final class NpcManager {
         int taper = Math.round(7f * Math.clamp(d.option(RIM_TAPER, 50), 0, 100) / 100f);
         int bits = s | angle << 6 | range << 13 | blur << 17 | taper << 21;
         return 0xFF000000 | bits;
+    }
+
+    /** リムライトの色(0xRRGGBB)。無いときは白 */
+    public static int rimColor(NpcData d) {
+        return d.option(RIM_COLOR, 0xFFFFFF) & 0xFFFFFF;
     }
 
     /** リムライトを使っているか。切り替えを入れる前に白さを上げていたNPCは、使っている扱い */

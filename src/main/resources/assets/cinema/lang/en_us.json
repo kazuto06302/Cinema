@@ -244,6 +244,7 @@
   "cinema.ui.right.rim.taper": "Taper (thinner toward the ends)",
   "cinema.ui.right.rim.blur": "Blur",
   "cinema.ui.right.rim.angle": "Direction (right = 0°, up = 90°)",
+  "cinema.ui.right.rim.color": "Color",
   "cinema.ui.right.opacity": "Opacity",
   "cinema.ui.right.hide": "Hide",
   "cinema.ui.right.show": "Show",

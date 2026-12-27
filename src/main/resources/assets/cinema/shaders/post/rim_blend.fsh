@@ -7,6 +7,9 @@
 uniform sampler2D RimSampler;
 uniform sampler2D NpcDepthSampler;
 uniform sampler2D MainDepthSampler;
+#ifdef COLOR
+uniform sampler2D ColorSampler;   // NPCの形を、リムライトの色で塗ったもの
+#endif
 
 layout(location = 0) in vec2 texCoord;
 
@@ -26,7 +29,10 @@ void main() {
 #else
     bool hidden = nd < 1.0 && md < nd - 0.0001;
 #endif
-    // 【一時の診断】メインの深度が空(0)の所だけ、赤で出す(直ったら消す)
-    if (md <= 0.0) { fragColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
-    fragColor = hidden ? vec4(0.0) : c;
+    vec3 rgb = c.rgb;
+#ifdef COLOR
+    vec4 k = texture(ColorSampler, texCoord);
+    if (k.a > 0.5) rgb = k.rgb;
+#endif
+    fragColor = hidden ? vec4(0.0) : vec4(rgb, c.a);
 }
