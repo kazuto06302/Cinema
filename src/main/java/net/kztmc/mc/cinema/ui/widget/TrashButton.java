@@ -33,7 +33,7 @@ public class TrashButton extends AbstractWidget {
         int bw = Math.max(5, s * 9 / 20) | 1;    // 本体の幅(中央に線を置けるように、奇数)
         int bh = Math.max(5, s * 9 / 20);
         int bx = getX() + (getWidth() - bw) / 2;
-        int by = getY() + (getHeight() - bh) / 2 + 2;
+        int by = getY() + (getHeight() - (bh + 3)) / 2 + 3;   // 取っ手・ふた(本体の上の3px)も含めて、中央にする
         Theme.fill(g, bx - 1, by - 2, bx + bw + 1, by - 1, color);               // ふた
         Theme.fill(g, bx + bw / 2 - 1, by - 3, bx + bw / 2 + 2, by - 2, color);  // 取っ手
         Theme.outline(g, bx, by, bw, bh, color);                                 // 本体

@@ -86,7 +86,6 @@ public final class RightPanel{
     private int baseX, baseW;          // 見出しとカードの位置(インデントなし)
     private String currentKey = "";    // 組み立て中のセクション
     private boolean headerMade;        // そのセクションの、最初の見出しを作ったか
-    private int backX, backY, backW, backH;   // 戻るボタンの位置(後ろに、小さなパネルを敷く)
 
     private int iconX, iconY, iconSize;
     private static final float NOTE_SCALE = 0.9f;
@@ -161,13 +160,6 @@ public final class RightPanel{
             edit(npcId, cur -> cur.withOption(NpcManager.LOCK, NpcManager.isLocked(cur) ? 0 : 1));
             host.refresh();
         }));
-
-        // ← (戻る): 右パネルの左の外に、独立したボタンとして出す(選択を外して、ワールド設定へ戻る)
-        backW = Theme.u(26);
-        backH = lay.btnH() + Theme.u(4);
-        backX = lay.rightX() - backW - lay.gap();
-        backY = lay.panelY();
-        host.add(new ModernButton(backX, backY, backW, backH, "←", ModernButton.Style.DEFAULT, host::closeRightPanel));
 
         y += lay.btnH() + Theme.u(5);
 
@@ -1620,7 +1612,6 @@ public final class RightPanel{
     // パネルの背景と、文字(ウィジェットの前に呼ぶ)
     public void extractBackground(GuiGraphicsExtractor g) {
         Theme.panel(g, lay.rightX(), lay.panelY(), lay.panelW(), lay.panelH());
-        Theme.panel(g, backX, backY, backW, backH);   // 戻るボタンの背景
         NpcManager.get(id).ifPresent(d -> NpcFaces.paint(g, d, iconX, iconY, iconSize));
         for (Label l : fixedLabels) {
             Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
