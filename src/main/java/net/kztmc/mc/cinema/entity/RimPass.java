@@ -53,11 +53,25 @@ public final class RimPass {
     private static RenderTarget mainTarget;
     private static RenderTarget previewTarget;
     private static RenderTarget target;   // いまの描画に使っているほう
+    // リムライトを塗ったときの、NPCの深度の控え(縁を出す後処理に、深度を上書きされないように、前にコピーしておく)
+    private static RenderTarget mainDepthKeep;
+    private static RenderTarget previewDepthKeep;
+    private static RenderTarget depthKeep;
+    // 地形などを描いた直後のメインの深度の控え(バニラは、手を描くときに、メインの深度を消してしまうので、その前に取っておく)
+    private static RenderTarget sceneDepth;
     private static SubmitNodeStorage storage;   // 生き物・ブロック・モデル(バニラの輪郭の描画に出す。モデルは、縁取りの描画の種類なので、輪郭の段に入る)
     private static boolean warned;
     private static boolean active;
     private static boolean maskReady;   // cut の撮影で、NPCの形(白)が、maskOnly に塗れている
     private static RenderTarget maskOnly;   // cut の撮影用: NPCの形だけ(リムライトとは別に持つ)
+    /** リムライトのNPCを塗っているあいだだけ true。このあいだは、深度を書かないパイプラインを、深度を書く版に差し替える(RimPipelineSwap) */
+    public static volatile boolean painting;
+    private static int swapCalls;       // 診断: 塗っているあいだに、パイプラインを求められた回数
+    private static int paintsLogged;    // 診断: ログに出した回数(最初の数回だけ)
+    private static final java.util.Map<com.mojang.renderpearl.api.pipeline.RenderPipeline, com.mojang.renderpearl.api.pipeline.RenderPipeline> DEPTH_VARIANTS =
+            new java.util.IdentityHashMap<>();
+    private static final java.util.Set<com.mojang.renderpearl.api.pipeline.RenderPipeline> DEPTH_OWN =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private static SubmitNodeStorage maskStorage;
 
     /**
@@ -133,27 +147,44 @@ public final class RimPass {
             } else if (maskOnly.width != main.width || maskOnly.height != main.height) {
                 maskOnly.resize(main.width, main.height);
             }
-            maskReady = paint(maskPending, maskOnly, null, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
+            maskReady = paint(maskPending, maskOnly, null, null, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
         }
         if (rimPending == null) return;
         RenderTarget mine = preview ? previewTarget : mainTarget;
         if (mine == null) {
+            // 深度つき: NPCを塗るときの深度を残して、隠れている所に重ねないために使う(RimBlend)
             mine = new TextureTarget(preview ? "Cinema Rim Light (preview)" : "Cinema Rim Light",
-                    main.width, main.height, GpuFormat.RGBA8_UNORM, null);
+                    main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
         } else if (mine.width != main.width || mine.height != main.height) {
             mine.resize(main.width, main.height);
         }
         if (preview) previewTarget = mine;
         else mainTarget = mine;
         target = mine;
+        RenderTarget keep = preview ? previewDepthKeep : mainDepthKeep;
+        if (keep == null) {
+            keep = new TextureTarget("Cinema Rim Depth", main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
+        } else if (keep.width != main.width || keep.height != main.height) {
+            keep.resize(main.width, main.height);
+        }
+        if (preview) previewDepthKeep = keep;
+        else mainDepthKeep = keep;
+        depthKeep = keep;
+
+        if (sceneDepth == null) {
+            sceneDepth = new TextureTarget("Cinema Scene Depth", main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
+        } else if (sceneDepth.width != main.width || sceneDepth.height != main.height) {
+            sceneDepth.resize(main.width, main.height);
+        }
+        sceneDepth.copyDepthFrom(main);
 
         PostChain chain = shaderManager.getPostChain(CHAIN_ID, Set.of(TARGET_ID));
         if (chain == null) return;
-        active = paint(rimPending, mine, chain, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
+        active = paint(rimPending, mine, keep, chain, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
     }
 
     // pending を dest に塗る。chain があれば、縁だけにする(なければ、塗っただけ)。塗れたら true
-    private static boolean paint(SubmitNodeStorage pending, RenderTarget dest, PostChain chain,
+    private static boolean paint(SubmitNodeStorage pending, RenderTarget dest, RenderTarget keep, PostChain chain,
                                  GraphicsResourceAllocator allocator, CameraRenderState cameraState, GpuBufferSlice terrainFog,
                                  GameRenderer gameRenderer, FeatureRenderDispatcher featureRenderDispatcher) {
         RenderTarget main = gameRenderer.mainRenderTarget();
@@ -176,13 +207,32 @@ public final class RimPass {
             handle = pass.readsAndWrites(handle);
             if (chain == null) pass.disableCulling();   // 縁取りの処理に渡さず、塗っただけで読み出すので、消されないようにする
             pass.executes(() -> {
+                boolean depth = rimTarget.hasDepth();
                 try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder()
                         .createRenderPass(() -> "Cinema Rim", rimTarget.getColorTextureView(),
-                                Optional.of(new Vector4f(0.0F)), null, OptionalDouble.empty())) {
+                                Optional.of(new Vector4f(0.0F)), depth ? rimTarget.getDepthTextureView() : null,
+                                depth ? OptionalDouble.of(reverseDepth() ? 0.0 : 1.0) : OptionalDouble.empty())) {
                     RenderSystem.bindDefaultUniforms(renderPass);
-                    frameToDraw.executeOutline(renderPass);
+                    painting = depth;   // 縁取り用のパイプラインは、深度を書かない。深度つきで塗るあいだだけ、書く版にする
+                    swapCalls = 0;
+                    try {
+                        frameToDraw.executeOutline(renderPass);
+                    } finally {
+                        painting = false;
+                        if (depth && paintsLogged < 3) {
+                            paintsLogged++;
+                            Cinema.LOGGER.info("[Cinema][Rim] painted with depth: pipelines requested {}, depth variants {}",
+                                    swapCalls, DEPTH_VARIANTS.size());
+                        }
+                    }
                 }
             });
+            if (keep != null && dest.hasDepth() && keep.hasDepth()) {
+                // 縁を出す後処理の前に、NPCの深度を控えへコピーする(後処理に、深度を上書きされないように)
+                FramePass copy = frame.addPass("cinema_rim_depth");
+                handle = copy.readsAndWrites(handle);
+                copy.executes(() -> keep.copyDepthFrom(rimTarget));
+            }
             if (chain != null) chain.addToFrame(frame, main.width, main.height, PostChain.TargetBundle.of(TARGET_ID, handle));
             frame.execute(allocator, new FrameGraphBuilder.Inspector() {
                 @Override public void beforeExecutePass(String name) {}
@@ -201,16 +251,74 @@ public final class RimPass {
         }
     }
 
-    /** メインの画面へ重ねる(選択中の輪郭の合成のあとで呼ぶ) */
-    public static void blit(GameRenderer gameRenderer) {
-        if (active && target != null) {
-            target.blitAndBlendToTexture(gameRenderer.mainRenderTarget().getColorTextureView(),
-                    gameRenderer.mainRenderTarget().getDepthTextureView());
+    /**
+     * p を描くとき、代わりに使うパイプライン。深度の設定がないもの(縁取り用など)は、同じ見た目のまま、深度を書く版にする。
+     * リムライトの塗りのあいだだけ使う。すでに深度の設定があるものは、そのまま。
+     */
+    public static com.mojang.renderpearl.api.pipeline.RenderPipeline depthVariant(com.mojang.renderpearl.api.pipeline.RenderPipeline p) {
+        swapCalls++;
+        if (p.getDepthStencilState() != null || DEPTH_OWN.contains(p)) return p;
+        com.mojang.renderpearl.api.pipeline.RenderPipeline v = DEPTH_VARIANTS.get(p);
+        if (v == null) {
+            try {
+                v = buildDepthVariant(p);
+            } catch (RuntimeException e) {
+                Cinema.LOGGER.warn("[Cinema][Rim] could not make a depth variant of {}", p.getLocation(), e);
+                v = p;
+            }
+            DEPTH_VARIANTS.put(p, v);
+            DEPTH_OWN.add(v);
+            Cinema.LOGGER.info("[Cinema][Rim] depth variant for {} (depth state was {})", p.getLocation(), p.getDepthStencilState());
         }
+        return v;
+    }
+
+    private static com.mojang.renderpearl.api.pipeline.RenderPipeline buildDepthVariant(com.mojang.renderpearl.api.pipeline.RenderPipeline p) {
+        com.mojang.renderpearl.api.pipeline.RenderPipeline.Builder b = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
+                .withLocation(Identifier.fromNamespaceAndPath("cinema", "pipeline/rim_depth_" + Integer.toHexString(System.identityHashCode(p))))
+                .withVertexShader(p.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.VERTEX))
+                .withFragmentShader(p.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.FRAGMENT))
+                .withCull(p.isCull())
+                .withPolygonMode(p.getPolygonMode())
+                .withPrimitiveTopology(p.getPrimitiveTopology())
+                .withPushConstantSize(p.pushConstantSize())
+                .withDepthStencilState(com.mojang.renderpearl.api.pipeline.DepthStencilState.DEFAULT);
+        for (com.mojang.renderpearl.api.pipeline.BindGroupLayout layout : p.getBindGroupLayouts()) b.withBindGroupLayout(layout);
+        java.util.List<com.mojang.renderpearl.api.vertex.VertexFormat> bindings = p.getVertexFormatBindings();
+        for (int i = 0; i < bindings.size(); i++) b.withVertexBinding(i, bindings.get(i));
+        net.minecraft.client.renderer.ShaderDefines defines = p.getShaderDefines();
+        for (String flag : defines.flags()) b.withShaderDefine(flag);
+        for (java.util.Map.Entry<String, String> e : defines.values().entrySet()) {
+            try {
+                b.withShaderDefine(e.getKey(), Integer.parseInt(e.getValue()));
+            } catch (NumberFormatException notInt) {
+                try {
+                    b.withShaderDefine(e.getKey(), Float.parseFloat(e.getValue()));
+                } catch (NumberFormatException notFloat) {
+                    // 数でない定義は、飛ばす
+                }
+            }
+        }
+        b.withColorTargetState(p.getColorTargetStates().get(0));
+        return b.build();
+    }
+
+    /** 手前ほど深度が大きい(バニラの深度)か */
+    static boolean reverseDepth() {
+        com.mojang.renderpearl.api.pipeline.CompareOp op = com.mojang.renderpearl.api.pipeline.DepthStencilState.DEFAULT.depthTest();
+        return op == com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN_OR_EQUAL
+                || op == com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN;
+    }
+
+    /** メインの画面へ重ねる(選択中の輪郭の合成のあとで呼ぶ)。NPCが、手前の物に隠れている所には重ねない */
+    public static void blit(GameRenderer gameRenderer) {
+        if (active && target != null) RimBlend.draw(target, depthKeep != null ? depthKeep : target, sceneDepth != null ? sceneDepth : gameRenderer.mainRenderTarget(), gameRenderer.mainRenderTarget());
     }
 
     public static void resize(int width, int height) {
         if (mainTarget != null) mainTarget.resize(width, height);
+        if (mainDepthKeep != null) mainDepthKeep.resize(width, height);
+        if (sceneDepth != null) sceneDepth.resize(width, height);
     }
 
     public static void close() {
@@ -218,6 +326,13 @@ public final class RimPass {
         if (previewTarget != null) previewTarget.destroyBuffers();
         mainTarget = null;
         previewTarget = null;
+        if (mainDepthKeep != null) mainDepthKeep.destroyBuffers();
+        if (previewDepthKeep != null) previewDepthKeep.destroyBuffers();
+        mainDepthKeep = null;
+        previewDepthKeep = null;
+        depthKeep = null;
+        if (sceneDepth != null) sceneDepth.destroyBuffers();
+        sceneDepth = null;
         if (maskOnly != null) maskOnly.destroyBuffers();
         maskOnly = null;
         target = null;

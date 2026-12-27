@@ -418,8 +418,13 @@ public final class RightPanel{
         }
         y = run("transform", yy -> sectionTransform(d, yy), y);
         y = run("modifier", yy -> sectionModifier(d, yy), y);
-        y = run("animation", yy -> sectionAnimation(d, yy), y);
-        y = run("equipment", yy -> sectionEquipment(d, yy), y);
+        if (NpcData.PLAYER.equals(d.kind())) {   // プレイヤー: モディファイア → 装備 → アニメーション
+            y = run("equipment", yy -> sectionEquipment(d, yy), y);
+            y = run("animation", yy -> sectionAnimation(d, yy), y);
+        } else {
+            y = run("animation", yy -> sectionAnimation(d, yy), y);
+            y = run("equipment", yy -> sectionEquipment(d, yy), y);
+        }
         return y;
     }
 

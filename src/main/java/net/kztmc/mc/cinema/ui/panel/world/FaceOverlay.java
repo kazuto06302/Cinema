@@ -132,6 +132,7 @@ public final class FaceOverlay {
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
     public static void init() {
         FaceLineOverlay.init();
+        net.kztmc.mc.cinema.entity.RimBlend.init();   // リムライトの重ね(深度で隠す)のパイプラインを登録
     }
 
     /** レベルの描画のたびに、そのカメラを控える */
