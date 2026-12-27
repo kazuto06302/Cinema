@@ -142,7 +142,7 @@ public final class NpcManager {
     }
 
     public static void add(NpcData data) {
-        record(BATCH_ADD);
+        record(null);
         DEFS.add(data);
         selected = data.id();
         NpcGroups.select(null);   // 追加
@@ -164,11 +164,16 @@ public final class NpcManager {
 
     /** 定義を差し替え、生きているエンティティにも即反映する(スライダー操作など) */
     public static void replace(NpcData data) {
+        replace(data, null);
+    }
+
+    /** 道具で続けて動かすときの差し替え。session が同じあいだは、まとめて1回で元に戻る */
+    public static void replace(NpcData data, Object session) {
         for (int i = 0; i < DEFS.size(); i++) {
             if (DEFS.get(i).id().equals(data.id())) {
                 NpcData old = DEFS.get(i);
                 if (isLocked(old) && isLocked(data) && !old.equals(data)) return;
-                if (!old.equals(data)) record(data.id());   // スライダーなどの、続けての変更は、ひとつにまとめる
+                if (!old.equals(data)) record(session);
                 DEFS.set(i, data);
                 if (NpcData.BLOCK.equals(data.kind()) && liveLevel != null) BlockProps.sync(liveLevel, data);
                 if (ParticleNpc.is(data) && liveLevel != null) ParticleNpc.sync(liveLevel, data);
@@ -205,7 +210,7 @@ public final class NpcManager {
     }
 
     private static void forceRemove(UUID id) {
-        if (get(id).isPresent()) record(BATCH_REMOVE);
+        if (get(id).isPresent()) record(null);
         DEFS.removeIf(d -> d.id().equals(id));
         NpcTexts.remove(id);
         NpcGroups.forgetNpc(id);
@@ -235,24 +240,52 @@ public final class NpcManager {
     // ---- 元に戻す・やり直す(NPCの追加・削除・並べ替え・設定の変更。ワールドごとに、20回まで) ----
 
     private static final int UNDO_MAX = 20;
-    private static final long UNDO_MERGE_MS = 700;   // 同じNPCへの変更が、これより短い間隔で続くあいだは、ひとつの操作にまとめる
-    private static final UUID BATCH_ADD = new UUID(0L, 1L);      // 続けての追加(グループの貼り付けなど)は、ひとつにまとめる
-    private static final UUID BATCH_REMOVE = new UUID(0L, 2L);   // 続けての削除も、同じ
 
     /** ある時点の、NPCの定義・選択・グループへの所属・文字の設定 */
     private record Snapshot(List<NpcData> defs, UUID selected, Map<UUID, UUID> groups, Map<UUID, Map<String, String>> texts) {}
 
     private static final ArrayDeque<Snapshot> UNDO = new ArrayDeque<>();
     private static final ArrayDeque<Snapshot> REDO = new ArrayDeque<>();
-    private static UUID mergeId;
-    private static long mergeAt;
+    // 「1回の操作」の区切り。ボタンやキーを押すたびに進める(UndoInput の mixin から)。同じ操作のあいだの変更は、ひとつにまとめる
+    private static long operation;
+    private static long recordedOperation = -1;
+    private static Object recordedSession;   // 続けて動かす道具(持ち上げ・追従)で記録したときの目印
     private static boolean restoring;
 
     private static void clearHistory() {
         UNDO.clear();
         REDO.clear();
-        mergeId = null;
-        mergeAt = 0;
+        forgetMerge();
+    }
+
+    private static void forgetMerge() {
+        recordedOperation = -1;
+        recordedSession = null;
+    }
+
+    /** 新しい操作が始まった。このあとの変更は、前の変更とは別に、元に戻せるようにする */
+    public static void beginOperation() {
+        operation++;
+    }
+
+    private static int heldButtons;   // いま押されているマウスのボタン(ビットの集まり)
+    private static long presses;   // マウスを押した回数
+
+    /** マウスのボタンを押した・離した。押したときは、新しい操作にする */
+    public static void mouseButton(int button, boolean down) {
+        int bit = 1 << (button & 31);
+        if (down) {
+            heldButtons |= bit;
+            presses++;
+            beginOperation();
+        } else {
+            heldButtons &= ~bit;
+        }
+    }
+
+    /** キーを押した。ドラッグ中(マウスを押している間)の修飾キーなどでは、ドラッグを分けない */
+    public static void keyOperation() {
+        if (heldButtons == 0) beginOperation();
     }
 
     private static Snapshot snapshot() {
@@ -267,19 +300,27 @@ public final class NpcManager {
         return new Snapshot(List.copyOf(DEFS), selected, groups, texts);
     }
 
-    /** 変更の直前に呼ぶ。mergeWith が、直前の変更と同じで、間が短いときは、新しい操作にしない */
-    private static void record(UUID mergeWith) {
+    /**
+     * 変更の直前に呼ぶ。同じ操作(押してから、次に押すまで)の中の2回目以降は、記録しない。
+     * session は、途中でキーを押しても(歩いても)ひとまとまりにする道具用。ふつうの変更は null
+     */
+    private static void record(Object session) {
         if (restoring || worldKey == null) return;
-        long now = System.currentTimeMillis();
-        if (mergeWith != null && mergeWith.equals(mergeId) && now - mergeAt < UNDO_MERGE_MS) {
-            mergeAt = now;
-            return;
-        }
+        if (recordedSession == null && operation == recordedOperation) return;
+        if (session != null && session.equals(recordedSession)) return;
         UNDO.addLast(snapshot());
         while (UNDO.size() > UNDO_MAX) UNDO.removeFirst();
         REDO.clear();   // 新しい操作をしたら、やり直しは使えなくなる
-        mergeId = mergeWith;
-        mergeAt = now;
+        recordedOperation = operation;
+        recordedSession = session;
+    }
+
+    /**
+     * 文字の設定(名前・ケープなど)を変える直前に呼ぶ。同じ欄への入力は、マウスで別の所を押すまで、ひとまとまり
+     * (キーを1文字打つたびに、1回分にしない)
+     */
+    static void recordText(UUID id, String key) {
+        record(id + ":" + key + ":" + presses);
     }
 
     public static boolean canUndo() {
@@ -331,7 +372,10 @@ public final class NpcManager {
                     if (group != null) NpcGroups.assign(d.id(), group);
                     continue;
                 }
-                if (old.equals(d)) continue;
+                Map<String, String> texts = s.texts().getOrDefault(d.id(), Map.of());
+                boolean textsChanged = !NpcTexts.snapshot(d.id()).equals(texts);
+                if (textsChanged) NpcTexts.replaceAll(d.id(), texts);   // ケープ・名前などの文字の設定も戻す
+                if (old.equals(d) && !textsChanged) continue;
                 if (!old.kind().equals(d.kind()) || !old.entityType().equals(d.entityType()) || !old.skin().equals(d.skin())) {
                     despawn(d.id());   // 種類やスキンが違う: 作り直す(tick で出す)
                     continue;
@@ -347,8 +391,7 @@ public final class NpcManager {
             dirty = true;
         } finally {
             restoring = false;
-            mergeId = null;   // このあとの変更は、新しい操作にする
-            mergeAt = 0;
+            forgetMerge();   // このあとの変更は、新しい操作にする
         }
     }
 

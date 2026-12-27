@@ -82,6 +82,7 @@ public final class RightPanel{
     private PanelHost host;
     private UUID id;
     private int x, w, contentTop, contentBottom, maxScroll;
+    private AbstractWidget openPartsButton;   // 「パーツ一覧を開く」(ロック中でも押せる)
     private int baseX, baseW;          // 見出しとカードの位置(インデントなし)
     private String currentKey = "";    // 組み立て中のセクション
     private boolean headerMade;        // そのセクションの、最初の見出しを作ったか
@@ -127,30 +128,35 @@ public final class RightPanel{
 
         // 最上段: 顔の画像と名前(左)、鍵と削除(右)。名前の上にカーソルを置くと、IDを出す
         String name = NpcNames.of(d);
-        int delW = Theme.u(44);
         iconSize = lay.btnH();
         iconX = x;
         iconY = y;
         int nameX = x + iconSize + lay.gap();
-        String shownName = Theme.fit(host.font(), name, w - delW - iconSize - lockSize * 2 - lay.gap() * 4);
+        String shownName = Theme.fit(host.font(), name, w - iconSize - lockSize * 4 - lay.gap() * 5);
         fixedLabels.add(new Label(shownName, nameX, y + (lay.btnH() - lay.th()) / 2, Theme.TEXT_TITLE));
         String idText = NpcData.PLAYER.equals(d.kind()) ? d.entityType() + " (" + d.skin().orElse("") + ")" : d.entityType();
         host.add(new NameTip(nameX, y, Math.max(1, Theme.textWidth(host.font(), shownName)), lay.btnH(), idText));
         UUID npcId = id;
 
+        // いちばん右: 小さくする(ほかのパネルと同じ。右パネルを閉じる)
+        host.add(new net.kztmc.mc.cinema.ui.widget.DockButton(x + w - lockSize, y, lockSize,
+                net.kztmc.mc.cinema.ui.widget.DockButton.MINIMIZE, Tr.get("cinema.dock.minimize"), host::closeRightPanel));
+
         // 削除(ロック中は、押せない)
-        host.add(new ModernButton(x + w - delW, y, delW, lay.btnH(), Tr.get("cinema.ui.delete"),
-                ModernButton.Style.DANGER, () -> host.confirmDelete(npcId)).setDisabled(locked));
+        net.kztmc.mc.cinema.ui.widget.TrashButton trash = new net.kztmc.mc.cinema.ui.widget.TrashButton(
+                x + w - lockSize * 2 - lay.gap(), y, lockSize, Tr.get("cinema.ui.delete"), () -> host.confirmDelete(npcId));
+        trash.active = !locked;
+        host.add(trash);
 
         // 目: 押すと、表示と非表示を切り替える(鍵の左)
-        host.add(new net.kztmc.mc.cinema.ui.widget.HideButton(x + w - delW - lay.gap() * 2 - lockSize * 2, y, lockSize,
+        host.add(new net.kztmc.mc.cinema.ui.widget.HideButton(x + w - lockSize * 4 - lay.gap() * 3, y, lockSize,
                 () -> NpcManager.isHidden(npcId), () -> {
             NpcManager.setHidden(npcId, !NpcManager.isHidden(npcId));
             host.refresh();
         }));
 
         // 鍵: 押すと、ロックと解除を切り替える
-        host.add(new LockButton(x + w - delW - lay.gap() - lockSize, y, lockSize,
+        host.add(new LockButton(x + w - lockSize * 3 - lay.gap() * 2, y, lockSize,
                 () -> NpcManager.isLocked(npcId), () -> {
             edit(npcId, cur -> cur.withOption(NpcManager.LOCK, NpcManager.isLocked(cur) ? 0 : 1));
             host.refresh();
@@ -189,7 +195,8 @@ public final class RightPanel{
         pane.setScrollbar(barX, barW);
         pane.setBackground(this::paintScrollBackground);
         pane.setLocked(locked);
-        pane.setLockExempt(w -> w instanceof SectionHeader);   // セクションの開閉は、ロック中でも使える
+        openPartsButton = null;
+        pane.setLockExempt(w -> w instanceof SectionHeader || w == openPartsButton);   // セクションの開閉と、パーツ一覧を開くのは、ロック中でも使える
         host.add(pane);
 
         int contentStart = y + Theme.u(4);   // 内容の始まりを、少し下げる
@@ -1424,7 +1431,10 @@ public final class RightPanel{
             label(Tr.get("cinema.ui.parts.editor"), x, y, Theme.SECTION);
             y += headerH();
             info(Theme.fit(host.font(), Tr.get("cinema.ui.parts.select_hint"), w), x, y);
-            return y + lay.th() + Theme.u(3);
+            y += lay.th() + Theme.u(3);
+            openPartsButton = add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.parts.open_list"),
+                    ModernButton.Style.DEFAULT, this::showPartsTab));
+            return y + lay.btnH() + lay.gap();
         }
 
         label(ModelPartTree.label(ModelPartTree.lastName(path)), x, y, Theme.SECTION);

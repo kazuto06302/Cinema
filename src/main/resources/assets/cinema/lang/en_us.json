@@ -376,7 +376,8 @@
   "cinema.ui.parts.mode.rotate": "Rotate",
   "cinema.ui.parts.mode.scale": "Scale",
   "cinema.ui.parts.editor": "Part settings",
-  "cinema.ui.parts.select_hint": "Pick a part from the list on the left (open it with the left button)",
+  "cinema.ui.parts.select_hint": "Select a part from the list on the left",
+  "cinema.ui.parts.open_list": "Open the parts panel",
 
   "cinema.dock.menu": "Open menu",
   "cinema.dock.parts": "Open parts list",

@@ -610,6 +610,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         // 文字の欄も、押した部品が動く前に確定する(あとから確定すると、部品が変えた値を上書きしてしまう)
         ModernTextField typing = focusedTextField();
         if (typing != null && !typing.isMouseOver(event.x(), event.y())) typing.commit();
+        NpcManager.beginOperation();   // 上で確定した入力と、このあと押すボタンの変更は、別々に元に戻せるようにする
 
         if (openDropdown != null && openDropdown.isOpen()) {
             if (openDropdown.popupClicked(event)) {

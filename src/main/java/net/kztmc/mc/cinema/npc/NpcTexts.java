@@ -45,6 +45,8 @@ public final class NpcTexts {
 
     public static void set(UUID id, String key, String value) {
         String text = value == null ? "" : value;
+        if (text.equals(TEXTS.getOrDefault(id, Map.of()).getOrDefault(key, ""))) return;   // 変わらないときは、何もしない
+        NpcManager.recordText(id, key);   // 変える前に、元に戻せるようにする(名前・ケープなど)
         Map<String, String> map = TEXTS.computeIfAbsent(id, k -> new HashMap<>());
         if (text.isEmpty()) map.remove(key);
         else map.put(key, text);
@@ -60,6 +62,12 @@ public final class NpcTexts {
     /** いまの文字の設定の写し(コピーの道具用。元のNPCを消しても残る) */
     public static Map<String, String> snapshot(UUID id) {
         return Map.copyOf(TEXTS.getOrDefault(id, Map.of()));
+    }
+
+    /** 元に戻す用: 文字の設定を、まるごと置き換える(空なら、消す) */
+    static void replaceAll(UUID id, Map<String, String> texts) {
+        if (texts.isEmpty()) TEXTS.remove(id);
+        else TEXTS.put(id, new HashMap<>(texts));
     }
 
     /** 写しておいた設定を、新しいNPCへ入れる */

@@ -25,6 +25,8 @@
     "entity.MultiPlayerGameModeMixin",
     "ui.GameRendererAccessor",
     "ui.GuiBlitInvoker",
+    "ui.UndoMouseMixin",
+    "ui.UndoKeyMixin",
     "ui.PreviewFrameMixin",
     "ui.SkyRendererAccessor",
     "ui.inventory.CreativeScreenMixin",

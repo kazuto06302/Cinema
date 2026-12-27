@@ -194,6 +194,7 @@ public final class CinemaTools {
     private static void stopTracking(boolean announce) {
         if (tracking == null) return;
         tracking = null;
+        trackSession = new Object();
         if (announce) {
             say("cinema.tool.orient.end");
             UiSounds.click();
@@ -231,8 +232,11 @@ public final class CinemaTools {
         if (Math.abs(dYaw) < 0.05f && Math.abs(dPitch) < 0.05f) return;
         float yaw = Mth.wrapDegrees(cur.yRot() + dYaw * ease);
         float pitch = cur.xRot() + dPitch * ease;
-        NpcManager.replace(cur.withTransform(cur.x(), cur.y(), cur.z(), yaw, pitch, yaw, yaw));
+        NpcManager.replace(cur.withTransform(cur.x(), cur.y(), cur.z(), yaw, pitch, yaw, yaw), trackSession);
     }
+
+    private static Object trackSession = new Object();   // 追従の1回分(終わるたびに、作り直す)
+    private static Object carrySession = new Object();   // 持ち上げの1回分
 
     /** 追従の速さ(1秒あたり)。大きいほど、自分の向きにすばやく追いつく */
     private static final double TRACK_RATE = 14.0;
@@ -289,6 +293,7 @@ public final class CinemaTools {
     private static void stopCarrying(boolean announce) {
         if (carrying == null) return;
         carrying = null;
+        carrySession = new Object();
         if (announce) {
             say("cinema.tool.move.end");
             UiSounds.click();
@@ -340,7 +345,7 @@ public final class CinemaTools {
         double nx = at.x + carryOffX;
         double nz = at.z + carryOffZ;
         if (Math.abs(nx - cur.x()) < 1.0E-6 && Math.abs(nz - cur.z()) < 1.0E-6) return;
-        NpcManager.replace(cur.withCoords(nx, cur.y(), nz));
+        NpcManager.replace(cur.withCoords(nx, cur.y(), nz), carrySession);
     }
 
     // ---- 削除 ----

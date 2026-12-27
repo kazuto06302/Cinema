@@ -376,7 +376,8 @@
   "cinema.ui.parts.mode.rotate": "回転",
   "cinema.ui.parts.mode.scale": "大きさ",
   "cinema.ui.parts.editor": "パーツの調整",
-  "cinema.ui.parts.select_hint": "左のパーツ一覧から、パーツを選んでください(一覧は、左のボタンで開けます)",
+  "cinema.ui.parts.select_hint": "左のパーツ一覧から、パーツを選んでください",
+  "cinema.ui.parts.open_list": "パーツの左パネルを開く",
 
   "cinema.dock.menu": "メニューを開く",
   "cinema.dock.parts": "パーツ一覧を開く",
