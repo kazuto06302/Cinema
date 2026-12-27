@@ -226,26 +226,10 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
         return getY() + getHeight() - Theme.u(6);
     }
 
-    /**
-     * ホイールで刻み幅ずつ微調整(細かい値を狙うとき用)。
-     * 効くのは、現在の値を表すつまみ(四角)の高さの範囲だけ(横は、スライダーのどこでもよい)。
-     * それ以外では受けないので、周りのパネルのスクロールが、そのまま動く。
-     */
+    /** ホイールでは動かさない(パネルをスクロールするときに、通りかかったスライダーが動いてしまうため)。周りのスクロールへ渡す */
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-        if (!active || !visible || !isMouseOver(mx, my) || scrollY == 0) return false;
-        int top = trackY() - thumbHalf();
-        int bottom = trackY() + trackThickness() + thumbHalf();
-        if (my < top || my >= bottom) return false;
-        if (editingField() != null) field.commitEditing();
-        double oldValue = value;
-        value = snap(value + Math.signum(scrollY) * step);
-
-        if (value != oldValue) {
-            onChange.accept(value);
-            UiSounds.drag();
-        }
-        return true;
+        return false;
     }
 
     @Override

@@ -213,12 +213,7 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable, TypingS
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-        if (!active || !visible || !isMouseOver(mx, my) || scrollY == 0) return false;
-        if (field.isEditing()) field.commitEditing();
-        int top = trackY() - Theme.u(4), bottom = trackY() + Theme.u(6);
-        if (my < top || my >= bottom) return false;
-        set((int) Mth.clamp(value + Math.signum(scrollY) * STEP, MIN, MAX));
-        return true;
+        return false;   // ホイールでは動かさない(パネルのスクロールで、通りかかって動いてしまうため)
     }
 
     @Override
