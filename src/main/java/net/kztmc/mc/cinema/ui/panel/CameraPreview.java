@@ -320,6 +320,7 @@ public final class CameraPreview {
             updateGlobals(renderer);   // シェーダーに渡すカメラ位置も、定点カメラにする
             renderer.renderLevel();
             level.blitEntityOutline();   // 発光(輪郭)は、描画先(いまは target)へ重ねる
+            DofPass.apply(target, d, winSize);    // 背景ぼかし(このカメラで使うときだけ)
             previewFog.endFrame();
             captured = d.id();
             if (shot && shotStart == 0) shotStart = System.nanoTime();

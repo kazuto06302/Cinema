@@ -867,6 +867,25 @@ public final class RightPanel{
         add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.grid"), CameraNpc.grid(d),
                 on -> edit(id, cur -> cur.withOption(CameraNpc.GRID, on ? 1 : 0))));   // このカメラだけ
         y += sh + Theme.rowExtra();
+        // 背景ぼかし(このカメラの映像だけ)
+        add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.dof"), CameraNpc.dof(d), on -> {
+            edit(id, cur -> cur.withOption(CameraNpc.DOF, on ? 1 : 0));
+            host.refresh();   // 使う/使わないで、下の設定の欄を出し入れする
+        }));
+        y += sh + Theme.rowExtra();
+        if (CameraNpc.dof(d)) {
+            add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.camera.dof.focus"), "", 0.5, 64, 0.1, CameraNpc.dofFocus(d),
+                    v -> edit(id, cur -> cur.withOption(CameraNpc.DOF_FOCUS, (int) Math.round(v * 10))))
+                    .setDefault(CameraNpc.DEFAULT_DOF_FOCUS / 10.0));
+            y += sh + Theme.rowExtra();
+            add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.camera.dof.range"), "", 0, 10, 0.1, CameraNpc.dofRange(d),
+                    v -> edit(id, cur -> cur.withOption(CameraNpc.DOF_RANGE, (int) Math.round(v * 10))))
+                    .setDefault(CameraNpc.DEFAULT_DOF_RANGE / 10.0));
+            y += sh + Theme.rowExtra();
+            add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.camera.dof.blur"), "%", 0, 100, CameraNpc.dofBlur(d),
+                    v -> edit(id, cur -> cur.withOption(CameraNpc.DOF_BLUR, (int) v))).setDefault(CameraNpc.DEFAULT_DOF_BLUR));
+            y += sh + Theme.rowExtra();
+        }
         add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.preview"), CameraPreview.isOpen(),
                 CameraPreview::setOpen));
         return y + sh + lay.gap();

@@ -28,6 +28,14 @@ public final class CameraNpc {
     public static final int MIN_PIXELS = 16;
     public static final int MAX_PIXELS = 7680;
     public static final String GRID = "grid";   // 3分割のグリッドを出すか(1 = 出す)
+    // 背景ぼかし(DoF)。距離と幅は、0.1ブロック単位で保存する
+    public static final String DOF = "dof";               // 使うか(1 = 使う)
+    public static final String DOF_FOCUS = "doffocus";    // ピントの距離
+    public static final String DOF_RANGE = "dofrange";    // くっきり見える幅(前後)
+    public static final String DOF_BLUR = "dofblur";      // ぼけの強さ(%)
+    public static final int DEFAULT_DOF_FOCUS = 50;
+    public static final int DEFAULT_DOF_RANGE = 10;
+    public static final int DEFAULT_DOF_BLUR = 50;
     // 比率(横:縦)と、解像度(長辺のピクセル数)の選択肢。番号をオプションに保存する
     public static final String[] RATIO_NAMES = {"16:9", "16:10", "4:3", "3:2", "1:1", "9:16", "21:9"};
     private static final int[][] RATIOS = {{16, 9}, {16, 10}, {4, 3}, {3, 2}, {1, 1}, {9, 16}, {21, 9}};
@@ -52,6 +60,25 @@ public final class CameraNpc {
     /** 3分割のグリッド(映像・カメラの視点の上に重ねる線)を出すか */
     public static boolean grid(NpcData d) {
         return d.option(GRID, 0) == 1;
+    }
+
+    public static boolean dof(NpcData d) {
+        return d.option(DOF, 0) == 1;
+    }
+
+    /** ピントの距離(ブロック) */
+    public static float dofFocus(NpcData d) {
+        return Math.clamp(d.option(DOF_FOCUS, DEFAULT_DOF_FOCUS), 5, 640) / 10f;
+    }
+
+    /** ピントの前後で、くっきり見える幅(ブロック) */
+    public static float dofRange(NpcData d) {
+        return Math.clamp(d.option(DOF_RANGE, DEFAULT_DOF_RANGE), 0, 100) / 10f;
+    }
+
+    /** ぼけの強さ(0〜100) */
+    public static int dofBlur(NpcData d) {
+        return Math.clamp(d.option(DOF_BLUR, DEFAULT_DOF_BLUR), 0, 100);
     }
 
     /** 画角(度) */

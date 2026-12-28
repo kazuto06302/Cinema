@@ -130,6 +130,7 @@ public abstract class LevelRendererSelectionMixin {
                                     CameraRenderState cameraState, GpuBufferSlice terrainFog, Vector4f fogColor,
                                     boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
         cinema$active = false;
+        net.kztmc.mc.cinema.ui.panel.DofPass.keepDepth(gameRenderer.mainRenderTarget());   // 背景ぼかし用(カメラの撮影中だけ)
         net.kztmc.mc.cinema.entity.RimPass.draw(allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher, shaderManager);
         SubmitNodeStorage storage = cinema$storage;
         cinema$storage = null;
