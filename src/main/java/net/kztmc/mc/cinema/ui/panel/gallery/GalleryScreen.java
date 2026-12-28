@@ -29,6 +29,7 @@ import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.kztmc.mc.cinema.ui.widget.ModernSlider;
 import net.kztmc.mc.cinema.ui.widget.ModernTextField;
+import net.kztmc.mc.cinema.ui.widget.Tooltips;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -73,6 +74,7 @@ public class GalleryScreen extends Screen {
     private final Map<Path, Picture> fulls = new HashMap<>();
     private ModernTextField search;
     private ModernButton close;
+    private ModernButton viewClose;   // 大きな表示の右上の×
     private ModernSlider size;
     private String query = "";
     private int bodyX, bodyY, bodyW, bodyH, cellW, cellH, imageH, gap, contentH;
@@ -102,6 +104,10 @@ public class GalleryScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (viewing >= 0) {   // 大きな表示中は、Esc などで画面ごと閉じず、一覧へ戻る
+            view(-1);
+            return;
+        }
         Minecraft.getInstance().gui.setScreen(parent);
     }
 
@@ -187,6 +193,8 @@ public class GalleryScreen extends Screen {
                     layout();
                 }));
         size.setDefault(100);
+        viewClose = addRenderableWidget(new ModernButton(width - pad - barH, pad, barH, barH,
+                "×", ModernButton.Style.GHOST, () -> view(-1)));
         bodyX = pad;
         bodyY = pad * 2 + barH;
         bodyW = width - pad * 2;
@@ -202,7 +210,7 @@ public class GalleryScreen extends Screen {
         int columns = Math.max(1, (room + gap) / (Math.max(Theme.u(150), 96) * thumbSize / 100 + gap));
         cellW = (room - gap * (columns - 1)) / columns;
         imageH = cellW * 9 / 16;
-        cellH = imageH + Theme.textH() + Theme.u(6);
+        cellH = imageH;
         int headerH = Theme.textH() + Theme.u(8);
 
         String[] words = query.toLowerCase(Locale.ROOT).trim().split("\\s+");
@@ -240,6 +248,7 @@ public class GalleryScreen extends Screen {
         search.visible = list;
         size.visible = list;
         close.visible = list;
+        viewClose.visible = !list;
     }
 
     // ---- 読み込み ----
@@ -345,8 +354,13 @@ public class GalleryScreen extends Screen {
         trim(thumbs, KEEP);
         trim(fulls, 3);
         super.extractRenderState(g, mouseX, mouseY, delta);
-        if (viewing >= 0 && viewing < shown.size()) drawViewer(g);
-        else drawList(g, mouseX, mouseY);
+        if (viewing >= 0 && viewing < shown.size()) {
+            drawViewer(g);
+            viewClose.extractRenderState(g, mouseX, mouseY, delta);   // 画像より手前に、もう一度描く
+        } else {
+            drawList(g, mouseX, mouseY);
+        }
+        Tooltips.draw(g, font, mouseX, mouseY, width, height);
     }
 
     private void drawList(GuiGraphicsExtractor g, int mx, int my) {
@@ -376,8 +390,7 @@ public class GalleryScreen extends Screen {
                 int x = bodyX + i * (cellW + gap);
                 Theme.roundRect(g, x, y, cellW, cellH, index == hover ? Theme.SURFACE_HOVER : Theme.SURFACE);
                 drawPicture(g, picture(thumbs, shot.file(), cellW - 4, imageH - 2), x + 2, y + 2, cellW - 4, imageH - 2, false);
-                Theme.textCentered(g, font, Theme.fit(font, shot.name(), cellW - Theme.u(6)), x + cellW / 2,
-                        y + imageH + Theme.u(3), index == hover ? Theme.TEXT : Theme.TEXT_DIM);
+                if (index == hover) Tooltips.request(shot, shot.name());   // ファイル名は、乗せたときだけ出す
             }
         }
         g.disableScissor();
@@ -392,12 +405,13 @@ public class GalleryScreen extends Screen {
         Shot shot = shown.get(viewing);
         int pad = Math.max(6, Theme.u(12));
         int foot = Theme.textH() * 2 + Theme.u(10);
-        Picture full = picture(fulls, shot.file(), width - pad * 2, height - pad * 2 - foot);
+        int top = pad + viewClose.getHeight() + Theme.u(4);   // ×ボタンの下から
+        Picture full = picture(fulls, shot.file(), width - pad * 2, height - top - pad - foot);
         // 読み込みが終わるまでは、一覧用の画像を出しておく
         Picture small = thumbs.get(shot.file());
         if (full.texture == null && small != null) small.used = frame;
         Picture use = full.texture == null && small != null && small.texture != null ? small : full;
-        drawPicture(g, use, pad, pad, width - pad * 2, height - pad * 2 - foot, true);
+        drawPicture(g, use, pad, top, width - pad * 2, height - top - pad - foot, true);
         int y = height - pad - foot + Theme.u(6);
         Theme.textCentered(g, font, Theme.fit(font, shot.name(), width - pad * 2), width / 2, y, Theme.TEXT);
         Theme.textCentered(g, font, shot.when() + "   " + (viewing + 1) + " / " + shown.size() + "   "
@@ -426,7 +440,8 @@ public class GalleryScreen extends Screen {
     // ---- 操作 ----
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (viewing >= 0) {   // 大きな表示: 右クリックで戻る。左クリックは、左半分で前、右半分で次
+        if (viewing >= 0) {   // 大きな表示: ×か右クリックで戻る。左クリックは、左半分で前、右半分で次
+            if (viewClose.mouseClicked(event, doubleClick)) return true;
             if (Theme.isRightClick(event.button())) view(-1);
             else if (Theme.isClick(event.button())) step(event.x() < width / 2.0 ? -1 : 1);
             return true;

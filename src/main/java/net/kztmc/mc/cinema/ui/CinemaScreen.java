@@ -333,8 +333,13 @@ public class CinemaScreen extends Screen implements PanelHost {
         return shownView == CinemaState.LeftView.PARTS ? layout.leftW() : layout.mainW();
     }
 
+    private static final int DOCK_SLOTS = 8;   // dock に縦に並ぶ四角の数(設定が、いちばん下)
+
     private int dockSize() {
-        return (Theme.u(28) + 1) & ~1;   // 偶数にする(奇数だと、16px の画像を、ちょうど中央に置けず、半ピクセルずれる)
+        // 画面が低くて、全部が入らないときは、入る大きさまで縮める
+        int fit = (layout.panelH() - dockGap() * (DOCK_SLOTS - 1)) / DOCK_SLOTS;
+        int size = Math.min((Theme.u(28) + 1) & ~1, fit);
+        return Math.max(8, size & ~1);   // 偶数にする(奇数だと、16px の画像を、ちょうど中央に置けず、半ピクセルずれる)
     }
     // dock の四角どうしの間隔。行間の設定(Layout.gap)には従わず、いつも同じ
     private static int dockGap() {
