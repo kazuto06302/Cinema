@@ -29,6 +29,7 @@ import net.minecraft.resources.Identifier;
  * 手を描く前に深度が消されるので、レベルを描き終えた所で深度を控えておき(keepDepth)、
  * 映像ができたあとで、ピントから外れた所をぼかす(apply)。
  * 深度の向きは、シェーダーpackの使用中も、バニラと同じ(手前が 1)。
+ * cut のNPCだけの撮影では、NPCの形(型)も同じようにぼかして、縁がなめらかに透けるようにする。
  */
 public final class DofPass {
     private DofPass() {}
@@ -41,6 +42,7 @@ public final class DofPass {
                     .withBindGroupLayout(BindGroupLayout.builder()
                             .withUniform("SourceSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("DepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("MaskSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("DofInfo", UniformType.UNIFORM_BUFFER)
                             .build())
                     .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, 7))   // 合成せず、色だけ書き換える
@@ -48,6 +50,7 @@ public final class DofPass {
                     .build());
 
     private static TextureTarget color;   // ぼかす前の色
+    private static TextureTarget softMask;   // cut: ぼかしたNPCの型(白いほど不透明)
     private static TextureTarget depth;   // レベルを描き終えた所の深度
     private static boolean depthReady;
     private static MappableRingBuffer ubo;
@@ -57,9 +60,9 @@ public final class DofPass {
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
     public static void init() {}
 
-    // このカメラの映像に、かけるか(切り抜きの撮影では、かけない)
+    // このカメラの映像に、かけるか
     private static boolean wanted(NpcData d) {
-        return !failed && d != null && CameraNpc.dof(d) && !CameraPreview.cutting();
+        return !failed && d != null && CameraNpc.dof(d);
     }
 
     /**
@@ -104,14 +107,41 @@ public final class DofPass {
      * シェーダー使用中のプレビューは、target に縦横に伸びて入っているので、ぼけの円は view の大きさで測る。
      */
     public static void apply(RenderTarget target, NpcData d, int[] view) {
-        boolean ready = depthReady;
-        depthReady = false;
-        if (!ready || !wanted(d) || depth.width != target.width || depth.height != target.height) return;
+        if (!ready(target, d)) return;
         try {
-            draw(target, d, view);
+            copyColor(target);
+            pass(target, target, d, view, 0, color);
         } catch (RuntimeException e) {
             fail(e);
         }
+    }
+
+    /**
+     * cut のNPCだけの撮影用。mask は、NPCの形(NPCのある画素が白)。target には「型の中の色だけ」をぼかしたもの
+     * (色に不透明度がかかった状態)を書き、同じようにぼかした型を返す。かけないときは、何も変えずに null
+     */
+    public static RenderTarget applyCut(RenderTarget target, NpcData d, int[] view, RenderTarget mask) {
+        if (!ready(target, d) || mask == null || mask.width != target.width || mask.height != target.height) return null;
+        try {
+            copyColor(target);
+            if (softMask == null) {
+                softMask = new TextureTarget("Cinema DoF mask", target.width, target.height, GpuFormat.RGBA8_UNORM, null);
+            } else if (softMask.width != target.width || softMask.height != target.height) {
+                softMask.resize(target.width, target.height);
+            }
+            pass(softMask, target, d, view, 2, mask);
+            pass(target, target, d, view, 1, mask);
+            return softMask;
+        } catch (RuntimeException e) {
+            fail(e);
+            return null;
+        }
+    }
+
+    private static boolean ready(RenderTarget target, NpcData d) {
+        boolean kept = depthReady;
+        depthReady = false;
+        return kept && wanted(d) && depth.width == target.width && depth.height == target.height;
     }
 
     private static void fail(RuntimeException e) {
@@ -119,14 +149,17 @@ public final class DofPass {
         Cinema.LOGGER.error("[Cinema] the depth of field failed and was turned off", e);
     }
 
-    private static void draw(RenderTarget target, NpcData d, int[] size) {
+    private static void copyColor(RenderTarget target) {
         if (color == null) {
             color = new TextureTarget("Cinema DoF color", target.width, target.height, target.getColorTexture().getFormat(), null);
         } else if (color.width != target.width || color.height != target.height) {
             color.resize(target.width, target.height);
         }
         color.copyColorFrom(target);
+    }
 
+    // out に書く。mode: 0 = ふつう、1 = 型の中の色だけ、2 = 型そのもの
+    private static void pass(RenderTarget out, RenderTarget target, NpcData d, int[] size, int mode, RenderTarget mask) {
         if (ubo == null) {
             ubo = new MappableRingBuffer(() -> "Cinema DoF", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 32);
         }
@@ -136,16 +169,18 @@ public final class DofPass {
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
             Std140Builder.intoBuffer(view.data())
                     .putVec4(CameraNpc.dofFocus(d), CameraNpc.dofRange(d), radius, far)
-                    .putVec4(1f / size[0], 1f / size[1], net.minecraft.client.Camera.PROJECTION_Z_NEAR, 0f);
+                    .putVec4(1f / size[0], 1f / size[1], net.minecraft.client.Camera.PROJECTION_Z_NEAR, mode);
         }
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "Cinema DoF", target.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {
+                () -> "Cinema DoF", out.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {
             pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("DofInfo", ubo.currentBuffer());
             pass.setUniform("SourceSampler", color.getColorTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
             pass.setUniform("DepthSampler", depth.getDepthTextureView(),
+                    RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+            pass.setUniform("MaskSampler", mask.getColorTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             pass.draw(3, 1, 0, 0);
         }

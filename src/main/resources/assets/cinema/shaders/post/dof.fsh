@@ -6,9 +6,11 @@
 uniform sampler2D SourceSampler;   // ぼかす前の色
 uniform sampler2D DepthSampler;    // 深度(手前が 1、遠くが 0)
 
+uniform sampler2D MaskSampler;     // cut: NPCの形(白)
+
 layout(std140) uniform DofInfo {
     vec4 Focus;   // x: ピントの距離(ブロック) / y: くっきり見える幅(前後) / z: ぼけの最大半径(px) / w: far
-    vec4 Screen;  // xy: カメラの映像の1画素の大きさ / z: near
+    vec4 Screen;  // xy: カメラの映像の1画素の大きさ / z: near / w: 0 = ふつう、1 = 型の中の色だけ、2 = 型そのもの
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -31,18 +33,30 @@ float blurSize(float t, float focus) {
     return clamp(e / t * 1.5, 0.0, 1.0) * Focus.z;
 }
 
+// ぼかす元の値。cut では、型の外を 0 にする(型の縁の1画素は、背景と混ざっているので削る)
+vec3 value(vec2 uv) {
+    if (Screen.w < 0.5) return texture(SourceSampler, uv).rgb;
+    vec2 p = 1.0 / vec2(textureSize(MaskSampler, 0));
+    float m = texture(MaskSampler, uv).r;
+    m = min(m, min(texture(MaskSampler, uv + vec2(p.x, 0.0)).r, texture(MaskSampler, uv - vec2(p.x, 0.0)).r));
+    m = min(m, min(texture(MaskSampler, uv + vec2(0.0, p.y)).r, texture(MaskSampler, uv - vec2(0.0, p.y)).r));
+    m = step(0.5, m);
+    if (Screen.w > 1.5) return vec3(m);
+    return texture(SourceSampler, uv).rgb * m;
+}
+
 void main() {
     float focus = Focus.x;
     vec4 src = texture(SourceSampler, texCoord);
     float centerDist = dist(texCoord);
     float centerSize = blurSize(centerDist, focus);
-    vec3 sum = src.rgb;
+    vec3 sum = value(texCoord);
     float total = 1.0;
     for (int i = 1; i < SAMPLES; i++) {
         float r = sqrt(float(i) / float(SAMPLES)) * Focus.z;
         float a = float(i) * GOLDEN;
         vec2 uv = texCoord + vec2(cos(a), sin(a)) * r * Screen.xy;
-        vec3 c = texture(SourceSampler, uv).rgb;
+        vec3 c = value(uv);
         float t = dist(uv);
         float size = blurSize(t, focus);
         // 奥の色は、手前のくっきりした物へ、にじませない

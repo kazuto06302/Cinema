@@ -357,7 +357,8 @@ public final class ScreenshotBatch {
                         NativeImage mask = maskResult;
                         maskResult = null;
                         maskArrived = false;
-                        write(cutout(image, mask), pendingNumber, shaders.get(shaderIndex), suffix);
+                        NativeImage layer = CameraPreview.softMask() && mask != null ? softCutout(image, mask) : cutout(image, mask);
+                        write(layer, pendingNumber, shaders.get(shaderIndex), suffix);
                         nextJob();
                     }
                     phase = Phase.CAMERA;
@@ -439,6 +440,33 @@ public final class ScreenshotBatch {
         }
         image.close();
         if (mask != null) mask.close();
+        return out;
+    }
+
+    /**
+     * 背景ぼかしをかけたNPCの切り抜き。mask の白さが不透明度、image は色に不透明度がかかっているので、割り戻す。
+     * image・mask は close する
+     */
+    private static NativeImage softCutout(NativeImage image, NativeImage mask) {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        NativeImage out = new NativeImage(width, height, true);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int a = x < mask.getWidth() && y < mask.getHeight() ? mask.getPixel(x, y) >> 16 & 0xFF : 0;
+                if (a == 0) {
+                    out.setPixel(x, y, 0);
+                    continue;
+                }
+                int p = image.getPixel(x, y);
+                int r = Math.min(255, ((p >> 16 & 0xFF) * 255 + a / 2) / a);
+                int g = Math.min(255, ((p >> 8 & 0xFF) * 255 + a / 2) / a);
+                int b = Math.min(255, ((p & 0xFF) * 255 + a / 2) / a);
+                out.setPixel(x, y, a << 24 | r << 16 | g << 8 | b);
+            }
+        }
+        image.close();
+        mask.close();
         return out;
     }
 

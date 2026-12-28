@@ -112,6 +112,13 @@ public final class CameraPreview {
     private static int cutKind;
     private static UUID cutNpc;
 
+    private static boolean shotSoft;   // 直前の cut の撮影が、ぼかした型か
+
+    /** 直前の cut のNPCの撮影で、型がぼかしてあるか(色には、不透明度がかかっている) */
+    public static boolean softMask() {
+        return shotSoft;
+    }
+
     // NPCだけの撮影のとき、本画像と一緒に読み出す、NPCの形(白)。null なら読まない
     private static java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> cutMaskSink;
 
@@ -321,7 +328,10 @@ public final class CameraPreview {
             updateGlobals(renderer);   // シェーダーに渡すカメラ位置も、定点カメラにする
             renderer.renderLevel();
             level.blitEntityOutline();   // 発光(輪郭)は、描画先(いまは target)へ重ねる
-            DofPass.apply(target, d, winSize);    // 背景ぼかし(このカメラで使うときだけ)
+            // 背景ぼかし(このカメラで使うときだけ)。cut のNPCだけの撮影では、型もぼかす
+            RenderTarget softMask = null;
+            if (cuttingNpc()) softMask = DofPass.applyCut(target, d, winSize, net.kztmc.mc.cinema.entity.RimPass.maskTarget());
+            else DofPass.apply(target, d, winSize);
             previewFog.endFrame();
             captured = d.id();
             if (shot && shotStart == 0) shotStart = System.nanoTime();
@@ -335,7 +345,8 @@ public final class CameraPreview {
                 java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> maskOut = cutMaskSink;
                 cutMaskSink = null;
                 if (maskOut != null) {
-                    RenderTarget maskTarget = net.kztmc.mc.cinema.entity.RimPass.maskTarget();
+                    shotSoft = softMask != null;
+                    RenderTarget maskTarget = softMask != null ? softMask : net.kztmc.mc.cinema.entity.RimPass.maskTarget();
                     if (maskTarget == null) maskOut.accept(null);   // 形が塗れなかった(NPCが画面に入っていない・描けなかった)
                     else net.minecraft.client.Screenshot.takeScreenshot(maskTarget, maskOut);
                 }
