@@ -63,6 +63,10 @@ public final class SodiumIsolation {
                 }
             }
             current = s;
+            // Sodium の区画ごとの一覧は、「フレーム番号」が同じだと作り直さずに、足し続ける。撮影中は番号が進まない
+            // (prepareRender を止めている)ので、ここで1つ進める(戻さない)。進めないと、影の一覧が、本来の画面の
+            // 影と同じ番号で二重に足されて、あふれる(Render list is full)
+            if (s.manager != null && get(s.manager, "frame") instanceof Integer fr) set(s.manager, "frame", fr + 1);
             // 専用の一覧を使えるときは、本来の画面の一覧には触らない。使えないときは、今までの方式
             if (!PreviewTerrain.start(shot)) fallBack();
             return s;
@@ -85,8 +89,6 @@ public final class SodiumIsolation {
         s.rebuild = true;
         // 前回の位置が無いと「同期で描く」になる。撮影用の一覧は、毎回、同じ作り方(木を使わない)にして、点滅を防ぐ
         if (s.timing != null) set(s.timing, "previousPosition", null);
-        // 区画ごとの一覧は、同じ「フレーム番号」だと作り直されず、本来の画面の一覧に混ざる。撮影用に番号を1つ進める(戻さない)
-        if (get(s.manager, "frame") instanceof Integer fr) set(s.manager, "frame", fr + 1);
         // 撮影用の視点でも、見える区画の一覧を、必ず作らせる
         set(s.manager, "needsRenderListUpdate", true);
     }

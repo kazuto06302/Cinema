@@ -398,6 +398,7 @@ public final class CameraPreview {
         } catch (RuntimeException ex) {
             if (shot) failShot();
             open = false;   // 毎回落ちないように、閉じる
+            net.kztmc.mc.cinema.compat.CaptureRecovery.afterFailure(renderer);   // 描きかけの状態を残さない
             Cinema.LOGGER.warn("[Cinema] could not render the camera preview", ex);
         } finally {
             sky.cinema$setRenderTarget(skyTarget);
