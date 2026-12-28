@@ -4,11 +4,11 @@
 // 背景ぼかし(被写界深度)。ピントの距離から離れた所ほど、大きくぼかす。
 
 uniform sampler2D SourceSampler;   // ぼかす前の色
-uniform sampler2D DepthSampler;    // 深度
+uniform sampler2D DepthSampler;    // 深度(手前が 1、遠くが 0)
 
 layout(std140) uniform DofInfo {
     vec4 Focus;   // x: ピントの距離(ブロック) / y: くっきり見える幅(前後) / z: ぼけの最大半径(px) / w: far
-    vec4 Screen;  // xy: カメラの映像の1画素の大きさ / z: near / w: 深度の向き(1 = 手前が 1、0 = 手前が 0)
+    vec4 Screen;  // xy: カメラの映像の1画素の大きさ / z: near
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -20,7 +20,6 @@ const float GOLDEN = 2.39996323;
 
 float dist(vec2 uv) {
     float d = texture(DepthSampler, uv).r;
-    if (Screen.w < 0.5) d = 1.0 - d;   // 手前が 1 の向きにそろえる
     float n = Screen.z;
     float f = Focus.w;
     return n * f / (d * (f - n) + n);

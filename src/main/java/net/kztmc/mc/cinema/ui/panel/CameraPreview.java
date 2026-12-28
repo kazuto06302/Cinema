@@ -304,6 +304,7 @@ public final class CameraPreview {
             access.cinema$setFogRenderer(previewFog);
             access.cinema$setMainTarget(target);
             sky.cinema$setRenderTarget(target);
+            DofPass.beforeRender(d, main, target);   // 背景ぼかし: 深度が target に書かれるようにする
             // 本来の画面と同じ補間(partialTick)で撮る。1.0 固定だと、動くものが tick ごとにしか動かず、カクつく
             DeltaTracker delta = mc.getDeltaTracker();
             renderer.update(delta);

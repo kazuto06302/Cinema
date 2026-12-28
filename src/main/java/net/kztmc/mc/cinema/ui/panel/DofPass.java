@@ -28,7 +28,7 @@ import net.minecraft.resources.Identifier;
  * 背景ぼかし(被写界深度、DoF)。定点カメラの映像(プレビュー・撮影)だけにかける。本画面には、かけない。
  * 手を描く前に深度が消されるので、レベルを描き終えた所で深度を控えておき(keepDepth)、
  * 映像ができたあとで、ピントから外れた所をぼかす(apply)。
- * シェーダーpackを使っている間は、Iris が深度の向きを戻す(手前が 0)ので、その向きで読む。
+ * 深度の向きは、シェーダーpackの使用中も、バニラと同じ(手前が 1)。
  */
 public final class DofPass {
     private DofPass() {}
@@ -52,6 +52,7 @@ public final class DofPass {
     private static boolean depthReady;
     private static MappableRingBuffer ubo;
     private static boolean failed;
+    private static java.lang.reflect.Method depthVersion;   // Iris の、深度バッファの番号を読むメソッド
 
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
     public static void init() {}
@@ -59,6 +60,26 @@ public final class DofPass {
     // このカメラの映像に、かけるか(切り抜きの撮影では、かけない)
     private static boolean wanted(NpcData d) {
         return !failed && d != null && CameraNpc.dof(d) && !CameraPreview.cutting();
+    }
+
+    /**
+     * 撮影のレベル描画の前に呼ぶ。シェーダー使用中の Iris は、描画先の「深度バッファの番号」が前回と違うときだけ、
+     * 深度の書き込み先を付け替える。番号は描画先ごとの数え方なので、本画面と同じ番号だと、撮影の深度が本画面の側に書かれてしまう。
+     * 同じときは、target を作り直して番号をずらし、深度が target に書かれるようにする。
+     */
+    public static void beforeRender(NpcData d, RenderTarget main, RenderTarget target) {
+        if (!wanted(d) || !net.kztmc.mc.cinema.compat.ShaderControl.inUse()) return;
+        try {
+            if (depthVersion == null) {
+                depthVersion = Class.forName("net.irisshaders.iris.targets.Blaze3dRenderTargetExt")
+                        .getMethod("iris$getDepthBufferVersion");
+            }
+            if (depthVersion.invoke(main).equals(depthVersion.invoke(target))) {
+                target.resize(target.width, target.height);   // 作り直すたびに、番号が1つ進む
+            }
+        } catch (ReflectiveOperationException e) {
+            fail(new IllegalStateException("could not read the Iris depth buffer version", e));
+        }
     }
 
     /** レベルを描き終えた所(深度が残っているうち)で呼ぶ。カメラの撮影中でなければ、何もしない */
@@ -112,11 +133,10 @@ public final class DofPass {
         float far = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.depthFar;
         // ぼけの半径は、映像の高さに対する割合(プレビューと撮影で、同じ見た目になる)。100% で高さの 2.5%
         float radius = CameraNpc.dofBlur(d) / 100f * 0.025f * size[1];
-        float reverse = net.kztmc.mc.cinema.compat.ShaderControl.inUse() ? 0f : 1f;   // 深度の向き
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
             Std140Builder.intoBuffer(view.data())
                     .putVec4(CameraNpc.dofFocus(d), CameraNpc.dofRange(d), radius, far)
-                    .putVec4(1f / size[0], 1f / size[1], net.minecraft.client.Camera.PROJECTION_Z_NEAR, reverse);
+                    .putVec4(1f / size[0], 1f / size[1], net.minecraft.client.Camera.PROJECTION_Z_NEAR, 0f);
         }
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "Cinema DoF", target.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {
