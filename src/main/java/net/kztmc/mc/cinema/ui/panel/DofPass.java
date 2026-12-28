@@ -161,7 +161,7 @@ public final class DofPass {
     // out に書く。mode: 0 = ふつう、1 = 型の中の色だけ、2 = 型そのもの
     private static void pass(RenderTarget out, RenderTarget target, NpcData d, int[] size, int mode, RenderTarget mask) {
         if (ubo == null) {
-            ubo = new MappableRingBuffer(() -> "Cinema DoF", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 32);
+            ubo = new MappableRingBuffer(() -> "Cinema DoF", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 48);
         }
         float far = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.depthFar;
         // ぼけの半径は、映像の高さに対する割合(プレビューと撮影で、同じ見た目になる)。100% で高さの 2.5%
@@ -169,7 +169,8 @@ public final class DofPass {
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
             Std140Builder.intoBuffer(view.data())
                     .putVec4(CameraNpc.dofFocus(d), CameraNpc.dofRange(d), radius, far)
-                    .putVec4(1f / size[0], 1f / size[1], net.minecraft.client.Camera.PROJECTION_Z_NEAR, mode);
+                    .putVec4(1f / size[0], 1f / size[1], net.minecraft.client.Camera.PROJECTION_Z_NEAR, mode)
+                    .putVec4(CameraPreview.shooting() ? 96f : 40f, 0f, 0f, 0f);   // 色を拾う数。プレビューは小さいので、少なくて足りる
         }
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "Cinema DoF", out.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {

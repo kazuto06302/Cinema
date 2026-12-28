@@ -11,13 +11,13 @@ uniform sampler2D MaskSampler;     // cut: NPCだけの色と、アルファ
 layout(std140) uniform DofInfo {
     vec4 Focus;   // x: ピントの距離(ブロック) / y: くっきり見える幅(前後) / z: ぼけの最大半径(px) / w: far
     vec4 Screen;  // xy: カメラの映像の1画素の大きさ / z: near / w: 0 = ふつう、1 = 型の中の色だけ、2 = 型そのもの
+    vec4 Quality; // x: 色を拾う数
 };
 
 layout(location = 0) in vec2 texCoord;
 
 layout(location = 0) out vec4 fragColor;
 
-const int SAMPLES = 96;
 const float GOLDEN = 2.39996323;
 
 float dist(vec2 uv) {
@@ -53,8 +53,9 @@ void main() {
     float centerSize = blurSize(centerDist, focus);
     vec3 sum = value(texCoord);
     float total = 1.0;
-    for (int i = 1; i < SAMPLES; i++) {
-        float r = sqrt(float(i) / float(SAMPLES)) * Focus.z;
+    int samples = int(Quality.x + 0.5);
+    for (int i = 1; i < samples; i++) {
+        float r = sqrt(float(i) / Quality.x) * Focus.z;
         float a = float(i) * GOLDEN;
         vec2 uv = texCoord + vec2(cos(a), sin(a)) * r * Screen.xy;
         vec3 c = value(uv);

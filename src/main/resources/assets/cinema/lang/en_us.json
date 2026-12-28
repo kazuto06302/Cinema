@@ -489,6 +489,7 @@
   "cinema.ui.camera.preview": "Camera view",
   "cinema.dock.camera": "Camera view",
   "cinema.ui.camera.pin": "Keep in game",
+  "cinema.ui.camera.rate_auto": "Auto",
   "cinema.ui.camera.none": "No cameras",
   "cinema.ui.camera.fov": "Field of view",
   "cinema.ui.settings.title": "Settings",

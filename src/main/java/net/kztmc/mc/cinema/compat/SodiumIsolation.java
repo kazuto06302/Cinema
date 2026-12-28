@@ -101,7 +101,15 @@ public final class SodiumIsolation {
         }
     }
 
+    // 撮影のたびに何十回も探すので、見つけた欄(ないことも)を覚えておく
+    private static final java.util.Map<Class<?>, java.util.Map<String, java.util.Optional<Field>>> FIELDS = new java.util.HashMap<>();
+
     private static Field field(Class<?> type, String name) {
+        return FIELDS.computeIfAbsent(type, t -> new java.util.HashMap<>())
+                .computeIfAbsent(name, n -> java.util.Optional.ofNullable(findField(type, n))).orElse(null);
+    }
+
+    private static Field findField(Class<?> type, String name) {
         for (Class<?> c = type; c != null; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField(name);

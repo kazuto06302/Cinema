@@ -27,6 +27,7 @@
     "ui.UndoMouseMixin",
     "ui.UndoKeyMixin",
     "ui.PreviewFrameMixin",
+    "ui.PreviewGuiMixin",
     "ui.SkyRendererAccessor",
     "ui.inventory.CreativeScreenMixin",
     "ui.inventory.LocalPlayerInfiniteMixin",

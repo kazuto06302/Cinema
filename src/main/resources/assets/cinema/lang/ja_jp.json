@@ -489,6 +489,7 @@
   "cinema.ui.camera.preview": "カメラの視点",
   "cinema.dock.camera": "カメラの視点",
   "cinema.ui.camera.pin": "ゲーム中も表示",
+  "cinema.ui.camera.rate_auto": "自動",
   "cinema.ui.camera.none": "カメラがありません",
   "cinema.ui.camera.fov": "画角",
   "cinema.ui.settings.title": "設定",

@@ -42,8 +42,12 @@ import org.joml.Vector4f;
 public final class CameraPreview {
     private CameraPreview() {}
 
-    private static final int[] RATES = {10, 20, 30, 60};   // 更新速度(回/秒)の選択肢
-    private static int rateIndex = 3;                       // 初期は 60
+    private static final int[] RATES = {0, 10, 20, 30, 60};   // 更新速度(回/秒)の選択肢。0 = 自動
+    private static int rateIndex;                              // 初期は自動
+    private static final int AUTO_MAX = 60;      // 自動: 1秒あたりの上限
+    private static final int AUTO_FRAMES = 3;    // 自動: 本来の画面の、何フレームに1回撮るか(1回の撮影は、本来の画面の1フレームと同じくらい重い)
+    private static int framesSince;              // 最後に撮ってからの、本来の画面のフレーム数
+    private static boolean drawnThisFrame;       // このフレームの GUI に、映像の枠があるか(見えていないときは、撮らない)
 
     private static boolean open;             // ウィンドウを開いているか
     private static boolean pinned;           // 編集画面を閉じている間も出すか
@@ -163,6 +167,11 @@ public final class CameraPreview {
         return cutNpc;
     }
 
+    /** いまの描画が、1枚撮り(書き出し用)か。プレビューなら false */
+    static boolean shooting() {
+        return capturing != null && shotCamera != null;
+    }
+
     /** 撮影中のカメラ。撮影中でなければ null */
     public static NpcData capturing() {
         return capturing;
@@ -265,9 +274,16 @@ public final class CameraPreview {
             return;
         }
         if (!shot) {
+            boolean visible = drawnThisFrame;   // GUI の情報は、このフレームの描画の前に、もう作られている
+            drawnThisFrame = false;
+            framesSince++;
+            if (!visible) return;
+            boolean auto = RATES[rateIndex] == 0;
             long now = System.nanoTime();
-            long interval = 1_000_000_000L / RATES[rateIndex];
+            long interval = 1_000_000_000L / (auto ? AUTO_MAX : RATES[rateIndex]);
             if (target != null && now - lastCapture < interval) return;
+            if (auto && target != null && lastCapture != 0 && framesSince < AUTO_FRAMES) return;
+            framesSince = 0;
             // 間隔を積み上げて、平均が設定の fps になるようにする(遅れすぎたときだけ、いまに合わせ直す)
             lastCapture = now - lastCapture > interval * 2 ? now : lastCapture + interval;
         }
@@ -275,12 +291,19 @@ public final class CameraPreview {
         RenderTarget main = renderer.mainRenderTarget();
         if (main.width <= 0 || main.height <= 0 || !main.hasDepth()) return;
         int[] size = CameraNpc.size(d);   // カメラごとの、解像度と比率
-        if (!shot) size = previewSize(size, main);   // プレビューは、表示する大きさまでで足りる(撮影は、カメラの解像度のまま)
+        if (!shot) {
+            // プレビューは、表示する大きさまでで足りる(撮影は、カメラの解像度のまま)。
+            // 大きさを変えている間は、描画先を毎フレーム作り直さないように、いまの大きさのまま描いて、離したときに合わせる
+            size = mode == 2 && target != null && d.id().equals(captured) && !net.kztmc.mc.cinema.compat.ShaderControl.inUse()
+                    ? new int[] {target.width, target.height} : previewSize(size, main);
+        }
         int[] winSize = size;   // 投影の比率を決める、ウィンドウの大きさ(カメラの比率)
         // シェーダー(Iris)は、描画先の大きさが変わるたびにバッファを作り直すので、プレビューの描画先は本画面と同じ大きさのまま。
         // 比率は、ウィンドウの大きさ(投影)だけで合わせる。描画先には縦横に伸びて入るが、カメラの比率の枠に貼れば、元に戻る
         if (!shot && net.kztmc.mc.cinema.compat.ShaderControl.inUse()) size = new int[] {main.width, main.height};
         shownAspect = (float) winSize[1] / winSize[0];
+        Object viewBefore = target == null ? null : target.getColorTextureView();
+        UUID capturedBefore = captured;
         if (target == null) {
             target = new TextureTarget("Cinema camera preview", size[0], size[1],
                     main.getColorTexture().getFormat(), main.getDepthTexture().getFormat());
@@ -373,9 +396,14 @@ public final class CameraPreview {
             level.visibleSections().addAll(visible);
             level.nearbyVisibleSections().clear();
             level.nearbyVisibleSections().addAll(nearby);
-            // 撮影中の extract で、GUI とウィンドウの情報が、撮影用の大きさで作られているので、作り直す
+            // 撮影中の extract で、ウィンドウの情報が、撮影用の大きさで作られているので、作り直す
             access.cinema$extractWindow();
-            mc.gui.extractRenderState(mc.getDeltaTracker(), mc.level != null, true);
+            // GUI の情報は、撮影中は作らせず(PreviewGuiMixin)、本来のものを残してある。
+            // 映像のテクスチャを作り直したとき(古いほうを指したままになる)と、映すカメラが変わったときだけ、作り直す
+            Object viewAfter = target == null ? null : target.getColorTextureView();
+            if (viewBefore != viewAfter || !Objects.equals(capturedBefore, captured)) {
+                mc.gui.extractRenderState(mc.getDeltaTracker(), mc.level != null, true);
+            }
         }
     }
 
@@ -504,7 +532,7 @@ public final class CameraPreview {
         rateRect = null;
         if (pinX >= leftEnd) {
             pinRect = button(g, font, pin, pinX, by, pinW, bh, mx, my, true, pinned);
-            String rate = RATES[rateIndex] + " fps";
+            String rate = RATES[rateIndex] == 0 ? Tr.get("cinema.ui.camera.rate_auto") : RATES[rateIndex] + " fps";
             int rateW = Theme.textWidth(font, rate) + pad * 2;
             int rateX = pinX - pad - rateW;
             if (rateX >= leftEnd) rateRect = button(g, font, rate, rateX, by, rateW, bh, mx, my, true, false);
@@ -559,6 +587,7 @@ public final class CameraPreview {
     // 枠と映像
     private static void drawFrame(GuiGraphicsExtractor g, Font font, List<NpcData> list, int x, int top, int w, int h,
                                   int headH, int edge) {
+        drawnThisFrame = true;
         boolean ready = target != null && !list.isEmpty();
         int y = top + headH;
         Theme.panel(g, x - edge, top, w + edge * 2, headH + h + edge);
