@@ -313,11 +313,12 @@ public final class ScreenshotBatch {
                 // cut: 0番 = 地形だけ、1番〜 = NPCだけ(NPCの形も一緒に読み出して、背景を透明にする)。
                 // 地形はもう読み込み済みなので、2枚目以降は、待たずに撮る
                 boolean first = jobIndex == 0;
+                // 最後の番号 = 完成見本(全部そろった、ふつうの画像)
                 if (cut && jobIndex == 0) CameraPreview.setCut(2, null);
-                else if (cut) CameraPreview.setCut(1, cutNpcs.get(jobIndex - 1).id());
+                else if (npcJob()) CameraPreview.setCut(1, cutNpcs.get(jobIndex - 1).id());
                 else CameraPreview.setCut(0, null);
                 freeMatte();
-                if (cut && jobIndex > 0) {
+                if (npcJob()) {
                     CameraPreview.setMaskSink(mask -> {
                         if (token != shotToken) {
                             if (mask != null) mask.close();
@@ -338,7 +339,7 @@ public final class ScreenshotBatch {
                 phase = Phase.WAIT_SHOT;
             }
             case WAIT_SHOT -> {
-                boolean needMask = cut && jobIndex > 0;
+                boolean needMask = npcJob();
                 if (arrived && (!needMask || maskArrived || result == null)) {
                     NativeImage image = result;
                     result = null;
@@ -352,6 +353,9 @@ public final class ScreenshotBatch {
                         nextJob();
                     } else if (jobIndex == 0) {
                         write(() -> image, pendingNumber, shaders.get(shaderIndex), "_terrain");
+                        nextJob();
+                    } else if (!npcJob()) {
+                        write(() -> image, pendingNumber, shaders.get(shaderIndex), "_full");
                         nextJob();
                     } else {
                         NpcData npc = cutNpcs.get(jobIndex - 1);
@@ -389,18 +393,23 @@ public final class ScreenshotBatch {
     // ---- cut ----
     private static boolean cut;                       // この撮影は cut か
     private static List<NpcData> cutNpcs = List.of();  // cut で、1体ずつ撮るNPC
-    private static int jobIndex;                      // 通常は 0 のみ。cut: 0 = 地形だけ、1〜 = NPC
+    private static int jobIndex;                      // 通常は 0 のみ。cut: 0 = 地形だけ、1〜 = NPC、最後 = 完成見本
     private static volatile NativeImage maskResult;   // NPCの形(NPCだけの撮影で、本画像と一緒に読み出す)
     private static volatile boolean maskArrived;
 
-    // 撮影の回数(カメラ1つあたり)
+    // いまの撮影が、cut の「NPC1体だけ」か
+    private static boolean npcJob() {
+        return cut && jobIndex > 0 && jobIndex <= cutNpcs.size();
+    }
+
+    // 撮影の回数(カメラ1つあたり)。cut: 地形 + NPC + 完成見本
     private static int jobsPerCamera() {
-        return cut ? 1 + cutNpcs.size() : 1;
+        return cut ? 2 + cutNpcs.size() : 1;
     }
 
     // 保存される画像の枚数(カメラ1つあたり)
     private static int outputsPerCamera() {
-        return cut ? 1 + cutNpcs.size() : 1;
+        return jobsPerCamera();
     }
 
     private static void freeMatte() {

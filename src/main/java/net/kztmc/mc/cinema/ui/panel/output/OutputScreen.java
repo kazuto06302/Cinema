@@ -291,7 +291,7 @@ public class OutputScreen extends Screen {
         String summary;
         if (ScreenshotBatch.cutOption() && !running) {
             int npcs = ScreenshotBatch.cutTargets().size();
-            total *= 1 + npcs;
+            total *= 2 + npcs;   // 地形 + NPC + 完成見本
             summary = Tr.get("cinema.ui.output.summary.cut", selectedCameras.size(), selectedShaders.size(), npcs, total);
         } else {
             summary = Tr.get("cinema.ui.output.summary", selectedCameras.size(), selectedShaders.size(), total);
