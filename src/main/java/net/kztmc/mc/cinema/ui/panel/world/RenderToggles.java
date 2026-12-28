@@ -5,23 +5,33 @@ public final class RenderToggles {
     private RenderToggles() {}
 
     public enum Item {
-        SCOREBOARD("スコアボード"),
-        ACTION_BAR("アクションバー"),
-        TITLE("タイトルテキスト"),
-        BOSS_BAR("ボスバー"),
-        CHAT("チャット"),
-        BLOCKS("ブロック"),
-        ENTITIES("エンティティ(NPC・プレイヤー以外)"),
-        PARTICLES("パーティクル"),
-        NAME_TAGS("ネームタグ"),
-        PLAYERS("プレイヤー"),
-        BEACON_BEAMS("ビーコンのビーム");
+        SCOREBOARD("scoreboard"),
+        ACTION_BAR("action_bar"),
+        TITLE("title"),
+        BOSS_BAR("boss_bar"),
+        CHAT("chat"),
+        BLOCKS("blocks"),
+        ENTITIES("entities"),
+        PARTICLES("particles"),
+        NAME_TAGS("name_tags"),
+        PLAYERS("players"),
+        BEACON_BEAMS("beacon_beams");
 
-        public final String label;
+        private final String key;
         private boolean on = true;
 
-        Item(String label) {
-            this.label = label;
+        Item(String key) {
+            this.key = key;
+        }
+
+        /** 正式な名前(ツールチップ) */
+        public String label() {
+            return net.kztmc.mc.cinema.ui.core.Tr.get("cinema.ui.toggles.item." + key);
+        }
+
+        /** アイコンの下に出す、短い名前 */
+        public String shortLabel() {
+            return net.kztmc.mc.cinema.ui.core.Tr.get("cinema.ui.toggles.short." + key);
         }
 
         public boolean on() {

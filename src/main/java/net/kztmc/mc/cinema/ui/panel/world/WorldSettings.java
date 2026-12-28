@@ -42,7 +42,6 @@ public final class WorldSettings {
         boolean biomeParticles = true;
         String biomeId = "minecraft:plains";
         boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
-        float fogScale = 1f;
         java.util.List<FaceRules.Rule> faceRules = new java.util.ArrayList<>();   // 面の黒のルール(向きと濃さ)
         float colorBrightness, colorSaturation, colorLuminance, colorHue;   // 画面全体の色の調整
         float[] curveRgb, curveR, curveG, curveB;   // トーンカーブ(x, y, x, y, ...)。なければ、何も変えない
@@ -89,7 +88,6 @@ public final class WorldSettings {
             ToneCurve.setFlat(2, d.curveG);
             ToneCurve.setFlat(3, d.curveB);
             RenderSync.ownFogOn = d.fogOn;
-            RenderSync.ownFogScale = Math.max(RenderSync.FOG_MIN, Math.min(RenderSync.FOG_MAX, d.fogScale));
             RenderToggles.setSeed(d.render);   // 描画のオン/オフは、ワールドごとに保存する。ここのは、まだ設定のないワールドへ写す元
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read world_panel.json", e);
@@ -129,7 +127,6 @@ public final class WorldSettings {
             if (!ToneCurve.isDefault(2)) d.curveG = ToneCurve.flat(2);
             if (!ToneCurve.isDefault(3)) d.curveB = ToneCurve.flat(3);
             d.fogOn = RenderSync.ownFogOn;
-            d.fogScale = RenderSync.ownFogScale;
             d.render.putAll(RenderToggles.seed());   // 共通の値は、そのまま残す(描画のオン/オフは、ワールド別のファイルへ)
             RenderToggles.saveWorld();
             if (!NpcStorage.isProtected(FILE)) NpcStorage.write(FILE, GSON.toJson(d));

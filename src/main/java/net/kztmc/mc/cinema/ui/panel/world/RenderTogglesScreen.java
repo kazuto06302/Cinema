@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.panel.world;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.panel.right.ItemButton;
@@ -27,7 +28,7 @@ public class RenderTogglesScreen extends Screen {
     private final List<Caption> captions = new ArrayList<>();
 
     public RenderTogglesScreen(Screen parent) {
-        super(Component.literal("選択した項目を描画する"));
+        super(Tr.c("cinema.ui.toggles.title"));
         this.parent = parent;
     }
 
@@ -60,23 +61,6 @@ public class RenderTogglesScreen extends Screen {
             case PLAYERS -> Items.PLAYER_HEAD;
             case BEACON_BEAMS -> Items.BEACON;
         });
-    }
-
-    /** アイコンの下に出す、短い名前(正式な名前は、ツールチップに出る) */
-    private static String shortLabel(RenderToggles.Item item) {
-        return switch (item) {
-            case SCOREBOARD -> "スコアボード";
-            case ACTION_BAR -> "アクションバー";
-            case TITLE -> "タイトル";
-            case BOSS_BAR -> "ボスバー";
-            case CHAT -> "チャット";
-            case BLOCKS -> "ブロック";
-            case ENTITIES -> "エンティティ";
-            case PARTICLES -> "パーティクル";
-            case NAME_TAGS -> "ネームタグ";
-            case PLAYERS -> "プレイヤー";
-            case BEACON_BEAMS -> "ビーコン";
-        };
     }
 
     private int panelW() {
@@ -133,21 +117,21 @@ public class RenderTogglesScreen extends Screen {
                 UiSounds.click();  // オン=高い、オフ=低い
                 WorldSettings.save();
                 rebuildWidgets();
-            }).setSelected(item.on()).tip(item.label + (item.on() ? "(描画する)" : "(描画しない)")));
-            captions.add(new Caption(shortLabel(item), cx, cy + cellH() + Theme.u(2), cw, item.on()));
+            }).setSelected(item.on()).tip(Tr.get(item.on() ? "cinema.ui.toggles.tip.on" : "cinema.ui.toggles.tip.off", item.label())));
+            captions.add(new Caption(item.shortLabel(), cx, cy + cellH() + Theme.u(2), cw, item.on()));
         }
 
         int rows = (items.length + COLS - 1) / COLS;
         y += rows * rowH();
         int btnH = Math.max(Theme.u(22), 22);
         int half = (w - gap) / 2;
-        addRenderableWidget(new ModernButton(x, y, half, btnH, "すべてオン", ModernButton.Style.DEFAULT, () -> {
+        addRenderableWidget(new ModernButton(x, y, half, btnH, Tr.get("cinema.ui.toggles.all"), ModernButton.Style.DEFAULT, () -> {
             RenderToggles.resetAll();
             UiSounds.success();
             WorldSettings.save();
             rebuildWidgets();
         }));
-        addRenderableWidget(new ModernButton(x + half + gap, y, w - half - gap, btnH, "閉じる",
+        addRenderableWidget(new ModernButton(x + half + gap, y, w - half - gap, btnH, Tr.get("cinema.ui.toggles.close"),
                 ModernButton.Style.DEFAULT, this::onClose));
     }
 
@@ -157,7 +141,7 @@ public class RenderTogglesScreen extends Screen {
         int x = panelX();
         int y = panelTop();
         Theme.text(g, font, title.getString(), x, y, Theme.TEXT);
-        Theme.text(g, font, "押すと切り替え(選択色・白い文字 = 描画する)", x, y + Theme.textH() + Theme.u(4), Theme.TEXT_DIM);
+        Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.toggles.hint"), panelW()), x, y + Theme.textH() + Theme.u(4), Theme.TEXT_DIM);
 
         for (Caption c : captions) {
             String text = Theme.fit(font, c.text(), c.w());

@@ -131,7 +131,7 @@ public final class ConfirmDialog {
      *   括弧の途中で行があふれたら、括弧の手前で折り返す(括弧の中を、1行にまとめる)
      *   閉じ括弧・句読点は、行の先頭に来ないようにする
      */
-    private static List<String> wrap(Font font, String text, int maxWidth) {
+    public static List<String> wrap(Font font, String text, int maxWidth) {
         List<String> out = new ArrayList<>();
         String style = "";   // いまの色・装飾(§ の並び)
         for (String para : text.replace("\\n", "\n").split("\n", -1)) {

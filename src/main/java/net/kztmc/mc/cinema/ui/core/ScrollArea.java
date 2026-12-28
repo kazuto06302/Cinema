@@ -47,6 +47,11 @@ public final class ScrollArea implements ScrollPanel {
         maxScroll = 0;
     }
 
+    /** スクロール位置を、先頭に戻す(中身を入れ替えるとき) */
+    public void reset() {
+        scroll = 0;
+    }
+
     /** スクロールする部分の、表示範囲(上下) */
     public void setBand(int top, int bottom) {
         this.top = top;

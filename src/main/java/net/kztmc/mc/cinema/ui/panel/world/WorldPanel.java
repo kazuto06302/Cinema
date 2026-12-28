@@ -6,8 +6,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
 
+import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.ui.core.*;
+import net.kztmc.mc.cinema.ui.panel.confirm.ConfirmDialog;
 import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.widget.*;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
@@ -36,6 +39,24 @@ public final class WorldPanel {
 
     /** いま開いている(開く)パネルの種類。dock の「ワールド設定」「描画」が切り替える */
     public static Kind kind = Kind.WORLD;
+
+    /** 「描画」パネルのタブ */
+    private enum RenderTab {
+        RENDERING("cinema.ui.render.tab.rendering"), COLOR("cinema.ui.render.tab.color"), BRIGHTNESS("cinema.ui.render.tab.brightness");
+
+        final String label;
+
+        RenderTab(String label) {
+            this.label = label;
+        }
+    }
+
+    private static RenderTab renderTab = RenderTab.RENDERING;   // 画面を開き直しても保持する
+
+    /** 面の選択・線を引く操作のあるタブ(明るさ)を開いているか */
+    public static boolean brightnessTabOpen() {
+        return renderTab == RenderTab.BRIGHTNESS;
+    }
 
     private final ScrollArea scroll = new ScrollArea();
     // 単色の空の見本: 緑・青(クロマキー用)・マゼンタ・白・黒
@@ -83,10 +104,37 @@ public final class WorldPanel {
         labels.add(new Label(Tr.get(kind == Kind.RENDER ? "cinema.ui.render.title" : "cinema.ui.world.title"), fullX, y, Theme.ACCENT));
         y += lay.th() + Theme.u(8);
 
+        // シェーダー使用中の注意(タイトルとタブの間)
+        if (kind == Kind.RENDER && ShaderControl.inUse()) {
+            for (String line : ConfirmDialog.wrap(host.font(), Tr.get("cinema.ui.render.shader.note"), fullW)) {
+                labels.add(new Label(line, fullX, y, Theme.TEXT_DIM));
+                y += lay.th() + Theme.u(1);
+            }
+            y += Theme.u(5);
+        }
+
         // 右上: 閉じる(ドックのボタンでも閉じられる)
         int ms = Theme.u(16);
         host.add(new DockButton(lay.rightX() + lay.panelW() - ms - Theme.u(4), lay.panelY() + Theme.u(4), ms,
                 DockButton.MINIMIZE, Tr.get("cinema.dock.minimize"), host::closeWorldPanel));
+
+        // タブ(スクロールしない)
+        if (kind == Kind.RENDER) {
+            RenderTab[] tabs = RenderTab.values();
+            int tabW = fullW / tabs.length;
+            for (int i = 0; i < tabs.length; i++) {
+                RenderTab t = tabs[i];
+                int tw = i == tabs.length - 1 ? fullW - tabW * i : tabW;
+                host.add(new TabButton(fullX + tabW * i, y, tw, lay.btnH(), Tr.get(t.label), () -> {
+                    if (renderTab == t) return;
+                    renderTab = t;
+                    UiSounds.tab();
+                    scroll.reset();   // タブを替えたら、上から
+                    host.refresh();
+                }).setSelected(renderTab == t));
+            }
+            y += lay.btnH() + lay.gap();
+        }
 
         // ここから下が、スクロールする部分
         int bandTop = y;
@@ -103,10 +151,20 @@ public final class WorldPanel {
 
         // セクション(増やすときは、ここに1行足して、sectionXxx メソッドを書く)
         if (kind == Kind.RENDER) {
-            y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
-            y = section("color", Tr.get("cinema.ui.world.section.color"), this::sectionColor, y);
-            y = section("curve", Tr.get("cinema.ui.world.section.curve"), this::sectionCurve, y);
-            y = section("face", Tr.get("cinema.ui.world.section.face"), this::sectionFace, y);
+            switch (renderTab) {
+                case RENDERING -> {
+                    y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
+                    // 描画する項目の選択(セクションの外。畳んでいても押せる)
+                    scroll.add(new ModernButton(baseX, y, baseW, lay.btnH(), Tr.get("cinema.ui.world.render.select"),
+                            ModernButton.Style.DEFAULT, () -> Minecraft.getInstance().gui.setScreen(new RenderTogglesScreen(host.screen()))));
+                    y += lay.btnH();
+                }
+                case COLOR -> {
+                    y = section("color", Tr.get("cinema.ui.world.section.color"), this::sectionColor, y);
+                    y = section("curve", Tr.get("cinema.ui.world.section.curve"), this::sectionCurve, y);
+                }
+                case BRIGHTNESS -> y = section("face", Tr.get("cinema.ui.world.section.face"), this::sectionFace, y);
+            }
         } else {
             y = section("weather", Tr.get("cinema.ui.world.section.weather"), this::sectionWeather, y);
             y = section("time", Tr.get("cinema.ui.world.section.time"), this::sectionTime, y);
@@ -424,40 +482,29 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
-        CloudStatus[] qualities = {CloudStatus.FAST, CloudStatus.FANCY};
-        String[] qualityNames = {Tr.get("cinema.ui.world.render.clouds.fast"), Tr.get("cinema.ui.world.render.clouds.fancy")};
-        int bw = (w - gap) / 2;
-        for (int i = 0; i < 2; i++) {
-            CloudStatus quality = qualities[i];
-            ModernButton b = scroll.add(new ModernButton(x + i * (bw + gap), y, bw, lay.btnH(), qualityNames[i],
-                    ModernButton.Style.DEFAULT, () -> {
-                RenderSync.setClouds(quality);
-                host.refresh();
-            }));
-            b.setSelected(cloudsOn && RenderSync.clouds() == quality);
-            b.active = cloudsOn;
+        if (cloudsOn) {   // 雲を描くときだけ、種類を選べる
+            CloudStatus[] qualities = {CloudStatus.FAST, CloudStatus.FANCY};
+            String[] qualityNames = {Tr.get("cinema.ui.world.render.clouds.fast"), Tr.get("cinema.ui.world.render.clouds.fancy")};
+            int bw = (w - gap) / 2;
+            for (int i = 0; i < 2; i++) {
+                CloudStatus quality = qualities[i];
+                ModernButton b = scroll.add(new ModernButton(x + i * (bw + gap), y, bw, lay.btnH(), qualityNames[i],
+                        ModernButton.Style.DEFAULT, () -> {
+                    RenderSync.setClouds(quality);
+                    host.refresh();
+                }));
+                b.setSelected(RenderSync.clouds() == quality);
+            }
+            y += lay.btnH();
         }
-        y += lay.btnH() + gap;
+        y += gap;
 
-        // フォグ(倍率は、バニラの描画距離に対する割合)
-        boolean fogOn = RenderSync.fogOn();
-        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.render.fog"), fogOn, on -> {
+        // フォグ(オンは、バニラと同じ距離)
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.render.fog"), RenderSync.fogOn(), on -> {
             if (building) return;
-            RenderSync.setFog(on, RenderSync.fogScale(), true);
-            host.refresh();
+            RenderSync.setFog(on, 1f, true);
         }));
-        y += sh;
-        ModernSlider scale = scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.render.fog.scale"), "",
-                RenderSync.FOG_MIN, RenderSync.FOG_MAX, 0.05, RenderSync.fogScale(), v -> {
-            if (building) return;
-            RenderSync.setFog(true, (float) v, false);   // 途中は、あとでまとめて書く
-        }).setValueFormatter(v -> String.format("x%.2f", v)).setDefault(1.0));
-        scale.active = fogOn;
-        y += sh + gap;
-
-        scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.world.render.select"), ModernButton.Style.DEFAULT,
-                () -> Minecraft.getInstance().gui.setScreen(new RenderTogglesScreen(host.screen()))));
-        return y + lay.btnH();
+        return y + sh;
     }
 
     /** 面の黒: NMS が描く6色の向きごとに、画面の上から黒を重ねる濃さ */

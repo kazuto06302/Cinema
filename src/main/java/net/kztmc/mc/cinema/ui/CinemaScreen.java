@@ -871,8 +871,8 @@ public class CinemaScreen extends Screen implements PanelHost {
         int popupY = modal ? -1 : mouseY;
 
         if (hasWorld) world.tick();
-        // 面の選択は、描画のパネルが開いている間だけ(切るチェックボックスが、そこにしかない)
-        if (!(hasWorld && WorldPanel.kind == WorldPanel.Kind.RENDER)) {
+        // 面の選択は、描画パネルの明るさタブが開いている間だけ(切るチェックボックスが、そこにしかない)
+        if (!(hasWorld && WorldPanel.kind == WorldPanel.Kind.RENDER && WorldPanel.brightnessTabOpen())) {
             net.kztmc.mc.cinema.ui.panel.world.FaceSelect.active = false;
             net.kztmc.mc.cinema.ui.panel.world.FaceLines.setDrawMode(false);
         }
