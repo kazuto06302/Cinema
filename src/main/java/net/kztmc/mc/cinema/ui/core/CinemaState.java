@@ -17,6 +17,9 @@ public final class CinemaState {
     /** NPC一覧のコンパクト表示(アイコンだけ)。UiSettings に保存される */
     public static boolean npcCompact;
 
+    /** Minecraft の不具合の回避(mixin/bugfix)を使うか。設定画面で変える。UiSettings に保存される */
+    public static boolean bugfix = true;
+
     /** 左パネルを広げているか(画面を開き直しても保持する) */
     public static boolean leftOpen = false;
 

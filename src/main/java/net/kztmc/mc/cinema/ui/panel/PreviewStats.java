@@ -3,7 +3,7 @@ package net.kztmc.mc.cinema.ui.panel;
 import net.kztmc.mc.cinema.Cinema;
 
 /**
- * カメラのプレビューの重さの記録。閉じているときと開いているときの、1フレームの時間を比べて、ログに出す。
+ * カメラのプレビューの重さの記録。閉じているときと開いているときの、1フレームの時間を比べて、debug.log に出す。
  * 5秒ごとに1行、ゲームを起動してから 20 行まで。
  */
 final class PreviewStats {
@@ -33,7 +33,7 @@ final class PreviewStats {
             closedMs = ms;
         } else if (captures > 0) {
             lines++;
-            Cinema.LOGGER.info(String.format(java.util.Locale.ROOT,
+            Cinema.LOGGER.debug(String.format(java.util.Locale.ROOT,
                     "[Cinema][Preview] frame %.2f ms (closed %.2f ms), %.1f captures/s at %dx%d%s, cpu per capture: extract %.2f + render %.2f, all %.2f ms",
                     ms, closedMs, captures / ((now - start) / 1.0e9), width, height, own ? " (own shader pipeline)" : "",
                     extractNanos / 1.0e6 / captures, renderNanos / 1.0e6 / captures, totalNanos / 1.0e6 / captures));

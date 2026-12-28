@@ -18,6 +18,12 @@ import net.kztmc.mc.cinema.Cinema;
 public final class IrisPreview {
     private IrisPreview() {}
 
+    /** 専用の処理一式を使うか(設定画面で変える。UiSettings に保存される) */
+    public static boolean enabled = true;
+    /** 影を間引くか(設定画面で変える。UiSettings に保存される) */
+    public static boolean thinShadows;
+    private static final int SHADOW_EVERY = 3;   // 間引くとき、何回の撮影に1回、影を描き直すか
+
     private static boolean failed;
     private static boolean resolved;
     private static boolean hooked;     // Mixin が効いているか(今までの方式の撮影中に、呼ばれるかで確かめる)
@@ -26,13 +32,24 @@ public final class IrisPreview {
     private static Object manager;     // 撮影中の、Iris の PipelineManager と、本来の画面の処理一式
     private static Object mainPipeline;
 
+    // 影の間引き。影の絵は、専用の処理一式の中に残るので、カメラが同じ間は、前のものを使える
+    private static boolean clearHook, drawHook;   // Mixin が効いているか(影を描き直す撮影中に、呼ばれるかで確かめる)
+    private static boolean keepShadows;           // いまの撮影では、影を描き直さない
+    private static Object shadowOwner;            // 影を描いてある処理一式
+    private static int sinceShadows;              // 影を描き直してからの、撮影の回数
+    private static final org.joml.Matrix4f shadowRotation = new org.joml.Matrix4f();
+    private static final org.joml.Matrix4f shadowProjection = new org.joml.Matrix4f();
+    private static net.minecraft.world.phys.Vec3 shadowPos;
+    private static Object clearPasses;            // 影の色を消す処理の控え(間引く回は、空にしておく)
+    private static Field clearPassesField;
+
     private static Method prepare, currentPack, dimensionMap, bufferObjects, idNamespace, idName;
     private static Constructor<?> newId;
     private static Field pipelineField, pipelinesField, blockIdsField, fallbackField;
 
     /** 撮影の前に呼ぶ。シェーダーを使っていて、専用の処理一式で撮れるなら true(プレビューの大きさで描いてよい) */
     public static boolean start(boolean shot) {
-        active = !shot && !failed && resolved && hooked && ShaderControl.inUse() && packAllows();
+        active = enabled && !shot && !failed && resolved && hooked && ShaderControl.inUse() && packAllows();
         return active;
     }
 
@@ -45,6 +62,15 @@ public final class IrisPreview {
     public static void end() {
         active = false;
         entering = false;
+        if (keepShadows) {
+            keepShadows = false;
+            try {
+                if (clearPasses != null) clearPassesField.set(shadowOwner, clearPasses);
+            } catch (IllegalAccessException | RuntimeException e) {
+                fail(e);
+            }
+            clearPasses = null;
+        }
         if (manager == null) return;
         try {
             pipelineField.set(manager, mainPipeline);
@@ -84,6 +110,7 @@ public final class IrisPreview {
                 blockIdsField.setBoolean(own, true);
                 Cinema.LOGGER.info("[Cinema][Preview] created an own shader pipeline for the preview");
             }
+            planShadows(own);
             return own;
         } catch (ReflectiveOperationException | RuntimeException e) {
             fail(e);
@@ -92,6 +119,38 @@ public final class IrisPreview {
         } finally {
             entering = false;
         }
+    }
+
+    /** 撮影の影の深度を、消さずに残すか(IrisShadowMixin) */
+    public static boolean keepShadowDepth() {
+        if (active) clearHook = true;
+        return active && keepShadows;
+    }
+
+    /** 影を描かずに、前のものを使うか(IrisShadowMixin) */
+    public static boolean skipShadows() {
+        if (active) drawHook = true;
+        return active && keepShadows;
+    }
+
+    // 今回の撮影で、影を描き直すかを決める。カメラの位置・向き・画角が変わったときは、必ず描き直す
+    // (影に入れる範囲は、カメラから見える所に合わせて決まるため)
+    private static void planShadows(Object own) throws IllegalAccessException {
+        var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+        boolean same = own == shadowOwner && camera.pos.equals(shadowPos)
+                && shadowRotation.equals(camera.viewRotationMatrix, 1.0e-6f)
+                && shadowProjection.equals(camera.projectionMatrix, 1.0e-6f);
+        if (thinShadows && same && clearHook && drawHook && clearPassesField != null && ++sinceShadows < SHADOW_EVERY) {
+            clearPasses = clearPassesField.get(own);
+            clearPassesField.set(own, com.google.common.collect.ImmutableList.of());
+            keepShadows = true;
+            return;
+        }
+        shadowOwner = own;
+        shadowPos = camera.pos;
+        shadowRotation.set(camera.viewRotationMatrix);
+        shadowProjection.set(camera.projectionMatrix);
+        sinceShadows = 0;
     }
 
     // シェーダーパックは、ディメンションごとに中身が違うことがある。ふりをするディメンションにも、同じ中身を割り当てる
@@ -137,6 +196,12 @@ public final class IrisPreview {
                 fallbackField = field(iris, "fallback");
             } catch (NoSuchFieldException e) {
                 fallbackField = null;
+            }
+            try {
+                Field f = field(pipeline, "shadowClearPasses");
+                clearPassesField = f.getType() == com.google.common.collect.ImmutableList.class ? f : null;
+            } catch (NoSuchFieldException e) {
+                clearPassesField = null;   // 影の間引きだけ、使わない
             }
             resolved = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {

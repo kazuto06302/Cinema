@@ -44,8 +44,10 @@ import org.joml.Vector4f;
 public final class CameraPreview {
     private CameraPreview() {}
 
-    private static final int[] RATES = {0, 10, 20, 30, 60};   // 更新速度(回/秒)の選択肢。0 = 自動
-    private static int rateIndex;                              // 初期は自動
+    /** 更新速度(回/秒)の選択肢。0 = 自動 */
+    public static final List<Integer> RATES = List.of(0, 10, 20, 30, 60);
+    /** 更新速度。全部のカメラで共通(設定画面で変える。UiSettings に保存される) */
+    public static int rate;
     private static final int AUTO_MAX = 60;      // 自動: 1秒あたりの上限
     private static final int AUTO_FRAMES = 3;    // 自動: 本来の画面の、何フレームに1回撮るか(1回の撮影は、本来の画面の1フレームと同じくらい重い)
     private static int framesSince;              // 最後に撮ってからの、本来の画面のフレーム数
@@ -64,7 +66,7 @@ public final class CameraPreview {
     private static FogRenderer previewFog;   // プレビュー専用の fog のバッファ
     private static int[] rect;               // 最後に描いた場所 { x, y, w, h }
     private static long drawnAt;
-    private static int[] prevRect, nextRect, pinRect, closeRect, rateRect;
+    private static int[] prevRect, nextRect, pinRect, closeRect;
     private static int[] headRect, gripRect;
     private static final long APPEAR_MS = 180;   // 出現の動きの長さ(パネルと同じ)
     private static long appearStart;
@@ -284,9 +286,9 @@ public final class CameraPreview {
             drawnThisFrame = false;
             framesSince++;
             if (!visible) return;
-            boolean auto = RATES[rateIndex] == 0;
+            boolean auto = rate <= 0;
             long now = System.nanoTime();
-            long interval = 1_000_000_000L / (auto ? AUTO_MAX : RATES[rateIndex]);
+            long interval = 1_000_000_000L / (auto ? AUTO_MAX : rate);
             if (target != null && now - lastCapture < interval) return;
             if (auto && target != null && lastCapture != 0 && framesSince < AUTO_FRAMES) return;
             framesSince = 0;
@@ -534,7 +536,7 @@ public final class CameraPreview {
         }
         drawFrame(g, font, list, x, py, w, h, headH, edge);
 
-        // 左: < カメラ 1/3 >  右: fps  ゲーム中も表示  ×
+        // 左: < カメラ 1/3 >  右: ゲーム中も表示  ×
         String name = label(list, index);
         int nameW = Theme.textWidth(font, name) + pad * 2;
         prevRect = button(g, font, "<", x, by, bh, bh, mx, my, list.size() > 1, false);
@@ -546,13 +548,8 @@ public final class CameraPreview {
         int pinX = x + w - bh - pad - pinW;
         int leftEnd = x + bh + nameW + bh + pad;   // 左のボタンの右端。これより左にはみ出すものは消す
         pinRect = null;
-        rateRect = null;
         if (pinX >= leftEnd) {
             pinRect = button(g, font, pin, pinX, by, pinW, bh, mx, my, true, pinned);
-            String rate = RATES[rateIndex] == 0 ? Tr.get("cinema.ui.camera.rate_auto") : RATES[rateIndex] + " fps";
-            int rateW = Theme.textWidth(font, rate) + pad * 2;
-            int rateX = pinX - pad - rateW;
-            if (rateX >= leftEnd) rateRect = button(g, font, rate, rateX, by, rateW, bh, mx, my, true, false);
         }
 
         // 右下: 引っ張って、大きさを変える持ち手
@@ -662,7 +659,7 @@ public final class CameraPreview {
         if (!contains(mx, my)) return Click.OUTSIDE;
         // 右クリック(このプロジェクトでは、ボタン番号 2・3。Theme.isRightClick)(ボタンの上以外): このカメラの設定(右パネル)を開く
         if (Theme.isRightClick(button) && !inside(mx, my, prevRect) && !inside(mx, my, nextRect)
-                && !inside(mx, my, pinRect) && !inside(mx, my, rateRect) && !inside(mx, my, closeRect)) {
+                && !inside(mx, my, pinRect) && !inside(mx, my, closeRect)) {
             List<NpcData> list = cameras();
             if (list.isEmpty()) return Click.INSIDE;
             shown = list.get(indexIn(list)).id();
@@ -675,7 +672,6 @@ public final class CameraPreview {
         if (inside(mx, my, prevRect)) step(-1);
         else if (inside(mx, my, nextRect)) step(1);
         else if (inside(mx, my, pinRect)) pinned = !pinned;
-        else if (inside(mx, my, rateRect)) rateIndex = (rateIndex + 1) % RATES.length;
         else if (inside(mx, my, closeRect)) setOpen(false);
         else if (inside(mx, my, gripRect)) {
             place();

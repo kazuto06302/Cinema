@@ -7,10 +7,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.compat.IrisPreview;
 import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.panel.gallery.GalleryScreen;
 
-/** 画面の設定(テーマカラー・不透明度)を、config/cinema/ui_settings.json に保存する */
+/** 設定(テーマ・カメラ・その他)を、config/cinema/ui_settings.json に保存する */
 public final class UiSettings {
     private UiSettings() {}
 
@@ -24,6 +25,11 @@ public final class UiSettings {
         boolean animations = true;
         int galleryThumbSize = 100;
         int rowSpacingV2 = 100;   // 標準の基準を変えたので、前の rowSpacing(旧)は引き継がない
+        int previewFps;                  // 0 = 自動
+        boolean previewShaders = true;
+        boolean previewThinShadows;
+        boolean sounds = true;
+        boolean bugfix = true;
     }
 
     public static void load() {
@@ -37,6 +43,11 @@ public final class UiSettings {
             Theme.rounded = d.rounded;
             Theme.animations = d.animations;
             Theme.rowSpacing = Math.clamp(d.rowSpacingV2, Theme.ROW_SPACING_MIN, Theme.ROW_SPACING_MAX);
+            CameraPreview.rate = CameraPreview.RATES.contains(d.previewFps) ? d.previewFps : 0;
+            IrisPreview.enabled = d.previewShaders;
+            IrisPreview.thinShadows = d.previewThinShadows;
+            UiSounds.enabled = d.sounds;
+            CinemaState.bugfix = d.bugfix;
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read ui_settings.json", e);
         }
@@ -51,6 +62,11 @@ public final class UiSettings {
             d.rounded = Theme.rounded;
             d.animations = Theme.animations;
             d.rowSpacingV2 = Theme.rowSpacing;
+            d.previewFps = CameraPreview.rate;
+            d.previewShaders = IrisPreview.enabled;
+            d.previewThinShadows = IrisPreview.thinShadows;
+            d.sounds = UiSounds.enabled;
+            d.bugfix = CinemaState.bugfix;
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, GSON.toJson(d));
         } catch (IOException e) {

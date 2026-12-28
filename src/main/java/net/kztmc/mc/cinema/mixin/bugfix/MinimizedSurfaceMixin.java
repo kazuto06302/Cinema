@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.mixin.bugfix;
 
 import com.mojang.renderpearl.api.device.GpuSurface;
 import com.mojang.renderpearl.api.device.SurfaceException;
+import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,7 +23,7 @@ public abstract class MinimizedSurfaceMixin {
 
         Minecraft minecraft = (Minecraft) (Object) this;
 
-        if (minecraft.getWindow().isIconified()) {
+        if (CinemaState.bugfix && minecraft.getWindow().isIconified()) {
             return;
         }
 

@@ -13,7 +13,7 @@ import net.minecraft.sounds.SoundEvents;
 public final class UiSounds {
     private UiSounds() {}
 
-    /** false にすると、画面の効果音を、すべて止める */
+    /** false にすると、画面の効果音を、すべて止める(設定画面で変える。UiSettings に保存される) */
     public static boolean enabled = true;
 
     private static final float VANILLA_UI_VOLUME = 0.25f;

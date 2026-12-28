@@ -1,0 +1,21 @@
+package net.kztmc.mc.cinema.mixin.world;
+
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import net.kztmc.mc.cinema.compat.IrisPreview;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+/** Iris は、レベルを描く前に、前の影を消す。プレビューの影を間引く回は、消さずに残す(IrisPreview)。 */
+@Pseudo
+@Mixin(targets = "net.irisshaders.iris.pipeline.IrisRenderingPipeline", remap = false)
+public abstract class IrisShadowClearMixin {
+    @Redirect(method = "beginLevelRendering", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/renderpearl/api/commands/CommandEncoder;clearDepthTexture(Lcom/mojang/renderpearl/api/textures/GpuTexture;D)V"),
+            require = 0, remap = false)
+    private void cinema$keepShadowDepth(CommandEncoder encoder, GpuTexture depth, double value) {
+        if (!IrisPreview.keepShadowDepth()) encoder.clearDepthTexture(depth, value);
+    }
+}

@@ -56,6 +56,8 @@
     "world.PreviewOcclusionMixin",
     "world.PreviewSectionTrackerMixin",
     "world.IrisPipelineMixin",
+    "world.IrisShadowClearMixin",
+    "world.IrisShadowDrawMixin",
     "world.PreviewSodiumManagerMixin",
     "world.PreviewSodiumRegionMixin",
     "world.PreviewSodiumUploadMixin",
