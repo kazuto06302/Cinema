@@ -4,7 +4,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -175,6 +174,8 @@ public final class NpcGroups {
     /** child を、parent の子にする(null で、いちばん外へ)。できなければ false */
     public static boolean setParent(UUID child, UUID parent) {
         if (!canNest(child, parent)) return false;
+        if (java.util.Objects.equals(PARENT_OF.get(child), parent)) return true;   // 変わらない
+        NpcManager.recordChange();
         if (parent == null) PARENT_OF.remove(child);
         else PARENT_OF.put(child, parent);
         NpcManager.markDirty();
@@ -188,6 +189,7 @@ public final class NpcGroups {
     // ---- 変更(どれも、保存の対象にする) ----
 
     public static Group add(String name) {
+        NpcManager.recordChange();
         Group g = new Group(UUID.randomUUID(), name);
         GROUPS.add(g);
         NpcManager.markDirty();
@@ -197,7 +199,10 @@ public final class NpcGroups {
     public static void rename(UUID id, String name) {
         Group g = find(id);
         if (g == null) return;
-        g.name = name == null ? "" : name;
+        String next = name == null ? "" : name;
+        if (next.equals(g.name)) return;
+        NpcManager.recordText(id, "groupname");   // 1文字ごとではなく、同じ欄への入力は、ひとまとまり
+        g.name = next;
         NpcManager.markDirty();
     }
 
@@ -210,6 +215,7 @@ public final class NpcGroups {
 
     /** グループを消す。入っていたNPCは、消さずに、グループの外へ出る */
     public static void remove(UUID id) {
+        if (find(id) != null) NpcManager.recordChange();
         UUID grand = PARENT_OF.get(id);
         for (Map.Entry<UUID, UUID> en : PARENT_OF.entrySet()) {   // 子グループは、ひとつ外へ出る
             if (id.equals(en.getValue())) en.setValue(grand);
@@ -224,7 +230,10 @@ public final class NpcGroups {
 
     /** NPCを、グループへ入れる。group が null(または存在しない)なら、グループの外へ出す */
     public static void assign(UUID npc, UUID group) {
-        if (group == null || find(group) == null) MEMBER_OF.remove(npc);
+        UUID next = group == null || find(group) == null ? null : group;
+        if (java.util.Objects.equals(MEMBER_OF.get(npc), next)) return;
+        NpcManager.recordChange();
+        if (next == null) MEMBER_OF.remove(npc);
         else MEMBER_OF.put(npc, group);
         NpcManager.markDirty();
     }
@@ -251,6 +260,34 @@ public final class NpcGroups {
         MEMBER_OF.clear();
         PARENT_OF.clear();
         selectedGroup = null;
+    }
+
+    // ---- 元に戻す用の写し ----
+
+    /** ある時点の、全グループの設定・所属・入れ子 */
+    record Memento(List<GroupData> groups, Map<UUID, UUID> members, Map<UUID, UUID> parents) {}
+
+    static Memento snapshot() {
+        List<GroupData> groups = new ArrayList<>();
+        for (Group g : GROUPS) groups.add(toData(g));
+        return new Memento(groups, Map.copyOf(MEMBER_OF), Map.copyOf(PARENT_OF));
+    }
+
+    /** 写しの状態に戻す。一覧での開閉は、編集ではないので、いまのまま */
+    static void restore(Memento m) {
+        Map<UUID, Boolean> open = new HashMap<>();
+        for (Group g : GROUPS) open.put(g.id, g.open);
+        GROUPS.clear();
+        for (GroupData gd : m.groups()) {
+            Group g = readGroup(gd, UUID.fromString(gd.id), null);
+            g.open = open.getOrDefault(g.id, g.open);
+            GROUPS.add(g);
+        }
+        MEMBER_OF.clear();
+        MEMBER_OF.putAll(m.members());
+        PARENT_OF.clear();
+        PARENT_OF.putAll(m.parents());
+        if (selectedGroup != null && find(selectedGroup) == null) selectedGroup = null;
     }
 
     // ---- 保存と読み込み ----
@@ -393,10 +430,15 @@ public final class NpcGroups {
         return g == null ? null : GSON.toJsonTree(toData(g));
     }
 
-    /** 読み込み用: 新しいグループを足す。idMap(元のNPCのID → 新しいID)で、複製の設定のNPCを付け替える。メンバーは、呼び出し側が assign する */
-    public static Group importJson(com.google.gson.JsonElement json, Map<UUID, UUID> idMap) {
+    /** 読み込み・複製用: 新しいグループを足す。trusted でなければ(ほかの人のファイルなど)、上限の「解除済み」の印は引き継がない。idMap(元のNPCのID → 新しいID)で、複製の設定のNPCを付け替える。メンバーは、呼び出し側が assign する */
+    public static Group importJson(com.google.gson.JsonElement json, Map<UUID, UUID> idMap, boolean trusted) {
         GroupData gd = GSON.fromJson(json, GroupData.class);
         if (gd == null) return null;
+        NpcManager.recordChange();
+        if (!trusted) {
+            gd.approved = false;
+            gd.suspended = false;
+        }
         Group g = readGroup(gd, UUID.randomUUID(), idMap);
         GROUPS.add(g);
         checkOversized(g);
@@ -409,16 +451,13 @@ public final class NpcGroups {
         if (NpcStorage.isProtected(path)) return;
         if (GROUPS.isEmpty() && !Files.exists(path)) return;   // グループを使っていないワールドには、ファイルを作らない
         try {
-            Files.createDirectories(path.getParent());
             FileData data = new FileData();
             for (Group g : GROUPS) {
                 data.groups.add(toData(g));
             }
             MEMBER_OF.forEach((npc, group) -> data.members.put(npc.toString(), group.toString()));
             PARENT_OF.forEach((child, parent) -> data.parents.put(child.toString(), parent.toString()));
-            try (Writer writer = Files.newBufferedWriter(path)) {
-                GSON.toJson(data, writer);
-            }
+            NpcStorage.write(path, GSON.toJson(data));
         } catch (IOException | RuntimeException ex) {
             Cinema.LOGGER.warn("[Cinema] could not write {}", path, ex);
         }
@@ -445,7 +484,8 @@ public final class NpcGroups {
 
     public static void setMode(UUID id, Mode mode) {
         Group g = find(id);
-        if (g == null) return;
+        if (g == null || g.mode == mode) return;
+        NpcManager.recordChange();
         g.mode = mode;
         NpcManager.markDirty();
     }
@@ -454,6 +494,7 @@ public final class NpcGroups {
     public static void move(UUID id, UUID target, boolean before) {
         Group moving = find(id);
         if (moving == null) return;
+        NpcManager.recordChange();
         GROUPS.remove(moving);
         int index = GROUPS.size();
         if (target != null) {
@@ -502,6 +543,7 @@ public final class NpcGroups {
     public static void setFillSuspended(UUID id, boolean suspended) {
         Group g = find(id);
         if (g == null) return;
+        NpcManager.recordChange();
         g.fillSuspended = suspended;
         if (!suspended) g.fillApproved = true;
         NpcManager.markDirty();
@@ -594,6 +636,7 @@ public final class NpcGroups {
     public static void updateMob(UUID groupId, UUID npc, java.util.function.Consumer<MobFill> change) {
         Group g = find(groupId);
         if (g == null) return;
+        NpcManager.recordChange();
         change.accept(g.fill.mobs.computeIfAbsent(npc, k -> new MobFill()));
         NpcManager.markDirty();
     }
@@ -601,6 +644,7 @@ public final class NpcGroups {
     public static void updateFill(UUID id, java.util.function.Consumer<Fill> change) {
         Group g = find(id);
         if (g == null) return;
+        NpcManager.recordChange();
         change.accept(g.fill);
         NpcManager.markDirty();
     }

@@ -38,7 +38,10 @@ public final class RenderToggles {
         if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cutting()) {
             return switch (item) {
                 case BLOCKS -> net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingTerrain();
-                case ENTITIES, PLAYERS, PARTICLES -> false;
+                case ENTITIES, PLAYERS -> false;
+                // パーティクルのNPCは、1体ずつ切り抜けないので、地形の画像に入れる
+                case PARTICLES -> item.on && net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingTerrain()
+                        && net.kztmc.mc.cinema.npc.NpcManager.hasShownParticles();
                 default -> item.on;
             };
         }
@@ -71,6 +74,7 @@ public final class RenderToggles {
         resetAll();
         java.nio.file.Path path = file(worldKey);
         java.util.Map<String, Boolean> values = null;
+        net.kztmc.mc.cinema.npc.NpcStorage.unprotect(path);
         try {
             if (java.nio.file.Files.exists(path)) {
                 values = GSON.fromJson(java.nio.file.Files.readString(path),
@@ -78,6 +82,7 @@ public final class RenderToggles {
             }
         } catch (java.io.IOException | RuntimeException e) {
             net.kztmc.mc.cinema.Cinema.LOGGER.warn("[Cinema] could not read {}", path, e);
+            net.kztmc.mc.cinema.npc.NpcStorage.keepBroken(path);
         }
         boolean copied = values == null;
         if (copied) values = seed;
@@ -95,8 +100,7 @@ public final class RenderToggles {
         for (Item item : Item.values()) values.put(item.name(), item.on);
         try {
             java.nio.file.Path path = file(world);
-            java.nio.file.Files.createDirectories(path.getParent());
-            java.nio.file.Files.writeString(path, GSON.toJson(values));
+            if (!net.kztmc.mc.cinema.npc.NpcStorage.isProtected(path)) net.kztmc.mc.cinema.npc.NpcStorage.write(path, GSON.toJson(values));
         } catch (java.io.IOException e) {
             net.kztmc.mc.cinema.Cinema.LOGGER.warn("[Cinema] could not write the render settings", e);
         }

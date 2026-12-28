@@ -167,7 +167,7 @@ public final class GroupTransfer {
             }
             if (loaded.isEmpty() && !root.has("group")) return null;
 
-            NpcGroups.Group group = NpcGroups.importJson(root.get("group"), idMap);
+            NpcGroups.Group group = NpcGroups.importJson(root.get("group"), idMap, false);
             if (group == null) return null;
             if (parent != null) NpcGroups.setParent(group.id(), parent);
             for (NpcData d : loaded) {

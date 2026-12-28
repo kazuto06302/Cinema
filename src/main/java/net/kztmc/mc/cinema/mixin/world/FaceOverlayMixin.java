@@ -19,6 +19,7 @@ public abstract class FaceOverlayMixin {
             target = "Lnet/minecraft/client/renderer/GameRenderer;render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"))
     private void cinema$faceOverlay(CallbackInfo ci) {
         FaceOverlay.apply(((GameRenderer) (Object) this).mainRenderTarget());
+        net.kztmc.mc.cinema.entity.RimPass.blit((GameRenderer) (Object) this);   // リムライト(色の調整が、縁にもかかるように、先に重ねる)
         ColorGrade.apply(((GameRenderer) (Object) this).mainRenderTarget());   // 画面全体の色の調整(面の黒・明るさのあと)
     }
 }

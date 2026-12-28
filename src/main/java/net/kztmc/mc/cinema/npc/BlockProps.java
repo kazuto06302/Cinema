@@ -334,7 +334,9 @@ public final class BlockProps {
                     submitPlain(out, ps, p, scale, new Quaternionf(yaw).mul(tilt), outline);
                 }
                 if (extracted instanceof BlockEntityRenderState state) {
-                    disp.submit(state, ps, out, levelState.cameraRenderState);
+                    float opacity = NpcManager.opacity(d);   // チェストなど、専用の描画のブロックにも、透明度を掛ける
+                    SubmitNodeCollector to = outline == 0 && opacity < 1f ? FadedCollector.of(out, opacity) : out;
+                    disp.submit(state, ps, to, levelState.cameraRenderState);
                 }
             } finally {
                 ps.popPose();

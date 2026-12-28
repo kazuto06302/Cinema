@@ -64,6 +64,8 @@ public final class NpcFill {
     private static final Set<UUID> HIDDEN_BLOCKS = new HashSet<>();   // 描かないブロックのNPC(基準・削除した位置)
     private static final Set<Entity> REMOVED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
 
+    private static final Map<UUID, UUID> SOURCE = new HashMap<>();   // 複製のID → 元のNPCのID(エンティティ・ブロックとも)
+
     private static UUID selectedGroup;
     private static Long selectedCell;
     private static Entity selectedEntity;
@@ -72,6 +74,33 @@ public final class NpcFill {
     /** 複製(と、その当たり判定の部位)か。NpcManager#isNpc が使う */
     public static boolean owns(Entity e) {
         return OWNED.contains(e);
+    }
+
+    /** 複製なら、元のNPCのID。複製でなければ、そのまま返す */
+    public static UUID sourceOf(UUID id) {
+        return SOURCE.getOrDefault(id, id);
+    }
+
+    /** このNPCから作った複製の、エンティティ(リムライト・cut の型を塗るとき用) */
+    public static List<Entity> cloneEntities(UUID npc) {
+        List<Entity> out = new ArrayList<>();
+        for (State st : STATES.values()) {
+            for (Clone c : st.clones.values()) {
+                if (c.entity != null && c.slot.templateId().equals(npc)) out.add(c.entity);
+            }
+        }
+        return out;
+    }
+
+    /** このブロックNPCから作った複製のID */
+    public static List<UUID> cloneBlocks(UUID npc) {
+        List<UUID> out = new ArrayList<>();
+        for (State st : STATES.values()) {
+            for (UUID id : st.blockClones) {
+                if (npc.equals(SOURCE.get(id))) out.add(id);
+            }
+        }
+        return out;
     }
 
     /** 描かない基準の本体か */
@@ -116,6 +145,7 @@ public final class NpcFill {
     /** レベルが変わったとき・接続のとき */
     public static void reset() {
         STATES.clear();
+        SOURCE.clear();
         OWNED.clear();
         HIDDEN.clear();
         HIDDEN_BLOCKS.clear();
@@ -183,7 +213,10 @@ public final class NpcFill {
             Map.Entry<UUID, State> en = it.next();
             if (alive.contains(en.getKey())) continue;
             for (Clone c : en.getValue().clones.values()) remove(c);
-            for (UUID id : en.getValue().blockClones) BlockProps.remove(id);
+            for (UUID id : en.getValue().blockClones) {
+                BlockProps.remove(id);
+                SOURCE.remove(id);
+            }
             it.remove();
         }
         // 選んでいるクローン・本物のNPCの、実体(描画の輪郭用)
@@ -262,6 +295,7 @@ public final class NpcFill {
                 Clone old = st.clones.remove(s.cloneId());   // 前は、別の種類だった
                 if (old != null) remove(old);
                 wantedBlocks.add(s.cloneId());
+                SOURCE.put(s.cloneId(), s.templateId());
                 BlockProps.sync(level, def);
                 continue;
             }
@@ -282,6 +316,8 @@ public final class NpcFill {
                 }
                 OWNED.add(e);
                 OWNED.addAll(Arrays.asList(EntityIds.subEntities(e)));
+                SOURCE.put(s.cloneId(), s.templateId());
+                NpcManager.own(e, s.templateId());   // 透明度・非表示・リムライトは、元のNPCのものを使う
                 c = new Clone(s);
                 c.entity = e;
                 c.applied = def;
@@ -307,6 +343,7 @@ public final class NpcFill {
             UUID id = it.next();
             if (wantedBlocks.contains(id)) continue;
             BlockProps.remove(id);
+            SOURCE.remove(id);
             it.remove();
         }
         st.blockClones.addAll(wantedBlocks);
@@ -316,6 +353,8 @@ public final class NpcFill {
         if (c.entity == null) return;
         OWNED.remove(c.entity);
         Arrays.asList(EntityIds.subEntities(c.entity)).forEach(OWNED::remove);
+        SOURCE.remove(c.applied.id());
+        NpcManager.disown(c.entity);
         NpcTexts.unalias(c.applied.id());
         NpcManager.despawnTransient(c.entity);
         c.entity = null;

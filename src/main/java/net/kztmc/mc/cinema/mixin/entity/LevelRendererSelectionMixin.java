@@ -189,7 +189,7 @@ public abstract class LevelRendererSelectionMixin {
     /** バニラの発光の合成の後ろで、メイン画面へ合成する */
     @Inject(method = "blitEntityOutline", at = @At("TAIL"))
     private void cinema$blit(CallbackInfo ci) {
-        net.kztmc.mc.cinema.entity.RimPass.blit(gameRenderer);
+        net.kztmc.mc.cinema.entity.RimPass.blit(gameRenderer);   // ふつうは、FaceOverlayMixin で重ね終わっている
         if (cinema$active && cinema$target != null) {
             cinema$target.blitAndBlendToTexture(
                     gameRenderer.mainRenderTarget().getColorTextureView(),

@@ -17,6 +17,8 @@ import java.util.OptionalDouble;
 import java.util.Set;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.npc.BlockProps;
+import net.kztmc.mc.cinema.npc.GuiNpc;
+import net.kztmc.mc.cinema.npc.ImageNpc;
 import net.kztmc.mc.cinema.npc.ModelNpc;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcFill;
@@ -59,6 +61,8 @@ public final class RimPass {
     private static RenderTarget depthKeep;
     // 地形などを描いた直後のメインの深度の控え(バニラは、手を描くときに、メインの深度を消してしまうので、その前に取っておく)
     private static RenderTarget sceneDepth;
+    private static RenderTarget mainSceneDepth;
+    private static RenderTarget previewSceneDepth;
     private static SubmitNodeStorage storage;   // 生き物・ブロック・モデル(バニラの輪郭の描画に出す。モデルは、縁取りの描画の種類なので、輪郭の段に入る)
     private static boolean warned;
     private static boolean active;
@@ -75,7 +79,9 @@ public final class RimPass {
     private static SubmitNodeStorage maskStorage;
     // リムライトの色: NPCの形を、設定の色で塗ったもの(白以外の色があるときだけ塗る。縁の色に使う)
     private static SubmitNodeStorage colorStorage;
-    private static RenderTarget colorTarget;
+    private static RenderTarget colorTarget;   // いまの描画に使っているほう
+    private static RenderTarget mainColor;
+    private static RenderTarget previewColor;
     private static boolean colorReady;
 
     /**
@@ -92,33 +98,27 @@ public final class RimPass {
         storage = null;
         Vec3 cam = levelRenderState.cameraRenderState.pos;
         java.util.function.BiConsumer<NpcData, Integer> body = (d, tint) -> {
-            if (NpcData.MODEL.equals(d.kind())) {
-                if (storage == null) {
-                    storage = new SubmitNodeStorage();
-                    storage.setUseImprovedTransparency(improvedTransparency);
-                }
-                ModelNpc.submitRim(poseStack, levelRenderState, storage, d, tint);
-                return;
-            }
-            if (NpcData.BLOCK.equals(d.kind())) {
-                if (storage == null) {
-                    storage = new SubmitNodeStorage();
-                    storage.setUseImprovedTransparency(improvedTransparency);
-                }
-                BlockProps.submitOutline(renderer, poseStack, levelRenderState, storage, d.id(), tint);
-                return;
-            }
-            Entity entity = NpcManager.entityOf(d.id());   // 生き物。防具・持ち物も、体と一緒に塗られる
-            if (entity == null) return;
-            EntityRenderState state = SelectionOutline.extractFresh(dispatcher, entity, levelRenderState.worldPartialTicks);
-            if (state == null || state.isInvisible || Boolean.TRUE.equals(state.getData(NpcFill.HIDDEN_KEY))) return;
             if (storage == null) {
                 storage = new SubmitNodeStorage();
                 storage.setUseImprovedTransparency(improvedTransparency);
             }
-            state.outlineColor = tint;
-            dispatcher.submit(state, levelRenderState.cameraRenderState,
-                    state.x - cam.x(), state.y - cam.y(), state.z - cam.z(), poseStack, storage);
+            switch (d.kind()) {
+                case NpcData.MODEL -> ModelNpc.submitRim(poseStack, levelRenderState, storage, d, tint);
+                case NpcData.IMAGE -> ImageNpc.submitMask(poseStack, levelRenderState, storage, d, tint);   // 画像・GUIは、cut の型だけ
+                case NpcData.GUI -> GuiNpc.submitMask(poseStack, levelRenderState, storage, d, tint);
+                case NpcData.BLOCK -> {
+                    if (!NpcFill.isHiddenBlock(d.id())) BlockProps.submitOutline(renderer, poseStack, levelRenderState, storage, d.id(), tint);
+                    for (java.util.UUID clone : NpcFill.cloneBlocks(d.id())) {   // Fill の複製も
+                        BlockProps.submitOutline(renderer, poseStack, levelRenderState, storage, clone, tint);
+                    }
+                }
+                default -> {   // 生き物。防具・持ち物も、体と一緒に塗られる
+                    submitEntity(dispatcher, levelRenderState, poseStack, cam, NpcManager.entityOf(d.id()), tint);
+                    for (Entity clone : NpcFill.cloneEntities(d.id())) {
+                        submitEntity(dispatcher, levelRenderState, poseStack, cam, clone, tint);
+                    }
+                }
+            }
         };
         maskStorage = null;
         NpcManager.forEachRim(body);   // リムライト(cut のNPCだけの撮影でも、そのNPCの分は出す)
@@ -141,6 +141,16 @@ public final class RimPass {
             maskStorage = storage;
             storage = rim;
         }
+    }
+
+    private static void submitEntity(EntityRenderDispatcher dispatcher, LevelRenderState levelRenderState, PoseStack poseStack,
+                                     Vec3 cam, Entity entity, int tint) {
+        if (entity == null) return;
+        EntityRenderState state = SelectionOutline.extractFresh(dispatcher, entity, levelRenderState.worldPartialTicks);
+        if (state == null || state.isInvisible || Boolean.TRUE.equals(state.getData(NpcFill.HIDDEN_KEY))) return;
+        state.outlineColor = tint;
+        dispatcher.submit(state, levelRenderState.cameraRenderState,
+                state.x - cam.x(), state.y - cam.y(), state.z - cam.z(), poseStack, storage);
     }
 
     /** フレームの終わりに、塗って、縁を出す(選択中の輪郭と同じ、バニラのフレームが閉じた後) */
@@ -189,22 +199,30 @@ public final class RimPass {
         else mainDepthKeep = keep;
         depthKeep = keep;
 
-        if (sceneDepth == null) {
-            sceneDepth = new TextureTarget("Cinema Scene Depth", main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
-        } else if (sceneDepth.width != main.width || sceneDepth.height != main.height) {
-            sceneDepth.resize(main.width, main.height);
+        RenderTarget scene = preview ? previewSceneDepth : mainSceneDepth;
+        if (scene == null) {
+            scene = new TextureTarget("Cinema Scene Depth", main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
+        } else if (scene.width != main.width || scene.height != main.height) {
+            scene.resize(main.width, main.height);
         }
+        if (preview) previewSceneDepth = scene;
+        else mainSceneDepth = scene;
+        sceneDepth = scene;
         sceneDepth.copyDepthFrom(main);
 
         PostChain chain = shaderManager.getPostChain(CHAIN_ID, Set.of(TARGET_ID));
         if (chain == null) return;
         active = paint(rimPending, mine, keep, chain, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
         if (active && colorPending != null) {
-            if (colorTarget == null) {
-                colorTarget = new TextureTarget("Cinema Rim Color", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
-            } else if (colorTarget.width != main.width || colorTarget.height != main.height) {
-                colorTarget.resize(main.width, main.height);
+            RenderTarget tinted = preview ? previewColor : mainColor;
+            if (tinted == null) {
+                tinted = new TextureTarget("Cinema Rim Color", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
+            } else if (tinted.width != main.width || tinted.height != main.height) {
+                tinted.resize(main.width, main.height);
             }
+            if (preview) previewColor = tinted;
+            else mainColor = tinted;
+            colorTarget = tinted;
             colorReady = paint(colorPending, colorTarget, null, null, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
         }
     }
@@ -336,17 +354,19 @@ public final class RimPass {
                 || op == com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN;
     }
 
-    /** メインの画面へ重ねる(選択中の輪郭の合成のあとで呼ぶ)。NPCが、手前の物に隠れている所には重ねない */
+    /** メインの画面へ重ねる(手を描く前、色の調整の前に呼ぶ。1フレームに1回だけ重ねる)。NPCが、手前の物に隠れている所には重ねない */
     public static void blit(GameRenderer gameRenderer) {
-        if (active && target != null) RimBlend.draw(target, depthKeep != null ? depthKeep : target, sceneDepth != null ? sceneDepth : gameRenderer.mainRenderTarget(),
+        if (!active || target == null) return;
+        active = false;   // 重ねた(もう一度呼ばれても、二重に重ねない)
+        RimBlend.draw(target, depthKeep != null ? depthKeep : target, sceneDepth != null ? sceneDepth : gameRenderer.mainRenderTarget(),
                 colorReady ? colorTarget : null, gameRenderer.mainRenderTarget());
     }
 
     public static void resize(int width, int height) {
         if (mainTarget != null) mainTarget.resize(width, height);
         if (mainDepthKeep != null) mainDepthKeep.resize(width, height);
-        if (sceneDepth != null) sceneDepth.resize(width, height);
-        if (colorTarget != null) colorTarget.resize(width, height);
+        if (mainSceneDepth != null) mainSceneDepth.resize(width, height);
+        if (mainColor != null) mainColor.resize(width, height);
     }
 
     public static void close() {
@@ -359,9 +379,14 @@ public final class RimPass {
         mainDepthKeep = null;
         previewDepthKeep = null;
         depthKeep = null;
-        if (sceneDepth != null) sceneDepth.destroyBuffers();
+        for (RenderTarget t : new RenderTarget[] {mainSceneDepth, previewSceneDepth, mainColor, previewColor}) {
+            if (t != null) t.destroyBuffers();
+        }
+        mainSceneDepth = null;
+        previewSceneDepth = null;
         sceneDepth = null;
-        if (colorTarget != null) colorTarget.destroyBuffers();
+        mainColor = null;
+        previewColor = null;
         colorTarget = null;
         if (maskOnly != null) maskOnly.destroyBuffers();
         maskOnly = null;

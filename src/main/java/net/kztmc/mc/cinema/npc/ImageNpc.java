@@ -268,6 +268,25 @@ public final class ImageNpc {
         }
     }
 
+    /** cut の型用に、この画像の形(透明でない画素)を、color で塗る描画に出す */
+    public static void submitMask(PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out, NpcData d, int color) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || !is(d) || !d.dimension().equals(mc.level.dimension().identifier().toString())) return;
+        Tex t = texture(d.entityType());
+        if (t == null) return;
+        Vec3 cam = levelState.cameraRenderState.pos;
+        float hw = (float) (width(d) / 2.0);
+        float hh = hw * t.height() / t.width();
+        ps.pushPose();
+        try {
+            ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
+            ps.rotate(rotationOf(d));
+            out.submitCustomGeometry(ps, RenderTypes.outline(t.id()), (pose, vc) -> quad(pose, vc, hw, hh, color));
+        } finally {
+            ps.popPose();
+        }
+    }
+
     // 前(-Z)から見て、左上・左下・右下・右上の順。左が +X
     private static void quad(PoseStack.Pose pose, VertexConsumer vc, float hw, float hh, int col) {
         vertex(pose, vc, hw, hh, 0f, 0f, col);

@@ -10,6 +10,7 @@ import java.util.Map;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.npc.NpcStorage;
 
 /** ワールド設定パネルの、保存する設定(テクスチャ固定と、時間・天候のクライアント上書き) */
 public final class WorldSettings {
@@ -54,6 +55,7 @@ public final class WorldSettings {
     private static long lastWrite;
 
     public static void load() {
+        NpcStorage.unprotect(FILE);
         try {
             if (!Files.exists(FILE)) return;
             Data d = GSON.fromJson(Files.readString(FILE), Data.class);
@@ -91,6 +93,7 @@ public final class WorldSettings {
             RenderToggles.setSeed(d.render);   // 描画のオン/オフは、ワールドごとに保存する。ここのは、まだ設定のないワールドへ写す元
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read world_panel.json", e);
+            NpcStorage.keepBroken(FILE);   // このあとの保存で、中身が失われないように
         }
     }
 
@@ -129,8 +132,7 @@ public final class WorldSettings {
             d.fogScale = RenderSync.ownFogScale;
             d.render.putAll(RenderToggles.seed());   // 共通の値は、そのまま残す(描画のオン/オフは、ワールド別のファイルへ)
             RenderToggles.saveWorld();
-            Files.createDirectories(FILE.getParent());
-            Files.writeString(FILE, GSON.toJson(d));
+            if (!NpcStorage.isProtected(FILE)) NpcStorage.write(FILE, GSON.toJson(d));
             dirty = false;
             lastWrite = System.currentTimeMillis();
         } catch (IOException e) {
@@ -141,6 +143,12 @@ public final class WorldSettings {
     /** スライダーなど、頻繁に変わる値用。あとで flush() がまとめて書く */
     public static void markDirty() {
         dirty = true;
+    }
+
+    /** 印があれば、すぐに書く(画面を閉じたとき・ワールドを出るとき・ゲームを終わるとき) */
+    public static void saveIfDirty() {
+        FaceLines.saveIfDirty();
+        if (dirty) save();
     }
 
     /** 毎フレーム呼んでよい。印があり、前回の書き込みから間があいていれば、書く */

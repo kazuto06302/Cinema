@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.npc.NpcStorage;
 
 /**
  * 面の上に引いた線の一覧(ワールドごとに保存)。1本の線 = 面(向き・面の上の座標系・面の縁までの広がり)と、1点目(面の縁の上)・2点目(面の上のどこでも)、ぼかし、明暗。
@@ -145,6 +146,7 @@ public final class FaceLines {
 
     // 1点目: 面の座標系と縁までの広がりを決め、いちばん近い縁に吸着する
     private static boolean start(double[] r) {
+        if (LINES.size() >= MAX) return false;   // いっぱい: 2点目で捨てることになるので、1点目から断る
         double nx = r[0], ny = r[1], nz = r[2];
         double px = r[3], py = r[4], pz = r[5];
         double[] n = {nx, ny, nz};
@@ -241,7 +243,10 @@ public final class FaceLines {
 
     public static void setDrawMode(boolean on) {
         drawMode = on;
-        if (!on) cancelPending();
+        if (!on) {
+            endDrag();   // 点をつかんだまま、画面を閉じた
+            cancelPending();
+        }
     }
 
     public static boolean add(Line line) {
@@ -272,6 +277,11 @@ public final class FaceLines {
         if (dirty && System.currentTimeMillis() - lastWrite >= 500) saveWorld();
     }
 
+    /** 変更があれば、すぐに書く */
+    static void saveIfDirty() {
+        if (dirty) saveWorld();
+    }
+
     private static Path file(String worldKey) {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema").resolve(worldKey + ".facelines.json");
     }
@@ -280,10 +290,12 @@ public final class FaceLines {
     public static void loadWorld(String worldKey) {
         world = worldKey;
         LINES.clear();
+        dragLine = null;
         cancelPending();
         drawMode = false;
         dirty = false;
         Path path = file(worldKey);
+        NpcStorage.unprotect(path);
         try {
             if (!Files.exists(path)) return;
             Line[] read = GSON.fromJson(Files.readString(path), Line[].class);
@@ -305,6 +317,7 @@ public final class FaceLines {
             }
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read {}", path, e);
+            NpcStorage.keepBroken(path);
         }
     }
 
@@ -314,8 +327,7 @@ public final class FaceLines {
         if (world == null) return;
         try {
             Path path = file(world);
-            Files.createDirectories(path.getParent());
-            Files.writeString(path, GSON.toJson(LINES));
+            if (!NpcStorage.isProtected(path)) NpcStorage.write(path, GSON.toJson(LINES));
         } catch (IOException e) {
             Cinema.LOGGER.warn("[Cinema] could not write the face lines", e);
         }
@@ -323,6 +335,7 @@ public final class FaceLines {
 
     /** ワールドを出たとき */
     public static void leaveWorld() {
+        endDrag();
         if (world != null && dirty) saveWorld();
         world = null;
         LINES.clear();

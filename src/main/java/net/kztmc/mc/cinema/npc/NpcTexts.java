@@ -5,7 +5,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -112,14 +111,11 @@ public final class NpcTexts {
         Path path = file(worldKey);
         if (NpcStorage.isProtected(path)) return;
         try {
-            Files.createDirectories(path.getParent());
             Map<String, Map<String, String>> out = new HashMap<>();
             TEXTS.forEach((id, map) -> {
                 if (!map.isEmpty()) out.put(id.toString(), map);
             });
-            try (Writer writer = Files.newBufferedWriter(path)) {
-                GSON.toJson(out, FILE_TYPE, writer);
-            }
+            NpcStorage.write(path, GSON.toJson(out, FILE_TYPE));
         } catch (IOException | RuntimeException ex) {
             Cinema.LOGGER.warn("[Cinema] could not write {}", path, ex);
         }

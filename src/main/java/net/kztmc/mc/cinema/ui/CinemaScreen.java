@@ -1096,6 +1096,14 @@ public class CinemaScreen extends Screen implements PanelHost {
         super.onClose();
     }
 
+    /** この画面が閉じた(ほかの画面へ替わった)とき: 線の点をつかんだ状態を終えて、まだ書いていない設定を書く */
+    @Override
+    public void removed() {
+        net.kztmc.mc.cinema.ui.panel.world.FaceLines.endDrag();
+        net.kztmc.mc.cinema.ui.panel.world.WorldSettings.saveIfDirty();
+        super.removed();
+    }
+
     /** 0(画面の外)〜1(定位置)。ゆっくり止まる動き */
     private float slideProgress() {
         if (!animate) return 1f;

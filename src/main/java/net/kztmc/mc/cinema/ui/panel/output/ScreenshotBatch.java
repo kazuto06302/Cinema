@@ -46,7 +46,7 @@ public final class ScreenshotBatch {
     public static boolean cutOption() { return cutOption; }
     public static void setCutOption(boolean v) { cutOption = v; }
 
-    /** cut で、1体ずつ出力するNPC(いまのディメンションの、見えている・非表示でないもの) */
+    /** cut で、1体ずつ出力するNPC(いまのディメンションの、非表示でないもの)。Fill の複製は、元のNPCの画像に入る。パーティクルは、地形の画像に入る */
     public static List<NpcData> cutTargets() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return List.of();
@@ -56,7 +56,7 @@ public final class ScreenshotBatch {
             if (!d.dimension().equals(dimension) || net.kztmc.mc.cinema.npc.NpcManager.isHidden(d)) continue;
             String k = d.kind();
             if (NpcData.PLAYER.equals(k) || NpcData.MOB.equals(k) || NpcData.BLOCK.equals(k)
-                    || NpcData.MODEL.equals(k) || NpcData.IMAGE.equals(k)) list.add(d);
+                    || NpcData.MODEL.equals(k) || NpcData.IMAGE.equals(k) || NpcData.GUI.equals(k)) list.add(d);
         }
         return list;
     }
@@ -285,6 +285,7 @@ public final class ScreenshotBatch {
                     phase = Phase.NEXT_SHADER;
                     return;
                 }
+                if (writing.get() >= MAX_WRITING) return;   // 保存が追いつくまで、次を撮らない(大きな画像が、メモリにたまるため)
                 List<NpcData> list = CameraPreview.cameraList();
                 NpcData camera = null;
                 int number = 0;
@@ -346,10 +347,10 @@ public final class ScreenshotBatch {
                         freeMatte();
                         nextJob();
                     } else if (!cut) {
-                        write(image, pendingNumber, shaders.get(shaderIndex), "");
+                        write(() -> image, pendingNumber, shaders.get(shaderIndex), "");
                         nextJob();
                     } else if (jobIndex == 0) {
-                        write(image, pendingNumber, shaders.get(shaderIndex), "_terrain");
+                        write(() -> image, pendingNumber, shaders.get(shaderIndex), "_terrain");
                         nextJob();
                     } else {
                         NpcData npc = cutNpcs.get(jobIndex - 1);
@@ -357,8 +358,9 @@ public final class ScreenshotBatch {
                         NativeImage mask = maskResult;
                         maskResult = null;
                         maskArrived = false;
-                        NativeImage layer = CameraPreview.softMask() && mask != null ? softCutout(image, mask) : cutout(image, mask);
-                        write(layer, pendingNumber, shaders.get(shaderIndex), suffix);
+                        boolean soft = CameraPreview.softMask() && mask != null;
+                        float opacity = net.kztmc.mc.cinema.npc.NpcManager.savedOpacity(npc);
+                        write(() -> soft ? softCutout(image, mask, opacity) : cutout(image, mask, opacity), pendingNumber, shaders.get(shaderIndex), suffix);
                         nextJob();
                     }
                     phase = Phase.CAMERA;
@@ -378,6 +380,7 @@ public final class ScreenshotBatch {
         }
     }
 
+    private static final int MAX_WRITING = 3;   // 同時に保存する(切り抜く)枚数
     private static int pendingNumber;
 
     // ---- cut ----
@@ -413,61 +416,63 @@ public final class ScreenshotBatch {
     }
 
     /**
-     * 撮れた絵(image)の背景を、NPCの形(mask: NPCのある画素が白、ほかは黒)で、透明にする。
+     * 撮れた絵(image)の背景を、NPCの形(mask: NPCのある画素が白、ほかは黒)で、透明にする。保存のスレッドで呼ぶ(画素が多いと、時間がかかる)。
      * 形はシェーダーに関係なく、NPCそのものを塗ったものなので、背景をシェーダーが描いていても、きれいに切れる。
+     * opacity は、NPCの透明度の設定(撮影では不透明で描いてあるので、ここで掛ける)。
      * mask が null のときは、NPCが画面に写っていない(全部透明)。image・mask は close する
      */
-    private static NativeImage cutout(NativeImage image, NativeImage mask) {
-        int width = image.getWidth();
-        int height = image.getHeight();
-        NativeImage out = new NativeImage(width, height, true);
-        boolean[] in = new boolean[width * height];
-        if (mask != null) {
-            int mw = Math.min(width, mask.getWidth());
-            int mh = Math.min(height, mask.getHeight());
-            for (int y = 0; y < mh; y++) {
-                for (int x = 0; x < mw; x++) in[y * width + x] = (mask.getPixel(x, y) & 0xFFFFFF) != 0;
+    private static NativeImage cutout(NativeImage image, NativeImage mask, float opacity) {
+        try (image; mask) {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            int alpha = Math.round(255f * opacity) << 24;
+            boolean[] in = new boolean[width * height];
+            if (mask != null) {
+                int mw = Math.min(width, mask.getWidth());
+                int mh = Math.min(height, mask.getHeight());
+                for (int y = 0; y < mh; y++) {
+                    for (int x = 0; x < mw; x++) in[y * width + x] = (mask.getPixel(x, y) & 0xFFFFFF) != 0;
+                }
             }
-        }
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                int i = y * width + x;
-                // 縁の1画素は、背景と混ざった色なので、型の縁から1画素は、削る(まわりが全部型の中のときだけ残す)
-                boolean solid = in[i] && x > 0 && y > 0 && x < width - 1 && y < height - 1
-                        && in[i - 1] && in[i + 1] && in[i - width] && in[i + width];
-                out.setPixel(x, y, solid ? 0xFF000000 | (image.getPixel(x, y) & 0xFFFFFF) : 0);
+            NativeImage out = new NativeImage(width, height, true);
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int i = y * width + x;
+                    // 縁の1画素は、背景と混ざった色なので、型の縁から1画素は、削る(まわりが全部型の中のときだけ残す)
+                    boolean solid = in[i] && x > 0 && y > 0 && x < width - 1 && y < height - 1
+                            && in[i - 1] && in[i + 1] && in[i - width] && in[i + width];
+                    out.setPixel(x, y, solid ? alpha | (image.getPixel(x, y) & 0xFFFFFF) : 0);
+                }
             }
+            return out;
         }
-        image.close();
-        if (mask != null) mask.close();
-        return out;
     }
 
     /**
      * 背景ぼかしをかけたNPCの切り抜き。mask の白さが不透明度、image は色に不透明度がかかっているので、割り戻す。
-     * image・mask は close する
+     * opacity と、呼ぶスレッドは cutout と同じ。image・mask は close する
      */
-    private static NativeImage softCutout(NativeImage image, NativeImage mask) {
-        int width = image.getWidth();
-        int height = image.getHeight();
-        NativeImage out = new NativeImage(width, height, true);
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                int a = x < mask.getWidth() && y < mask.getHeight() ? mask.getPixel(x, y) >> 16 & 0xFF : 0;
-                if (a == 0) {
-                    out.setPixel(x, y, 0);
-                    continue;
+    private static NativeImage softCutout(NativeImage image, NativeImage mask, float opacity) {
+        try (image; mask) {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            NativeImage out = new NativeImage(width, height, true);
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int a = x < mask.getWidth() && y < mask.getHeight() ? mask.getPixel(x, y) >> 16 & 0xFF : 0;
+                    if (a == 0) {
+                        out.setPixel(x, y, 0);
+                        continue;
+                    }
+                    int p = image.getPixel(x, y);
+                    int r = Math.min(255, ((p >> 16 & 0xFF) * 255 + a / 2) / a);
+                    int g = Math.min(255, ((p >> 8 & 0xFF) * 255 + a / 2) / a);
+                    int b = Math.min(255, ((p & 0xFF) * 255 + a / 2) / a);
+                    out.setPixel(x, y, Math.round(a * opacity) << 24 | r << 16 | g << 8 | b);
                 }
-                int p = image.getPixel(x, y);
-                int r = Math.min(255, ((p >> 16 & 0xFF) * 255 + a / 2) / a);
-                int g = Math.min(255, ((p >> 8 & 0xFF) * 255 + a / 2) / a);
-                int b = Math.min(255, ((p & 0xFF) * 255 + a / 2) / a);
-                out.setPixel(x, y, a << 24 | r << 16 | g << 8 | b);
             }
+            return out;
         }
-        image.close();
-        mask.close();
-        return out;
     }
 
     /** 待っている撮影を取り消して、受け取り済みで使っていない画像があれば、手放す */
@@ -480,13 +485,14 @@ public final class ScreenshotBatch {
         if (unused != null) unused.close();
     }
 
-    private static void write(NativeImage image, int cameraNumber, String shader, String suffix) {
+    /** source の画像を、裏のスレッドで作って、保存する(切り抜きも、ここでする。描画を止めないため) */
+    private static void write(java.util.function.Supplier<NativeImage> source, int cameraNumber, String shader, String suffix) {
         String file = "camera" + cameraNumber + "_" + fileSafe(shaderLabel(shader)) + suffix + ".png";
         Path target = dir.resolve(file);
         String cameraLabel = Tr.get("cinema.ui.npc.camera") + " " + cameraNumber;
         writing.incrementAndGet();
         Thread t = new Thread(() -> {
-            try (image) {
+            try (NativeImage image = source.get()) {
                 image.writeToFile(target);
                 savedCount.incrementAndGet();
             } catch (IOException | RuntimeException ex) {

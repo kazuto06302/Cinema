@@ -33,6 +33,10 @@ import net.minecraft.world.item.ItemStack;
 public final class NpcManager {
     private static final List<NpcData> DEFS = new ArrayList<>();
     private static final Map<UUID, Entity> LIVE = new HashMap<>();
+    /** エンティティ(と、その部品) → NPCのID。Fill の複製は、元のNPCのID。描画のたびに全NPCを調べずに済むように持つ */
+    private static final Map<Entity, UUID> OWNERS = Collections.synchronizedMap(new IdentityHashMap<>());
+    /** NPCのID → DEFS の中の位置の控え。ずれていたら、find が探し直す */
+    private static final Map<UUID, Integer> INDEX = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static ClientLevel liveLevel;
     private static HolderLookup.Provider registries;
@@ -74,6 +78,7 @@ public final class NpcManager {
             net.kztmc.mc.cinema.ui.panel.world.FaceLines.loadWorld(worldKey);   // 面の上の線も、ワールドごと
             NpcGroups.suspendOversized();   // 数が多すぎる Fill は、生成しない
             LIVE.clear();
+            OWNERS.clear();
             NpcFill.reset();
             BlockProps.reset();
             ParticleNpc.reset();
@@ -86,6 +91,7 @@ public final class NpcManager {
         // 切断のイベント(DISCONNECT)は、通信のスレッドから呼ばれるので、使わない。片付けは、tick でワールドが無くなったのを見て行う
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {   // ワールドに入ったまま、ゲームを終わるとき
             if (dirty) saveNow();
+            net.kztmc.mc.cinema.ui.panel.world.WorldSettings.saveIfDirty();   // ワールド設定・面の線も
         });
         ClientTickEvents.END_CLIENT_TICK.register(NpcManager::tick);
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
@@ -96,7 +102,9 @@ public final class NpcManager {
     private static void leave() {
         if (worldKey == null) return;
         if (dirty) saveNow();
+        net.kztmc.mc.cinema.ui.panel.world.WorldSettings.saveIfDirty();
         LIVE.clear();
+        OWNERS.clear();
         NpcFill.reset();
         BlockProps.reset();
         ParticleNpc.reset();
@@ -125,7 +133,40 @@ public final class NpcManager {
     }
 
     public static Optional<NpcData> get(UUID id) {
-        return DEFS.stream().filter(d -> d.id().equals(id)).findFirst();
+        return Optional.ofNullable(find(id));
+    }
+
+    private static NpcData find(UUID id) {
+        if (id == null) return null;
+        Integer at = INDEX.get(id);
+        if (at != null && at < DEFS.size()) {
+            NpcData d = DEFS.get(at);
+            if (d.id().equals(id)) return d;
+        }
+        for (int i = 0; i < DEFS.size(); i++) {   // 並びが変わった: 探し直して、控える
+            NpcData d = DEFS.get(i);
+            if (!d.id().equals(id)) continue;
+            INDEX.put(id, i);
+            return d;
+        }
+        INDEX.remove(id);
+        return null;
+    }
+
+    /** このエンティティ(と部品)は、id のNPCのもの(Fill の複製なら、元のNPCのID) */
+    static void own(Entity e, UUID id) {
+        OWNERS.put(e, id);
+        for (Entity part : EntityIds.subEntities(e)) OWNERS.put(part, id);
+    }
+
+    static void disown(Entity e) {
+        OWNERS.remove(e);
+        for (Entity part : EntityIds.subEntities(e)) OWNERS.remove(part);
+    }
+
+    /** このエンティティ(と部品)の、NPCの定義。NPCでなければ null */
+    private static NpcData dataOf(Entity e) {
+        return find(OWNERS.get(e));
     }
 
     public static UUID selectedId() {
@@ -241,8 +282,8 @@ public final class NpcManager {
 
     private static final int UNDO_MAX = 20;
 
-    /** ある時点の、NPCの定義・選択・グループへの所属・文字の設定 */
-    private record Snapshot(List<NpcData> defs, UUID selected, Map<UUID, UUID> groups, Map<UUID, Map<String, String>> texts) {}
+    /** ある時点の、NPCの定義・選択・グループ(設定・所属・入れ子)・文字の設定 */
+    private record Snapshot(List<NpcData> defs, UUID selected, NpcGroups.Memento groups, Map<UUID, Map<String, String>> texts) {}
 
     private static final ArrayDeque<Snapshot> UNDO = new ArrayDeque<>();
     private static final ArrayDeque<Snapshot> REDO = new ArrayDeque<>();
@@ -289,15 +330,12 @@ public final class NpcManager {
     }
 
     private static Snapshot snapshot() {
-        Map<UUID, UUID> groups = new HashMap<>();
         Map<UUID, Map<String, String>> texts = new HashMap<>();
         for (NpcData d : DEFS) {
-            NpcGroups.Group g = NpcGroups.groupOf(d.id());
-            if (g != null) groups.put(d.id(), g.id());
             Map<String, String> t = NpcTexts.snapshot(d.id());
             if (!t.isEmpty()) texts.put(d.id(), t);
         }
-        return new Snapshot(List.copyOf(DEFS), selected, groups, texts);
+        return new Snapshot(List.copyOf(DEFS), selected, NpcGroups.snapshot(), texts);
     }
 
     /**
@@ -313,6 +351,11 @@ public final class NpcManager {
         REDO.clear();   // 新しい操作をしたら、やり直しは使えなくなる
         recordedOperation = operation;
         recordedSession = session;
+    }
+
+    /** グループの変更の直前に呼ぶ(NPCの変更と同じく、1回の操作は、ひとつにまとめる) */
+    static void recordChange() {
+        record(null);
     }
 
     /**
@@ -360,16 +403,13 @@ public final class NpcManager {
                 if (next.contains(id)) continue;
                 despawn(id);   // 戻したことで無くなるNPC
                 NpcTexts.remove(id);
-                NpcGroups.forgetNpc(id);
             }
             DEFS.clear();
             DEFS.addAll(s.defs());
             for (NpcData d : s.defs()) {
                 NpcData old = before.get(d.id());
-                if (old == null) {   // 戻ってきたNPC: 文字の設定と、グループへの所属も戻す(エンティティは、tick で出す)
+                if (old == null) {   // 戻ってきたNPC: 文字の設定も戻す(エンティティは、tick で出す)
                     NpcTexts.restore(d.id(), s.texts().getOrDefault(d.id(), Map.of()));
-                    UUID group = s.groups().get(d.id());
-                    if (group != null) NpcGroups.assign(d.id(), group);
                     continue;
                 }
                 Map<String, String> texts = s.texts().getOrDefault(d.id(), Map.of());
@@ -385,6 +425,7 @@ public final class NpcManager {
                 Entity e = LIVE.get(d.id());
                 if (e != null && !e.isRemoved()) applyState(e, d);
             }
+            NpcGroups.restore(s.groups());   // グループの設定・所属・入れ子(消したグループも戻る)
             selected = s.selected() != null && next.contains(s.selected()) ? s.selected() : null;
             if (selected != null) NpcGroups.select(null);
             NpcRides.refresh();
@@ -408,6 +449,7 @@ public final class NpcManager {
 
         if (level != liveLevel) { // ディメンション移動/再接続でレベルが別物になった
             LIVE.clear();
+            OWNERS.clear();
             NpcFill.reset();
             BlockProps.reset();
             ParticleNpc.reset();
@@ -470,7 +512,9 @@ public final class NpcManager {
         EntityTweaks.prepare(e);   // 牙など、そのままだと見えないものの対応
         applyState(e, def);        // 時刻などの保存値は、これで上書きされる
         level.addEntity(e);
-        LIVE.put(def.id(), e);
+        Entity old = LIVE.put(def.id(), e);
+        if (old != null) disown(old);
+        own(e, def.id());
         NpcRides.refresh();
     }
 
@@ -478,6 +522,7 @@ public final class NpcManager {
         BlockProps.remove(id);
         ParticleNpc.remove(id);
         Entity e = LIVE.remove(id);
+        if (e != null) disown(e);
         if (e != null) SceneFreeze.unregister(e);
         if (e != null && liveLevel != null) {
             liveLevel.removeEntity(e.getId(), Entity.RemovalReason.DISCARDED);
@@ -607,6 +652,7 @@ public final class NpcManager {
 
     public static void duplicate(UUID id) {
         get(id).ifPresent(src -> {
+            record(null);
             UUID newId = UUID.randomUUID();
             NpcData copy = src.withId(newId).withOption(LOCK, 0).withTransform(src.x() + 1.0, src.y(), src.z(),
                     src.yRot(), src.xRot(), src.headYRot(), src.bodyYRot());
@@ -638,7 +684,7 @@ public final class NpcManager {
                 idMap.put(d.id(), UUID.randomUUID());
             }
         }
-        NpcGroups.Group g = NpcGroups.importJson(NpcGroups.toJson(groupId), idMap);
+        NpcGroups.Group g = NpcGroups.importJson(NpcGroups.toJson(groupId), idMap, true);
         if (g == null) return null;
         NpcGroups.rename(g.id(), src.displayName() + "_copied");
         for (NpcData d : members) {
@@ -658,6 +704,7 @@ public final class NpcManager {
 
     /** コピーしたNPCを、指定の場所へ貼る(向きは、元のまま。ロックは外す。グループには入れない) */
     public static void paste(NpcData src, Map<String, String> texts, String dimension, double x, double y, double z) {
+        record(null);
         UUID newId = UUID.randomUUID();
         NpcData copy = new NpcData(newId, src.kind(), src.entityType(), src.skin(), dimension, x, y, z,
                 src.yRot(), src.xRot(), src.headYRot(), src.bodyYRot(), src.equipment(), src.style())
@@ -672,17 +719,7 @@ public final class NpcManager {
     }
 
     public static boolean isNpc(net.minecraft.world.entity.Entity entity) {
-        if (NpcFill.owns(entity)) return true;
-        for (NpcData d : defs()) {
-            Entity live = entityOf(d.id());
-            if (live == entity) return true;
-            if (live != null) {
-                for (Entity part : EntityIds.subEntities(live)) {
-                    if (part == entity) return true;
-                }
-            }
-        }
-        return false;
+        return OWNERS.containsKey(entity);
     }
 
     /** 位置を、グループ(Ride の土台・Fill のスロット)が決めているNPCか */
@@ -873,8 +910,14 @@ public final class NpcManager {
         return get(id).map(NpcManager::isLocked).orElse(false);
     }
 
-    /** 不透明度(0〜1) */
+    /** 不透明度(0〜1)。cut のNPCだけの撮影では、不透明で描いて、あとから画像のアルファに掛ける(背景の色が混ざらないように) */
     public static float opacity(NpcData d) {
+        if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNpc()) return 1f;
+        return savedOpacity(d);
+    }
+
+    /** 設定されている不透明度(0〜1) */
+    public static float savedOpacity(NpcData d) {
         return Math.clamp(d.option(OPACITY, 100), 0, 100) / 100f;
     }
 
@@ -923,23 +966,15 @@ public final class NpcManager {
 
     /** このエンティティ(または、その部品)の、NPCの不透明度。NPCでなければ 1 */
     static float opacityOfEntity(Entity entity) {
-        for (NpcData d : DEFS) {
-            if (d.option(OPACITY, 100) >= 100) continue;
-            Entity live = LIVE.get(d.id());
-            if (live == null) continue;
-            if (live == entity) return opacity(d);
-            for (Entity part : EntityIds.subEntities(live)) {
-                if (part == entity) return opacity(d);
-            }
-        }
-        return 1f;
+        NpcData d = dataOf(entity);
+        return d == null ? 1f : opacity(d);
     }
 
     /** 非表示のNPCか(グループは対象外) */
     public static boolean isHidden(NpcData d) {
         // cut の撮影中: 地形だけなら、NPCは全部描かない。NPCだけなら、そのNPC以外は描かない
         if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNoNpc()) return true;
-        if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNpc()) return !d.id().equals(net.kztmc.mc.cinema.ui.panel.CameraPreview.cutNpc());
+        if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNpc()) return !NpcFill.sourceOf(d.id()).equals(net.kztmc.mc.cinema.ui.panel.CameraPreview.cutNpc());   // 複製は、元のNPCと一緒に撮る
         return d.option(HIDE, 0) == 1;
     }
 
@@ -964,14 +999,16 @@ public final class NpcManager {
 
     /** このエンティティ(または、その部品)が、非表示のNPCのものか */
     static boolean isHiddenEntity(Entity entity) {
+        NpcData d = dataOf(entity);
+        return d != null && isHidden(d);
+    }
+
+    /** このディメンションに、非表示でないパーティクルのNPCがあるか(cut の地形の画像に、パーティクルを入れるか) */
+    public static boolean hasShownParticles() {
+        if (liveLevel == null) return false;
+        String dim = liveLevel.dimension().identifier().toString();
         for (NpcData d : DEFS) {
-            if (!isHidden(d)) continue;
-            Entity live = LIVE.get(d.id());
-            if (live == null) continue;
-            if (live == entity) return true;
-            for (Entity part : EntityIds.subEntities(live)) {
-                if (part == entity) return true;
-            }
+            if (ParticleNpc.is(d) && d.option(HIDE, 0) == 0 && d.dimension().equals(dim)) return true;
         }
         return false;
     }

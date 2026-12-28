@@ -106,7 +106,7 @@ public final class NpcStorage {
     private static final Set<Path> PROTECTED = new HashSet<>();
 
     /** 読めなかった(一部だけのときも)ファイルを、「元の名前.broken-日時」へコピーして残す。このあとの保存で、中身が失われないように */
-    static void keepBroken(Path path) {
+    public static void keepBroken(Path path) {
         String prefix = path.getFileName() + ".broken-";
         try {
             try (Stream<Path> files = Files.list(path.getParent())) {
@@ -123,13 +123,21 @@ public final class NpcStorage {
         }
     }
 
+    /** 書き込みの途中で落ちても壊れないように、別の名前で書いてから、置き換える */
+    public static void write(Path path, String text) throws IOException {
+        Files.createDirectories(path.getParent());
+        Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
+        Files.writeString(tmp, text, StandardCharsets.UTF_8);
+        Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING);
+    }
+
     /** 上書きしてはいけないファイルか */
-    static boolean isProtected(Path path) {
+    public static boolean isProtected(Path path) {
         return PROTECTED.contains(path);
     }
 
     /** 読み込みを始めるときに呼ぶ(前回の保護を解く) */
-    static void unprotect(Path path) {
+    public static void unprotect(Path path) {
         PROTECTED.remove(path);
     }
 
@@ -163,7 +171,6 @@ public final class NpcStorage {
         Path path = file(key);
         if (isProtected(path)) return;
         try {
-            Files.createDirectories(path.getParent());
             RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
             JsonArray arr = new JsonArray();
             for (NpcData d : defs) {
@@ -174,10 +181,7 @@ public final class NpcStorage {
             JsonObject root = new JsonObject();
             root.addProperty("version", SCHEMA_VERSION);
             root.add("npcs", arr);
-            // 書き込み途中のクラッシュ対策: tmp -> move
-            Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
-            Files.writeString(tmp, GSON.toJson(root), StandardCharsets.UTF_8);
-            Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING);
+            write(path, GSON.toJson(root));
         } catch (IOException ex) {
             Cinema.LOGGER.error("Failed to save {}", path, ex);
         }

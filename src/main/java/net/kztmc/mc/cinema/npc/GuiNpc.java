@@ -97,7 +97,7 @@ public final class GuiNpc {
     }
 
     /** HUDの経験値のレベル(緑の数字。バニラと同じく、黒でふちどる)。経験値バーの上、画像の中央 */
-    private static void drawHudLevel(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh) {
+    private static void drawHudLevel(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh, int tint, boolean mask) {
         if (!HudTextures.is(d.entityType())) return;
         HudTextures.Hud h = HudTextures.parse(d.entityType());
         if (!h.on("xp") || h.lv() <= 0) return;
@@ -107,6 +107,10 @@ public final class GuiNpc {
         float x = 92f - font.width(text) / 2f;
         float y = HudTextures.HOTBAR_Y - 13f;
         int[][] around = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        if (mask) {   // 型: ふちどりも含めて塗る
+            for (int[] o : around) maskText(ps, out, text, hw, hh, s, x + o[0], y + o[1], false, tint);
+            return;
+        }
         for (int i = 0; i < 5; i++) {
             float ox = i < 4 ? around[i][0] : 0f;
             float oy = i < 4 ? around[i][1] : 0f;
@@ -116,7 +120,7 @@ public final class GuiNpc {
                 ps.rotate(new Quaternionf().rotateY((float) Math.PI));
                 ps.scale(s, -s, s);
                 out.submitText(ps, 0f, 0f, Component.literal(text).getVisualOrderText(), false, Font.DisplayMode.POLYGON_OFFSET,
-                        FULL_BRIGHT, fade(i < 4 ? 0xFF000000 : 0xFF80FF20), 0, 0);
+                        FULL_BRIGHT, fade(i < 4 ? 0xFF000000 : 0xFF80FF20, tint), 0, 0);
             } finally {
                 ps.popPose();
             }
@@ -124,7 +128,7 @@ public final class GuiNpc {
     }
 
     /** 赤い所を、入力欄のスプライトで隠して、文字を出す */
-    private static void drawField(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh) {
+    private static void drawField(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh, int tint) {
         int[] f = fieldRect(d.entityType());
         Identifier sprite = textureId(SPRITE_FIELD);
         if (f == null || sprite == null) return;
@@ -135,10 +139,10 @@ public final class GuiNpc {
         try {
             ps.translate(0f, 0f, -0.004f);
             out.submitCustomGeometry(ps, RenderTypes.entityTranslucent(sprite), (pose, vc) -> {
-                vertex(pose, vc, xl, yt, 0f, 0f);
-                vertex(pose, vc, xl, yb, 0f, 1f);
-                vertex(pose, vc, xr, yb, 1f, 1f);
-                vertex(pose, vc, xr, yt, 1f, 0f);
+                vertex(pose, vc, xl, yt, 0f, 0f, tint);
+                vertex(pose, vc, xl, yb, 0f, 1f, tint);
+                vertex(pose, vc, xr, yb, 1f, 1f, tint);
+                vertex(pose, vc, xr, yt, 1f, 0f, tint);
             });
         } finally {
             ps.popPose();
@@ -151,7 +155,7 @@ public final class GuiNpc {
             ps.rotate(new Quaternionf().rotateY((float) Math.PI));
             ps.scale(s, -s, s);
             out.submitText(ps, 0f, 0f, Component.literal(text).getVisualOrderText(), true, Font.DisplayMode.POLYGON_OFFSET,
-                    FULL_BRIGHT, fade(0xFFFFFFFF), 0, 0);
+                    FULL_BRIGHT, fade(0xFFFFFFFF, tint), 0, 0);
         } finally {
             ps.popPose();
         }
@@ -211,7 +215,7 @@ public final class GuiNpc {
     }
 
     /** バニラのインベントリの、キャラの位置(足元は x=51, y=72、大きさは 1ブロック=30px)に、まっすぐ前を向けて出す */
-    private static void drawPlayer(PoseStack ps, SubmitNodeCollector out, LevelRenderState levelState, NpcData d, float hw, float hh) {
+    private static void drawPlayer(PoseStack ps, SubmitNodeCollector out, LevelRenderState levelState, NpcData d, float hw, float hh, int tint) {
         if (!showPlayer(d)) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
@@ -245,6 +249,8 @@ public final class GuiNpc {
                 ps.translate(hw - 51f * s, hh - 72f * s, -0.03f);   // 板のすぐ手前(カメラ側)。浮いて見えないように、奥行きをつぶして貼りつける
                 ps.rotate(new Quaternionf().rotateY((float) Math.PI));      // 板の向き(前=-Z)に合わせて、手前を向かせる
                 ps.scale(scale, scale, scale * 0.08f);
+                Float opacity = tint >>> 24 < 255 ? (tint >>> 24) / 255f : null;
+                if (opacity != null) st.setData(NpcFill.OPACITY_KEY, opacity);
                 mc.getEntityRenderDispatcher().submit(st, levelState.cameraRenderState, 0.0, 0.0, 0.0, ps, out);
             } finally {
                 ps.popPose();
@@ -475,16 +481,17 @@ public final class GuiNpc {
             float hh = (float) halfHeight(d);
             float u1 = Math.min(1f, (float) regionW(d) / size.width());
             float v1 = Math.min(1f, (float) regionH(d) / size.height());
-            tint = NpcManager.whiteAlpha(d);
+            int tint = NpcManager.whiteAlpha(d);   // 描くのは後なので、値を渡しておく
+            if (tint >>> 24 < 4) continue;   // ほぼ透明: 何も描かない(文字は、アルファが小さすぎると、不透明に戻ってしまう)
             ps.pushPose();
             try {
                 ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
                 ps.rotate(rotationOf(d));
-                out.submitCustomGeometry(ps, RenderTypes.entityTranslucent(id), (pose, vc) -> quad(pose, vc, hw, hh, u1, v1));
-                drawField(ps, out, d, hw, hh);
-                drawHudLevel(ps, out, d, hw, hh);
-                drawPlayer(ps, out, levelState, d, hw, hh);
-                drawOverlay(ps, out, d, hw, hh);
+                out.submitCustomGeometry(ps, RenderTypes.entityTranslucent(id), (pose, vc) -> quad(pose, vc, hw, hh, u1, v1, tint));
+                drawField(ps, out, d, hw, hh, tint);
+                drawHudLevel(ps, out, d, hw, hh, tint, false);
+                drawPlayer(ps, out, levelState, d, hw, hh, tint);
+                drawOverlay(ps, out, d, hw, hh, tint, false);
             } catch (RuntimeException ex) {
                 if (!warnedRender) {
                     warnedRender = true;
@@ -492,9 +499,61 @@ public final class GuiNpc {
                 }
             } finally {
                 ps.popPose();
-                tint = -1;
             }
         }
+    }
+
+    /** cut の型用に、このGUI画面の形(画像の透明でない画素と、上に置いたアイテム・文字)を、color で塗る描画に出す */
+    public static void submitMask(PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out, NpcData d, int color) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || !is(d) || !d.dimension().equals(mc.level.dimension().identifier().toString())) return;
+        Size size = sizeOf(d.entityType());
+        Identifier id = textureId(d.entityType());
+        if (size == null || id == null) return;
+        Vec3 cam = levelState.cameraRenderState.pos;
+        float hw = (float) (width(d) / 2.0);
+        float hh = (float) halfHeight(d);
+        float u1 = Math.min(1f, (float) regionW(d) / size.width());
+        float v1 = Math.min(1f, (float) regionH(d) / size.height());
+        ps.pushPose();
+        try {
+            ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
+            ps.rotate(rotationOf(d));
+            out.submitCustomGeometry(ps, RenderTypes.outline(id), (pose, vc) -> quad(pose, vc, hw, hh, u1, v1, color));
+            drawHudLevel(ps, out, d, hw, hh, color, true);
+            drawOverlay(ps, out, d, hw, hh, color, true);
+        } finally {
+            ps.popPose();
+        }
+    }
+
+    private static final Identifier ASCII = Identifier.withDefaultNamespace("textures/font/ascii.png");
+
+    /** 型用に、文字の形を塗る。輪郭の描画には文字を出せないので、フォントの画像から直接貼る(英数字・記号だけ。画像は16×16文字) */
+    private static void maskText(PoseStack ps, SubmitNodeCollector out, String text, float hw, float hh, float s,
+                                 float x, float y, boolean shadow, int color) {
+        Font font = Minecraft.getInstance().font;
+        out.submitCustomGeometry(ps, RenderTypes.outline(ASCII), (pose, vc) -> {
+            float at = x;
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                int advance = font.width(String.valueOf(c));
+                if (c > 32 && c < 127 && advance > 0) {
+                    float w = Math.min(8f, advance);
+                    float u0 = (c % 16) / 16f, v0 = (c / 16) / 16f;
+                    float u1 = u0 + w / 128f, v1 = v0 + 8f / 128f;
+                    for (int k = shadow ? 1 : 0; k >= 0; k--) {
+                        float xl = hw - (at + k) * s, xr = hw - (at + k + w) * s;
+                        float yt = hh - (y + k) * s, yb = hh - (y + k + 8) * s;
+                        vertex(pose, vc, xl, yt, u0, v0, color);
+                        vertex(pose, vc, xl, yb, u0, v1, color);
+                        vertex(pose, vc, xr, yb, u1, v1, color);
+                        vertex(pose, vc, xr, yt, u1, v0, color);
+                    }
+                }
+                at += advance;
+            }
+        });
     }
 
     // ---- アイテム・文字(板の上に重ねる) ----
@@ -591,12 +650,17 @@ public final class GuiNpc {
     }
 
     /** 板の左上を原点にした、ピクセルの位置で重ねる。板のすぐ手前(カメラ側)に出す */
-    private static void drawOverlay(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh) {
+    private static void drawOverlay(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh, int tint, boolean mask) {
         List<Entry> list = entries(d.id());
         if (list.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         float s = (float) (width(d) / regionW(d));   // 1ピクセルの、ワールドでの大きさ
+        float opacity = (tint >>> 24) / 255f;
         for (Entry e : list) {
+            if (mask && !e.item()) {
+                maskText(ps, out, e.text(), hw, hh, s, e.x(), e.y(), false, tint);
+                continue;
+            }
             ps.pushPose();
             try {
                 if (e.item()) {
@@ -607,23 +671,27 @@ public final class GuiNpc {
                     ps.scale(16 * s, 16 * s, 16 * s * 0.01f);   // 厚みをつぶして、立体ではなく、アイコンのように平らに出す
                     ItemStackRenderState state = new ItemStackRenderState();
                     mc.getItemModelResolver().updateForTopItem(state, stack, ItemDisplayContext.GUI, mc.level, null, 0);
-                    state.submit(ps, out, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
+                    state.submit(ps, !mask && opacity < 1f ? FadedCollector.of(out, opacity) : out, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, mask ? tint : 0);
                     if (e.count() > 1) {   // 個数は、スロットの右下
                         String n = Integer.toString(e.count());
                         ps.popPose();
                         ps.pushPose();
+                        if (mask) {
+                            maskText(ps, out, n, hw, hh, s, e.x() + 17 - mc.font.width(n), e.y() + 9, true, tint);
+                            continue;
+                        }
                         ps.translate(hw - (e.x() + 17 - mc.font.width(n)) * s, hh - (e.y() + 9) * s, -0.02f);
                         ps.rotate(new Quaternionf().rotateY((float) Math.PI));
                         ps.scale(s, -s, s);
                         out.submitText(ps, 0f, 0f, Component.literal(n).getVisualOrderText(), true, Font.DisplayMode.POLYGON_OFFSET,
-                                FULL_BRIGHT, 0xFFFFFFFF, 0, 0);
+                                FULL_BRIGHT, fade(0xFFFFFFFF, tint), 0, 0);
                     }
                 } else if (!e.text().isEmpty()) {
                     ps.translate(hw - e.x() * s, hh - e.y() * s, -0.012f);
                     ps.rotate(new Quaternionf().rotateY((float) Math.PI));
                     ps.scale(s, -s, s);
                     out.submitText(ps, 0f, 0f, Component.literal(e.text()).getVisualOrderText(), false, Font.DisplayMode.POLYGON_OFFSET,
-                            FULL_BRIGHT, colorOf(e.color()), 0, 0);
+                            FULL_BRIGHT, fade(colorOf(e.color()), tint), 0, 0);
                 }
             } catch (RuntimeException ex) {
                 if (!warnedRender) {
@@ -637,21 +705,19 @@ public final class GuiNpc {
     }
 
     // 前(-Z)から見て、左上・左下・右下・右上。左が +X
-    private static void quad(PoseStack.Pose pose, VertexConsumer vc, float hw, float hh, float u1, float v1) {
-        vertex(pose, vc, hw, hh, 0f, 0f);
-        vertex(pose, vc, hw, -hh, 0f, v1);
-        vertex(pose, vc, -hw, -hh, u1, v1);
-        vertex(pose, vc, -hw, hh, u1, 0f);
+    private static void quad(PoseStack.Pose pose, VertexConsumer vc, float hw, float hh, float u1, float v1, int tint) {
+        vertex(pose, vc, hw, hh, 0f, 0f, tint);
+        vertex(pose, vc, hw, -hh, 0f, v1, tint);
+        vertex(pose, vc, -hw, -hh, u1, v1, tint);
+        vertex(pose, vc, -hw, hh, u1, 0f, tint);
     }
 
-    private static int tint = -1;   // 描画中のGUI板の、不透明度(ARGBの白)。描画スレッドだけで使う
-
     /** 色のアルファに、板の不透明度を掛ける */
-    private static int fade(int argb) {
+    private static int fade(int argb, int tint) {
         return (Math.round((argb >>> 24) * ((tint >>> 24) / 255f)) << 24) | (argb & 0xFFFFFF);
     }
 
-    private static void vertex(PoseStack.Pose pose, VertexConsumer vc, float x, float y, float u, float v) {
+    private static void vertex(PoseStack.Pose pose, VertexConsumer vc, float x, float y, float u, float v, int tint) {
         vc.addVertex(pose, x, y, 0f).setColor(tint).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(FULL_BRIGHT).setNormal(pose, 0f, 0f, -1f);
     }
