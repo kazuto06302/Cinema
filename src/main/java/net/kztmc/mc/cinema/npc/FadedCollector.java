@@ -1,129 +1,229 @@
 package net.kztmc.mc.cinema.npc;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.QuadInstance;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import net.kztmc.mc.cinema.Cinema;
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.model.Model;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
+import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.block.MovingBlockRenderState;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 
 /**
- * 描画の受け取り口に、不透明度を掛ける入れ物。チェストやアイテムなど、こちらから色を渡せないバニラの描画用。
- * 描画の種類を半透明のものに替えて、モデルの色のアルファを下げる。扱えない描画は、そのまま通す(不透明のまま出る)。
+ * 描画の受け取り口に、不透明度を掛ける入れ物。NPC(防具・持ち物も)・ブロック・GUIの板のアイテムに使う。
+ * 描画の種類を半透明のものに替えて、色のアルファを下げる。ネームタグは、薄くしない。
  */
-final class FadedCollector {
+public final class FadedCollector {
     private FadedCollector() {}
 
-    private static final Map<RenderType, Optional<Identifier>> TEXTURES = new IdentityHashMap<>();
+    private static final Direction[] DIRECTIONS = Direction.values();
+    private static final Map<RenderType, RenderType> TRANSLUCENT = new IdentityHashMap<>();
     private static boolean warned;
 
-    static SubmitNodeCollector of(SubmitNodeCollector base, float opacity) {
-        return (SubmitNodeCollector) Proxy.newProxyInstance(SubmitNodeCollector.class.getClassLoader(),
-                new Class<?>[] {SubmitNodeCollector.class}, (proxy, m, args) -> {
-                    try {
-                        if (args != null && m.getName().startsWith("submitModel")) {
-                            Object[] faded = fade(m, args, opacity);
-                            if (faded != null && submitPlain(base, m, faded, opacity)) return null;
-                            if (faded != null) args = faded;
-                        }
-                        Object r = m.invoke(base, args);
-                        if (m.getName().equals("order") && r instanceof SubmitNodeCollector c) return of(c, opacity);
-                        return r;
-                    } catch (InvocationTargetException ex) {
-                        throw ex.getCause();
-                    }
-                });
+    public static SubmitNodeCollector of(SubmitNodeCollector base, float opacity) {
+        return SubmitWrapper.wrap(base, (to, name, args) -> handle(to, name, args, opacity));
     }
 
-    /** 描画の種類を半透明にして、色(明るさ・重ね・色・輪郭の順の int の、3つ目)のアルファを下げた引数。テクスチャが分からなければ null */
-    private static Object[] fade(Method m, Object[] args, float opacity) {
-        int type = -1;
-        Identifier texture = null;
-        for (int i = 0; i < args.length; i++) {
-            if (args[i] instanceof RenderType) type = i;
-            else if (texture == null) texture = atlasOf(args[i]);
-        }
-        if (type < 0) return null;
-        if (texture == null) texture = textureOf((RenderType) args[type]);
-        if (texture == null) return null;
-        Object[] out = args.clone();
-        out[type] = RenderTypes.entityTranslucent(texture);
-        List<Integer> ints = ints(m);
-        if (ints.size() >= 4) {
-            int color = (Integer) args[ints.get(2)];
-            out[ints.get(2)] = Math.round((color >>> 24) * opacity) << 24 | color & 0xFFFFFF;
-        }
-        return out;
-    }
-
-    private static List<Integer> ints(Method m) {
-        List<Integer> out = new ArrayList<>();
-        Class<?>[] t = m.getParameterTypes();
-        for (int i = 0; i < t.length; i++) if (t[i] == int.class) out.add(i);
-        return out;
-    }
-
-    /** 色を受け取らない形の submitModel(モデル・状態・行列・種類・明るさ・重ね・輪郭)は、色つきの形で出し直す */
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static boolean submitPlain(SubmitNodeCollector base, Method m, Object[] a, float opacity) {
-        if (!m.getName().equals("submitModel") || a.length != 7 || ints(m).size() != 3) return false;
-        base.submitModel((Model) a[0], a[1], (PoseStack) a[2], (RenderType) a[3], (Integer) a[4], (Integer) a[5],
-                Math.round(255f * opacity) << 24 | 0xFFFFFF, null, (Integer) a[6]);
-        return true;
-    }
-
-    /** スプライト(チェストなどの画像の一部)なら、それを含むアトラスの画像 */
-    private static Identifier atlasOf(Object arg) {
-        if (arg == null || !arg.getClass().getName().startsWith("net.minecraft.client.")) return null;
-        try {
-            return arg.getClass().getMethod("atlasLocation").invoke(arg) instanceof Identifier id ? id : null;
-        } catch (ReflectiveOperationException ignored) {
-            return null;   // スプライトではない
-        }
-    }
-
-    /** 描画の種類が使っている、本体の画像(Sampler0)。分からなければ null */
-    private static Identifier textureOf(RenderType type) {
-        return TEXTURES.computeIfAbsent(type, t -> {
-            try {
-                for (Object setup : values(t)) {
-                    if (setup == null || !setup.getClass().getName().startsWith("net.minecraft.client.renderer.rendertype.")) continue;
-                    for (Object v : values(setup)) {
-                        if (!(v instanceof Map<?, ?> map) || map.get("Sampler0") == null) continue;
-                        for (Object part : values(map.get("Sampler0"))) {
-                            if (part instanceof Identifier id) return Optional.of(id);
-                        }
-                    }
+    @SuppressWarnings("unchecked")
+    private static boolean handle(OrderedSubmitNodeCollector to, String name, Object[] a, float opacity) {
+        // 完全に透明: 何も出さない(出すと、見えないのに深度だけが残って、後ろの水などを隠してしまう)
+        if (opacity < 0.004f && !name.equals("submitNameTag") && !name.equals("submitLeash")) return true;
+        switch (name) {
+            case "submitModel" -> {   // モデル, 状態, 行列, 種類, 明るさ, 重ね, 色, UV, 輪郭
+                RenderType type = (RenderType) a[3];
+                a[3] = translucent(type);
+                a[6] = fade((Integer) a[6], opacity, additive(type));
+            }
+            case "submitItem" -> fadeItem(a, opacity);
+            case "submitBlockModel" -> {
+                if (a.length == 7) {
+                    submitParts(to, (PoseStack) a[0], (List<BlockStateModelPart>) a[2], (int[]) a[3], (Integer) a[4], (Integer) a[5], opacity);
+                } else {   // Fabric API の形(行列, 種類の関数, 半透明か, 部品, メッシュ, 色, 明るさ, 重ね, 輪郭)
+                    submitParts(to, (PoseStack) a[0], (List<BlockStateModelPart>) a[3], (int[]) a[5], (Integer) a[6], (Integer) a[7], opacity);
                 }
-            } catch (ReflectiveOperationException | RuntimeException ex) {
-                if (!warned) {
-                    warned = true;
-                    Cinema.LOGGER.warn("[Cinema] could not read the texture of a render type", ex);
+                return true;
+            }
+            case "submitMovingBlock" -> {
+                submitMovingBlock(to, (PoseStack) a[0], (MovingBlockRenderState) a[1], opacity);
+                return true;
+            }
+            case "submitCustomGeometry" -> {
+                RenderType type = (RenderType) a[1];
+                RenderType faded = translucent(type);
+                if (!faded.hasBlending()) return false;   // 半透明にできない種類(線など)
+                SubmitNodeCollector.CustomGeometryRenderer inner = (SubmitNodeCollector.CustomGeometryRenderer) a[2];
+                boolean additive = additive(type);
+                a[1] = faded;
+                a[2] = (SubmitNodeCollector.CustomGeometryRenderer) (pose, vc) -> inner.render(pose, new FadedVertices(vc, opacity, additive));
+            }
+            case "submitText" -> {   // 看板など。7: 文字の色, 8: 背景, 9: 縁
+                for (int i = 7; i <= 9; i++) a[i] = fade((Integer) a[i], opacity, false);
+                if ((Integer) a[7] >>> 24 == 0) return true;
+            }
+            case "submitShadow" -> {
+                List<EntityRenderState.ShadowPiece> pieces = new ArrayList<>();
+                for (EntityRenderState.ShadowPiece p : (List<EntityRenderState.ShadowPiece>) a[2]) {
+                    pieces.add(new EntityRenderState.ShadowPiece(p.relativeX(), p.relativeY(), p.relativeZ(), p.shapeBelow(), p.alpha() * opacity));
+                }
+                a[2] = pieces;
+            }
+            default -> { }
+        }
+        return false;
+    }
+
+    /** 色のアルファを下げる。加算で重ねる種類は、アルファが効かないので、明るさを下げる */
+    private static int fade(int argb, float opacity, boolean additive) {
+        int alpha = Math.round((argb >>> 24) * opacity) << 24;
+        if (!additive) return alpha | argb & 0xFFFFFF;
+        return alpha | Math.round((argb >> 16 & 255) * opacity) << 16 | Math.round((argb >> 8 & 255) * opacity) << 8 | Math.round((argb & 255) * opacity);
+    }
+
+    private static boolean additive(RenderType type) {
+        for (var state : type.pipeline().getColorTargetStates()) {
+            if (state == null || state.blendFunction().isEmpty()) continue;
+            BlendFunction blend = state.blendFunction().get();
+            return blend.equals(BlendFunction.ADDITIVE) || blend.equals(BlendFunction.GLINT);
+        }
+        return false;
+    }
+
+    // ---- アイテム・ブロック ----
+
+    /** アイテム(行列, 置き場所, 明るさ, 重ね, 輪郭, 色の一覧, 面, 光沢)。面ごとに、半透明の種類と、薄くした色を割り当てる */
+    private static void fadeItem(Object[] a, float opacity) {
+        int[] tints = (int[]) a[5];
+        ItemQuads quads = (ItemQuads) a[6];
+        int count = tints.length;
+        List<BakedQuad> out = new ArrayList<>(quads.all().size());
+        for (BakedQuad q : quads.all()) {
+            BakedQuad.MaterialInfo m = q.materialInfo();
+            count = Math.max(count, m.tintIndex() + 1);
+            boolean block = m.sprite().atlasLocation().equals(TextureAtlas.LOCATION_BLOCKS);
+            // 色のない面は 0 番(白)、色のある面は、1つずらす
+            BakedQuad.MaterialInfo faded = new BakedQuad.MaterialInfo(m.sprite(), m.layer(),
+                    block ? Sheets.translucentBlockItemSheet() : Sheets.translucentItemSheet(),
+                    block ? Sheets.translucentBlockItemGlintSheet() : Sheets.translucentItemGlintSheet(),
+                    block ? Sheets.translucentBlockItemGlintSpecialSheet() : Sheets.translucentItemGlintSpecialSheet(),
+                    m.tintIndex() + 1, m.shadeDirectionOverride(), m.lightEmission());
+            out.add(new BakedQuad(q.position0(), q.position1(), q.position2(), q.position3(),
+                    q.packedUV0(), q.packedUV1(), q.packedUV2(), q.packedUV3(), q.direction(), faded));
+        }
+        int[] colors = new int[count + 1];
+        for (int i = 0; i <= count; i++) colors[i] = fade(i == 0 || i > tints.length ? -1 : tints[i - 1], opacity, false);
+        a[5] = colors;
+        a[6] = new ItemQuads(out, List.of(), out);
+    }
+
+    /** ブロックのモデル(持っているブロック・頭に載せたブロックなど)を、半透明で出す */
+    private static void submitParts(OrderedSubmitNodeCollector to, PoseStack ps, List<BlockStateModelPart> source, int[] tints,
+                                    int light, int overlay, float opacity) {
+        List<BlockStateModelPart> parts = List.copyOf(source);   // 描くのは後なので、写しておく
+        to.submitCustomGeometry(ps, RenderTypes.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS), (pose, vc) -> {
+            QuadInstance instance = new QuadInstance();
+            instance.setLightCoords(light);
+            instance.setOverlayCoords(overlay);
+            for (BlockStateModelPart part : parts) {
+                for (int i = 0; i <= DIRECTIONS.length; i++) {
+                    for (BakedQuad quad : part.getQuads(i < DIRECTIONS.length ? DIRECTIONS[i] : null)) {
+                        int tint = quad.materialInfo().tintIndex();
+                        instance.setColor(fade(tint >= 0 && tint < tints.length ? tints[tint] : -1, opacity, false));
+                        vc.putBakedQuad(pose, quad, instance);
+                    }
                 }
             }
-            return Optional.empty();
-        }).orElse(null);
+        });
+    }
+
+    /** 置いたブロック・落下中のブロックなど */
+    private static void submitMovingBlock(OrderedSubmitNodeCollector to, PoseStack ps, MovingBlockRenderState moving, float opacity) {
+        Minecraft mc = Minecraft.getInstance();
+        var model = mc.getModelManager().getBlockStateModelSet().get(moving.blockState);
+        ModelBlockRenderer renderer = new ModelBlockRenderer(mc.options.ambientOcclusion().get(), false, mc.getBlockColors());
+        long seed = moving.blockState.getSeed(moving.randomSeedPos);
+        to.submitCustomGeometry(ps, RenderTypes.translucentMovingBlock(), (pose, vc) ->
+                renderer.tesselateBlock((x, y, z, quad, instance) -> {
+                    for (int i = 0; i < 4; i++) instance.setColor(i, fade(instance.getColor(i), opacity, false));
+                    PoseStack.Pose at = pose.copy();
+                    at.translate(x, y, z);
+                    vc.putBakedQuad(at, quad, instance);
+                }, 0f, 0f, 0f, moving, moving.blockPos, moving.blockState, model, seed));
+    }
+
+    // ---- 描画の種類 ----
+
+    /** 同じ画像の、半透明の種類。もともと重ねて描く種類・替えられない種類は、そのまま返す */
+    private static RenderType translucent(RenderType type) {
+        return TRANSLUCENT.computeIfAbsent(type, t -> {
+            if (t.isOutline() || t.hasBlending()) return t;
+            Identifier texture = textureOf(t);
+            if (texture == null) return t;
+            RenderType faded = t.pipeline().isCull() ? RenderTypes.entityTranslucentCull(texture) : RenderTypes.entityTranslucent(texture);
+            return t.format().equals(faded.format()) && t.primitiveTopology() == faded.primitiveTopology() ? faded : t;
+        });
+    }
+
+    /** 描画の種類が使っている、本体の画像(RenderSetup の Sampler0)。外から見えないので、中を読む。なければ null */
+    private static Identifier textureOf(RenderType type) {
+        try {
+            for (Object setup : values(type)) {
+                if (setup == null || !setup.getClass().getSimpleName().equals("RenderSetup")) continue;
+                for (Object v : values(setup)) {
+                    if (!(v instanceof Map<?, ?> textures) || textures.get("Sampler0") == null) continue;
+                    for (Object part : values(textures.get("Sampler0"))) {
+                        if (part instanceof Identifier id) return id;
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            if (!warned) {
+                warned = true;
+                Cinema.LOGGER.warn("[Cinema] could not read the texture of a render type", ex);
+            }
+        }
+        return null;
     }
 
     private static List<Object> values(Object o) throws ReflectiveOperationException {
         List<Object> out = new ArrayList<>();
         for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
                 f.setAccessible(true);
                 out.add(f.get(o));
             }
         }
         return out;
+    }
+
+    /** 頂点の色に、不透明度を掛ける */
+    private record FadedVertices(VertexConsumer to, float opacity, boolean additive) implements VertexConsumer {
+        @Override public VertexConsumer addVertex(float x, float y, float z) { to.addVertex(x, y, z); return this; }
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { return setColor(a << 24 | r << 16 | g << 8 | b); }
+        @Override public VertexConsumer setColor(int color) { to.setColor(fade(color, opacity, additive)); return this; }
+        @Override public VertexConsumer setUv(float u, float v) { to.setUv(u, v); return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { to.setUv1(u, v); return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { to.setUv2(u, v); return this; }
+        @Override public VertexConsumer setUv3(float u, float v) { to.setUv3(u, v); return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { to.setNormal(x, y, z); return this; }
+        @Override public VertexConsumer setLineWidth(float width) { to.setLineWidth(width); return this; }
     }
 }

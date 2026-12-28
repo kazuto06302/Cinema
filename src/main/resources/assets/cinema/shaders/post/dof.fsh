@@ -6,7 +6,7 @@
 uniform sampler2D SourceSampler;   // ぼかす前の色
 uniform sampler2D DepthSampler;    // 深度(手前が 1、遠くが 0)
 
-uniform sampler2D MaskSampler;     // cut: NPCの形(白)
+uniform sampler2D MaskSampler;     // cut: NPCだけの色と、アルファ
 
 layout(std140) uniform DofInfo {
     vec4 Focus;   // x: ピントの距離(ブロック) / y: くっきり見える幅(前後) / z: ぼけの最大半径(px) / w: far
@@ -33,16 +33,17 @@ float blurSize(float t, float focus) {
     return clamp(e / t * 1.5, 0.0, 1.0) * Focus.z;
 }
 
-// ぼかす元の値。cut では、型の外を 0 にする(型の縁の1画素は、背景と混ざっているので削る)
+// ぼかす元の値。cut では、型の外を 0 にする(型の縁の1画素は、背景と混ざっているので削る)。
+// 型は、NPCだけの色(アルファを掛けた値)と、アルファ。透けている画素の色は、背景が混ざっていない、型の色を使う
 vec3 value(vec2 uv) {
     if (Screen.w < 0.5) return texture(SourceSampler, uv).rgb;
     vec2 p = 1.0 / vec2(textureSize(MaskSampler, 0));
-    float m = texture(MaskSampler, uv).r;
-    m = min(m, min(texture(MaskSampler, uv + vec2(p.x, 0.0)).r, texture(MaskSampler, uv - vec2(p.x, 0.0)).r));
-    m = min(m, min(texture(MaskSampler, uv + vec2(0.0, p.y)).r, texture(MaskSampler, uv - vec2(0.0, p.y)).r));
-    m = step(0.5, m);
-    if (Screen.w > 1.5) return vec3(m);
-    return texture(SourceSampler, uv).rgb * m;
+    vec4 m = texture(MaskSampler, uv);
+    float around = min(min(texture(MaskSampler, uv + vec2(p.x, 0.0)).a, texture(MaskSampler, uv - vec2(p.x, 0.0)).a),
+                       min(texture(MaskSampler, uv + vec2(0.0, p.y)).a, texture(MaskSampler, uv - vec2(0.0, p.y)).a));
+    if (m.a <= 0.0 || around <= 0.0) return vec3(0.0);
+    if (Screen.w > 1.5) return vec3(m.a);
+    return m.a < 0.999 ? m.rgb : texture(SourceSampler, uv).rgb;
 }
 
 void main() {

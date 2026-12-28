@@ -255,7 +255,8 @@ public final class BlockProps {
             if (NpcManager.isHidden(p.def)) continue;   // 非表示
             if (NpcFill.isHiddenBlock(p.def.id())) continue;   // Fill の基準・削除した位置は、描かない
             draw(disp, p, ps, levelState, out, 0);
-            drawShadow(p, ps, levelState, out);
+            float opacity = NpcManager.opacity(p.def);
+            drawShadow(p, ps, levelState, opacity < 1f ? FadedCollector.of(out, opacity) : out);
         }
     }
 
@@ -266,7 +267,7 @@ public final class BlockProps {
         if (p == null || NpcManager.isHidden(p.def)) return;
         BlockEntityRenderDispatcher disp = dispatcherOf(renderer);
         if (disp == null) return;
-        draw(disp, p, ps, levelState, tinted(storage, color), color);
+        draw(disp, p, ps, levelState, SubmitWrapper.outlined(storage, color), color);
     }
 
     /** 画面を開いていて、選んでいるNPCがブロックなら、その id。なければ null */
@@ -274,32 +275,6 @@ public final class BlockProps {
         if (!(Minecraft.getInstance().gui.screen() instanceof net.kztmc.mc.cinema.ui.CinemaScreen)) return null;
         UUID id = NpcManager.selectedId();
         return id != null && PROPS.containsKey(id) ? id : null;
-    }
-
-    /** 輪郭の色(最後の int の引数)を、指定の色に差し替える入れ物。チェストなどの専用の描画は色を持たないので、ここで足す */
-    private static SubmitNodeCollector tinted(SubmitNodeCollector base, int color) {
-        return (SubmitNodeCollector) java.lang.reflect.Proxy.newProxyInstance(
-                SubmitNodeCollector.class.getClassLoader(), new Class<?>[] {SubmitNodeCollector.class},
-                (proxy, m, args) -> {
-                    try {
-                        String n = m.getName();
-                        if (args != null && (n.startsWith("submitModel") || n.equals("submitBlockModel"))) {
-                            Class<?>[] t = m.getParameterTypes();
-                            for (int i = t.length - 1; i >= 0; i--) {
-                                if (t[i] == int.class) {
-                                    args = args.clone();
-                                    args[i] = color;
-                                    break;
-                                }
-                            }
-                        }
-                        Object r = m.invoke(base, args);
-                        if (n.equals("order") && r instanceof SubmitNodeCollector c) return tinted(c, color);
-                        return r;
-                    } catch (java.lang.reflect.InvocationTargetException ex) {
-                        throw ex.getCause();
-                    }
-                });
     }
 
     private static void draw(BlockEntityRenderDispatcher disp, Prop p, PoseStack ps, LevelRenderState levelState,
@@ -330,12 +305,12 @@ public final class BlockProps {
                 }
                 ps.translate(-0.5, 0.0, -0.5);
 
+                float opacity = NpcManager.opacity(d);
+                SubmitNodeCollector to = outline == 0 && opacity < 1f ? FadedCollector.of(out, opacity) : out;
                 if (p.state.getRenderShape() == RenderShape.MODEL || extracted == null) {
-                    submitPlain(out, ps, p, scale, new Quaternionf(yaw).mul(tilt), outline);
+                    submitPlain(to, ps, p, scale, new Quaternionf(yaw).mul(tilt), outline);
                 }
                 if (extracted instanceof BlockEntityRenderState state) {
-                    float opacity = NpcManager.opacity(d);   // チェストなど、専用の描画のブロックにも、透明度を掛ける
-                    SubmitNodeCollector to = outline == 0 && opacity < 1f ? FadedCollector.of(out, opacity) : out;
                     disp.submit(state, ps, to, levelState.cameraRenderState);
                 }
             } finally {
@@ -425,7 +400,6 @@ public final class BlockProps {
         NpcData d = p.def;
         // 明るさを取る位置は、ブロックの上の端(床に埋まった位置だと、真っ暗になる)
         BlockPos lightPos = BlockPos.containing(d.x(), d.y() + 0.98 * scale, d.z());
-        float opacity = NpcManager.opacity(d);
 
         MovingBlockRenderState moving = new MovingBlockRenderState();   // 描くのは後なので、ブロックごとに作る
         moving.randomSeedPos = p.pos;
@@ -434,30 +408,7 @@ public final class BlockProps {
         moving.biome = p.level.getBiome(lightPos);
         moving.cardinalLighting = rotated(p.level.cardinalLighting(), rotation);
         moving.lightEngine = p.level.getLightEngine();
-        if (opacity < 1f && outline == 0) {   // 透明度: 半透明の描画の種類で、色のアルファを下げて描く
-            submitFaded(out, ps, moving, p, lightPos, opacity);
-            return;
-        }
         out.submitMovingBlock(ps, moving, outline);
-    }
-
-    private static void submitFaded(SubmitNodeCollector out, PoseStack ps, MovingBlockRenderState moving, Prop p,
-                                    BlockPos lightPos, float opacity) {
-        Minecraft mc = Minecraft.getInstance();
-        var model = mc.getModelManager().getBlockStateModelSet().get(p.state);
-        var renderer = new net.minecraft.client.renderer.block.ModelBlockRenderer(
-                mc.options.ambientOcclusion().get(), mc.options.cutoutLeaves().get(), mc.getBlockColors());
-        long seed = p.state.getSeed(p.pos);
-        out.submitCustomGeometry(ps, net.minecraft.client.renderer.rendertype.RenderTypes.translucentMovingBlock(), (pose, vc) ->
-                renderer.tesselateBlock((x, y, z, quad, qi) -> {
-                    for (int i = 0; i < 4; i++) {
-                        int c = qi.getColor(i);
-                        qi.setColor(i, (Math.round((c >>> 24) * opacity) << 24) | (c & 0xFFFFFF));
-                    }
-                    var pp = pose.copy();
-                    pp.translate(x, y, z);
-                    vc.putBakedQuad(pp, quad, qi);
-                }, 0f, 0f, 0f, moving, lightPos, p.state, model, seed));
     }
 
     /** 面の陰影は、ブロック側の面の向きで決まるので、回転後のワールドの向きに合わせて作り直す */

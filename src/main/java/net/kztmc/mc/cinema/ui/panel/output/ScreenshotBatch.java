@@ -46,7 +46,7 @@ public final class ScreenshotBatch {
     public static boolean cutOption() { return cutOption; }
     public static void setCutOption(boolean v) { cutOption = v; }
 
-    /** cut で、1体ずつ出力するNPC(いまのディメンションの、非表示でないもの)。Fill の複製は、元のNPCの画像に入る。パーティクルは、地形の画像に入る */
+    /** cut で、1体ずつ出力するNPC(いまのディメンションの、非表示でないもの)。Fill の複製は、元のNPCの画像に入る */
     public static List<NpcData> cutTargets() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return List.of();
@@ -56,7 +56,8 @@ public final class ScreenshotBatch {
             if (!d.dimension().equals(dimension) || net.kztmc.mc.cinema.npc.NpcManager.isHidden(d)) continue;
             String k = d.kind();
             if (NpcData.PLAYER.equals(k) || NpcData.MOB.equals(k) || NpcData.BLOCK.equals(k)
-                    || NpcData.MODEL.equals(k) || NpcData.IMAGE.equals(k) || NpcData.GUI.equals(k)) list.add(d);
+                    || NpcData.MODEL.equals(k) || NpcData.IMAGE.equals(k) || NpcData.GUI.equals(k)
+                    || NpcData.PARTICLE.equals(k)) list.add(d);
         }
         return list;
     }
@@ -359,8 +360,10 @@ public final class ScreenshotBatch {
                         maskResult = null;
                         maskArrived = false;
                         boolean soft = CameraPreview.softMask() && mask != null;
-                        float opacity = net.kztmc.mc.cinema.npc.NpcManager.savedOpacity(npc);
-                        write(() -> soft ? softCutout(image, mask, opacity) : cutout(image, mask, opacity), pendingNumber, shaders.get(shaderIndex), suffix);
+                        boolean particle = NpcData.PARTICLE.equals(npc.kind());
+                        boolean flat = particle || NpcData.IMAGE.equals(npc.kind()) || NpcData.GUI.equals(npc.kind());
+                        float opacity = particle ? 1f : net.kztmc.mc.cinema.npc.NpcManager.savedOpacity(npc);   // パーティクルは、描くときに透明度が入っている
+                        write(() -> soft ? softCutout(image, mask, opacity) : cutout(image, mask, opacity, flat), pendingNumber, shaders.get(shaderIndex), suffix);
                         nextJob();
                     }
                     phase = Phase.CAMERA;
@@ -416,36 +419,86 @@ public final class ScreenshotBatch {
     }
 
     /**
-     * 撮れた絵(image)の背景を、NPCの形(mask: NPCのある画素が白、ほかは黒)で、透明にする。保存のスレッドで呼ぶ(画素が多いと、時間がかかる)。
-     * 形はシェーダーに関係なく、NPCそのものを塗ったものなので、背景をシェーダーが描いていても、きれいに切れる。
-     * opacity は、NPCの透明度の設定(撮影では不透明で描いてあるので、ここで掛ける)。
-     * mask が null のときは、NPCが画面に写っていない(全部透明)。image・mask は close する
+     * 撮れた絵(image)から、NPCだけを切り抜く。保存のスレッドで呼ぶ(画素が多いと、時間がかかる)。
+     * layer は、NPCだけを別に塗ったもの(色はアルファを掛けた値、アルファは透け具合)。null のときは、NPCが画面に写っていない(全部透明)。
+     *   不透明な画素: image の色(シェーダーや光が効いた、実際の見た目)
+     *   透けている画素: image の色には背景が混ざっているので、layer の色を、まわりの明るさに合わせて使う
+     * flat は、画像・GUI・パーティクル(layer の色が、そのままの見た目になるもの)。縁の1画素も、layer の色で残せる。
+     * opacity は、NPCの透明度の設定(撮影では不透明で描いてあるので、ここで掛ける)。image・layer は close する
      */
-    private static NativeImage cutout(NativeImage image, NativeImage mask, float opacity) {
-        try (image; mask) {
+    private static NativeImage cutout(NativeImage image, NativeImage layer, float opacity, boolean flat) {
+        try (image; layer) {
             int width = image.getWidth();
             int height = image.getHeight();
-            int alpha = Math.round(255f * opacity) << 24;
-            boolean[] in = new boolean[width * height];
-            if (mask != null) {
-                int mw = Math.min(width, mask.getWidth());
-                int mh = Math.min(height, mask.getHeight());
-                for (int y = 0; y < mh; y++) {
-                    for (int x = 0; x < mw; x++) in[y * width + x] = (mask.getPixel(x, y) & 0xFFFFFF) != 0;
+            NativeImage out = new NativeImage(width, height, true);
+            if (layer == null || layer.getWidth() != width || layer.getHeight() != height) return out;
+            int[] own = new int[width * height];
+            boolean[] inner = new boolean[width * height];   // まわりの4画素も、NPCの中
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) own[y * width + x] = layer.getPixel(x, y);
+            }
+            for (int y = 1; y < height - 1; y++) {
+                for (int x = 1; x < width - 1; x++) {
+                    int i = y * width + x;
+                    inner[i] = own[i - 1] >>> 24 != 0 && own[i + 1] >>> 24 != 0 && own[i - width] >>> 24 != 0 && own[i + width] >>> 24 != 0;
                 }
             }
-            NativeImage out = new NativeImage(width, height, true);
+            double[] light = lightOf(image, own, inner);
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
                     int i = y * width + x;
-                    // 縁の1画素は、背景と混ざった色なので、型の縁から1画素は、削る(まわりが全部型の中のときだけ残す)
-                    boolean solid = in[i] && x > 0 && y > 0 && x < width - 1 && y < height - 1
-                            && in[i - 1] && in[i + 1] && in[i - width] && in[i + width];
-                    out.setPixel(x, y, solid ? alpha | (image.getPixel(x, y) & 0xFFFFFF) : 0);
+                    int a = own[i] >>> 24;
+                    // 縁の1画素は、背景と混ざった色なので、削る(flat なら、layer の色で残す)
+                    if (a == 0 || !inner[i] && !flat) continue;
+                    int rgb = a == 255 && inner[i] || light == null && !flat ? image.getPixel(x, y) & 0xFFFFFF : lit(own[i], light);
+                    out.setPixel(x, y, Math.round(a * opacity) << 24 | rgb);
                 }
             }
             return out;
         }
+    }
+
+    /** layer の色(アルファを掛けた値)を元に戻して、明るさを掛けた色。light が null なら、そのまま */
+    private static int lit(int premultiplied, double[] light) {
+        int a = premultiplied >>> 24;
+        int rgb = 0;
+        for (int c = 0; c < 3; c++) {
+            int shift = 16 - c * 8;
+            double v = Math.min(255.0, (premultiplied >> shift & 255) * 255.0 / a) * (light == null ? 1.0 : light[c]);
+            rgb |= (int) Math.min(255, Math.round(v)) << shift;
+        }
+        return rgb;
+    }
+
+    /** 不透明な画素で、実際の見た目(image)が、layer の色の何倍の明るさかを調べる(R・G・B ごとの中央値)。調べられる画素が少なければ null */
+    private static double[] lightOf(NativeImage image, int[] own, boolean[] inner) {
+        int width = image.getWidth();
+        int[][] histogram = new int[3][257];   // 0〜4倍を、64分の1倍ずつ
+        int[] counts = new int[3];
+        for (int i = 0; i < own.length; i++) {
+            if (!inner[i] || own[i] >>> 24 != 255) continue;
+            int seen = image.getPixel(i % width, i / width);
+            for (int c = 0; c < 3; c++) {
+                int shift = 16 - c * 8;
+                int base = own[i] >> shift & 255;
+                if (base < 32) continue;   // 暗すぎる色では、倍率が荒れる
+                histogram[c][Math.min(256, (int) Math.round((seen >> shift & 255) * 64.0 / base))]++;
+                counts[c]++;
+            }
+        }
+        double[] out = new double[3];
+        for (int c = 0; c < 3; c++) {
+            if (counts[c] < 64) return null;
+            int sum = 0;
+            for (int k = 0; k <= 256; k++) {
+                sum += histogram[c][k];
+                if (sum * 2 >= counts[c]) {
+                    out[c] = k / 64.0;
+                    break;
+                }
+            }
+        }
+        return out;
     }
 
     /**

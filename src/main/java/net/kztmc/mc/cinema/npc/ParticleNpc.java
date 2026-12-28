@@ -1,5 +1,12 @@
 package net.kztmc.mc.cinema.npc;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Camera;
+import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -237,6 +244,70 @@ public final class ParticleNpc {
         if (p instanceof net.minecraft.client.particle.SingleQuadParticle) {
             ((net.kztmc.mc.cinema.mixin.world.SingleQuadParticleAccessor) (Object) p).cinema$setAlpha(alpha);
         }
+    }
+
+    // ---- cut(パーティクルのNPCを、1体ずつ切り抜く) ----
+
+    /** cut で、いま撮っているのがパーティクルのNPCなら、その分だけの描画の情報。違えば null */
+    public static QuadParticleRenderState cutState() {
+        if (!net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNpc()) return null;
+        UUID id = net.kztmc.mc.cinema.ui.panel.CameraPreview.cutNpc();
+        return id != null && LIVE.containsKey(id) ? renderState(id) : null;
+    }
+
+    /** このNPCの板のパーティクルを、いまのカメラから見た、描画の情報にする */
+    private static QuadParticleRenderState renderState(UUID id) {
+        QuadParticleRenderState out = new QuadParticleRenderState();
+        State s = LIVE.get(id);
+        if (s == null) return out;
+        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
+        for (Particle p : s.list) {
+            if (p.isAlive() && p instanceof SingleQuadParticle quad) quad.extract(out, camera, 1f);
+        }
+        return out;
+    }
+
+    /** cut の型用に、このNPCのパーティクルを、色と透け具合つきで塗る描画に出す */
+    public static void submitLayer(PoseStack ps, SubmitNodeCollector out, NpcData d) {
+        QuadParticleRenderState state = renderState(d.id());
+        float sky = net.kztmc.mc.cinema.ui.panel.world.CustomSky.worldBrightness(Minecraft.getInstance());
+        for (SingleQuadParticle.Layer layer : state.layers()) {
+            out.submitCustomGeometry(ps, RenderTypes.outline(layer.textureAtlasLocation()),
+                    (pose, vc) -> state.buildLayer(layer, new LitVertices(vc, layer.translucent(), sky)));
+        }
+    }
+
+    /** パーティクルの頂点(位置, UV, 色, 明るさの順)の色に、明るさを掛けて渡す。型の描画は、明るさを受け取らないため */
+    private static final class LitVertices implements VertexConsumer {
+        private final VertexConsumer to;
+        private final boolean blend;
+        private final float sky;
+        private int color = -1;
+
+        LitVertices(VertexConsumer to, boolean blend, float sky) {
+            this.to = to;
+            this.blend = blend;
+            this.sky = sky;
+        }
+
+        private static float curve(float level) {   // バニラの、明るさの段階(0〜1)から、実際の明るさ
+            return level / (4f - 3f * level);
+        }
+
+        @Override public VertexConsumer addVertex(float x, float y, float z) { to.addVertex(x, y, z); return this; }
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { return setColor(a << 24 | r << 16 | g << 8 | b); }
+        @Override public VertexConsumer setColor(int argb) { color = argb; return this; }
+        @Override public VertexConsumer setUv(float u, float v) { to.setUv(u, v); return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { return this; }
+        @Override public VertexConsumer setUv2(int block, int skyLevel) {
+            float light = Math.clamp(Math.max(curve(Math.min(block, 240) / 240f), curve(Math.min(skyLevel, 240) / 240f) * sky), 0.05f, 1f);
+            int rgb = Math.round((color >> 16 & 255) * light) << 16 | Math.round((color >> 8 & 255) * light) << 8 | Math.round((color & 255) * light);
+            to.setColor(blend ? CutCollector.blend(color & 0xFF000000 | rgb) : CutCollector.CUTOUT & 0xFF000000 | rgb);
+            return this;
+        }
+        @Override public VertexConsumer setUv3(float u, float v) { return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
     }
 
     public static void remove(UUID id) {

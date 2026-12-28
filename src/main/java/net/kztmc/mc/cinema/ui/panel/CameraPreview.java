@@ -330,7 +330,9 @@ public final class CameraPreview {
             level.blitEntityOutline();   // 発光(輪郭)は、描画先(いまは target)へ重ねる
             // 背景ぼかし(このカメラで使うときだけ)。cut のNPCだけの撮影では、型もぼかす
             RenderTarget softMask = null;
-            if (cuttingNpc()) softMask = DofPass.applyCut(target, d, winSize, net.kztmc.mc.cinema.entity.RimPass.maskTarget());
+            // パーティクルは、深度を持たないものがあって、距離が分からないので、ぼかさない
+            if (cuttingNpc() && net.kztmc.mc.cinema.npc.ParticleNpc.is(cutNpc)) softMask = null;
+            else if (cuttingNpc()) softMask = DofPass.applyCut(target, d, winSize, net.kztmc.mc.cinema.entity.RimPass.maskTarget());
             else DofPass.apply(target, d, winSize);
             previewFog.endFrame();
             captured = d.id();
@@ -348,7 +350,8 @@ public final class CameraPreview {
                     shotSoft = softMask != null;
                     RenderTarget maskTarget = softMask != null ? softMask : net.kztmc.mc.cinema.entity.RimPass.maskTarget();
                     if (maskTarget == null) maskOut.accept(null);   // 形が塗れなかった(NPCが画面に入っていない・描けなかった)
-                    else net.minecraft.client.Screenshot.takeScreenshot(maskTarget, maskOut);
+                    else if (shotSoft) net.minecraft.client.Screenshot.takeScreenshot(maskTarget, maskOut);
+                    else readWithAlpha(maskTarget, maskOut);
                 }
             }
         } catch (RuntimeException ex) {
@@ -374,6 +377,31 @@ public final class CameraPreview {
             access.cinema$extractWindow();
             mc.gui.extractRenderState(mc.getDeltaTracker(), mc.level != null, true);
         }
+    }
+
+    /** 描画先を、アルファつきで読み出す(バニラのスクリーンショットは、アルファを捨ててしまう) */
+    private static void readWithAlpha(RenderTarget from, java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> sink) {
+        int width = from.width;
+        int height = from.height;
+        com.mojang.renderpearl.api.buffers.GpuBuffer buffer = RenderSystem.getDevice().createBuffer(() -> "Cinema cut layer",
+                com.mojang.renderpearl.api.buffers.GpuBuffer.USAGE_MAP_READ | com.mojang.renderpearl.api.buffers.GpuBuffer.USAGE_COPY_DST,
+                (long) width * height * 4L);
+        RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(from.getColorTexture(), buffer, 0L, () -> {
+            com.mojang.blaze3d.platform.NativeImage image = null;
+            try (com.mojang.renderpearl.api.buffers.GpuBufferSlice.MappedView view = buffer.map(true, false)) {
+                image = new com.mojang.blaze3d.platform.NativeImage(width, height, false);
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) image.setPixelABGR(x, height - y - 1, view.data().getInt((x + y * width) * 4));
+                }
+            } catch (RuntimeException ex) {
+                Cinema.LOGGER.warn("[Cinema] could not read the cut layer", ex);
+                if (image != null) image.close();
+                image = null;
+            } finally {
+                buffer.close();
+            }
+            sink.accept(image);
+        }, 0);
     }
 
     /** プレビューを撮る解像度。カメラの解像度(1920×1080 など)で毎回描くと重いので、画面に出す大きさ(ドット)までに下げる。比率は、そのまま */

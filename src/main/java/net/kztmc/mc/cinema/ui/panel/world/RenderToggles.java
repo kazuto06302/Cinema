@@ -38,10 +38,7 @@ public final class RenderToggles {
         if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cutting()) {
             return switch (item) {
                 case BLOCKS -> net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingTerrain();
-                case ENTITIES, PLAYERS -> false;
-                // パーティクルのNPCは、1体ずつ切り抜けないので、地形の画像に入れる
-                case PARTICLES -> item.on && net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingTerrain()
-                        && net.kztmc.mc.cinema.npc.NpcManager.hasShownParticles();
+                case ENTITIES, PLAYERS, PARTICLES -> false;   // パーティクルのNPCは、1体ずつ別に撮る(ParticleNpc#cutState)
                 default -> item.on;
             };
         }

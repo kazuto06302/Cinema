@@ -17,17 +17,20 @@ import java.util.OptionalDouble;
 import java.util.Set;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.npc.BlockProps;
+import net.kztmc.mc.cinema.npc.CutCollector;
 import net.kztmc.mc.cinema.npc.GuiNpc;
 import net.kztmc.mc.cinema.npc.ImageNpc;
 import net.kztmc.mc.cinema.npc.ModelNpc;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcManager;
+import net.kztmc.mc.cinema.npc.ParticleNpc;
 import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.ShaderManager;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -63,6 +66,11 @@ public final class RimPass {
     private static RenderTarget sceneDepth;
     private static RenderTarget mainSceneDepth;
     private static RenderTarget previewSceneDepth;
+    private static boolean layering;   // cut の撮影で、NPCだけの色と透け具合を塗る描画を、集めている最中か
+    /** cut の型を塗っているあいだだけ true。輪郭用のパイプラインを、色と透け具合を出す版に差し替える(NormalPipelineMixin) */
+    public static volatile boolean paintingLayer;
+    private static final java.util.Map<com.mojang.renderpearl.api.pipeline.RenderPipeline, com.mojang.renderpearl.api.pipeline.RenderPipeline> LAYER_VARIANTS =
+            new java.util.IdentityHashMap<>();
     private static SubmitNodeStorage storage;   // 生き物・ブロック・モデル(バニラの輪郭の描画に出す。モデルは、縁取りの描画の種類なので、輪郭の段に入る)
     private static boolean warned;
     private static boolean active;
@@ -85,7 +93,7 @@ public final class RimPass {
     private static boolean colorReady;
 
     /**
-     * cut の撮影で塗ったNPCの形(NPCのある画素は白、ほかは黒)。撮影の読み出しに使う。塗れていなければ null。
+     * cut の撮影で塗った、NPCだけの色(アルファを掛けた値)と、アルファ(透け具合。NPCのない画素は 0)。塗れていなければ null。
      * シェーダーに関係なく、NPCの形そのものなので、背景を透明にする正確な型になる
      */
     public static RenderTarget maskTarget() {
@@ -102,20 +110,22 @@ public final class RimPass {
                 storage = new SubmitNodeStorage();
                 storage.setUseImprovedTransparency(improvedTransparency);
             }
+            SubmitNodeCollector out = layering ? CutCollector.of(storage) : storage;
             switch (d.kind()) {
-                case NpcData.MODEL -> ModelNpc.submitRim(poseStack, levelRenderState, storage, d, tint);
-                case NpcData.IMAGE -> ImageNpc.submitMask(poseStack, levelRenderState, storage, d, tint);   // 画像・GUIは、cut の型だけ
-                case NpcData.GUI -> GuiNpc.submitMask(poseStack, levelRenderState, storage, d, tint);
+                case NpcData.MODEL -> ModelNpc.submitRim(poseStack, levelRenderState, out, d, layering ? CutCollector.CUTOUT : tint);
+                case NpcData.IMAGE -> ImageNpc.submitMask(poseStack, levelRenderState, out, d, tint);   // 画像・GUIは、cut の型だけ
+                case NpcData.GUI -> GuiNpc.submitMask(poseStack, levelRenderState, out, d, tint);
+                case NpcData.PARTICLE -> ParticleNpc.submitLayer(poseStack, out, d);
                 case NpcData.BLOCK -> {
-                    if (!NpcFill.isHiddenBlock(d.id())) BlockProps.submitOutline(renderer, poseStack, levelRenderState, storage, d.id(), tint);
+                    if (!NpcFill.isHiddenBlock(d.id())) BlockProps.submitOutline(renderer, poseStack, levelRenderState, out, d.id(), tint);
                     for (java.util.UUID clone : NpcFill.cloneBlocks(d.id())) {   // Fill の複製も
-                        BlockProps.submitOutline(renderer, poseStack, levelRenderState, storage, clone, tint);
+                        BlockProps.submitOutline(renderer, poseStack, levelRenderState, out, clone, tint);
                     }
                 }
                 default -> {   // 生き物。防具・持ち物も、体と一緒に塗られる
-                    submitEntity(dispatcher, levelRenderState, poseStack, cam, NpcManager.entityOf(d.id()), tint);
+                    submitEntity(dispatcher, levelRenderState, poseStack, cam, NpcManager.entityOf(d.id()), tint, out);
                     for (Entity clone : NpcFill.cloneEntities(d.id())) {
-                        submitEntity(dispatcher, levelRenderState, poseStack, cam, clone, tint);
+                        submitEntity(dispatcher, levelRenderState, poseStack, cam, clone, tint, out);
                     }
                 }
             }
@@ -134,23 +144,28 @@ public final class RimPass {
             storage = normal;
         }
         if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNpc()) {
-            // cut(NPCだけの撮影): そのNPCを、リムライトの設定に関係なく、真っ白に塗って、別に持つ(背景を切り抜く型)
+            // cut(NPCだけの撮影): そのNPCだけを、色と透け具合つきで塗って、別に持つ(背景を切り抜く型)
             SubmitNodeStorage rim = storage;
             storage = null;
-            NpcManager.get(net.kztmc.mc.cinema.ui.panel.CameraPreview.cutNpc()).ifPresent(d -> body.accept(d, 0xFFFFFFFF));
+            layering = true;
+            try {
+                NpcManager.get(net.kztmc.mc.cinema.ui.panel.CameraPreview.cutNpc()).ifPresent(d -> body.accept(d, CutCollector.BLEND));
+            } finally {
+                layering = false;
+            }
             maskStorage = storage;
             storage = rim;
         }
     }
 
     private static void submitEntity(EntityRenderDispatcher dispatcher, LevelRenderState levelRenderState, PoseStack poseStack,
-                                     Vec3 cam, Entity entity, int tint) {
+                                     Vec3 cam, Entity entity, int tint, SubmitNodeCollector out) {
         if (entity == null) return;
         EntityRenderState state = SelectionOutline.extractFresh(dispatcher, entity, levelRenderState.worldPartialTicks);
         if (state == null || state.isInvisible || Boolean.TRUE.equals(state.getData(NpcFill.HIDDEN_KEY))) return;
         state.outlineColor = tint;
         dispatcher.submit(state, levelRenderState.cameraRenderState,
-                state.x - cam.x(), state.y - cam.y(), state.z - cam.z(), poseStack, storage);
+                state.x - cam.x(), state.y - cam.y(), state.z - cam.z(), poseStack, out);
     }
 
     /** フレームの終わりに、塗って、縁を出す(選択中の輪郭と同じ、バニラのフレームが閉じた後) */
@@ -175,7 +190,12 @@ public final class RimPass {
             } else if (maskOnly.width != main.width || maskOnly.height != main.height) {
                 maskOnly.resize(main.width, main.height);
             }
-            maskReady = paint(maskPending, maskOnly, null, null, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
+            paintingLayer = true;
+            try {
+                maskReady = paint(maskPending, maskOnly, null, null, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
+            } finally {
+                paintingLayer = false;
+            }
         }
         if (rimPending == null) return;
         RenderTarget mine = preview ? previewTarget : mainTarget;
@@ -345,6 +365,28 @@ public final class RimPass {
         }
         b.withColorTargetState(p.getColorTargetStates().get(0));
         return b.build();
+    }
+
+    /** p を描くとき、代わりに使うパイプライン。輪郭用のものは、画像の色と透け具合を重ねて出す版にする。cut の型を塗るあいだだけ使う */
+    public static com.mojang.renderpearl.api.pipeline.RenderPipeline layerVariant(com.mojang.renderpearl.api.pipeline.RenderPipeline p) {
+        if (!p.getLocation().getPath().startsWith("pipeline/outline_")) return p;
+        return LAYER_VARIANTS.computeIfAbsent(p, o -> {
+            com.mojang.renderpearl.api.pipeline.RenderPipeline.Builder b = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
+                    .withLocation(Identifier.fromNamespaceAndPath("cinema", o.getLocation().getPath().replace("outline", "cut_layer")))
+                    .withVertexShader(o.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.VERTEX))
+                    .withFragmentShader(Identifier.fromNamespaceAndPath("cinema", "core/cut_layer"))
+                    .withCull(o.isCull())
+                    .withPolygonMode(o.getPolygonMode())
+                    .withPrimitiveTopology(o.getPrimitiveTopology())
+                    .withPushConstantSize(o.pushConstantSize())
+                    .withColorTargetState(new com.mojang.renderpearl.api.pipeline.ColorTargetState(
+                            Optional.of(com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM,
+                            com.mojang.renderpearl.api.pipeline.ColorTargetState.WRITE_ALL));
+            for (com.mojang.renderpearl.api.pipeline.BindGroupLayout layout : o.getBindGroupLayouts()) b.withBindGroupLayout(layout);
+            java.util.List<com.mojang.renderpearl.api.vertex.VertexFormat> bindings = o.getVertexFormatBindings();
+            for (int i = 0; i < bindings.size(); i++) b.withVertexBinding(i, bindings.get(i));
+            return b.build();
+        });
     }
 
     /** 手前ほど深度が大きい(バニラの深度)か */

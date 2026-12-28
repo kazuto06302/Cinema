@@ -304,7 +304,7 @@ public final class CustomSky {
     }
 
     /** ワールドの明るさ(昼 1.0 〜 夜 0.24 ほど。天気も含む)。カメラの位置の、空の明るさの属性から取る */
-    private static float worldBrightness(Minecraft mc) {
+    public static float worldBrightness(Minecraft mc) {
         if (mc.level == null) return 1f;
         try {
             // バニラの空も使う、カメラの「プローブ」から取る(毎ティック更新・なめらかに補間された値。位置つきの属性の取得は重い)

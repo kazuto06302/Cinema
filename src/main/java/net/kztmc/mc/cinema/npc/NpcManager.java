@@ -1003,16 +1003,6 @@ public final class NpcManager {
         return d != null && isHidden(d);
     }
 
-    /** このディメンションに、非表示でないパーティクルのNPCがあるか(cut の地形の画像に、パーティクルを入れるか) */
-    public static boolean hasShownParticles() {
-        if (liveLevel == null) return false;
-        String dim = liveLevel.dimension().identifier().toString();
-        for (NpcData d : DEFS) {
-            if (ParticleNpc.is(d) && d.option(HIDE, 0) == 0 && d.dimension().equals(dim)) return true;
-        }
-        return false;
-    }
-
     /** 当たり判定の範囲。エンティティなら、その範囲。ブロックなら、大きさに合わせた範囲。なければ null */
     public static net.minecraft.world.phys.AABB boundsOf(UUID id) {
         Entity e = LIVE.get(id);

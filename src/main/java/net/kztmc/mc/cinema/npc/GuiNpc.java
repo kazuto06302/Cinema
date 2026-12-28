@@ -108,7 +108,8 @@ public final class GuiNpc {
         float y = HudTextures.HOTBAR_Y - 13f;
         int[][] around = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         if (mask) {   // 型: ふちどりも含めて塗る
-            for (int[] o : around) maskText(ps, out, text, hw, hh, s, x + o[0], y + o[1], false, tint);
+            for (int[] o : around) maskText(ps, out, text, hw, hh, s, x + o[0], y + o[1], false, 0xFF000000);
+            maskText(ps, out, text, hw, hh, s, x, y, false, 0xFF80FF20);
             return;
         }
         for (int i = 0; i < 5; i++) {
@@ -128,7 +129,7 @@ public final class GuiNpc {
     }
 
     /** 赤い所を、入力欄のスプライトで隠して、文字を出す */
-    private static void drawField(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh, int tint) {
+    private static void drawField(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh, int tint, boolean mask) {
         int[] f = fieldRect(d.entityType());
         Identifier sprite = textureId(SPRITE_FIELD);
         if (f == null || sprite == null) return;
@@ -138,7 +139,7 @@ public final class GuiNpc {
         ps.pushPose();
         try {
             ps.translate(0f, 0f, -0.004f);
-            out.submitCustomGeometry(ps, RenderTypes.entityTranslucent(sprite), (pose, vc) -> {
+            out.submitCustomGeometry(ps, mask ? RenderTypes.outline(sprite) : RenderTypes.entityTranslucent(sprite), (pose, vc) -> {
                 vertex(pose, vc, xl, yt, 0f, 0f, tint);
                 vertex(pose, vc, xl, yb, 0f, 1f, tint);
                 vertex(pose, vc, xr, yb, 1f, 1f, tint);
@@ -149,6 +150,10 @@ public final class GuiNpc {
         }
         String text = NpcTexts.get(d.id(), FIELD_KEY);
         if (text.isEmpty()) return;
+        if (mask) {
+            maskText(ps, out, text, hw, hh, s, f[0] + 4, f[1] + (f[3] - 8) / 2f, true, 0xFFFFFFFF);
+            return;
+        }
         ps.pushPose();
         try {
             ps.translate(hw - (f[0] + 4) * s, hh - (f[1] + (f[3] - 8) / 2f) * s, -0.012f);
@@ -250,8 +255,8 @@ public final class GuiNpc {
                 ps.rotate(new Quaternionf().rotateY((float) Math.PI));      // 板の向き(前=-Z)に合わせて、手前を向かせる
                 ps.scale(scale, scale, scale * 0.08f);
                 Float opacity = tint >>> 24 < 255 ? (tint >>> 24) / 255f : null;
-                if (opacity != null) st.setData(NpcFill.OPACITY_KEY, opacity);
-                mc.getEntityRenderDispatcher().submit(st, levelState.cameraRenderState, 0.0, 0.0, 0.0, ps, out);
+                mc.getEntityRenderDispatcher().submit(st, levelState.cameraRenderState, 0.0, 0.0, 0.0, ps,
+                        opacity == null ? out : FadedCollector.of(out, opacity));
             } finally {
                 ps.popPose();
             }
@@ -488,7 +493,7 @@ public final class GuiNpc {
                 ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
                 ps.rotate(rotationOf(d));
                 out.submitCustomGeometry(ps, RenderTypes.entityTranslucent(id), (pose, vc) -> quad(pose, vc, hw, hh, u1, v1, tint));
-                drawField(ps, out, d, hw, hh, tint);
+                drawField(ps, out, d, hw, hh, tint, false);
                 drawHudLevel(ps, out, d, hw, hh, tint, false);
                 drawPlayer(ps, out, levelState, d, hw, hh, tint);
                 drawOverlay(ps, out, d, hw, hh, tint, false);
@@ -520,6 +525,7 @@ public final class GuiNpc {
             ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
             ps.rotate(rotationOf(d));
             out.submitCustomGeometry(ps, RenderTypes.outline(id), (pose, vc) -> quad(pose, vc, hw, hh, u1, v1, color));
+            drawField(ps, out, d, hw, hh, color, true);
             drawHudLevel(ps, out, d, hw, hh, color, true);
             drawOverlay(ps, out, d, hw, hh, color, true);
         } finally {
@@ -543,12 +549,13 @@ public final class GuiNpc {
                     float u0 = (c % 16) / 16f, v0 = (c / 16) / 16f;
                     float u1 = u0 + w / 128f, v1 = v0 + 8f / 128f;
                     for (int k = shadow ? 1 : 0; k >= 0; k--) {
+                        int ink = k == 0 ? color : 0xFF000000 | (color & 0xFCFCFC) >> 2;   // 影は、文字の色の4分の1
                         float xl = hw - (at + k) * s, xr = hw - (at + k + w) * s;
                         float yt = hh - (y + k) * s, yb = hh - (y + k + 8) * s;
-                        vertex(pose, vc, xl, yt, u0, v0, color);
-                        vertex(pose, vc, xl, yb, u0, v1, color);
-                        vertex(pose, vc, xr, yb, u1, v1, color);
-                        vertex(pose, vc, xr, yt, u1, v0, color);
+                        vertex(pose, vc, xl, yt, u0, v0, ink);
+                        vertex(pose, vc, xl, yb, u0, v1, ink);
+                        vertex(pose, vc, xr, yb, u1, v1, ink);
+                        vertex(pose, vc, xr, yt, u1, v0, ink);
                     }
                 }
                 at += advance;
@@ -658,7 +665,7 @@ public final class GuiNpc {
         float opacity = (tint >>> 24) / 255f;
         for (Entry e : list) {
             if (mask && !e.item()) {
-                maskText(ps, out, e.text(), hw, hh, s, e.x(), e.y(), false, tint);
+                maskText(ps, out, e.text(), hw, hh, s, e.x(), e.y(), false, colorOf(e.color()));
                 continue;
             }
             ps.pushPose();
@@ -677,7 +684,7 @@ public final class GuiNpc {
                         ps.popPose();
                         ps.pushPose();
                         if (mask) {
-                            maskText(ps, out, n, hw, hh, s, e.x() + 17 - mc.font.width(n), e.y() + 9, true, tint);
+                            maskText(ps, out, n, hw, hh, s, e.x() + 17 - mc.font.width(n), e.y() + 9, true, 0xFFFFFFFF);
                             continue;
                         }
                         ps.translate(hw - (e.x() + 17 - mc.font.width(n)) * s, hh - (e.y() + 9) * s, -0.02f);

@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** NPCの透明度: 半透明の描画の種類にして、色のアルファに不透明度を掛ける(防具・持ち物は、そのまま) */
+/** NPCの透明度: 体の描画の種類を、裏側の面を描かない半透明にする(色を薄くするのは FadedCollector) */
 @Mixin(LivingEntityRenderer.class)
 public abstract class LivingOpacityMixin<T extends LivingEntity, S extends LivingEntityRenderState, M extends EntityModel<? super S>> {
     @Shadow
@@ -25,14 +25,5 @@ public abstract class LivingOpacityMixin<T extends LivingEntity, S extends Livin
                                     CallbackInfoReturnable<RenderType> cir) {
         if (state.getData(NpcFill.OPACITY_KEY) == null || !bodyVisible || translucent) return;
         cir.setReturnValue(RenderTypes.entityTranslucentCull(getTextureLocation(state)));
-    }
-
-    @Inject(method = "getModelTint", at = @At("RETURN"), cancellable = true)
-    private void cinema$tint(S state, CallbackInfoReturnable<Integer> cir) {
-        Float opacity = state.getData(NpcFill.OPACITY_KEY);
-        if (opacity == null) return;
-        int c = cir.getReturnValueI();
-        int a = Math.round((c >>> 24) * opacity);
-        cir.setReturnValue((a << 24) | (c & 0xFFFFFF));
     }
 }

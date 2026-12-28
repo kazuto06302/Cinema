@@ -31,7 +31,8 @@ public abstract class LevelRendererToggleMixin {
             target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;DDDLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V"))
     private <S extends EntityRenderState> void cinema$filter(EntityRenderDispatcher d, S state, CameraRenderState cam, double x, double y, double z, PoseStack ps, SubmitNodeCollector out) {
         if (!RenderToggleFilter.shouldRender(state)) return;
-        d.submit(state, cam, x, y, z, ps, out);
+        Float opacity = state.getData(net.kztmc.mc.cinema.npc.NpcFill.OPACITY_KEY);   // NPCの透明度(防具・持ち物・影も、一緒に薄くする)
+        d.submit(state, cam, x, y, z, ps, opacity == null ? out : net.kztmc.mc.cinema.npc.FadedCollector.of(out, opacity));
     }
 
     @Inject(method = "submitEntities", at = @At("TAIL"))
@@ -44,6 +45,8 @@ public abstract class LevelRendererToggleMixin {
             target = "Lnet/minecraft/client/renderer/state/level/ParticlesRenderState;submit(Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V"))
     private void cinema$particles(ParticlesRenderState state, SubmitNodeCollector out, CameraRenderState cam) {
         if (RenderToggles.isOn(RenderToggles.Item.PARTICLES)) state.submit(out, cam);
+        net.minecraft.client.renderer.state.level.QuadParticleRenderState only = net.kztmc.mc.cinema.npc.ParticleNpc.cutState();
+        if (only != null) only.submit(out, cam);   // cut で、パーティクルのNPCを撮っている: そのNPCの分だけ描く
     }
 
     /** ブロック(地形)の描画。オフなら、地形を描かない */
