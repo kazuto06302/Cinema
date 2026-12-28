@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.ui.core.CinemaState;
+import net.kztmc.mc.cinema.ui.panel.gallery.GalleryScreen;
 
 /** 画面の設定(テーマカラー・不透明度)を、config/cinema/ui_settings.json に保存する */
 public final class UiSettings {
@@ -21,6 +22,7 @@ public final class UiSettings {
         boolean npcCompact;
         boolean rounded = true;
         boolean animations = true;
+        int galleryThumbSize = 100;
         int rowSpacingV2 = 100;   // 標準の基準を変えたので、前の rowSpacing(旧)は引き継がない
     }
 
@@ -31,6 +33,7 @@ public final class UiSettings {
             if (d == null) return;
             Theme.setThemeColor(d.themeColor);
             CinemaState.npcCompact = d.npcCompact;
+            GalleryScreen.thumbSize = Math.clamp(d.galleryThumbSize, GalleryScreen.SIZE_MIN, GalleryScreen.SIZE_MAX);
             Theme.rounded = d.rounded;
             Theme.animations = d.animations;
             Theme.rowSpacing = Math.clamp(d.rowSpacingV2, Theme.ROW_SPACING_MIN, Theme.ROW_SPACING_MAX);
@@ -44,6 +47,7 @@ public final class UiSettings {
             Data d = new Data();
             d.themeColor = Theme.themeColor();
             d.npcCompact = CinemaState.npcCompact;
+            d.galleryThumbSize = GalleryScreen.thumbSize;
             d.rounded = Theme.rounded;
             d.animations = Theme.animations;
             d.rowSpacingV2 = Theme.rowSpacing;

@@ -150,6 +150,19 @@ public class DockButton extends AbstractWidget {
         }
     };
 
+    /** 画像一覧: 枠の中に、山と太陽 */
+    public static final Icon GALLERY = (g, x, y, s, c) -> {
+        int u = Math.max(1, s / 10);
+        int left = x + (s - u * 6) / 2;
+        int top = y + (s - u * 5) / 2;
+        Theme.outline(g, left, top, u * 6, u * 5, c);                                          // 枠
+        Theme.fill(g, left + u * 4, top + u, left + u * 5, top + u * 2, c);                    // 太陽
+        for (int i = 0; i < u * 2; i++) {                                                      // 山
+            Theme.fill(g, left + u * 2 - i / 2 - 1, top + u * 2 + i, left + u * 2 + i / 2 + 1, top + u * 2 + i + 1, c);
+        }
+        Theme.fill(g, left + 1, top + u * 4, left + u * 6 - 1, top + u * 5 - 1, c);
+    };
+
     /** 描画・出力: 画像(render.png / output.png)で描く。画像がないときの描き方は、使わない */
     public static final Icon RENDER = (g, x, y, s, c) -> {};
     public static final Icon OUTPUT = (g, x, y, s, c) -> {};
