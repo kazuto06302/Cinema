@@ -107,7 +107,7 @@ public final class WorldPanel {
         // シェーダー使用中の注意(タイトルとタブの間)
         if (kind == Kind.RENDER && ShaderControl.inUse()) {
             for (String line : ConfirmDialog.wrap(host.font(), Tr.get("cinema.ui.render.shader.note"), fullW)) {
-                labels.add(new Label(line, fullX, y, Theme.TEXT_DIM));
+                labels.add(new Label(line, fullX, y, 0xFFFF5555));   // §c と同じ赤
                 y += lay.th() + Theme.u(1);
             }
             y += Theme.u(5);

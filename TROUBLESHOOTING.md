@@ -54,6 +54,14 @@
 - 原因(推測): 元の解像度のまま小さく表示していた。
 - 対処: 表示する大きさに縮小してから読み込む(`GalleryScreen`)。
 
+## macOS・Linux
+
+### ファイルを選ぶ画面が出ない
+- 症状: macOS・Linux で、画像・モデル・グループの json を選ぶ画面や、保存先を選ぶ画面が出ない(コードを読んで見つけた。実機では未確認)。
+- 原因: 26.3 には LWJGL の tinyfd が入っていなくて、代わりの画面が Windows(PowerShell)にしかなかった。
+- 対処: macOS は `osascript`、Linux は `zenity` か `kdialog` を使う(`ui/panel/FileDialogs`)。
+- 状態: 未確認。
+
 ## 作業するときの注意
 
 - マウスのボタン番号は、左 = 0・1、右 = 2・3。判定は `Theme.isClick` / `Theme.isRightClick` を使う。

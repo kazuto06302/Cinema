@@ -22,10 +22,15 @@ import java.util.Map;
 import java.util.stream.Stream;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.mixin.ui.GuiBlitInvoker;
+import net.kztmc.mc.cinema.ui.core.Layout;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSettings;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.kztmc.mc.cinema.ui.panel.confirm.ConfirmDialog;
+import net.kztmc.mc.cinema.ui.panel.left.ContextMenu;
+import net.kztmc.mc.cinema.ui.panel.left.GroupIcon;
+import net.kztmc.mc.cinema.ui.panel.left.LeftPanel;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.kztmc.mc.cinema.ui.widget.ModernSlider;
 import net.kztmc.mc.cinema.ui.widget.ModernTextField;
@@ -76,6 +81,12 @@ public class GalleryScreen extends Screen {
     private ModernButton close;
     private ModernButton viewClose;   // 大きな表示の右上の×
     private ModernSlider size;
+    private ModernButton folder;   // screenshots フォルダを開く
+    private final ContextMenu menu = new ContextMenu();   // 画像の右クリックメニュー
+    private final ConfirmDialog confirm = new ConfirmDialog();
+    private Layout lay;
+    private String status = "";    // コピー・削除の結果(少しの間だけ出す)
+    private long statusUntil;
     private String query = "";
     private int bodyX, bodyY, bodyW, bodyH, cellW, cellH, imageH, gap, contentH;
     private double scroll;
@@ -104,6 +115,11 @@ public class GalleryScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (confirm.isOpen() || menu.isOpen()) {
+            confirm.close();
+            menu.close();
+            return;
+        }
         if (viewing >= 0) {   // 大きな表示中は、Esc などで画面ごと閉じず、一覧へ戻る
             view(-1);
             return;
@@ -174,10 +190,14 @@ public class GalleryScreen extends Screen {
         int barH = Math.max(Theme.u(26), 24);
         int closeW = Math.max(Theme.u(70), 50);
         int sizeW = Math.max(Theme.u(100), 70);
-        int searchW = Math.min(Theme.u(220), width - pad * 5 - closeW - sizeW - Theme.u(120));
+        int searchW = Math.min(Theme.u(220), width - pad * 6 - closeW - barH - sizeW - Theme.u(120));
+        int folderX = width - pad * 2 - closeW - barH;
+        lay = Layout.of(width, height);
+        menu.close();
+        confirm.reposition(font, lay, width, height);
         close = addRenderableWidget(new ModernButton(width - pad - closeW, pad, closeW, barH,
                 Tr.get("cinema.ui.settings.close"), ModernButton.Style.GHOST, this::onClose));
-        search = new ModernTextField(width - pad * 2 - closeW - searchW, pad, searchW, barH);
+        search = new ModernTextField(folderX - pad - searchW, pad, searchW, barH);
         search.setMaxLength(60);
         search.setHint(Tr.get("cinema.ui.gallery.search"));
         search.setValue(query);
@@ -187,12 +207,14 @@ public class GalleryScreen extends Screen {
             layout();
         });
         addRenderableWidget(search);
-        size = addRenderableWidget(new ModernSlider(width - pad * 3 - closeW - searchW - sizeW, pad, sizeW, barH,
+        size = addRenderableWidget(new ModernSlider(folderX - pad * 2 - searchW - sizeW, pad, sizeW, barH,
                 Tr.get("cinema.ui.gallery.size"), "%", SIZE_MIN, SIZE_MAX, 10, thumbSize, v -> {
                     thumbSize = (int) v;
                     layout();
                 }));
         size.setDefault(100);
+        folder = addRenderableWidget(new ModernButton(folderX, pad, barH, barH,
+                "", ModernButton.Style.GHOST, this::openScreenshots));
         viewClose = addRenderableWidget(new ModernButton(width - pad - barH, pad, barH, barH,
                 "×", ModernButton.Style.GHOST, () -> view(-1)));
         bodyX = pad;
@@ -248,6 +270,7 @@ public class GalleryScreen extends Screen {
         search.visible = list;
         size.visible = list;
         close.visible = list;
+        folder.visible = list;
         viewClose.visible = !list;
     }
 
@@ -353,14 +376,23 @@ public class GalleryScreen extends Screen {
         frame++;
         trim(thumbs, KEEP);
         trim(fulls, 3);
-        super.extractRenderState(g, mouseX, mouseY, delta);
+        boolean modal = confirm.isOpen() || menu.isOpen();
+        int mx = modal ? -1 : mouseX;   // メニューや確認の下は、ホバーを出さない
+        int my = modal ? -1 : mouseY;
+        super.extractRenderState(g, mx, my, delta);
         if (viewing >= 0 && viewing < shown.size()) {
             drawViewer(g);
             viewClose.extractRenderState(g, mouseX, mouseY, delta);   // 画像より手前に、もう一度描く
         } else {
-            drawList(g, mouseX, mouseY);
+            drawList(g, mx, my);
+            int side = folder.getHeight() * 3 / 4;
+            int inset = (folder.getHeight() - side) / 2;
+            GroupIcon.paint(g, folder.getX() + inset, folder.getY() + inset, side, Theme.TEXT, false);
+            if (folder.isMouseOver(mx, my)) Tooltips.request(folder, Tr.get("cinema.ui.gallery.screenshots"));
         }
-        Tooltips.draw(g, font, mouseX, mouseY, width, height);
+        if (!modal) Tooltips.draw(g, font, mouseX, mouseY, width, height);
+        menu.extract(g, font, mouseX, mouseY);
+        confirm.extract(g, width, height, mouseX, mouseY, delta);
     }
 
     private void drawList(GuiGraphicsExtractor g, int mx, int my) {
@@ -369,6 +401,9 @@ public class GalleryScreen extends Screen {
         Theme.text(g, font, Tr.get("cinema.ui.gallery.count", shown.size()),
                 pad + Theme.textWidth(font, Tr.get("cinema.ui.gallery.title")) + Theme.u(8),
                 pad + (search.getHeight() - Theme.textH()) / 2, Theme.TEXT_DIM);
+        if (System.currentTimeMillis() < statusUntil) {   // タイトルの下の余白に出す
+            Theme.text(g, font, status, pad, bodyY - Theme.textH() - 1, Theme.TEXT);
+        }
         if (shown.isEmpty()) {
             Theme.textCentered(g, font, Tr.get(query.isBlank() ? "cinema.ui.gallery.empty" : "cinema.ui.gallery.nomatch"),
                     width / 2, bodyY + bodyH / 3, Theme.TEXT_DIM);
@@ -440,11 +475,20 @@ public class GalleryScreen extends Screen {
     // ---- 操作 ----
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (confirm.isOpen()) return confirm.mouseClicked(event);
+        if (menu.isOpen() && menu.mouseClicked(event)) return true;
         if (viewing >= 0) {   // 大きな表示: ×か右クリックで戻る。左クリックは、左半分で前、右半分で次
             if (viewClose.mouseClicked(event, doubleClick)) return true;
             if (Theme.isRightClick(event.button())) view(-1);
             else if (Theme.isClick(event.button())) step(event.x() < width / 2.0 ? -1 : 1);
             return true;
+        }
+        if (Theme.isRightClick(event.button())) {
+            int index = indexAt(event.x(), event.y());
+            if (index >= 0) {
+                openMenu(shown.get(index), (int) event.x(), (int) event.y());
+                return true;
+            }
         }
         if (Theme.isClick(event.button())) {
             if (maxScroll() > 0 && event.x() >= thumbRect()[0] - Theme.u(3) && event.x() < bodyX + bodyW
@@ -461,6 +505,66 @@ public class GalleryScreen extends Screen {
             }
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+    // ---- 右クリックメニュー ----
+    private void openMenu(Shot shot, int mx, int my) {
+        UiSounds.tab();
+        menu.open(font, lay, width, height, mx, my, List.of(
+                new ContextMenu.Entry(Tr.get("cinema.ui.gallery.open_folder"),
+                        () -> LeftPanel.openFolder(shot.file().getParent()), false),
+                new ContextMenu.Entry(Tr.get("cinema.ui.gallery.copy"), () -> copy(shot), false),
+                ContextMenu.Entry.separator(),
+                new ContextMenu.Entry(Tr.get("cinema.ui.delete"), () -> {
+                    setFocused(null);
+                    confirm.open(font, lay, width, height, Tr.get("cinema.ui.gallery.delete.confirm", shot.name()),
+                            Tr.get("cinema.ui.delete"), () -> delete(shot));
+                }, true)));
+    }
+
+    private void showStatus(String text) {
+        status = text;
+        statusUntil = System.currentTimeMillis() + 3000;
+    }
+
+    private void copy(Shot shot) {
+        showStatus(Tr.get("cinema.ui.gallery.copying"));
+        ImageClipboard.copy(shot.file(), result -> {
+            switch (result) {
+                case IMAGE -> showStatus(Tr.get("cinema.ui.gallery.copied"));
+                case PATH -> showStatus(Tr.get("cinema.ui.gallery.copied.path"));
+                case FAILED -> showStatus(Tr.get("cinema.ui.gallery.copy.fail"));
+            }
+            if (result == ImageClipboard.Result.FAILED) UiSounds.deny();
+            else UiSounds.success();
+        });
+    }
+
+    private void delete(Shot shot) {
+        try {
+            Files.deleteIfExists(shot.file());
+        } catch (IOException | RuntimeException ex) {
+            Cinema.LOGGER.warn("[Cinema] could not delete {}", shot.file(), ex);
+            showStatus(Tr.get("cinema.ui.gallery.delete.fail"));
+            return;
+        }
+        for (Session s : sessions) s.shots().remove(shot);
+        sessions.removeIf(s -> s.shots().isEmpty());
+        Picture thumb = thumbs.remove(shot.file());
+        if (thumb != null) free(thumb);
+        Picture full = fulls.remove(shot.file());
+        if (full != null) free(full);
+        layout();   // スクロール位置は保つ
+    }
+
+    private void openScreenshots() {
+        Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("screenshots");
+        try {
+            Files.createDirectories(dir);
+        } catch (IOException ex) {
+            Cinema.LOGGER.warn("[Cinema] could not create {}", dir, ex);
+        }
+        LeftPanel.openFolder(dir);
     }
 
     private void scrollToBar(double my) {
@@ -485,6 +589,8 @@ public class GalleryScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        if (confirm.isOpen()) return true;
+        menu.close();
         if (viewing >= 0) {
             if (sy != 0) step(sy > 0 ? -1 : 1);
         } else {
@@ -495,6 +601,11 @@ public class GalleryScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (confirm.isOpen()) return confirm.keyPressed(event);
+        if (menu.isOpen() && event.isEscape()) {
+            menu.close();
+            return true;
+        }
         if (viewing >= 0) {
             if (event.isEscape()) view(-1);
             else if (event.isLeft()) step(-1);

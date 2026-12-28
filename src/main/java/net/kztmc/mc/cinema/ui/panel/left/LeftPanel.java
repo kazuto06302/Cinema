@@ -544,7 +544,7 @@ public final class LeftPanel {
     }
 
     /** フォルダを、OSの標準の方法で開く */
-    private static void openFolder(java.nio.file.Path dir) {
+    public static void openFolder(java.nio.file.Path dir) {
         try {
             String path = dir.toAbsolutePath().toString();
             String[] cmd = switch (net.minecraft.util.Util.getPlatform()) {
