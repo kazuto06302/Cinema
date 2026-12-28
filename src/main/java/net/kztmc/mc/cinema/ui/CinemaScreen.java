@@ -691,6 +691,16 @@ public class CinemaScreen extends Screen implements PanelHost {
         pressed = null;
         if (!handled && hasRight && Theme.isClick(event.button())
                 && overWorld(event.x(), event.y()) && right.gizmo().press(event.x(), event.y())) return true;
+        // 画面に写っているNPCを、左クリックで選ぶ(面の選択中は、使わない)
+        if (!handled && Theme.isClick(event.button()) && !net.kztmc.mc.cinema.ui.panel.world.FaceSelect.active
+                && !overPanel(event.x(), event.y()) && overWorld(event.x(), event.y())) {
+            Vec3 from = Minecraft.getInstance().gameRenderer.mainCamera().position();
+            if (net.kztmc.mc.cinema.npc.WorldPick.select(from, ViewProjection.ray(event.x(), event.y()))) {
+                UiSounds.click();
+                refresh();
+                return true;
+            }
+        }
         if (handled && Theme.isClick(event.button())) {
             getChildAt(event.x(), event.y()).ifPresent(child -> {
                 if (child instanceof Draggable draggable) pressed = draggable;

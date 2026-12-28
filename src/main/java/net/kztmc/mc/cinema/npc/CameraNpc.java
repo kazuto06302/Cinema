@@ -46,7 +46,7 @@ public final class CameraNpc {
     private static final int COLOR = 0xFFE8EEF7;
     private static final int SELECTED_COLOR = 0xFFFFD83D;
     private static final double HALF_BOUNDS = 0.25;
-    private static final double HIDE_DISTANCE = 0.75;   // 自分の目がこれより近いカメラは、線を出さない(視界をふさぐ)
+    static final double HIDE_DISTANCE = 0.75;   // 自分の目がこれより近いカメラは、線を出さない(視界をふさぐ)
     private static final float VIEW_DEPTH = 0.8f;       // 視界を示す四角すいの長さ
 
     public static boolean isCamera(NpcData d) {

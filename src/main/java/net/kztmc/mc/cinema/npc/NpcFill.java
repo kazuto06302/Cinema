@@ -8,6 +8,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -498,6 +499,37 @@ public final class NpcFill {
         selectedMember = hitMember;
         selectedEntity = hitEntity;
         return true;
+    }
+
+    /** 画面に出していないエンティティか(Fill の基準の本体・削除した位置・非表示) */
+    static boolean isNotDrawn(Entity e) {
+        return HIDDEN.containsKey(e) || REMOVED.contains(e) || NpcManager.isHiddenEntity(e);
+    }
+
+    /** 視線に当たった複製。distance は、始点からの距離の2乗 */
+    record CloneHit(UUID groupId, double distance) {}
+
+    /** すべての Fill の複製から、視線にいちばん近いものを探す。なければ null */
+    static CloneHit pickClone(Vec3 from, Vec3 to) {
+        CloneHit best = null;
+        for (Map.Entry<UUID, State> entry : STATES.entrySet()) {
+            State st = entry.getValue();
+            List<AABB> boxes = new ArrayList<>();
+            for (Clone c : st.clones.values()) {
+                if (c.entity != null && !isNotDrawn(c.entity)) boxes.add(c.entity.getBoundingBox());
+            }
+            for (UUID id : st.blockClones) {
+                AABB box = BlockProps.bounds(id);
+                if (box != null && !NpcManager.isHidden(sourceOf(id))) boxes.add(box);
+            }
+            for (AABB box : boxes) {
+                Optional<Vec3> r = box.inflate(0.1).clip(from, to);
+                if (r.isEmpty()) continue;
+                double d = from.distanceToSqr(r.get());
+                if (best == null || d < best.distance()) best = new CloneHit(entry.getKey(), d);
+            }
+        }
+        return best;
     }
 
     public static boolean hasSelection(UUID groupId) {
