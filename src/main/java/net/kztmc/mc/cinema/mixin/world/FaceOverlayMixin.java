@@ -21,5 +21,7 @@ public abstract class FaceOverlayMixin {
         FaceOverlay.apply(((GameRenderer) (Object) this).mainRenderTarget());
         net.kztmc.mc.cinema.entity.RimPass.blit((GameRenderer) (Object) this);   // リムライト(色の調整が、縁にもかかるように、先に重ねる)
         ColorGrade.apply(((GameRenderer) (Object) this).mainRenderTarget());   // 画面全体の色の調整(面の黒・明るさのあと)
+        // 単色の空(シェーダー使用中): パックが塗った空を、指定の色にする(色調整のあと。指定どおりの色にする)
+        net.kztmc.mc.cinema.ui.panel.world.SkyKey.apply(((GameRenderer) (Object) this).mainRenderTarget());
     }
 }

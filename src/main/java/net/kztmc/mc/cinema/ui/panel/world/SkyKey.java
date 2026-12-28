@@ -1,0 +1,119 @@
+package net.kztmc.mc.cinema.ui.panel.world;
+
+import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.compat.ShaderControl;
+import net.minecraft.client.renderer.MappableRingBuffer;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+
+/**
+ * シェーダーパックを使っているときの、単色の空。パックは、貼った空の画像にも自分の加工(地平線を黒くする、霧、
+ * 色調整)をかけるので、描き終えた映像の「何も描かれていない所」を、指定の色で塗り直す。
+ * 本画面と、カメラのプレビュー(撮影)の、どちらにも使う。深度は、レベルを描き終えた所で控える(keepDepth)。
+ */
+public final class SkyKey {
+    private SkyKey() {}
+
+    private static final RenderPipeline PIPELINE = RenderPipelines.register(
+            RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    .withLocation(Identifier.fromNamespaceAndPath("cinema", "pipeline/sky_key"))
+                    .withVertexShader("core/screenquad")
+                    .withFragmentShader(Identifier.fromNamespaceAndPath("cinema", "post/sky_key"))
+                    .withBindGroupLayout(BindGroupLayout.builder()
+                            .withUniform("DepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("SkyKeyInfo", UniformType.UNIFORM_BUFFER)
+                            .build())
+                    .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, 7))   // 合成せず、色だけ書き換える
+                    .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                    .build());
+
+    // 大きさごとの深度(本画面とプレビューで大きさが違うので、毎回の作り直しを避ける)
+    private static final Map<Long, TextureTarget> DEPTHS = new HashMap<>();
+    private static TextureTarget depth;   // 直前に控えた深度
+    private static boolean depthReady;
+    private static MappableRingBuffer ubo;
+    private static boolean failed;
+
+    /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
+    public static void init() {}
+
+    /** いま、塗り直すか(単色の空がオンで、シェーダーパックを使っている) */
+    public static boolean active() {
+        return !failed && ClientOverrides.skySolid && ShaderControl.inUse();
+    }
+
+    /** レベルを描き終えた所(深度が残っているうち)で呼ぶ */
+    public static void keepDepth(RenderTarget main) {
+        depthReady = false;
+        if (!active() || main == null || !main.hasDepth()) return;
+        try {
+            long key = (long) main.width << 32 | main.height;
+            depth = DEPTHS.get(key);
+            if (depth == null) {
+                if (DEPTHS.size() >= 3) {   // 使われなくなった大きさを捨てる
+                    for (TextureTarget t : DEPTHS.values()) t.destroyBuffers();
+                    DEPTHS.clear();
+                }
+                depth = new TextureTarget("Cinema sky depth", main.width, main.height, GpuFormat.RGBA8_UNORM,
+                        main.getDepthTexture().getFormat());
+                DEPTHS.put(key, depth);
+            }
+            depth.copyDepthFrom(main);
+            depthReady = true;
+        } catch (RuntimeException e) {
+            fail(e);
+        }
+    }
+
+    /** 描き終えた映像 target の、空の所を塗る */
+    public static void apply(RenderTarget target) {
+        boolean kept = depthReady;
+        depthReady = false;
+        if (!kept || !active() || target == null || depth.width != target.width || depth.height != target.height) return;
+        try {
+            if (ubo == null) {
+                ubo = new MappableRingBuffer(() -> "Cinema sky key", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 16);
+            }
+            int color = ClientOverrides.skyColor;
+            try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
+                Std140Builder.intoBuffer(view.data())
+                        .putVec4((color >> 16 & 0xFF) / 255f, (color >> 8 & 0xFF) / 255f, (color & 0xFF) / 255f, 1f);
+            }
+            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                    () -> "Cinema sky key", target.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {
+                pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
+                RenderSystem.bindDefaultUniforms(pass);
+                pass.setUniform("SkyKeyInfo", ubo.currentBuffer());
+                pass.setUniform("DepthSampler", depth.getDepthTextureView(),
+                        RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+                pass.draw(3, 1, 0, 0);
+            }
+            ubo.rotate();
+        } catch (RuntimeException e) {
+            fail(e);
+        }
+    }
+
+    private static void fail(RuntimeException e) {
+        failed = true;   // 毎フレーム出続けないように、止める
+        Cinema.LOGGER.error("[Cinema] the solid sky overlay failed and was turned off", e);
+    }
+}

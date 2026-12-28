@@ -71,7 +71,9 @@ public final class DofPass {
      * 同じときは、target を作り直して番号をずらし、深度が target に書かれるようにする。
      */
     public static void beforeRender(NpcData d, RenderTarget main, RenderTarget target) {
-        if (!wanted(d) || !net.kztmc.mc.cinema.compat.ShaderControl.inUse()) return;
+        // 単色の空(SkyKey)も、撮影の深度を読むので、同じ扱いにする
+        if (!(wanted(d) || net.kztmc.mc.cinema.ui.panel.world.SkyKey.active())
+                || !net.kztmc.mc.cinema.compat.ShaderControl.inUse()) return;
         try {
             if (depthVersion == null) {
                 depthVersion = Class.forName("net.irisshaders.iris.targets.Blaze3dRenderTargetExt")

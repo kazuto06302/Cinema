@@ -131,6 +131,7 @@ public abstract class LevelRendererSelectionMixin {
                                     boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
         cinema$active = false;
         net.kztmc.mc.cinema.ui.panel.DofPass.keepDepth(gameRenderer.mainRenderTarget());   // 背景ぼかし用(カメラの撮影中だけ)
+        net.kztmc.mc.cinema.ui.panel.world.SkyKey.keepDepth(gameRenderer.mainRenderTarget());   // 単色の空(シェーダー使用中)
         net.kztmc.mc.cinema.entity.RimPass.draw(allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher, shaderManager);
         SubmitNodeStorage storage = cinema$storage;
         cinema$storage = null;
