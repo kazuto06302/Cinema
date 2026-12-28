@@ -21,18 +21,21 @@ public final class SodiumIsolation {
     private SodiumIsolation() {
     }
 
+    private static Snapshot current;   // 撮影中の控え
+
     /** 控えた状態 */
     public static final class Snapshot {
         Object renderer, manager, timing;
         Object lastCameraPos, lastCameraPitch, lastCameraYaw, lastFog;
         Matrix4f cullMatrix;
         Object renderTree, renderLists, taskLists;
-        Object cameraChanged, needsGraphUpdate, cameraStableSince;
+        Object cameraChanged, needsRenderListUpdate, cameraStableSince;
         Object previousPosition, syncRendering;
+        boolean rebuild;   // 撮影で、本来の画面の一覧が書き換わるので、撮影のあとで作り直させる
     }
 
-    /** 撮影の前に呼ぶ。Sodium が無い・形が違うときは null */
-    public static Snapshot begin(Minecraft mc) {
+    /** 撮影の前に呼ぶ。Sodium が無い・形が違うときは null。shot は、書き出し用の撮影か */
+    public static Snapshot begin(Minecraft mc, boolean shot) {
         if (failed) return null;
         try {
             if (getWorldRenderer == null) getWorldRenderer = mc.levelRenderer.getClass().getMethod("sodium$getWorldRenderer");
@@ -51,30 +54,52 @@ public final class SodiumIsolation {
                 s.renderLists = get(s.manager, "renderLists");
                 s.taskLists = get(s.manager, "taskLists");
                 s.cameraChanged = get(s.manager, "cameraChanged");
-                s.needsGraphUpdate = get(s.manager, "needsGraphUpdate");
+                s.needsRenderListUpdate = get(s.manager, "needsRenderListUpdate");
                 s.cameraStableSince = get(s.manager, "cameraStableSince");
                 s.timing = get(s.manager, "cameraTimingControl");
                 if (s.timing != null) {
                     s.previousPosition = get(s.timing, "previousPosition");
                     s.syncRendering = get(s.timing, "isSyncRendering");
-                    // 前回の位置が無いと「同期で描く」になる。撮影用の一覧は、毎回、同じ作り方(木を使わない)にして、点滅を防ぐ
-                    set(s.timing, "previousPosition", null);
                 }
-                // 区画ごとの一覧は、同じ「フレーム番号」だと作り直されず、本来の画面の一覧に混ざる。撮影用に番号を1つ進める(戻さない)
-                if (get(s.manager, "frame") instanceof Integer fr) set(s.manager, "frame", fr + 1);
-                // 撮影用の視点でも、見える区画の一覧を、必ず作らせる
-                set(s.manager, "needsRenderListUpdate", true);
             }
+            current = s;
+            // 専用の一覧を使えるときは、本来の画面の一覧には触らない。使えないときは、今までの方式
+            if (!PreviewTerrain.start(shot)) fallBack();
             return s;
         } catch (Throwable t) {
             failed = true;
+            current = null;
+            PreviewTerrain.stop();
             Cinema.LOGGER.debug("[Cinema] Sodium isolation unavailable: {}", t.toString());
             return null;
         }
     }
 
-    /** 撮影のあとに呼ぶ。控えた状態に戻し、次のフレームで、本来の視点の一覧を作り直させる */
+    /**
+     * 今までの方式: Sodium に、向きに入る区画を全部集めた一覧を作らせる。本来の画面の一覧も、書き換わる
+     * (専用の一覧(PreviewTerrain)を使えないときと、書き出し用の撮影)
+     */
+    static void fallBack() {
+        Snapshot s = current;
+        if (s == null || s.manager == null || s.rebuild) return;
+        s.rebuild = true;
+        // 前回の位置が無いと「同期で描く」になる。撮影用の一覧は、毎回、同じ作り方(木を使わない)にして、点滅を防ぐ
+        if (s.timing != null) set(s.timing, "previousPosition", null);
+        // 区画ごとの一覧は、同じ「フレーム番号」だと作り直されず、本来の画面の一覧に混ざる。撮影用に番号を1つ進める(戻さない)
+        if (get(s.manager, "frame") instanceof Integer fr) set(s.manager, "frame", fr + 1);
+        // 撮影用の視点でも、見える区画の一覧を、必ず作らせる
+        set(s.manager, "needsRenderListUpdate", true);
+    }
+
+    /** 撮影中の、見える範囲の行列(投影と向き)。分からなければ null */
+    static Matrix4f cullMatrix() {
+        return current != null && get(current.renderer, "cullMatrix") instanceof Matrix4f m ? m : null;
+    }
+
+    /** 撮影のあとに呼ぶ。控えた状態に戻す。本来の視点の一覧が書き換わったときは、次のフレームで作り直させる */
     public static void end(Snapshot s) {
+        PreviewTerrain.stop();
+        current = null;
         if (s == null) return;
         try {
             set(s.renderer, "lastCameraPos", s.lastCameraPos);
@@ -87,9 +112,9 @@ public final class SodiumIsolation {
                 set(s.manager, "renderLists", s.renderLists);
                 set(s.manager, "taskLists", s.taskLists);
                 set(s.manager, "cameraChanged", s.cameraChanged);
-                set(s.manager, "needsGraphUpdate", s.needsGraphUpdate);
+                // needsGraphUpdate は戻さない(撮影中にチャンクが増減した合図を、消してしまわないように)
                 set(s.manager, "cameraStableSince", s.cameraStableSince);
-                set(s.manager, "needsRenderListUpdate", true);   // 撮影用の一覧が入っているので、次は作り直す
+                set(s.manager, "needsRenderListUpdate", s.rebuild ? true : s.needsRenderListUpdate);
                 if (s.timing != null) {
                     set(s.timing, "previousPosition", s.previousPosition);
                     set(s.timing, "isSyncRendering", s.syncRendering);

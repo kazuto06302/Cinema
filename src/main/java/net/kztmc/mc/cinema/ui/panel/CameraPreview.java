@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.compat.IrisPreview;
+import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.compat.SodiumIsolation;
 import net.kztmc.mc.cinema.mixin.ui.GameRendererAccessor;
 import net.kztmc.mc.cinema.mixin.ui.GuiBlitInvoker;
@@ -251,7 +253,10 @@ public final class CameraPreview {
     // 毎tick、選択に合わせる。撮影そのものは、フレームの中(captureInFrame)で行う
     public static void tick(Minecraft mc) {
         followSelection();
-        if (activeCamera(mc) == null) captured = null;
+        if (activeCamera(mc) == null) {
+            captured = null;
+            net.kztmc.mc.cinema.compat.PreviewTerrain.forget();
+        }
     }
 
     private static NpcData activeCamera(Minecraft mc) {
@@ -269,6 +274,7 @@ public final class CameraPreview {
     public static void captureInFrame(Minecraft mc) {
         boolean shot = shotCamera != null && mc.level != null;
         NpcData d = shot ? shotCamera : activeCamera(mc);
+        if (!shot) PreviewStats.frame(d != null);
         if (d == null) {
             if (shotCamera != null) failShot();   // ワールドを出た
             return;
@@ -290,17 +296,21 @@ public final class CameraPreview {
         GameRenderer renderer = mc.gameRenderer;
         RenderTarget main = renderer.mainRenderTarget();
         if (main.width <= 0 || main.height <= 0 || !main.hasDepth()) return;
+        long begun = System.nanoTime();
+        boolean ownShaders = IrisPreview.start(shot);   // シェーダーの処理一式を、プレビュー専用に持てるか
+        boolean sharedShaders = !ownShaders && ShaderControl.inUse();
         int[] size = CameraNpc.size(d);   // カメラごとの、解像度と比率
         if (!shot) {
             // プレビューは、表示する大きさまでで足りる(撮影は、カメラの解像度のまま)。
             // 大きさを変えている間は、描画先を毎フレーム作り直さないように、いまの大きさのまま描いて、離したときに合わせる
-            size = mode == 2 && target != null && d.id().equals(captured) && !net.kztmc.mc.cinema.compat.ShaderControl.inUse()
-                    ? new int[] {target.width, target.height} : previewSize(size, main);
+            size = mode == 2 && target != null && d.id().equals(captured) && !sharedShaders
+                    ? new int[] {target.width, target.height} : previewSize(size, main, sharedShaders);
         }
         int[] winSize = size;   // 投影の比率を決める、ウィンドウの大きさ(カメラの比率)
-        // シェーダー(Iris)は、描画先の大きさが変わるたびにバッファを作り直すので、プレビューの描画先は本画面と同じ大きさのまま。
+        // シェーダー(Iris)は、描画先の大きさが変わるたびにバッファを作り直す。専用の処理一式(IrisPreview)を使えないときは、
+        // 本画面と同じものを使うので、プレビューの描画先は本画面と同じ大きさのまま。
         // 比率は、ウィンドウの大きさ(投影)だけで合わせる。描画先には縦横に伸びて入るが、カメラの比率の枠に貼れば、元に戻る
-        if (!shot && net.kztmc.mc.cinema.compat.ShaderControl.inUse()) size = new int[] {main.width, main.height};
+        if (!shot && sharedShaders) size = new int[] {main.width, main.height};
         shownAspect = (float) winSize[1] / winSize[0];
         Object viewBefore = target == null ? null : target.getColorTextureView();
         UUID capturedBefore = captured;
@@ -325,7 +335,7 @@ public final class CameraPreview {
         int windowH = window.getHeight();
         capturing = d;
         // Sodium が地形を描いているとき、本来の画面の側の状態(視点・一覧・動きの判定)を、撮影のあとで戻すために控える
-        SodiumIsolation.Snapshot sodium = SodiumIsolation.begin(mc);
+        SodiumIsolation.Snapshot sodium = SodiumIsolation.begin(mc, shot);
         renderer.mainCamera().enablePanoramicMode();   // 手に持った物などを出さない
         renderer.setRenderBlockOutline(false);
         try {
@@ -334,11 +344,12 @@ public final class CameraPreview {
             access.cinema$setFogRenderer(previewFog);
             access.cinema$setMainTarget(target);
             sky.cinema$setRenderTarget(target);
-            DofPass.beforeRender(d, main, target);   // 背景ぼかし: 深度が target に書かれるようにする
+            if (!ownShaders) DofPass.beforeRender(d, main, target);   // 背景ぼかし: 深度が target に書かれるようにする
             // 本来の画面と同じ補間(partialTick)で撮る。1.0 固定だと、動くものが tick ごとにしか動かず、カクつく
             DeltaTracker delta = mc.getDeltaTracker();
             renderer.update(delta);
             renderer.extract(delta, true);
+            long extracted = System.nanoTime();
             // 何も描かれない部分は、本来の画面と同じ fog の色で埋める(透明のままにしない)
             Vector4f fog = renderer.gameRenderState().levelRenderState.cameraRenderState.fogData.color;
             float fr = fog.x(), fg = fog.y(), fb = fog.z();
@@ -350,6 +361,7 @@ public final class CameraPreview {
                     target.getDepthTexture(), 1.0);
             updateGlobals(renderer);   // シェーダーに渡すカメラ位置も、定点カメラにする
             renderer.renderLevel();
+            long rendered = System.nanoTime();
             level.blitEntityOutline();   // 発光(輪郭)は、描画先(いまは target)へ重ねる
             // 背景ぼかし(このカメラで使うときだけ)。cut のNPCだけの撮影では、型もぼかす
             RenderTarget softMask = null;
@@ -359,6 +371,10 @@ public final class CameraPreview {
             else DofPass.apply(target, d, winSize);
             previewFog.endFrame();
             captured = d.id();
+            if (!shot) {
+                PreviewStats.captured(extracted - begun, rendered - extracted, System.nanoTime() - begun,
+                        target.width, target.height, ownShaders && IrisPreview.active());
+            }
             if (shot && shotStart == 0) shotStart = System.nanoTime();
             long shotElapsed = shot ? (System.nanoTime() - shotStart) / 1_000_000 : 0;
             if (shot && ++shotFrames >= 3 && (shotSkipMin || shotElapsed >= shotWarmMs)
@@ -387,6 +403,7 @@ public final class CameraPreview {
             access.cinema$setFogRenderer(mainFog);
             window.setWidth(windowW);
             window.setHeight(windowH);
+            IrisPreview.end();
             SodiumIsolation.end(sodium);
             capturing = null;
             renderer.mainCamera().disablePanoramicMode();
@@ -433,8 +450,8 @@ public final class CameraPreview {
     }
 
     /** プレビューを撮る解像度。カメラの解像度(1920×1080 など)で毎回描くと重いので、画面に出す大きさ(ドット)までに下げる。比率は、そのまま */
-    private static int[] previewSize(int[] full, RenderTarget main) {
-        if (net.kztmc.mc.cinema.compat.ShaderControl.inUse() && main.width > 0 && main.height > 0) {
+    private static int[] previewSize(int[] full, RenderTarget main, boolean sharedShaders) {
+        if (sharedShaders && main.width > 0 && main.height > 0) {
             double k = Math.min((double) main.width / full[0], (double) main.height / full[1]);   // 本画面の中に収まる、カメラの比率の大きさ
             return new int[] {Math.max(16, (int) Math.round(full[0] * k)), Math.max(16, (int) Math.round(full[1] * k))};
         }
