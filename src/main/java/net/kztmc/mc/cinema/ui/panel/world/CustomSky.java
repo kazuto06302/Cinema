@@ -226,6 +226,30 @@ public final class CustomSky {
         builtHalfH = Float.NaN;
     }
 
+    // ---- SkyKey(シェーダー使用中の描き直し)用 ----
+
+    static com.mojang.renderpearl.api.textures.GpuTextureView textureView() {
+        return texture.getTextureView();
+    }
+
+    static com.mojang.renderpearl.api.textures.GpuSampler sampler() {
+        return texture.getSampler();
+    }
+
+    /** 画像の板の、画面上の位置。{ 中心x, 中心y, 半分の幅, 半分の高さ }(画面を -1..1 とした座標)。draw と同じ配置 */
+    static float[] screenRect() {
+        if (ClientOverrides.skySolid) return new float[] {0f, 0f, 1.2f, 1.2f};
+        Minecraft mc = Minecraft.getInstance();
+        float aspect = (float) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
+        float halfW = Math.clamp(ClientOverrides.skySize, MIN_SIZE, MAX_SIZE) / 100f;
+        float halfH = halfW * aspect * imageH / imageW;
+        return new float[] {ClientOverrides.skyYaw / 100f, ClientOverrides.skyPitch / 100f, halfW, halfH};
+    }
+
+    static float light() {
+        return !ClientOverrides.skySolid && ClientOverrides.skyBright ? worldBrightness(Minecraft.getInstance()) : 1f;
+    }
+
     /** 空の描画パスに、画像の板を1枚出す(バニラの End の空と同じ、パイプラインと、座標の空間) */
     public static void draw(RenderPass pass) {
         if (texture == null) return;

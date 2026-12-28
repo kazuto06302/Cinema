@@ -20,8 +20,10 @@ public abstract class FaceOverlayMixin {
     private void cinema$faceOverlay(CallbackInfo ci) {
         FaceOverlay.apply(((GameRenderer) (Object) this).mainRenderTarget());
         net.kztmc.mc.cinema.entity.RimPass.blit((GameRenderer) (Object) this);   // リムライト(色の調整が、縁にもかかるように、先に重ねる)
+        // 自分の画像の空(シェーダー使用中): パックの加工を受けていない画像を描き直す(色調整は、かける)
+        net.kztmc.mc.cinema.ui.panel.world.SkyKey.apply(((GameRenderer) (Object) this).mainRenderTarget(), false);
         ColorGrade.apply(((GameRenderer) (Object) this).mainRenderTarget());   // 画面全体の色の調整(面の黒・明るさのあと)
-        // 単色の空(シェーダー使用中): パックが塗った空を、指定の色にする(色調整のあと。指定どおりの色にする)
-        net.kztmc.mc.cinema.ui.panel.world.SkyKey.apply(((GameRenderer) (Object) this).mainRenderTarget());
+        // 単色の空(シェーダー使用中): 色調整のあとに塗って、指定どおりの色にする
+        net.kztmc.mc.cinema.ui.panel.world.SkyKey.apply(((GameRenderer) (Object) this).mainRenderTarget(), true);
     }
 }

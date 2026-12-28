@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
@@ -25,8 +26,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /**
- * シェーダーパックを使っているときの、単色の空。パックは、貼った空の画像にも自分の加工(地平線を黒くする、霧、
- * 色調整)をかけるので、描き終えた映像の「何も描かれていない所」を、指定の色で塗り直す。
+ * シェーダーパックを使っているときの、単色の空と、自分の画像の空。パックは、貼った画像にも自分の加工(地平線を黒くする、霧、
+ * 色調整)をかけるので、描き終えた映像の「何も描かれていない所」に、画像(単色は 1x1)を描き直す。
  * 本画面と、カメラのプレビュー(撮影)の、どちらにも使う。深度は、レベルを描き終えた所で控える(keepDepth)。
  */
 public final class SkyKey {
@@ -39,9 +40,10 @@ public final class SkyKey {
                     .withFragmentShader(Identifier.fromNamespaceAndPath("cinema", "post/sky_key"))
                     .withBindGroupLayout(BindGroupLayout.builder()
                             .withUniform("DepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("ImageSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("SkyKeyInfo", UniformType.UNIFORM_BUFFER)
                             .build())
-                    .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, 7))   // 合成せず、色だけ書き換える
+                    .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, 7))   // 画像の透明な所は、下の空が見える
                     .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                     .build());
 
@@ -55,9 +57,9 @@ public final class SkyKey {
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
     public static void init() {}
 
-    /** いま、塗り直すか(単色の空がオンで、シェーダーパックを使っている) */
+    /** いま、描き直すか(単色か画像の空がオンで、シェーダーパックを使っている) */
     public static boolean active() {
-        return !failed && ClientOverrides.skySolid && ShaderControl.inUse();
+        return !failed && CustomSky.active() && ShaderControl.inUse();
     }
 
     /** レベルを描き終えた所(深度が残っているうち)で呼ぶ */
@@ -83,19 +85,23 @@ public final class SkyKey {
         }
     }
 
-    /** 描き終えた映像 target の、空の所を塗る */
-    public static void apply(RenderTarget target) {
-        boolean kept = depthReady;
+    /**
+     * 描き終えた映像 target の、空の所に描き直す。
+     * 色調整の前後で2回呼ぶ: 単色はあと(指定どおりの色にする)、画像は前(ほかの画面と同じように、色調整をかける)。
+     */
+    public static void apply(RenderTarget target, boolean afterColorGrade) {
+        if (!depthReady || !active() || ClientOverrides.skySolid != afterColorGrade) return;
+        if (target == null || depth.width != target.width || depth.height != target.height) return;
         depthReady = false;
-        if (!kept || !active() || target == null || depth.width != target.width || depth.height != target.height) return;
         try {
             if (ubo == null) {
-                ubo = new MappableRingBuffer(() -> "Cinema sky key", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 16);
+                ubo = new MappableRingBuffer(() -> "Cinema sky key", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 32);
             }
-            int color = ClientOverrides.skyColor;
+            float[] rect = CustomSky.screenRect();
             try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
                 Std140Builder.intoBuffer(view.data())
-                        .putVec4((color >> 16 & 0xFF) / 255f, (color >> 8 & 0xFF) / 255f, (color & 0xFF) / 255f, 1f);
+                        .putVec4(rect[0], rect[1], rect[2], rect[3])
+                        .putVec4(CustomSky.light(), 0f, 0f, 0f);
             }
             try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                     () -> "Cinema sky key", target.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {
@@ -104,6 +110,7 @@ public final class SkyKey {
                 pass.setUniform("SkyKeyInfo", ubo.currentBuffer());
                 pass.setUniform("DepthSampler", depth.getDepthTextureView(),
                         RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+                pass.setUniform("ImageSampler", CustomSky.textureView(), CustomSky.sampler());
                 pass.draw(3, 1, 0, 0);
             }
             ubo.rotate();

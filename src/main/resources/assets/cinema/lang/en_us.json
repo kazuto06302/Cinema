@@ -306,7 +306,7 @@
   "cinema.ui.world.time.evening": "Evening",
   "cinema.ui.world.time.night": "Night",
   "cinema.ui.world.moon.override": "Override moon phase",
-  "cinema.ui.world.sky.solid": "Solid color sky (green screen)",
+  "cinema.ui.world.sky.solid": "Solid color sky",
   "cinema.ui.world.sky.color": "Color",
   "cinema.ui.world.sky.override": "Replace the sky with my image",
   "cinema.ui.world.sky.pick": "Choose an image...",
