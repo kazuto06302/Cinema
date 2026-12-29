@@ -55,6 +55,12 @@ public final class MobCatalog {
                 .toList();
     }
 
+    /** 非表示のモブも含めた全部 */
+    public static List<Entry> includingHidden() {
+        ensure();
+        return all;
+    }
+
     /** 名前の引き当ては、HIDDEN に関係なく全モブが対象(NPC一覧の表示名に使う) */
     public static String nameOf(String entityTypeId) {
         Identifier id = Identifier.tryParse(entityTypeId);

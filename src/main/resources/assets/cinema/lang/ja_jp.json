@@ -550,6 +550,7 @@
   "cinema.ui.settings.sounds": "画面の効果音",
   "cinema.ui.settings.bugfix": "Minecraftの不具合を回避する",
   "cinema.ui.settings.bugfix.tip": "ウィンドウを最小化したときに起きる、画面のエラーを防ぎます",
+  "cinema.ui.settings.send": "送信",
   "cinema.ui.settings.close": "閉じる",
   "cinema.ui.camera.ratio": "比率",
   "cinema.ui.camera.resolution": "解像度(長辺)",

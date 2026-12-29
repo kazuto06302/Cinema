@@ -1071,3 +1071,18 @@
 
 ## 23-37
 - [+] add the WorldPick class that was missing from 23-36
+
+## 23-38
+- [+] add CHANGELOG.md
+
+## 23-39
+- [+] add the Japanese changelog (CHANGELOG.ja.md)
+- [-] remove conversion of old save formats (arm swing, Fill spacing / hidden rate, face brightness, save file names)
+- [-] remove the dev mode and the mob icon tuner
+- [-] remove the temporary and diagnostic commands
+
+## 23-40
+- [+] add the Snowball Showdown capes (Pounce, Winter Wings, Cold Shoulder, Avalanche)
+- [+] add a text field and send button to the "Other" settings section, matched by hash
+- [=] move the remaining developer commands to that text field
+- [=] fix a build error left in 23-39 (entity export)

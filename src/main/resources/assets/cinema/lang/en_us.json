@@ -550,6 +550,7 @@
   "cinema.ui.settings.sounds": "UI sounds",
   "cinema.ui.settings.bugfix": "Work around Minecraft bugs",
   "cinema.ui.settings.bugfix.tip": "Prevents screen errors that happen when the window is minimized",
+  "cinema.ui.settings.send": "Send",
   "cinema.ui.settings.close": "Close",
   "cinema.ui.camera.ratio": "Aspect ratio",
   "cinema.ui.camera.resolution": "Resolution (long side)",

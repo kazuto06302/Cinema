@@ -68,3 +68,9 @@
 - 改行が CRLF と LF で混ざっている。元のファイルに合わせる。`git status` は `git -c core.autocrlf=true status` で見る。
 - 不具合はまず `run/logs/latest.log`、落ちたら `run/crash-reports/` を読む。重さは `run/logs/debug.log` の `captures/s`。
 - 重さの修正は、先に計測してから行う。
+
+## 23-39がコンパイルできない(EntityExport)
+- 症状: EntityExport が、存在しない MobCatalog.filter("", true) を呼んでいる(ビルドは未実行。コードを読んで発見)
+- 原因: devモードの削除で、引数2つの filter を消したが、呼び出し側が1つ残った。文法チェックの出力から「cannot be applied」を除いていたため、気づかなかった
+- 対処: MobCatalog.includingHidden() を追加して、呼び出しを置き換えた。メソッドの引数を変えるときは、呼び出し側を全部検索する
+- 状態: 修正済み(ビルドは未確認)

@@ -41,6 +41,7 @@ public class SettingsScreen extends Screen {
     private int panelX, panelY, panelW, panelH, pad;
     private int titleY, colorLabelY;
     private ModernDropdown rateBox;
+    private ModernTextField commandBox;
 
     private record Heading(String text, int y) {}
 
@@ -94,15 +95,15 @@ public class SettingsScreen extends Screen {
         int headH = th + Theme.u(5);
         int sectionGap = Theme.u(12);
 
-        // 高さ = 余白 + 題 + 見出し3つ + 8行 + スライダー + ボタン + 分類の中の隙間6つ + 分類の下の隙間3つ
+        // 高さ = 余白 + 題 + 見出し3つ + 9行 + スライダー + ボタン + 分類の中の隙間7つ + 分類の下の隙間3つ
         panelW = Math.min(width - Theme.u(20), Theme.u(280));
-        int rows = titleH + headH * 3 + boxH * 8 + sliderH + btnH + pad * 2;
+        int rows = titleH + headH * 3 + boxH * 9 + sliderH + btnH + pad * 2;
         int room = height - Theme.u(10) - rows;
-        if (gap * 6 + sectionGap * 3 > room) {   // 画面が低いときは、隙間を詰める
-            gap = Math.max(1, Math.min(gap, room / 15));
-            sectionGap = Math.max(1, Math.min(sectionGap, room / 15 * 3));
+        if (gap * 7 + sectionGap * 3 > room) {   // 画面が低いときは、隙間を詰める
+            gap = Math.max(1, Math.min(gap, room / 16));
+            sectionGap = Math.max(1, Math.min(sectionGap, room / 16 * 3));
         }
-        panelH = rows + gap * 6 + sectionGap * 3;
+        panelH = rows + gap * 7 + sectionGap * 3;
         panelX = (width - panelW) / 2;
         panelY = Math.max(2, (height - panelH) / 2);
 
@@ -172,6 +173,15 @@ public class SettingsScreen extends Screen {
 
         addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.bugfix"), CinemaState.bugfix,
                 on -> CinemaState.bugfix = on), "cinema.ui.settings.bugfix.tip");
+        y += boxH + gap;
+
+        // 入力欄と送信ボタン(横並び)
+        int sendW = Math.min(w / 3, Theme.u(56));
+        commandBox = new ModernTextField(x, y, w - sendW - gap, boxH);
+        commandBox.setMaxLength(64);
+        addRenderableWidget(commandBox);
+        addRenderableWidget(new ModernButton(x + w - sendW, y, sendW, boxH, Tr.get("cinema.ui.settings.send"),
+                ModernButton.Style.DEFAULT, this::sendCommand));
         y += boxH + sectionGap;
 
         // ボタン
@@ -196,6 +206,15 @@ public class SettingsScreen extends Screen {
             Theme.setThemeColor(rgb);
             hexBox.setValue(hex(rgb));
         });
+    }
+
+    private void sendCommand() {
+        if (HiddenCommands.run(commandBox.getValue())) {
+            commandBox.setValue("");
+            UiSounds.success();
+        } else {
+            UiSounds.deny();
+        }
     }
 
     // 分類の見出し。下に続く行の y を返す

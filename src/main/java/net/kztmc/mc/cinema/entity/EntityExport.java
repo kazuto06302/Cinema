@@ -16,7 +16,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
 
-/** /cinema entities: 現在の設定を、読み込める形(entities.csv)で書き出す。「name」以降の列は、読み込み時には無視される */
+/** 現在の設定を、読み込める形(entities.csv)で書き出す。「name」以降の列は、読み込み時には無視される */
 public final class EntityExport {
     private EntityExport() {}
 
@@ -27,7 +27,7 @@ public final class EntityExport {
         Path file = EntityTable.configFile();
 
         Map<String, String> names = new HashMap<>();
-        for (MobCatalog.Entry e : MobCatalog.filter("", true)) names.put(e.id(), e.name());
+        for (MobCatalog.Entry e : MobCatalog.includingHidden()) names.put(e.id(), e.name());
 
         List<String> ids = new ArrayList<>();
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) ids.add(BuiltInRegistries.ENTITY_TYPE.getKey(type).toString());

@@ -30,7 +30,7 @@ public final class EntityTable {
     static void applyAll() {
         List<Map<String, String>> rows = read();
         if (rows.isEmpty()) {
-            Cinema.LOGGER.warn("[Cinema] entities.csv was not found or is empty. Run /cinema entities to create it");
+            Cinema.LOGGER.warn("[Cinema] entities.csv was not found or is empty.");
             return;
         }
         for (Map<String, String> r : rows) {
