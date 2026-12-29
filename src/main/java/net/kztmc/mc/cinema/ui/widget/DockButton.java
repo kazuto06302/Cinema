@@ -121,35 +121,6 @@ public class DockButton extends AbstractWidget {
         this.tooltip = tooltip;
     }
 
-    /** 地球(ワールド設定): 丸い輪郭と、赤道・子午線 */
-    public static final Icon WORLD = (g, x, y, s, c) -> {
-        int r = Math.clamp((s - 2) / 2, 1, Math.max(3, s / 4) + 1);
-        int cx = x + s / 2;
-        int cy = y + s / 2;
-
-        for (int dy = -r; dy <= r; dy++) {
-            int half = (int) Math.round(Math.sqrt((double) r * r - (double) dy * dy));
-            int row = cy + dy;
-
-            // Circular outline and the central meridian.
-            Theme.fill(g, cx - half, row, cx - half + 1, row + 1, c);
-            Theme.fill(g, cx + half, row, cx + half + 1, row + 1, c);
-            Theme.fill(g, cx, row, cx + 1, row + 1, c);
-
-            // Equator.
-            if (dy == 0) Theme.fill(g, cx - half, row, cx + half + 1, row + 1, c);
-        }
-
-        // Shallow curved latitude lines, matching the globe shape in the reference.
-        int latitudeWidth = Math.max(2, Math.round(r * 0.78f));
-        for (int dx = -latitudeWidth; dx <= latitudeWidth; dx++) {
-            float position = dx / (float) latitudeWidth;
-            int latitudeOffset = Math.round(r * (0.32f + 0.30f * position * position));
-            Theme.fill(g, cx + dx, cy - latitudeOffset, cx + dx + 1, cy - latitudeOffset + 1, c);
-            Theme.fill(g, cx + dx, cy + latitudeOffset, cx + dx + 1, cy + latitudeOffset + 1, c);
-        }
-    };
-
     /** 画像一覧: 枠の中に、山と太陽 */
     public static final Icon GALLERY = (g, x, y, s, c) -> {
         int u = Math.max(1, s / 10);
@@ -174,7 +145,6 @@ public class DockButton extends AbstractWidget {
         NAMES.put(MENU, "menu");
         NAMES.put(MINIMIZE, "minimize");
         NAMES.put(PARTS, "parts");
-        NAMES.put(WORLD, "world");
         NAMES.put(CAMERA, "camera");
         NAMES.put(SETTINGS, "settings");
         NAMES.put(RENDER, "render");

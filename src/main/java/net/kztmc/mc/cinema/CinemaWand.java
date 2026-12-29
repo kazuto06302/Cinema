@@ -80,7 +80,7 @@ public final class CinemaWand {
         if (player == null || mc.gameMode == null) return;
 
         if (!available()) {
-            player.sendOverlayMessage(Component.literal("[Cinema] ワンドは、シングルプレイでだけ使えます"));
+            player.sendOverlayMessage(Component.literal("[Cinema] " + net.kztmc.mc.cinema.ui.core.Tr.get("cinema.message.wand.singleplayer")));
             return;
         }
 
@@ -89,16 +89,16 @@ public final class CinemaWand {
             ItemStack stack = create();
             player.getInventory().setItem(slot, stack);
             mc.gameMode.handleCreativeModeItemAdd(stack, 36 + slot);
-            player.sendOverlayMessage(Component.literal("[Cinema] ワンドを入れました"));
+            player.sendOverlayMessage(Component.literal("[Cinema] " + net.kztmc.mc.cinema.ui.core.Tr.get("cinema.message.wand.added")));
             return;
         }
 
         if (!hasOp(player)) {
-            player.sendOverlayMessage(Component.literal("[Cinema] ワンドは、クリエイティブモードか、OPの権限で出せます"));
+            player.sendOverlayMessage(Component.literal("[Cinema] " + net.kztmc.mc.cinema.ui.core.Tr.get("cinema.message.wand.no_permission")));
             return;
         }
         player.connection.sendCommand(giveCommand());
-        player.sendOverlayMessage(Component.literal("[Cinema] ワンドを /give で渡します"));
+        player.sendOverlayMessage(Component.literal("[Cinema] " + net.kztmc.mc.cinema.ui.core.Tr.get("cinema.message.wand.give")));
     }
 
     /**
@@ -123,6 +123,7 @@ public final class CinemaWand {
         UUID target = pick(player, true);
         NpcManager.select(target);   // リーチ外・何もない所は null: 選択を外す(=ワールド設定)
         CinemaState.worldOpen = target == null;
+        if (target == null) net.kztmc.mc.cinema.ui.panel.world.WorldPanel.showWorld();
         mc.gui.setScreen(new CinemaScreen());
         return InteractionResult.SUCCESS;
     }

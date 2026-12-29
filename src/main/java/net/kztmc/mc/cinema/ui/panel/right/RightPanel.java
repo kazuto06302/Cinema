@@ -1213,7 +1213,7 @@ public final class RightPanel{
 
         if (EntityMotion.isSpear(mainItem)) {
             // 槍: 突き(ジャブ)と突進(チャージ)は、別の動作。どちらの進み具合も、同じスライダーで決める
-            add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.spear.attack"), List.of(EntityMotion.SPEAR_NAMES),
+            add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.spear.attack"), java.util.Arrays.stream(EntityMotion.SPEAR_NAMES).map(Tr::get).toList(),
                     d.option(EntityMotion.SPEAR, 0),
                     i -> edit(id, cur -> cur.withOption(EntityMotion.SPEAR, i)), host::onDropdownOpen));
             //.setDefault(0));

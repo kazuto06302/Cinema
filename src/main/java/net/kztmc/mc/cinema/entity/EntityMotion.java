@@ -36,10 +36,13 @@ public final class EntityMotion {
     /** クロスボウを装填済みの構えにするか(0/1)。装填中(引いている途中)は、使用モーションで出す */
     public static final String LOADED = "loaded";
 
-    /** 槍の攻撃方法(メインハンドが槍のとき)。番号は SPEAR_NAMES の並び */
+    /** 槍の攻撃方法(メインハンドが槍のとき)。番号は SPEAR_NAMES(翻訳キー)の並び */
     public static final String SPEAR = "spear";
     public static final String SPEAR_AMOUNT = "spear_amount";
-    public static final String[] SPEAR_NAMES = {"なし", "突き(ジャブ)", "突進(チャージ)"};
+    public static final String[] SPEAR_NAMES = {
+            "cinema.ui.right.handmovements.spear.none",
+            "cinema.ui.right.handmovements.spear.jab",
+            "cinema.ui.right.handmovements.spear.charge"};
 
     /** 水泳の、足のバタ足の強さ(歩行スライダーが0のとき) */
     private static final float SWIM_SPEED = 0.6f;

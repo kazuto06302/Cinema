@@ -27,7 +27,7 @@ public class LinkButton extends AbstractWidget {
         boolean hov = active && isMouseOver(mx, my);
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
         boolean on = linked.getAsBoolean();
-        if (hov) Tooltips.request(this, on ? "リンク中(3軸を、同じ割合でまとめて変える)" : "リンクなし(軸ごとに変える)");
+        if (hov) Tooltips.request(this, net.kztmc.mc.cinema.ui.core.Tr.get(on ? "cinema.ui.link.on" : "cinema.ui.link.off"));
 
         if (hover > 0.02f) {
             Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(),

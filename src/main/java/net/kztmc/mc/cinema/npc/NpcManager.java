@@ -845,7 +845,7 @@ public final class NpcManager {
         get(id).ifPresent(d -> {
             if (!d.dimension().equals(mc.level.dimension().identifier().toString())) {
                 p.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
-                        "[Cinema] 別のディメンションにいるNPCの所へは、移動できません"));
+                        "[Cinema] " + net.kztmc.mc.cinema.ui.core.Tr.get("cinema.message.teleport.dimension")));
                 return;
             }
             if (CameraNpc.isCamera(d)) {   // カメラは、目の位置と向きが合うように移る

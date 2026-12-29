@@ -287,7 +287,6 @@
   "cinema.ui.group.fill.look.point": "注視点(X・Z)",
   "cinema.ui.group.fill.look.me": "自分の位置を注視点にする",
 
-  "cinema.ui.world.title": "ワールド設定",
   "cinema.ui.world.section.weather": "天気",
   "cinema.ui.world.section.time": "時間",
   "cinema.ui.world.section.moon": "月",
@@ -382,7 +381,6 @@
 
   "cinema.dock.menu": "メニューを開く",
   "cinema.dock.parts": "パーツ一覧を開く",
-  "cinema.dock.world": "ワールド設定を開く",
   "cinema.dock.render": "描画",
   "cinema.ui.render.face.description": "面を右クリックで追加。左へ黒く、右へ明るく",
   "cinema.ui.render.face.legend": "左の色は、その面の向きを表す",
@@ -409,7 +407,7 @@
   "cinema.ui.render.curve.hint": "空いた所をクリックで点を追加、右クリックで削除",
   "cinema.ui.render.curve.reset": "このチャンネルをリセット",
   "cinema.ui.render.face.hint": "{rmb} 右クリックで、カーソルの下の面を、黒のルールに追加",
-  "cinema.ui.render.tab.rendering": "描画",
+  "cinema.ui.render.tab.world": "ワールド",
   "cinema.ui.render.tab.color": "色",
   "cinema.ui.render.tab.brightness": "明るさ",
   "cinema.ui.render.shader.note": "シェーダーによっては、描画がうまく動作しないことがあります",
@@ -882,5 +880,15 @@
   "cinema.entity.wolf.variant.value_5": "ラスティ",
   "cinema.entity.wolf.variant.value_6": "ウッズ",
   "cinema.entity.wolf.variant.value_7": "チェスナット",
-  "cinema.entity.wolf.variant.value_8": "ストライプ"
+  "cinema.entity.wolf.variant.value_8": "ストライプ",
+  "cinema.message.wand.singleplayer": "ワンドは、シングルプレイでだけ使えます",
+  "cinema.message.wand.added": "ワンドを入れました",
+  "cinema.message.wand.no_permission": "ワンドは、クリエイティブモードか、OPの権限で出せます",
+  "cinema.message.wand.give": "ワンドを /give で渡します",
+  "cinema.message.teleport.dimension": "別のディメンションにいるNPCの所へは、移動できません",
+  "cinema.ui.link.on": "リンク中(3軸を、同じ割合でまとめて変える)",
+  "cinema.ui.link.off": "リンクなし(軸ごとに変える)",
+  "cinema.ui.right.handmovements.spear.none": "なし",
+  "cinema.ui.right.handmovements.spear.jab": "突き(ジャブ)",
+  "cinema.ui.right.handmovements.spear.charge": "突進(チャージ)"
 }

@@ -324,7 +324,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         return shownView == CinemaState.LeftView.PARTS ? layout.leftW() : layout.mainW();
     }
 
-    private static final int DOCK_SLOTS = 8;   // dock に縦に並ぶ四角の数(設定が、いちばん下)
+    private static final int DOCK_SLOTS = 7;   // dock に縦に並ぶ四角の数(設定が、いちばん下)
 
     private int dockSize() {
         // 画面が低くて、全部が入らないときは、入る大きさまで縮める
@@ -349,34 +349,29 @@ public class CinemaScreen extends Screen implements PanelHost {
         return new int[] {layout.leftX(), layout.panelY() + slot * (s + dockGap()), s, s};
     }
 
-    // ワールド: メイン(0)、パーツ(1。NPC未選択のときは、灰色)の次
-    private int[] worldDockRect() {
-        return slotRect(2);
-    }
-
-    // カメラの視点: ワールドの次
+    // カメラの視点: メイン(0)、パーツ(1。NPC未選択のときは、灰色)の次
     private int[] cameraDockRect() {
-        return slotRect(3);
+        return slotRect(2);
     }
 
     // 描画: カメラの次
     private int[] renderDockRect() {
-        return slotRect(4);
+        return slotRect(3);
     }
 
     // 出力: 描画の次
     private int[] outputDockRect() {
-        return slotRect(5);
+        return slotRect(4);
     }
 
     // 画像一覧: 出力の次
     private int[] galleryDockRect() {
-        return slotRect(6);
+        return slotRect(5);
     }
 
     // 設定: 画像一覧の次
     private int[] settingsRect() {
-        return slotRect(7);
+        return slotRect(6);
     }
 
     // 左側の四角のボタン。今後、エクスポート・設定などを、ここに足す
@@ -390,11 +385,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         partsDock = add(new DockButton(p[0], p[1], p[2], DockButton.PARTS, Tr.get("cinema.dock.parts"),
                 right::showPartsTab));   // 右のタブが「パーツ」になり、その要求で、左のパネルが開く
         dock.add(partsDock);
-
-        int[] wd = worldDockRect();
-        DockButton worldDock = add(new DockButton(wd[0], wd[1], wd[2], DockButton.WORLD, Tr.get("cinema.dock.world"),
-                this::toggleWorld));
-        dock.add(worldDock);
 
         int[] cd = cameraDockRect();
         DockButton cameraDock = add(new DockButton(cd[0], cd[1], cd[2], DockButton.CAMERA, Tr.get("cinema.dock.camera"),
@@ -510,29 +500,13 @@ public class CinemaScreen extends Screen implements PanelHost {
                 Math.round(Mth.lerp(panelAnim, from[3], layout.panelH()))};
     }
 
-    /** dock の「描画」: 右パネル「描画」(描画の設定・面の黒)を開く。もう一度押すと閉じる */
+    /** dock の「描画」: 右パネル(ワールド・色・明るさ)を開く。もう一度押すと閉じる */
     private void openRender() {
-        openSidePanel(WorldPanel.Kind.RENDER);
-    }
-
-    private void toggleWorld() {
-        openSidePanel(WorldPanel.Kind.WORLD);
-    }
-
-    // 右のパネル(ワールド設定 / 描画)を開く。同じ種類が開いていたら閉じ、別の種類が開いていたら、中身を入れ替える
-    private void openSidePanel(WorldPanel.Kind kind) {
         if (CinemaState.worldOpen) {
-            if (WorldPanel.kind == kind) {
-                closeWorldPanel();
-                return;
-            }
-            WorldPanel.kind = kind;
-            if (kind == WorldPanel.Kind.RENDER) WorldPanel.showFace();
-            refresh();
+            closeWorldPanel();
             return;
         }
-        WorldPanel.kind = kind;
-        if (kind == WorldPanel.Kind.RENDER) WorldPanel.showFace();
+        WorldPanel.showFace();
         NpcManager.select(null);
         NpcGroups.select(null);
         CinemaState.worldOpen = true;
@@ -554,8 +528,6 @@ public class CinemaScreen extends Screen implements PanelHost {
             int[] p = dockRect(CinemaState.LeftView.PARTS);
             if (partsUsable()) Theme.panel(g, p[0], p[1], p[2], p[3]);
             else Theme.panel(g, p[0], p[1], p[2], p[3], Theme.lerp(Theme.PANEL, Theme.DISABLED, 0.35f));
-            int[] wd = worldDockRect();
-            Theme.panel(g, wd[0], wd[1], wd[2], wd[3]);
             int[] cd = cameraDockRect();
             Theme.panel(g, cd[0], cd[1], cd[2], cd[3]);
             int[] rd = renderDockRect();
@@ -873,7 +845,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
         if (hasWorld) world.tick();
         // 面の選択は、描画パネルの明るさタブが開いている間だけ(切るチェックボックスが、そこにしかない)
-        if (!(hasWorld && WorldPanel.kind == WorldPanel.Kind.RENDER && WorldPanel.brightnessTabOpen())) {
+        if (!(hasWorld && WorldPanel.brightnessTabOpen())) {
             net.kztmc.mc.cinema.ui.panel.world.FaceSelect.active = false;
             net.kztmc.mc.cinema.ui.panel.world.FaceLines.setDrawMode(false);
         }
@@ -1127,7 +1099,6 @@ public class CinemaScreen extends Screen implements PanelHost {
             if (inside(mx, my, galleryDockRect())) return true;
             if (inside(mx, my, renderDockRect())) return true;
             if (inside(mx, my, cameraDockRect())) return true;
-            if (inside(mx, my, worldDockRect())) return true;
             return inside(mx, my, dockRect(CinemaState.LeftView.PARTS));   // 押せないときも、枠は出ているので、世界のクリックは通さない
         }
         return inside(mx, my, leftRect());
