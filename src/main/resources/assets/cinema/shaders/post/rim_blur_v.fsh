@@ -23,7 +23,7 @@ layout(location = 0) out vec4 fragColor;
 void main() {
     vec4 shape = texture(ShapeSampler, texCoord);
     int bits = (int(shape.r * 255.0 + 0.5) << 16) | (int(shape.g * 255.0 + 0.5) << 8) | int(shape.b * 255.0 + 0.5);
-    float blur = float((bits >> 17) & 15) / 15.0;
+    float blur = float((bits >> 16) & 15) / 15.0;
     float radius = blur * 14.0 * InSize.y / 1080.0;   // ぼかす半径(ピクセル)
 
 #ifdef VERTICAL

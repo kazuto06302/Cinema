@@ -104,11 +104,11 @@ public class ToggleIconButton extends AbstractWidget {
             if (present) measure(resource.get());
         }
 
-        // 縦の並び: 画像(16の整数倍)・すき間・名前。全体を、四角の中央に置く
+        // 縦の並び: 画像(少し小さめ)・すき間・名前。全体を、四角の中央に置く
         int textH = Math.round(Theme.textH() * LABEL_SCALE);
         int gap = Math.max(2, Theme.u(3));
         int room = getHeight() - textH - gap - Theme.u(6);
-        int size = Math.max(8, room >= 32 ? 32 : room >= 16 ? 16 : room);
+        int size = Math.max(8, room >= 32 ? 24 : room >= 16 ? 12 : room * 3 / 4);
         int total = size + gap + textH;
         int top = getY() + (getHeight() - total) / 2;
         int cx = getX() + getWidth() / 2;

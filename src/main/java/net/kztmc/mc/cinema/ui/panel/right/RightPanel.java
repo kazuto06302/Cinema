@@ -367,7 +367,7 @@ public final class RightPanel{
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.range"), "%", 0, 100, d.option(NpcManager.RIM_RANGE, 50),
                 v -> edit(id, cur -> cur.withOption(NpcManager.RIM_RANGE, (int) v))).setDefault(50));
         y += sh + Theme.rowExtra();
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.taper"), "%", 0, 100, d.option(NpcManager.RIM_TAPER, 50),
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.taper"), "%", 0, 200, d.option(NpcManager.RIM_TAPER, 50),
                 v -> edit(id, cur -> cur.withOption(NpcManager.RIM_TAPER, (int) v))).setDefault(50));
         y += sh + Theme.rowExtra();
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.blur"), "%", 0, 100, d.option(NpcManager.RIM_BLUR, 30),

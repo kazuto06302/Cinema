@@ -48,7 +48,7 @@ public final class NpcManager {
     public static final String RIM_ON = "rimon";   // リムライトを使うか(1 = 使う)
     public static final String RIM = "rim";   // リムライトの白さ(0〜100。0 = 出ない。無いときは 100)
     public static final String RIM_RANGE = "rimrange";   // リムライトの範囲(0〜100)
-    public static final String RIM_TAPER = "rimtaper";   // リムライトの先細り(0〜100。端へいくほど細くする量)
+    public static final String RIM_TAPER = "rimtaper";   // リムライトの先細り(0〜200。端へいくほど細くする量。100 を超えると、途中で消える)
     public static final String RIM_BLUR = "rimblur";   // リムライトのぼかし量(0〜100)
     public static final String RIM_COLOR = "rimcolor";   // リムライトの色(0xRRGGBB。無いときは白)
     public static final String RIM_GLOW = "rimglow";   // リムライトの光の広がりの強さ(0〜100。0 は、なし)
@@ -926,13 +926,13 @@ public final class NpcManager {
         if (!rimOn(d)) return 0;
         int strength = Math.clamp(d.option(RIM, 100), 0, 100);
         if (strength <= 0) return 0;
-        int s = Math.round(63f * strength / 100f * opacity(d));
+        int s = Math.round(31f * strength / 100f * opacity(d));
         if (s <= 0) return 0;
         int angle = Math.round(127f * Math.floorMod(d.option(RIM_ANGLE, 0), 360) / 360f) & 127;
         int range = Math.round(15f * Math.clamp(d.option(RIM_RANGE, 50), 0, 100) / 100f);
         int blur = Math.round(15f * Math.clamp(d.option(RIM_BLUR, 30), 0, 100) / 100f);
-        int taper = Math.round(7f * Math.clamp(d.option(RIM_TAPER, 50), 0, 100) / 100f);
-        int bits = s | angle << 6 | range << 13 | blur << 17 | taper << 21;
+        int taper = Math.round(15f * Math.clamp(d.option(RIM_TAPER, 50), 0, 200) / 200f);   // 100 を超えると、辺の途中で消える
+        int bits = s | angle << 5 | range << 12 | blur << 16 | taper << 20;
         return 0xFF000000 | bits;
     }
 
