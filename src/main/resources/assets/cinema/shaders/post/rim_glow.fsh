@@ -19,7 +19,12 @@ layout(location = 0) out vec4 fragColor;
 
 const float PI = 3.14159265;
 const int STEPS = 32;
-const int SPREAD = 3;   // 向きを、左右にこの数ずつずらして平均する(縁の写しが線にならないように)
+const int SPREAD = 5;   // 向きを、左右にこの数ずつずらして平均する(縁の写しが線にならないように)
+
+// 形の外に出たか。細いすき間(パーツの継ぎ目など)は、外に数えない。数えると、そこから光が火花のように散る
+bool outside(vec2 uv, vec2 step, float gap) {
+    return texture(ShapeSampler, uv).a < 0.25 && texture(ShapeSampler, uv + step * gap).a < 0.25;
+}
 
 bool visible(vec2 uv) {
     vec4 s = texture(ShapeSampler, uv);
@@ -51,24 +56,25 @@ void main() {
     vec2 size = vec2(textureSize(ShapeSampler, 0));
     float width = mix(8.0, 140.0, shape.g) * size.y / 1080.0;   // 広がる幅(ピクセル)
     float angle = shape.b * 2.0 * PI;
+    float gap = 10.0 * size.y / 1080.0;   // これより細いすき間は、飛び越える
 
     float sum = 0.0;
     float total = 0.0;
     for (int k = -SPREAD; k <= SPREAD; k++) {
-        float a = angle + float(k) * 0.2;
+        float a = angle + float(k) * 0.12;
         vec2 dir = vec2(cos(a), -sin(a));
         float weight = 1.0 - abs(float(k)) / float(SPREAD + 1);
         float near = 0.0;   // 縁に近いほど 1
         float previous = 0.0;
         for (int i = 1; i <= STEPS; i++) {
             float t = width * float(i) / float(STEPS);
-            if (texture(ShapeSampler, at + dir * t / size).a < 0.25) {
+            if (outside(at + dir * t / size, dir / size, gap)) {
                 // 外に出た位置を、前の点との間で詰める(段にならないように)
                 float lo = previous;
                 float hi = t;
                 for (int j = 0; j < 4; j++) {
                     float mid = (lo + hi) * 0.5;
-                    if (texture(ShapeSampler, at + dir * mid / size).a < 0.25) hi = mid;
+                    if (outside(at + dir * mid / size, dir / size, gap)) hi = mid;
                     else lo = mid;
                 }
                 near = 1.0 - hi / width;
