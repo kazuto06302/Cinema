@@ -91,6 +91,12 @@ public final class RimPass {
     private static RenderTarget mainColor;
     private static RenderTarget previewColor;
     private static boolean colorReady;
+    // 光の広がり: NPCの形を、広がりの設定を詰めた色で塗ったもの(使うNPCがいるときだけ塗る)
+    private static SubmitNodeStorage glowStorage;
+    private static RenderTarget glowTarget;
+    private static RenderTarget mainGlow;
+    private static RenderTarget previewGlow;
+    private static boolean glowReady;
 
     /**
      * cut の撮影で塗った、NPCだけの色(アルファを掛けた値)と、アルファ(透け具合。NPCのない画素は 0)。塗れていなければ null。
@@ -143,6 +149,16 @@ public final class RimPass {
             colorStorage = storage;
             storage = normal;
         }
+        glowStorage = null;
+        boolean[] glowing = {false};
+        NpcManager.forEachRim((d, t) -> { if (NpcManager.rimGlowOn(d)) glowing[0] = true; });
+        if (glowing[0]) {
+            SubmitNodeStorage normal = storage;
+            storage = null;
+            NpcManager.forEachRim((d, t) -> body.accept(d, NpcManager.rimGlowTint(d)));
+            glowStorage = storage;
+            storage = normal;
+        }
         if (net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNpc()) {
             // cut(NPCだけの撮影): そのNPCだけを、色と透け具合つきで塗って、別に持つ(背景を切り抜く型)
             SubmitNodeStorage rim = storage;
@@ -178,6 +194,9 @@ public final class RimPass {
         SubmitNodeStorage colorPending = colorStorage;
         colorStorage = null;
         colorReady = false;
+        SubmitNodeStorage glowPending = glowStorage;
+        glowStorage = null;
+        glowReady = false;
         SubmitNodeStorage maskPending = maskStorage;
         maskStorage = null;
         if (rimPending == null && maskPending == null) return;
@@ -244,6 +263,18 @@ public final class RimPass {
             else mainColor = tinted;
             colorTarget = tinted;
             colorReady = paint(colorPending, colorTarget, null, null, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
+        }
+        if (active && glowPending != null) {
+            RenderTarget shape = preview ? previewGlow : mainGlow;
+            if (shape == null) {
+                shape = new TextureTarget("Cinema Rim Glow Shape", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
+            } else if (shape.width != main.width || shape.height != main.height) {
+                shape.resize(main.width, main.height);
+            }
+            if (preview) previewGlow = shape;
+            else mainGlow = shape;
+            glowTarget = shape;
+            glowReady = paint(glowPending, glowTarget, null, null, allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher);
         }
     }
 
@@ -402,6 +433,11 @@ public final class RimPass {
         active = false;   // 重ねた(もう一度呼ばれても、二重に重ねない)
         RimBlend.draw(target, depthKeep != null ? depthKeep : target, sceneDepth != null ? sceneDepth : gameRenderer.mainRenderTarget(),
                 colorReady ? colorTarget : null, gameRenderer.mainRenderTarget());
+        if (glowReady) {
+            RimGlow.draw(glowTarget, depthKeep != null ? depthKeep : target,
+                    sceneDepth != null ? sceneDepth : gameRenderer.mainRenderTarget(),
+                    colorReady ? colorTarget : null, gameRenderer.mainRenderTarget());
+        }
     }
 
     public static void resize(int width, int height) {
@@ -409,6 +445,7 @@ public final class RimPass {
         if (mainDepthKeep != null) mainDepthKeep.resize(width, height);
         if (mainSceneDepth != null) mainSceneDepth.resize(width, height);
         if (mainColor != null) mainColor.resize(width, height);
+        if (mainGlow != null) mainGlow.resize(width, height);
     }
 
     public static void close() {
@@ -421,7 +458,7 @@ public final class RimPass {
         mainDepthKeep = null;
         previewDepthKeep = null;
         depthKeep = null;
-        for (RenderTarget t : new RenderTarget[] {mainSceneDepth, previewSceneDepth, mainColor, previewColor}) {
+        for (RenderTarget t : new RenderTarget[] {mainSceneDepth, previewSceneDepth, mainColor, previewColor, mainGlow, previewGlow}) {
             if (t != null) t.destroyBuffers();
         }
         mainSceneDepth = null;
@@ -430,6 +467,9 @@ public final class RimPass {
         mainColor = null;
         previewColor = null;
         colorTarget = null;
+        mainGlow = null;
+        previewGlow = null;
+        glowTarget = null;
         if (maskOnly != null) maskOnly.destroyBuffers();
         maskOnly = null;
         target = null;

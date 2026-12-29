@@ -1,6 +1,7 @@
 {
     "targets": {
-        "swap": {}
+        "swap": {},
+        "blurred": {}
     },
     "passes": [
         {
@@ -8,6 +9,24 @@
             "fragment_shader": "cinema:post/rim_edge",
             "inputs": [
                 { "sampler_name": "In", "target": "cinema:rim_edge" }
+            ],
+            "output": "swap"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "cinema:post/rim_blur_h",
+            "inputs": [
+                { "sampler_name": "In", "target": "swap" },
+                { "sampler_name": "Shape", "target": "cinema:rim_edge" }
+            ],
+            "output": "blurred"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "cinema:post/rim_blur_v",
+            "inputs": [
+                { "sampler_name": "In", "target": "blurred" },
+                { "sampler_name": "Shape", "target": "cinema:rim_edge" }
             ],
             "output": "swap"
         },

@@ -3,7 +3,7 @@
 
 // リムライト: NPCの形(装備も含む)の、縁だけを白く光らせる。
 // 入力は、NPCの形を、設定の色で塗ったもの。A は、形の中なら 1、外は 0。
-// 先細りの量が大きいほど、光の向きから外れた縁が細くなる。ぼかしは、縁の内側をやわらかく消す。
+// 先細りの量が大きいほど、光の向きから外れた縁が細くなる。ぼかしは、次の rim_blur で、縁の内側をやわらかくする。
 // (設定は、RGB の24ビットに詰めてある。下のビットから: 白さ 6、向き 7、範囲 4、ぼかし 4、先細り 3。NpcManager#rimTint と同じ並び)
 
 uniform sampler2D InSampler;
@@ -69,20 +69,8 @@ void main() {
     L = vec2(cos(angle), -sin(angle));
     float scale = InSize.y / 1080.0;
     width = mix(1.0, 16.0, float((bits >> 13) & 15) / 15.0) * scale;
-    float blur = float((bits >> 17) & 15) / 15.0;
     taper = float((bits >> 21) & 7) / 7.0;
 
-    float rim = rimAt(texCoord);
-    float radius = blur * 14.0 * scale;   // ぼかす半径(ピクセル)
-    if (radius > 0.5) {
-        float sum = rim;
-        for (int k = 0; k < 8; k++) {
-            float a = float(k) * PI * 0.25;
-            vec2 d = vec2(cos(a), sin(a));
-            sum += rimAt(texCoord + d * radius / InSize);
-            sum += rimAt(texCoord + d * radius * 0.5 / InSize);
-        }
-        rim = sum / 17.0;
-    }
+    float rim = rimAt(texCoord);   // ぼかしは、このあとの rim_blur で、かける
     fragColor = vec4(1.0, 1.0, 1.0, rim * strength);
 }
