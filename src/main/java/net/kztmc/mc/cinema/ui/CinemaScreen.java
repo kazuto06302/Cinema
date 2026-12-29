@@ -852,6 +852,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         updateLeftPanel();
         updateSidePanelAnimation();
         modeBar.tick();
+        drawIdleBrand(g);   // パネルやプレビューより先に描く(上に重なる)
 
         float slide = slideProgress();
         if (slide < 1f) {
@@ -928,6 +929,45 @@ public class CinemaScreen extends Screen implements PanelHost {
             right.gizmo().overlay(g, mouseX, mouseY);
         }
         Tooltips.draw(g, this.font, mouseX, mouseY, this.width, this.height);
+    }
+
+    // ================= 右パネルがないときの、右側のぼかしと題字 =================
+
+    /** 右側のぼかしと題字の濃さ(0..1)。右に何か出ていれば 0。パネルの開閉に合わせて、なめらかに変わる */
+    public float idleAmount() {
+        if (layout == null) return 0f;
+        float side = sidePanelAnimating ? sidePanelProgress : hasRight || hasWorld || hasGroup ? 1f : 0f;
+        return (1f - side) * slideProgress();
+    }
+
+    /** ぼかしの左端(画面の幅に対する割合) */
+    public float idleBlurLeft() {
+        return (float) (layout.rightX() - Theme.u(24)) / this.width;
+    }
+
+    /** ぼかしを左端でなじませる幅(画面の幅に対する割合) */
+    public float idleBlurFeather() {
+        return (float) Theme.u(48) / this.width;
+    }
+
+    private void drawIdleBrand(GuiGraphicsExtractor g) {
+        float amount = idleAmount();
+        if (amount < 0.02f) return;
+        String title = "Cinema";
+        String sub = "next generation npc mod";
+        float max = layout.panelW() * 0.85f;
+        float titleScale = Math.min(Theme.fontScale() * 3.5f, max / Math.max(1, this.font.width(title)));
+        float subScale = Math.min(Theme.fontScale() * 1.1f, max / Math.max(1, this.font.width(sub)));
+        int cx = layout.rightX() + layout.panelW() / 2;
+        int titleH = Math.round(8 * titleScale);
+        int gap = Theme.u(6);
+        int y = (this.height - titleH - gap - Math.round(8 * subScale)) / 2;
+        Theme.textCentered(g, this.font, title, cx, y, withAlpha(Theme.ACCENT, amount), titleScale);
+        Theme.textCentered(g, this.font, sub, cx, y + titleH + gap, withAlpha(Theme.TEXT_LABEL, amount), subScale);
+    }
+
+    private static int withAlpha(int color, float alpha) {
+        return Math.round((color >>> 24) * Math.clamp(alpha, 0f, 1f)) << 24 | (color & 0xFFFFFF);
     }
 
     // 左の dock(またはパネル)と、右に出ているパネルの間に描く
