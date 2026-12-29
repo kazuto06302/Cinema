@@ -1,0 +1,67 @@
+package net.kztmc.mc.cinema.ui.widget;
+
+import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+
+/**
+ * ポーズのプリセットのカード。上に灰色の体の見本、下に名前。
+ * 画像: assets/cinema/textures/gui/pose/<id>.png(128x160)。PosePresets の角度から描いたもの。
+ */
+public class PoseCard extends AbstractWidget {
+    private static final float LABEL_SCALE = 0.65f;
+    private static final int IMAGE_W = 128;
+    private static final int IMAGE_H = 160;
+
+    private final Identifier image;
+    private final String label;
+    private final Runnable onPress;
+    private float hover;
+
+    public PoseCard(int x, int y, int w, int h, String id, String label, Runnable onPress) {
+        super(x, y, w, h, Component.literal(label));
+        this.image = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/pose/" + id + ".png");
+        this.label = label;
+        this.onPress = onPress;
+    }
+
+    @Override
+    protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        Font font = Minecraft.getInstance().font;
+        boolean hov = active && mx >= getX() && mx < getX() + getWidth() && my >= getY() && my < getY() + getHeight();
+        hover += ((hov ? 1f : 0f) - hover) * 0.35f;
+        Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), Theme.lerp(Theme.SURFACE, Theme.SURFACE_HOVER, hover));
+        Theme.outline(g, getX(), getY(), getWidth(), getHeight(), Theme.lerp(Theme.BORDER, Theme.ACCENT, hover));
+
+        int textH = Math.round(Theme.textH() * LABEL_SCALE);
+        int pad = Math.max(2, Theme.u(3));
+        int h = Math.max(1, getHeight() - textH - pad * 3);
+        int w = Math.min(getWidth() - pad * 2, Math.round(h * (float) IMAGE_W / IMAGE_H));
+        h = Math.round(w * (float) IMAGE_H / IMAGE_W);
+        g.blit(RenderPipelines.GUI_TEXTURED, image, getX() + (getWidth() - w) / 2, getY() + pad, 0f, 0f, w, h,
+                IMAGE_W, IMAGE_H, IMAGE_W, IMAGE_H, Theme.faded(0xFFFFFFFF));
+        String shown = Theme.fit(font, label, getWidth() - Theme.u(4), LABEL_SCALE);
+        Theme.textCentered(g, font, shown, getX() + getWidth() / 2, getY() + getHeight() - textH - pad,
+                Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover), LABEL_SCALE);
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
+        UiSounds.click();
+        onPress.run();
+        return true;
+    }
+
+    @Override
+    protected void updateWidgetNarration(NarrationElementOutput output) {}
+}

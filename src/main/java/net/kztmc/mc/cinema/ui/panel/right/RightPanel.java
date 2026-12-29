@@ -1409,6 +1409,27 @@ public final class RightPanel{
 
         y = run("rotation", yy -> sectionRotation(d, yy), y);
         y = run("part", yy -> sectionPartEditor(d, yy), y);
+        if (NpcData.PLAYER.equals(d.kind())) y = run("preset", this::sectionPosePresets, y);
+        return y;
+    }
+
+    // ポーズのプリセット(プレイヤーだけ)。灰色の体の見本が付いたカードを、3列で
+    private int sectionPosePresets(int y) {
+        label(Tr.get("cinema.ui.parts.preset"), x, y, Theme.SECTION);
+        y += headerH();
+        int columns = 3;
+        int cell = (w - lay.gap() * (columns - 1)) / columns;
+        int high = cell + lay.th() + Theme.u(4);
+        List<PosePresets.Preset> presets = PosePresets.ALL;
+        for (int i = 0; i < presets.size(); i++) {
+            PosePresets.Preset preset = presets.get(i);
+            int column = i % columns;
+            add(new PoseCard(x + column * (cell + lay.gap()), y, cell, high, preset.id(), Tr.get(preset.labelKey()), () -> {
+                edit(id, preset::apply);
+                host.refresh();   // 位置・回転の欄に、入れた値を出す
+            }));
+            if (column == columns - 1 || i == presets.size() - 1) y += high + lay.gap();
+        }
         return y;
     }
 
