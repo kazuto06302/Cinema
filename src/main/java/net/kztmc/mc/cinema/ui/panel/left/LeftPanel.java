@@ -26,7 +26,6 @@ public final class LeftPanel {
     public enum Tab { NPCS, MOBS, PLAYERS }
 
     private static final int MOB_COLS = 3;
-    private static final String DEV_WORD = "cinema";   // 検索欄にこれを入力するとdevモードが切り替わる
 
     private static Tab tab = Tab.NPCS;
     private static String search = "";
@@ -79,7 +78,7 @@ public final class LeftPanel {
         int y = lay.panelY() + Theme.u(8);
         int bottom = lay.panelY() + lay.panelH() - lay.pad();
 
-        labels.add(new Label(CinemaState.devMode ? "CINEMA  [DEV]" : "CINEMA", x, y, Theme.ACCENT));
+        labels.add(new Label("CINEMA", x, y, Theme.ACCENT));
         y += lay.th() + Theme.u(5);
 
         // --- タブ行: [NPC一覧] [+](+ を押すと、追加のメニューが開く) ---
@@ -303,47 +302,23 @@ public final class LeftPanel {
                 MobCatalog.Entry::name,
                 (g, e, ix, iy, size) -> MobIcons.paint(g, host.font(), e.id(), e.name(), ix, iy, size),
                 e -> {
-                    if (CinemaState.devMode) {
-                        // devモード中は、クリックで調整対象を選ぶ(スポーンしない)
-                        CinemaState.tuneId = e.id();
-                        CinemaState.tuneName = e.name();
-                        host.refresh();
-                        return;
-                    }
                     NpcManager.spawnAtPlayer(NpcData.MOB, e.id(), null);
                     tab = Tab.NPCS;
                     host.refresh();
                 });
-        mobGrid.setHighlight(e -> CinemaState.devMode && e.id().equals(CinemaState.tuneId));
         mobGrid.setFavorite(e -> MobFavorites.is(e.id()), e -> {
             MobFavorites.toggle(e.id());
-            mobGrid.setItems(MobCatalog.filter(search, CinemaState.devMode));   // お気に入りが先頭に来るように並べ直す(位置は保つ)
+            mobGrid.setItems(MobCatalog.filter(search));   // お気に入りが先頭に来るように並べ直す(位置は保つ)
         });
-        mobGrid.setItems(MobCatalog.filter(search, CinemaState.devMode));
+        mobGrid.setItems(MobCatalog.filter(search));
         mobGrid.setScroll(mobScroll);
         mobGrid.setLabelScale(0.85f);
         box.setOnChange(s -> {
-            if (s.trim().equalsIgnoreCase(DEV_WORD)) {
-                toggleDevMode();
-                return;
-            }
             search = s;
-            mobGrid.setItems(MobCatalog.filter(s, CinemaState.devMode));
+            mobGrid.setItems(MobCatalog.filter(s));
             mobGrid.setScroll(0);
         });
         host.add(mobGrid);
-    }
-
-    /** 検索欄に DEV_WORD が入力されたときの切り替え。入力欄は空に戻す */
-    private void toggleDevMode() {
-        CinemaState.devMode = !CinemaState.devMode;
-        search = "";
-        CinemaState.focusSearch = true;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) {
-            mc.player.sendOverlayMessage(Component.literal("[Cinema] devMode " + (CinemaState.devMode ? "ON" : "OFF")));
-        }
-        host.refresh();
     }
 
     // ---- プレイヤー追加 ----

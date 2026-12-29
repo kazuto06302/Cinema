@@ -247,26 +247,4 @@ public final class TextureAnimations {
 
     // ================= 診断 =================
 
-    /** /cinema atlas: アトラスと、動きの状態の内部構造を、ログに出す */
-    public static void dump() {
-        TextureAtlas atlas = blockAtlas();
-        if (atlas == null) {
-            Cinema.LOGGER.info("[Cinema] block atlas not found");
-            return;
-        }
-        EntityReflect.dumpObject(atlas);
-        List<?> states = EntityReflect.getObjectQuiet(atlas, LIST_FIELD) instanceof List<?> l ? l : List.of();
-        List<?> shown = fixed ? original : states;
-        Cinema.LOGGER.info("[Cinema] animation states: {} (fixed = {})", shown.size(), fixed);
-        if (shown.isEmpty()) return;
-
-        Object state = shown.getFirst();
-        EntityReflect.dumpObject(state);
-        int count = 0;
-        for (Object child : children(state)) {
-            EntityReflect.dumpObject(child);
-            if (++count >= 3) break;
-        }
-        Cinema.LOGGER.info("[Cinema] frame times of the first state: {}", frameTimes(state));
-    }
 }

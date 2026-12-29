@@ -17,8 +17,6 @@ public final class FaceRules {
     public static final class Rule {
         public float x, y, z;
         public float level = -0.5f;        // -1..1。マイナス = 黒(-1 で真っ黒)、プラス = 明るく(1 で、色を2倍にする)、0 = そのまま
-        public float strength;             // 古い保存(黒の濃さ)の読み込み用。いまは使わない
-        public float brightness;           // 古い保存(明るさ)の読み込み用。いまは使わない
 
         /** 黒の濃さ(0..1) */
         public float dark() {
@@ -70,11 +68,7 @@ public final class FaceRules {
             if (r == null || RULES.size() >= MAX) continue;
             float len = (float) Math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
             if (!(len > 0.5f) || Float.isInfinite(len)) continue;
-            float level = r.level;
-            if (r.strength > 0f || r.brightness > 0f) {   // 古い保存(黒と明るさが別々だった): 明るさがあれば明るさ、なければ黒
-                level = r.brightness > 0f ? Math.clamp(r.brightness, 0f, 1f) : -Math.clamp(r.strength, 0f, 1f);
-            }
-            RULES.add(new Rule(r.x / len, r.y / len, r.z / len, Math.clamp(level, -1f, 1f)));
+            RULES.add(new Rule(r.x / len, r.y / len, r.z / len, Math.clamp(r.level, -1f, 1f)));
         }
     }
 

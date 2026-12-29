@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -37,15 +36,10 @@ public final class NpcStorage {
     /** 保存ファイルの名前に使う、ワールドの名前。使えない文字を置き換えたときは、別のワールドと重ならないように、元の名前のハッシュを付ける */
     public static String worldKey(Minecraft mc) {
         String raw = rawKey(mc);
-        String safe = legacyKey(raw);
+        String safe = raw.replaceAll("[^A-Za-z0-9._-]", "_");
         if (safe.equals(raw)) return safe;
         String hash = UUID.nameUUIDFromBytes(raw.getBytes(StandardCharsets.UTF_8)).toString().substring(0, 8);
         return safe + "_" + hash;
-    }
-
-    /** 以前の名前(ハッシュなし)。「テスト」と「サムネ」が、同じ名前になっていた */
-    private static String legacyKey(String raw) {
-        return raw.replaceAll("[^A-Za-z0-9._-]", "_");
     }
 
     /** シングル: セーブフォルダ名 / マルチ: サーバーアドレス */
@@ -68,35 +62,6 @@ public final class NpcStorage {
 
     private static Path directory() {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema");
-    }
-
-    /**
-     * 以前の名前のファイルがあれば、新しい名前へコピーする(ワールドに入ったとき、読み込む前に呼ぶ)。
-     * 以前のファイルは、複数のワールドで共有されていたかもしれないので、消さずに残す。
-     */
-    public static void migrate(Minecraft mc, String key) {
-        String old = legacyKey(rawKey(mc));
-        if (old.equals(key)) return;
-        Path from = file(old);
-        if (Files.exists(file(key)) || !Files.exists(from)) return;
-        try {
-            // 以前のファイルを最後に使ったあとで作られたワールドは、無関係なので、引き継がない
-            if (mc.getSingleplayerServer() != null) {
-                Path root = mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).normalize();
-                var created = Files.readAttributes(root, BasicFileAttributes.class).creationTime();
-                if (created.compareTo(Files.getLastModifiedTime(from)) > 0) return;
-            }
-            // 本体(.json)は最後。途中で失敗したら、次に入ったときに、やり直す
-            for (String suffix : List.of(".groups.json", ".texts.json", ".json")) {
-                Path source = directory().resolve(old + suffix);
-                if (Files.exists(source)) {
-                    Files.copy(source, directory().resolve(key + suffix), StandardCopyOption.REPLACE_EXISTING);
-                }
-            }
-            Cinema.LOGGER.info("[Cinema] copied the NPC files of {} to {}", old, key);
-        } catch (IOException ex) {
-            Cinema.LOGGER.warn("[Cinema] could not copy the NPC files of {} to {}", old, key, ex);
-        }
     }
 
     // ---- 読めなかったファイルの保護 ----

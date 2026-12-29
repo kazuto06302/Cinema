@@ -116,7 +116,7 @@ public final class NpcRides {
             }
         }
         if (positionRider == null) {
-            warnSeat("Entity#positionRider(Entity) was not found. Run /cinema modelsig-style dump for Entity");
+            warnSeat("Entity#positionRider(Entity) was not found.");
             return;
         }
         try {

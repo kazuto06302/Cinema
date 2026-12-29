@@ -67,7 +67,6 @@ public final class NpcManager {
             leave();   // 前のワールドの片付けが、まだなら、先に済ませる(未保存の変更も、ここで書く)
             registries = handler.registryAccess();
             worldKey = NpcStorage.worldKey(client);
-            NpcStorage.migrate(client, worldKey);
             SkinResolver.retryAll();   // あきらめたスキンを、もう一度試す
             DEFS.clear();
             clearHistory();   // 前のワールドの、元に戻す・やり直すは、持ち越さない
@@ -259,16 +258,6 @@ public final class NpcManager {
         if (id.equals(selected)) selected = null;
         dirty = true;
         NpcRides.refresh();
-    }
-
-    public static void clear() {
-        if (!DEFS.isEmpty()) record(null);
-        for (NpcData d : List.copyOf(DEFS)) despawn(d.id());
-        DEFS.clear();
-        NpcTexts.clear();
-        NpcGroups.clearMembers();
-        selected = null;
-        dirty = true;
     }
 
     /** 定義の状態を、生きているエンティティへかけ直す(Ride から降りたNPCを、元の座標へ戻す) */

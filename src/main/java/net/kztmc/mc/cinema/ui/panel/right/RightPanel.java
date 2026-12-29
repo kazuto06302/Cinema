@@ -1150,10 +1150,8 @@ public final class RightPanel{
                     d.option(EntityMotion.ARMS, 0) == 1,
                     on -> edit(id, cur -> cur.withOption(EntityMotion.ARMS, on ? 1 : 0))));//.setDefault(false));
             y += sh + Theme.rowExtra();
-            // 古い保存データ
-            int legacy = Math.round(EntityMotion.legacySwing(d.option(EntityMotion.ARMS, 0)) * 100f);
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.movement.swing"), "%", 0, 100, 1,
-                    d.option(EntityMotion.SWING, legacy),
+                    d.option(EntityMotion.SWING, 0),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.SWING, (int) v))).setDefault(0));
             y += sh + Theme.rowExtra();
         }

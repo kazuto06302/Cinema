@@ -93,7 +93,6 @@ public final class PartEdits {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     // 描画のフックが、実際にパーツを動かした回数(つながっているかの確認用)
-    public static volatile int applied;
 
     // ---- 保存と読み込み ----
 
@@ -242,7 +241,6 @@ public final class PartEdits {
                     remember(part);
                     part.visible = false;
                 }
-                applied++;
             }
         }
 

@@ -20,7 +20,6 @@ public final class EntityReflect {
     private static final Map<String, Field> FIELDS = new HashMap<>();
     private static final Set<String> FAILED = new HashSet<>();
     private static final Map<String, List<Field>> MATCHED = new HashMap<>();
-    private static final Set<Class<?>> DUMPED = new HashSet<>();
 
     @FunctionalInterface
     private interface Setter {
@@ -204,27 +203,6 @@ public final class EntityReflect {
         return set(target, name, boolean.class, f -> f.setBoolean(target, value));
     }
 
-    /** 診断用: 全フィールドの名前・型・現在値を、クラスごとに1回だけログに出す */
-    public static void dumpOnce(Object target) {
-        Class<?> cls = target.getClass();
-        if (!DUMPED.add(cls)) return;
-        List<String> out = new ArrayList<>();
-        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                String v;
-                try {
-                    f.setAccessible(true);
-                    v = String.valueOf(f.get(target));
-                } catch (ReflectiveOperationException | RuntimeException ex) {
-                    v = "?";
-                }
-                out.add(c.getSimpleName() + "." + f.getName() + "(" + f.getType().getSimpleName() + ")=" + v);
-            }
-        }
-        Cinema.LOGGER.warn("[Cinema] fields of {}: {}", cls.getName(), out);
-    }
-
     /** オブジェクト型のフィールドへの書き込み(null も可) */
     public static boolean setObject(Object target, String name, Object value) {
         return set(target, name, Object.class, f -> f.set(target, value));
@@ -309,33 +287,6 @@ public final class EntityReflect {
         warnOnce(target.getClass().getName() + "#enum:" + name + constantName,
                 "[Cinema] method {}({}) was not found on {}", name, constantName, target.getClass().getName());
         return false;
-    }
-
-    /** 診断用(/cinema fields): LivingEntity より下のクラスの、全フィールド(現在値つき)とメソッドをログに出す */
-    public static void dumpEntity(Object e) {
-        Cinema.LOGGER.info("[Cinema] ===== {} =====", e.getClass().getName());
-        for (Class<?> c = e.getClass(); c != null && !STOP.contains(c.getName()); c = c.getSuperclass()) {
-            List<String> fields = new ArrayList<>();
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                String v;
-                try {
-                    f.setAccessible(true);
-                    v = String.valueOf(f.get(e));
-                } catch (ReflectiveOperationException | RuntimeException ex) {
-                    v = "?";
-                }
-                fields.add(f.getName() + "(" + f.getType().getSimpleName() + ")=" + v);
-            }
-            List<String> methods = new ArrayList<>();
-            for (Method m : c.getDeclaredMethods()) {
-                if (!Modifier.isStatic(m.getModifiers()) && !m.isSynthetic()) {
-                    methods.add(m.getName() + "/" + m.getParameterCount());
-                }
-            }
-            Cinema.LOGGER.info("[Cinema] {} fields: {}", c.getSimpleName(), fields);
-            Cinema.LOGGER.info("[Cinema] {} methods: {}", c.getSimpleName(), methods);
-        }
     }
 
     /** 見つかって呼べたら TRUE、見つかったが失敗したら FALSE、見つからなければ null */
@@ -517,23 +468,6 @@ public final class EntityReflect {
         return null;
     }
 
-    /** 診断用: オブジェクトのクラスの、全フィールドとメソッドを、Object の手前までログに出す */
-    public static void dumpObject(Object o) {
-        Cinema.LOGGER.info("[Cinema] ===== {} =====", o.getClass().getName());
-        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            List<String> fields = new ArrayList<>();
-            for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers())) fields.add(f.getName() + "(" + f.getType().getSimpleName() + ")");
-            }
-            List<String> methods = new ArrayList<>();
-            for (Method m : c.getDeclaredMethods()) {
-                if (!m.isSynthetic()) methods.add(m.getName() + "/" + m.getParameterCount());
-            }
-            Cinema.LOGGER.info("[Cinema] {} fields: {}", c.getSimpleName(), fields);
-            Cinema.LOGGER.info("[Cinema] {} methods: {}", c.getSimpleName(), methods);
-        }
-    }
-
     /** オブジェクトのフィールドの値。見つからなければ null(警告は出さない) */
     public static Object getObjectQuiet(Object target, String name) {
         try {
@@ -565,26 +499,4 @@ public final class EntityReflect {
         }
     }
 
-    /** 診断用: 名前に、キーワードのどれかを含む、フィールドとメソッドだけを、ログに出す */
-    public static void dumpMatching(Object target, String... keywords) {
-        Cinema.LOGGER.info("[Cinema] ===== {} (matching {}) =====", target.getClass().getName(), List.of(keywords));
-        for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            List<String> found = new ArrayList<>();
-            for (Field f : c.getDeclaredFields()) {
-                if (matches(f.getName(), keywords)) found.add("field " + f.getName() + "(" + f.getType().getSimpleName() + ")");
-            }
-            for (Method m : c.getDeclaredMethods()) {
-                if (!m.isSynthetic() && matches(m.getName(), keywords)) found.add(m.getName() + "/" + m.getParameterCount());
-            }
-            if (!found.isEmpty()) Cinema.LOGGER.info("[Cinema] {}: {}", c.getSimpleName(), found);
-        }
-    }
-
-    private static boolean matches(String name, String[] keywords) {
-        String lower = name.toLowerCase(java.util.Locale.ROOT);
-        for (String k : keywords) {
-            if (lower.contains(k.toLowerCase(java.util.Locale.ROOT))) return true;
-        }
-        return false;
-    }
 }

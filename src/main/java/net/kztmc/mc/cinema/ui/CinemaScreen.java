@@ -15,7 +15,6 @@ import net.kztmc.mc.cinema.ui.panel.confirm.ConfirmDialog;
 import net.kztmc.mc.cinema.ui.panel.left.ContextMenu;
 import net.kztmc.mc.cinema.ui.panel.left.LeftPanel;
 import net.kztmc.mc.cinema.ui.panel.left.PartsPanel;
-import net.kztmc.mc.cinema.ui.panel.left.TunerPanel;
 import net.kztmc.mc.cinema.ui.panel.right.*;
 import net.kztmc.mc.cinema.ui.panel.gallery.GalleryScreen;
 import net.kztmc.mc.cinema.ui.panel.output.OutputScreen;
@@ -39,7 +38,6 @@ import net.minecraft.world.phys.Vec3;
  * 撮影用の編集画面の骨格。各パネルの中身は、別のクラスにある。
  *   LeftPanel  : 左(モブ追加・NPC一覧・プレイヤー追加)
  *   RightPanel : 右(選択中のNPCの編集)
- *   TunerPanel : 下(devモードのアイコン調整)
  * ここは、画面を開く処理、マウス・キーの振り分け、画面の作り直し、確認ダイアログ・右クリックメニューを受け持つ。
  * ゲーム画面は暗くしない。
  */
@@ -49,7 +47,6 @@ public class CinemaScreen extends Screen implements PanelHost {
     // panel
     private final LeftPanel left = new LeftPanel();
     private final RightPanel right = new RightPanel();
-    private final TunerPanel tuner = new TunerPanel();
     private final ContextMenu menu = new ContextMenu();
     private final ConfirmDialog confirm = new ConfirmDialog();
     private final GizmoModeBar modeBar = new GizmoModeBar();
@@ -59,7 +56,6 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     private Layout layout;
     private boolean hasRight;
-    private boolean hasTuner;
     private boolean hasWorld;
     private boolean hasGroup;
 
@@ -239,7 +235,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         layout = Layout.of(this.width, this.height);
         confirm.reposition(this.font, layout, this.width, this.height);   // リサイズしても、確認画面は、中央に置き直す
         hasRight = false;
-        hasTuner = false;
         openDropdown = null;
         ColorPopup.close();
         pressed = null;
@@ -282,10 +277,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         int modeBarStart = children().size();
         modeBar.build(layout, this, hasRight && right.gizmo().ready(), hasRight && right.gizmo().hasScale());
         captureWidgets(modeBarStart, modeBarWidgets);
-        if (CinemaState.devMode && left.isMobsTab()) {
-            hasTuner = true;
-            tuner.build(layout, this);
-        }
         SideKind now = hasRight ? SideKind.RIGHT : hasGroup ? SideKind.GROUP : hasWorld ? SideKind.WORLD : SideKind.NONE;
         if (sideKind == SideKind.NONE && now != SideKind.NONE && !sidePanelAnimating) {
             beginSidePanelAnimation(true);
@@ -890,7 +881,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         updateSidePanelAnimation();
         modeBar.tick();
 
-        float slide = hasTuner ? 1f : slideProgress();   // 下のパネル(dev)があるときは、アニメーションしない
+        float slide = slideProgress();
         if (slide < 1f) {
             int mid = this.width / 2;
             int fromLeft = -(layout.leftX() + leftWidth());
@@ -949,7 +940,6 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (hasWorld) world.extractBackground(g);
         if (hasGroup) groupPanel.extractBackground(g);
         modeBar.extractBackground(g);
-        if (hasTuner) tuner.extractBackground(g);
         super.extractRenderState(g, mx, my, delta);
 
         if (hasWorld) world.scroll().extractScrollItems(g, mx, my, delta);
@@ -1124,7 +1114,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     }
 
     private boolean isSliding() {
-        return !hasTuner && slideProgress() < 1f;
+        return slideProgress() < 1f;
     }
 
     // 左パネル(または、まとめた四角)の上か

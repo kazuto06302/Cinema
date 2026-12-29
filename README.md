@@ -140,9 +140,7 @@ Cinemaは「撮るためのNPC」の中でも、**撮ったあとに編集しや
 | コマンド | 動作 |
 |---|---|
 | `/cinema gui` | 編集画面を開く |
-| `/cinema player [名前]` | プレイヤーのNPCを置く |
 | `/cinema wand` | ワンドをもらう(シングルプレイだけ) |
-| `/cinema clear` | NPCをすべて削除する |
 
 ほかに、開発・確認用のコマンドがあります(`entities`、`use`、`parts`、`modelsig`)。
 

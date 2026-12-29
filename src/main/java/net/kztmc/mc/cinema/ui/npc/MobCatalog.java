@@ -43,21 +43,16 @@ public final class MobCatalog {
         return EntityProfiles.of(id).isHidden();
     }
 
-    /** includeHidden が true なら、非表示のモブも含める(devモード用) */
-    public static List<Entry> filter(String query, boolean includeHidden) {
+    public static List<Entry> filter(String query) {
         ensure();
         String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         return all.stream()
-                .filter(e -> includeHidden || !isHidden(e.id()))
+                .filter(e -> !isHidden(e.id()))
                 .filter(e -> q.isEmpty()
                         || e.name().toLowerCase(Locale.ROOT).contains(q)
                         || e.id().toLowerCase(Locale.ROOT).contains(q))
                 .sorted(Comparator.comparing((Entry e) -> !MobFavorites.is(e.id())))   // お気に入りを先頭に(それぞれの中は、今までの並びのまま)
                 .toList();
-    }
-
-    public static List<Entry> filter(String query) {
-        return filter(query, false);
     }
 
     /** 名前の引き当ては、HIDDEN に関係なく全モブが対象(NPC一覧の表示名に使う) */

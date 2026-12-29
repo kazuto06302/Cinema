@@ -37,9 +37,6 @@ public final class MobIcons {
     /** false にすると全部タイル表示(エンティティ描画で問題が出たときの退避用) */
     public static final boolean RENDER_ENTITIES = true;
 
-    /** 枠いっぱいを1.0としたときの基本の大きさ(全モブ共通)。調整パネルから動かせる */
-    private static float fitGlobal = 1.00f;
-
     /** 切り取り範囲をアイコンの外側にどれだけ広げるか(アイコンサイズに対する割合) */
     private static final float CLIP_MARGIN = 1f / 6f;
 
@@ -186,13 +183,8 @@ public final class MobIcons {
     /** IDの末尾で指定するスタイル。STYLES に無いときだけ、上から順に判定する */
     private static final List<Map.Entry<String, IconStyle>> SUFFIX_STYLES = List.of();
 
-    /** 調整パネルで一時的に上書きしているスタイル(最優先。ファイルには保存されない) */
-    private static final Map<String, IconStyle> DEBUG_STYLES = new HashMap<>();
-
-    /** 実際に使われるスタイル(調整中の上書き → 個別指定 → 末尾指定 → 標準) */
+    /** 実際に使われるスタイル(個別指定 → 末尾指定 → 標準) */
     public static IconStyle styleOf(String id) {
-        IconStyle d = DEBUG_STYLES.get(id);
-        if (d != null) return d;
         IconStyle fromProfile = EntityProfiles.of(id).iconStyle();   // 追加: entity/ の設定が最優先
         if (fromProfile != null) return fromProfile;
         IconStyle s = STYLES.get(id);
@@ -204,22 +196,6 @@ public final class MobIcons {
     }
 
     // ---- 調整パネル用 ----
-
-    public static float getGlobalFit() {
-        return fitGlobal;
-    }
-
-    public static void setGlobalFit(float v) {
-        fitGlobal = v;
-    }
-
-    public static void setDebugStyle(String id, IconStyle style) {
-        DEBUG_STYLES.put(id, style);
-    }
-
-    public static void clearDebugStyle(String id) {
-        DEBUG_STYLES.remove(id);
-    }
 
     /** STYLES にそのまま貼れる1行 */
     /** STYLES にそのまま貼れる1行 */
@@ -304,7 +280,7 @@ public final class MobIcons {
         try {
             IconStyle style = styleOf(id);
             float extent = Math.max(0.1f, Math.max(e.getBbHeight(), e.getBbWidth()));
-            float scale = size * fitGlobal * style.fit() / extent;
+            float scale = size * style.fit() / extent;
 
             int margin = Math.round(size * CLIP_MARGIN);
             drawEntity(g, e, scale, style, size,

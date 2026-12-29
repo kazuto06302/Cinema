@@ -26,13 +26,8 @@ public final class EntityMotion {
      */
     public static final String WALK = "walk";
 
-    /** 腕のポーズ。ヒト型のモデルだけで使う。番号は ARM_NAMES の並び */
+    /** 腕のポーズ。ヒト型のモデルだけで使う。1 で構える */
     public static final String ARMS = "arms";
-
-    public static final String[] ARM_NAMES = {"通常", "構える", "振りかぶる", "振っている", "振り終わり"};
-
-    /** 腕のポーズごとの、振りの進み具合(0〜1)。0は振らない */
-    private static final float[] SWING_OF_ARMS = {0f, 0f, 0.25f, 0.5f, 0.8f};
 
     /** 手に持つものの使用モーションの進み具合(%)。メインとオフのどちらか1つだけが有効(メイン優先) */
     public static final String USE_MAIN = "use_main";
@@ -55,10 +50,6 @@ public final class EntityMotion {
     /** 腕を振る進み具合(0〜100%)。ARMS は「構える」(0/1)だけに使う */
     public static final String SWING = "swing";
 
-    /** 古い保存データ(ARMS が 2〜4)を、振りの進み具合に読み替える */
-    public static float legacySwing(int arms) {
-        return SWING_OF_ARMS[Math.max(0, Math.min(SWING_OF_ARMS.length - 1, arms))];
-    }
     /**
      * NPCの状態に反映する。
      * partialTick は、描画に使う補間値(時間スライダーの小数部分)。
@@ -68,7 +59,7 @@ public final class EntityMotion {
 
         applyWalk(living, options.getOrDefault(WALK, 0) / 100f, partialTick, e.tickCount + partialTick);
 
-        int arms = Math.max(0, Math.min(ARM_NAMES.length - 1, options.getOrDefault(ARMS, 0)));
+        int arms = options.getOrDefault(ARMS, 0);
         if (living instanceof Mob mob) {
             mob.setAggressive(arms == 1);   // 構える: ゾンビは腕を上げ、スケルトンは弓を構える
         }
@@ -76,7 +67,7 @@ public final class EntityMotion {
         // 振る動作。槍は、アイテムが持つ「突き」の動きで振る(突き = 槍の左クリック攻撃)
         ItemStack mainStack = living.getItemBySlot(EquipmentSlot.MAINHAND);
         int spearMode = isSpear(mainStack) ? options.getOrDefault(SPEAR, 0) : 0;
-        int swingPercent = options.containsKey(SWING) ? options.get(SWING) : Math.round(legacySwing(arms) * 100f);
+        int swingPercent = options.getOrDefault(SWING, 0);
         float swing = spearMode == 1 ? options.getOrDefault(SPEAR_AMOUNT, 50) / 100f : swingPercent / 100f;
         applySwing(living, swing, swingAnimationOf(mainStack));
         applyHandUse(living, options, spearMode == 2);

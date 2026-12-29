@@ -249,12 +249,6 @@ public final class NpcGroups {
         if (group != null) MEMBER_OF.put(to, group);
     }
 
-    /** 切断時 */
-    /** NPCを全部消したとき: グループは残して、所属だけ消す */
-    public static void clearMembers() {
-        MEMBER_OF.clear();
-    }
-
     public static void clear() {
         GROUPS.clear();
         MEMBER_OF.clear();
@@ -355,8 +349,8 @@ public final class NpcGroups {
             } catch (IllegalArgumentException | NullPointerException ignored) {
                 // 知らない形は、線のまま
             }
-            f.spacingX = clampSpacing(gd.fill.spacing != null ? gd.fill.spacing : gd.fill.spacingX);
-            f.spacingZ = clampSpacing(gd.fill.spacing != null ? gd.fill.spacing : gd.fill.spacingZ);
+            f.spacingX = clampSpacing(gd.fill.spacingX);
+            f.spacingZ = clampSpacing(gd.fill.spacingZ);
             f.count = Math.max(1, gd.fill.count);
             f.hollow = gd.fill.hollow;
             f.snap = gd.fill.snap;
@@ -364,7 +358,7 @@ public final class NpcGroups {
             f.linked = gd.fill.linked;
             f.countZ = Math.max(1, gd.fill.countZ);
             f.radius = Math.clamp(gd.fill.radius, 0.5, 50);
-            f.hidden = Math.clamp(gd.fill.hidden != null ? gd.fill.hidden : 100 - gd.fill.threshold, 0, 100);
+            f.hidden = Math.clamp(gd.fill.hidden, 0, 100);
             f.jitterX = Math.clamp(gd.fill.jitterX, 0, 20);
             f.jitterZ = Math.clamp(gd.fill.jitterZ, 0, 20);
             f.lookAt = gd.fill.lookAt;
@@ -605,7 +599,6 @@ public final class NpcGroups {
         String shape = "LINE";
         double spacingX = 2.0;
         double spacingZ = 2.0;
-        Double spacing;   // 旧形式(読み込み専用)
         int count = 5;
         boolean hollow;
         boolean snap;
@@ -613,8 +606,7 @@ public final class NpcGroups {
         boolean linked = true;
         int countZ = 5;
         double radius = 3.0;
-        int threshold = 100;
-        Integer hidden;   // 新形式(なければ、古い threshold から求める)
+        int hidden;
         double jitterX;
         double jitterZ;
         Map<String, MobData> mobs = new HashMap<>();
