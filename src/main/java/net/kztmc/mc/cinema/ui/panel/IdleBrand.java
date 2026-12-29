@@ -64,13 +64,15 @@ public final class IdleBrand {
         int msgW = (int) Math.ceil(longest * msgScale);
         int msgH = Math.round(8 * msgScale);
         int buttonW = fixed - Math.round(font.width(">") * base) + Math.round(font.width(">") * msgScale) + msgW;
-        int buttonH = Math.max(icon, msgH) + pad;
+        int border = Math.max(1, Theme.u(2));
+        int depth = Math.max(1, Theme.u(3));
+        int buttonH = Math.max(icon, msgH) + pad + border * 2;
 
         int subH = Math.round(8 * subScale);
         int smallH = Math.round(8 * smallScale);
         int gap = Theme.u(10);
         int wide = Theme.u(24);
-        int total = subH + gap + logoH + gap + smallH + wide + buttonH + gap + smallH;
+        int total = subH + gap + logoH + gap + smallH + wide + buttonH + depth + gap + smallH;
         int y = (screenH - total) / 2;
 
         Theme.textCentered(g, font, SUB, cx, y, alpha(Theme.TEXT_LABEL, amount), subScale);
@@ -86,7 +88,13 @@ public final class IdleBrand {
         discordRect = new int[] {bx, y, buttonW, buttonH};
         boolean over = hoverable && inside(discordRect, mouseX, mouseY);
         discordHover += ((over ? 1f : 0f) - discordHover) * ease;
-        Theme.roundRect(g, bx, y, buttonW, buttonH, alpha(mix(DISCORD_COLOR, DISCORD_HOVER, discordHover), amount));
+        // 立体感: 下に影 → 白い枠 → 中の色 → 上の縁を明るく、下の縁を暗く
+        Theme.roundRect(g, bx, y + depth, buttonW, buttonH, alpha(0x80000000, amount));
+        Theme.roundRect(g, bx, y, buttonW, buttonH, alpha(0xFFFFFFFF, amount));
+        int ix = bx + border, iy = y + border, iw = buttonW - border * 2, ih = buttonH - border * 2;
+        Theme.roundRect(g, ix, iy, iw, ih, alpha(mix(DISCORD_COLOR, DISCORD_HOVER, discordHover), amount));
+        g.fill(ix + 2, iy, ix + iw - 2, iy + 1, alpha(0x66FFFFFF, amount));
+        g.fill(ix + 2, iy + ih - depth, ix + iw - 2, iy + ih, alpha(0x40000000, amount));
         int x = bx + pad;
         g.blit(RenderPipelines.GUI_TEXTURED, DISCORD_ICON, x, y + (buttonH - icon) / 2, 0f, 0f, icon, icon,
                 DISCORD_SIZE, DISCORD_SIZE, DISCORD_SIZE, DISCORD_SIZE, alpha(0xFFFFFFFF, amount));
@@ -95,7 +103,7 @@ public final class IdleBrand {
         Theme.text(g, font, ">", x, textY, alpha(0xFFFFFFFF, amount), msgScale);
         x += Math.round(font.width(">") * msgScale) + pad;
         drawTicker(g, font, x, y, msgW, buttonH, textY, msgScale, alpha(0xFFFFFFFF, amount));
-        y += buttonH + gap;
+        y += buttonH + depth + gap;
 
         // 作者(Modrinth へのリンク)
         int creditW = Theme.textWidth(font, CREDIT, smallScale);
