@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui;
 
 import java.util.*;
 
+import net.kztmc.mc.cinema.ui.panel.IdleBrand;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.npc.NpcData;
@@ -21,8 +22,6 @@ import net.kztmc.mc.cinema.ui.panel.output.OutputScreen;
 import net.kztmc.mc.cinema.ui.panel.settings.SettingsScreen;
 import net.kztmc.mc.cinema.ui.panel.world.WorldPanel;
 import net.kztmc.mc.cinema.ui.widget.*;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -627,6 +626,12 @@ public class CinemaScreen extends Screen implements PanelHost {
             return true;
         }
 
+        // 右側の題字のリンク(Discord・作者)
+        if (idleClickable() && Theme.isClick(event.button()) && IdleBrand.click(event.x(), event.y())) {
+            pressed = null;
+            return true;
+        }
+
         boolean handled = super.mouseClicked(event, doubleClick);
 
         // 面の選択中: 世界の面を右クリックすると、その向きが、黒のルールに加わる
@@ -854,7 +859,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         updateLeftPanel();
         updateSidePanelAnimation();
         modeBar.tick();
-        drawIdleBrand(g);   // パネルやプレビューより先に描く(上に重なる)
+        drawIdleBrand(g, mouseX, mouseY);   // パネルやプレビューより先に描く(上に重なる)
 
         float slide = slideProgress();
         if (slide < 1f) {
@@ -935,11 +940,28 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     // ================= 右パネルがないときの、右側のぼかしと題字 =================
 
-    /** 右側のぼかしと題字の濃さ(0..1)。右に何か出ていれば 0。パネルの開閉に合わせて、なめらかに変わる */
+    private float idleShown;   // いま出している濃さ(目標へ、なめらかに寄せる)
+    private long idleTick;
+
+    /** 右側のぼかしと題字の濃さ(0..1) */
     public float idleAmount() {
-        if (layout == null) return 0f;
+        return layout == null ? 0f : idleShown;
+    }
+
+    /** 毎フレーム1回: 右に何か出ていれば 0 へ、何もなければ 1 へ、なめらかに寄せる */
+    private void updateIdle() {
         float side = sidePanelAnimating ? sidePanelProgress : hasRight || hasWorld || hasGroup ? 1f : 0f;
-        return (1f - side) * slideProgress();
+        float target = (1f - side) * slideProgress();
+        long now = System.currentTimeMillis();
+        float dt = idleTick == 0 ? 0f : Math.min(100, now - idleTick);
+        idleTick = now;
+        idleShown += (target - idleShown) * (1f - (float) Math.exp(-dt / 110f));
+        if (Math.abs(target - idleShown) < 0.005f) idleShown = target;
+    }
+
+    /** 題字のリンクを押せるか(右に何も出ていなくて、十分に見えているとき) */
+    private boolean idleClickable() {
+        return !hasRight && !hasWorld && !hasGroup && idleAmount() > 0.5f;
     }
 
     /** ぼかしの左端(ピクセル)。画面の右側の半分弱。右パネルより狭くはしない */
@@ -947,38 +969,23 @@ public class CinemaScreen extends Screen implements PanelHost {
         return Math.min(layout.rightX() - Theme.u(24), Math.round(this.width * 0.55f));
     }
 
-    /** ぼかしの左端(画面の幅に対する割合) */
+    /** ぼかしの左端(画面の幅に対する割合)。題字の帯より、左まで広げる */
     public float idleBlurLeft() {
-        return (float) idleLeftPx() / this.width;
+        return (float) Math.min(layout.rightX() - Theme.u(24), Math.round(this.width * 0.38f)) / this.width;
     }
 
     /** ぼかしを左端でなじませる幅(画面の幅に対する割合) */
     public float idleBlurFeather() {
-        return (float) Theme.u(120) / this.width;
+        return (float) Theme.u(220) / this.width;
     }
 
-    private static final Identifier LOGO = Identifier.fromNamespaceAndPath("cinema", "textures/gui/logo.png");
-    private static final int LOGO_W = 922;
-    private static final int LOGO_H = 194;
-
-    private void drawIdleBrand(GuiGraphicsExtractor g) {
+    private void drawIdleBrand(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        updateIdle();
         float amount = idleAmount();
         if (amount < 0.02f) return;
-        String sub = "next generation npc mod";
-        float max = (this.width - idleLeftPx()) * 0.7f;
-        int logoW = Math.round(Math.min(max, Theme.u(520)));
-        int logoH = Math.round(logoW * (float) LOGO_H / LOGO_W);
-        float subScale = Math.min(Theme.fontScale() * 1.1f, max / Math.max(1, this.font.width(sub)));
-        int cx = (idleLeftPx() + this.width) / 2;
-        int gap = Theme.u(10);
-        int y = (this.height - logoH - gap - Math.round(8 * subScale)) / 2;
-        g.blit(RenderPipelines.GUI_TEXTURED, LOGO, cx - logoW / 2, y, 0f, 0f, logoW, logoH,
-                LOGO_W, LOGO_H, LOGO_W, LOGO_H, withAlpha(0xFFFFFFFF, amount));
-        Theme.textCentered(g, this.font, sub, cx, y + logoH + gap, withAlpha(Theme.TEXT_LABEL, amount), subScale);
-    }
-
-    private static int withAlpha(int color, float alpha) {
-        return Math.round((color >>> 24) * Math.clamp(alpha, 0f, 1f)) << 24 | (color & 0xFFFFFF);
+        boolean hoverable = !confirm.isOpen() && !menu.isOpen() && !CameraPreview.contains(mouseX, mouseY);
+        IdleBrand.draw(g, this.font, (idleLeftPx() + this.width) / 2, (this.width - idleLeftPx()) * 0.7f,
+                this.height, amount, mouseX, mouseY, hoverable);
     }
 
     // 左の dock(またはパネル)と、右に出ているパネルの間に描く
@@ -1169,6 +1176,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (overLeftPanel(mx, my)) return false;
         if (modeBar.contains(mx, my)) return false;
         if (CameraPreview.contains(mx, my)) return false;
+        if (idleClickable() && IdleBrand.contains(mx, my)) return false;
         if (hasGroup && groupPanel.contains(mx, my)) return false;
         return !(hasRight && right.contains(mx, my));
     }

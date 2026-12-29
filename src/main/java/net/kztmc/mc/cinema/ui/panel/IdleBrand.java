@@ -1,0 +1,182 @@
+package net.kztmc.mc.cinema.ui.panel;
+
+import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.CinemaLinks;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
+
+/** 右パネルがないときの、右側の題字: 説明・ロゴ・バージョン・Discord のボタン・作者のリンク */
+public final class IdleBrand {
+    private IdleBrand() {}
+
+    private static final Identifier LOGO = Identifier.fromNamespaceAndPath("cinema", "textures/gui/logo.png");
+    private static final int LOGO_W = 922;
+    private static final int LOGO_H = 194;
+    private static final Identifier DISCORD_ICON = Identifier.fromNamespaceAndPath("cinema", "textures/gui/discord.png");
+    private static final int DISCORD_SIZE = 64;
+    private static final int DISCORD_COLOR = 0xFF5865F2;
+    private static final int DISCORD_HOVER = 0xFF4752C4;
+
+    private static final String SUB = "next generation npc mod";
+    private static final String CREDIT = "created by @Kazut0_";
+    private static final String[] MESSAGES = {
+            "Join to need help",
+            "Join to report bugs",
+            "Join to contact me",
+            "Join to request new features",
+            "Join to ask questions",
+    };
+    /** 1つの文を出している時間と、次へ滑る時間(ミリ秒) */
+    private static final long HOLD_MS = 2200;
+    private static final long SLIDE_MS = 350;
+
+    // マウスを重ねた具合(0..1)。色を、なめらかに切り替える
+    private static float discordHover;
+    private static float creditHover;
+    private static long lastFrame;
+
+    // 最後に描いた、押せる所(x, y, 幅, 高さ)
+    private static int[] discordRect;
+    private static int[] creditRect;
+
+    /** cx は帯の中央、max は中身の幅の上限。hoverable が false なら、マウスを重ねた表示をしない */
+    public static void draw(GuiGraphicsExtractor g, Font font, int cx, float max, int screenH, float amount,
+                            int mouseX, int mouseY, boolean hoverable) {
+        long now = System.currentTimeMillis();
+        float ease = 1f - (float) Math.exp(-Math.min(100, now - lastFrame) / 70f);
+        lastFrame = now;
+        float base = Theme.fontScale();
+        float subScale = Math.min(base * 1.1f, max / Math.max(1, font.width(SUB)));
+        float smallScale = Math.min(base, max / Math.max(1, font.width(CREDIT)));
+
+        int logoW = Math.round(Math.min(max, Theme.u(520)));
+        int logoH = Math.round(logoW * (float) LOGO_H / LOGO_W);
+
+        int longest = 1;
+        for (String m : MESSAGES) longest = Math.max(longest, font.width(m));
+        int pad = Theme.u(8);
+        int icon = Theme.u(18);
+        int fixed = pad + icon + pad + Math.round(font.width(">") * base) + pad + pad;
+        float msgScale = Math.min(base, Math.max(1f, max - fixed) / longest);
+        int msgW = (int) Math.ceil(longest * msgScale);
+        int msgH = Math.round(8 * msgScale);
+        int buttonW = fixed - Math.round(font.width(">") * base) + Math.round(font.width(">") * msgScale) + msgW;
+        int buttonH = Math.max(icon, msgH) + pad;
+
+        int subH = Math.round(8 * subScale);
+        int smallH = Math.round(8 * smallScale);
+        int gap = Theme.u(10);
+        int wide = Theme.u(24);
+        int total = subH + gap + logoH + gap + smallH + wide + buttonH + gap + smallH;
+        int y = (screenH - total) / 2;
+
+        Theme.textCentered(g, font, SUB, cx, y, alpha(Theme.TEXT_LABEL, amount), subScale);
+        y += subH + gap;
+        g.blit(RenderPipelines.GUI_TEXTURED, LOGO, cx - logoW / 2, y, 0f, 0f, logoW, logoH,
+                LOGO_W, LOGO_H, LOGO_W, LOGO_H, alpha(0xFFFFFFFF, amount));
+        y += logoH + gap;
+        Theme.textCentered(g, font, CinemaLinks.VERSION, cx, y, alpha(Theme.TEXT_LABEL, amount), smallScale);
+        y += smallH + wide;
+
+        // Discord のボタン: アイコン > 流れる文
+        int bx = cx - buttonW / 2;
+        discordRect = new int[] {bx, y, buttonW, buttonH};
+        boolean over = hoverable && inside(discordRect, mouseX, mouseY);
+        discordHover += ((over ? 1f : 0f) - discordHover) * ease;
+        Theme.roundRect(g, bx, y, buttonW, buttonH, alpha(mix(DISCORD_COLOR, DISCORD_HOVER, discordHover), amount));
+        int x = bx + pad;
+        g.blit(RenderPipelines.GUI_TEXTURED, DISCORD_ICON, x, y + (buttonH - icon) / 2, 0f, 0f, icon, icon,
+                DISCORD_SIZE, DISCORD_SIZE, DISCORD_SIZE, DISCORD_SIZE, alpha(0xFFFFFFFF, amount));
+        x += icon + pad;
+        int textY = y + (buttonH - msgH) / 2;
+        Theme.text(g, font, ">", x, textY, alpha(0xFFFFFFFF, amount), msgScale);
+        x += Math.round(font.width(">") * msgScale) + pad;
+        drawTicker(g, font, x, y, msgW, buttonH, textY, msgScale, alpha(0xFFFFFFFF, amount));
+        y += buttonH + gap;
+
+        // 作者(Modrinth へのリンク)
+        int creditW = Theme.textWidth(font, CREDIT, smallScale);
+        int left = cx - creditW / 2;
+        creditRect = new int[] {left, y - 2, creditW, smallH + 4};
+        boolean link = hoverable && inside(creditRect, mouseX, mouseY);
+        creditHover += ((link ? 1f : 0f) - creditHover) * ease;
+        Theme.text(g, font, CREDIT, left, y, alpha(mix(Theme.TEXT_LABEL, Theme.ACCENT, creditHover), amount), smallScale);
+        if (creditHover > 0.02f) {
+            g.fill(left, y + smallH + 1, left + creditW, y + smallH + 2, alpha(Theme.ACCENT, amount * creditHover));
+        }
+    }
+
+    /** 文を、下から上へ滑らせて、順に出し続ける(ボタンの外は切り取る) */
+    private static void drawTicker(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, int textY,
+                                   float scale, int color) {
+        long step = HOLD_MS + SLIDE_MS;
+        long now = System.currentTimeMillis();
+        int index = (int) (now / step % MESSAGES.length);
+        float t = Math.max(0f, (now % step - HOLD_MS) / (float) SLIDE_MS);
+        float e = t * t * (3f - 2f * t);
+        float move = h * 0.7f;
+        g.enableScissor(x, y, x + w, y + h);
+        // 出ていく文は薄くしながら上へ、次の文は濃くしながら下から
+        ticker(g, font, MESSAGES[index], x, textY, -move * e, scale, alpha(color, 1f - e));
+        ticker(g, font, MESSAGES[(index + 1) % MESSAGES.length], x, textY, move * (1f - e), scale, alpha(color, e));
+        g.disableScissor();
+    }
+
+    /** 文を1つ描く。ずれは小数のまま動かして、滑らかにする */
+    private static void ticker(GuiGraphicsExtractor g, Font font, String s, int x, int y, float dy, float scale, int color) {
+        if (color >>> 24 < 4) return;
+        g.pose().pushMatrix();
+        g.pose().translate(0f, dy);
+        Theme.text(g, font, s, x, y, color, scale);
+        g.pose().popMatrix();
+    }
+
+    private static int mix(int from, int to, float t) {
+        int out = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            int a = from >>> shift & 0xFF, b = to >>> shift & 0xFF;
+            out |= Math.round(a + (b - a) * Math.clamp(t, 0f, 1f)) << shift;
+        }
+        return out;
+    }
+
+    /** 押せる所の上か */
+    public static boolean contains(double mx, double my) {
+        return inside(discordRect, mx, my) || inside(creditRect, mx, my);
+    }
+
+    /** 押した所のリンクを開く。押せる所でなければ false */
+    public static boolean click(double mx, double my) {
+        if (inside(discordRect, mx, my)) open(CinemaLinks.DISCORD);
+        else if (inside(creditRect, mx, my)) open(CinemaLinks.MODRINTH);
+        else return false;
+        return true;
+    }
+
+    private static boolean inside(int[] r, double mx, double my) {
+        return r != null && mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3];
+    }
+
+    private static int alpha(int color, float amount) {
+        return Math.round((color >>> 24) * Math.clamp(amount, 0f, 1f)) << 24 | (color & 0xFFFFFF);
+    }
+
+    /** ブラウザでリンクを開く */
+    private static void open(String url) {
+        if (!url.startsWith("https://") && !url.startsWith("http://")) return;
+        UiSounds.click();
+        try {
+            String[] cmd = switch (Util.getPlatform()) {
+                case WINDOWS -> new String[] {"rundll32", "url.dll,FileProtocolHandler", url};
+                case OSX -> new String[] {"open", url};
+                default -> new String[] {"xdg-open", url};
+            };
+            new ProcessBuilder(cmd).start();
+        } catch (java.io.IOException ex) {
+            Cinema.LOGGER.warn("[Cinema] could not open {}", url, ex);
+        }
+    }
+}
