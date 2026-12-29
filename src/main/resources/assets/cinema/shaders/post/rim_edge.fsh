@@ -17,7 +17,7 @@ layout(location = 0) in vec2 texCoord;
 
 layout(location = 0) out vec4 fragColor;
 
-const int STEPS = 8;
+const int STEPS = 16;
 const float PI = 3.14159265;
 
 vec2 L;          // 光の向き(テクスチャの座標。y は下向き)
@@ -50,7 +50,15 @@ float rimAt(vec2 uv) {
     for (int i = 1; i <= STEPS; i++) {
         float t = w * float(i) / float(STEPS);
         if (inside(uv + L * t / InSize) < 0.5) {
-            float v = 1.0 - float(i - 1) / float(STEPS);
+            // 外に出た位置を、前の点との間で詰める(段にならないように)
+            float lo = w * float(i - 1) / float(STEPS);
+            float hi = t;
+            for (int j = 0; j < 4; j++) {
+                float mid = (lo + hi) * 0.5;
+                if (inside(uv + L * mid / InSize) < 0.5) hi = mid;
+                else lo = mid;
+            }
+            float v = clamp(1.0 - lo / w, 0.0, 1.0);
             return v * v * (3.0 - 2.0 * v);
         }
     }

@@ -217,22 +217,26 @@ public final class RimPass {
             }
         }
         if (rimPending == null) return;
+        // 縁のカクカクを抑える: NPCの形は、縦横2倍で塗って、重ねるときに平均する(大きすぎる画面では、そのまま)
+        int ss = main.height <= 1440 ? 2 : 1;
+        int rw = main.width * ss;
+        int rh = main.height * ss;
         RenderTarget mine = preview ? previewTarget : mainTarget;
         if (mine == null) {
             // 深度つき: NPCを塗るときの深度を残して、隠れている所に重ねないために使う(RimBlend)
             mine = new TextureTarget(preview ? "Cinema Rim Light (preview)" : "Cinema Rim Light",
-                    main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
-        } else if (mine.width != main.width || mine.height != main.height) {
-            mine.resize(main.width, main.height);
+                    rw, rh, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
+        } else if (mine.width != rw || mine.height != rh) {
+            mine.resize(rw, rh);
         }
         if (preview) previewTarget = mine;
         else mainTarget = mine;
         target = mine;
         RenderTarget keep = preview ? previewDepthKeep : mainDepthKeep;
         if (keep == null) {
-            keep = new TextureTarget("Cinema Rim Depth", main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
-        } else if (keep.width != main.width || keep.height != main.height) {
-            keep.resize(main.width, main.height);
+            keep = new TextureTarget("Cinema Rim Depth", rw, rh, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
+        } else if (keep.width != rw || keep.height != rh) {
+            keep.resize(rw, rh);
         }
         if (preview) previewDepthKeep = keep;
         else mainDepthKeep = keep;
@@ -255,9 +259,9 @@ public final class RimPass {
         if (active && colorPending != null) {
             RenderTarget tinted = preview ? previewColor : mainColor;
             if (tinted == null) {
-                tinted = new TextureTarget("Cinema Rim Color", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
-            } else if (tinted.width != main.width || tinted.height != main.height) {
-                tinted.resize(main.width, main.height);
+                tinted = new TextureTarget("Cinema Rim Color", rw, rh, GpuFormat.RGBA8_UNORM, null);
+            } else if (tinted.width != rw || tinted.height != rh) {
+                tinted.resize(rw, rh);
             }
             if (preview) previewColor = tinted;
             else mainColor = tinted;
@@ -267,9 +271,9 @@ public final class RimPass {
         if (active && glowPending != null) {
             RenderTarget shape = preview ? previewGlow : mainGlow;
             if (shape == null) {
-                shape = new TextureTarget("Cinema Rim Glow Shape", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
-            } else if (shape.width != main.width || shape.height != main.height) {
-                shape.resize(main.width, main.height);
+                shape = new TextureTarget("Cinema Rim Glow Shape", rw, rh, GpuFormat.RGBA8_UNORM, null);
+            } else if (shape.width != rw || shape.height != rh) {
+                shape.resize(rw, rh);
             }
             if (preview) previewGlow = shape;
             else mainGlow = shape;
@@ -328,7 +332,7 @@ public final class RimPass {
                 handle = copy.readsAndWrites(handle);
                 copy.executes(() -> keep.copyDepthFrom(rimTarget));
             }
-            if (chain != null) chain.addToFrame(frame, main.width, main.height, PostChain.TargetBundle.of(TARGET_ID, handle));
+            if (chain != null) chain.addToFrame(frame, dest.width, dest.height, PostChain.TargetBundle.of(TARGET_ID, handle));
             frame.execute(allocator, new FrameGraphBuilder.Inspector() {
                 @Override public void beforeExecutePass(String name) {}
                 @Override public void afterExecutePass(String name) {}
@@ -441,11 +445,8 @@ public final class RimPass {
     }
 
     public static void resize(int width, int height) {
-        if (mainTarget != null) mainTarget.resize(width, height);
-        if (mainDepthKeep != null) mainDepthKeep.resize(width, height);
+        // 縁を出す描画先は、大きさが画面と違うので、次に塗るときに合わせる
         if (mainSceneDepth != null) mainSceneDepth.resize(width, height);
-        if (mainColor != null) mainColor.resize(width, height);
-        if (mainGlow != null) mainGlow.resize(width, height);
     }
 
     public static void close() {

@@ -21,17 +21,32 @@ const float PI = 3.14159265;
 const int STEPS = 32;
 const int SPREAD = 3;   // 向きを、左右にこの数ずつずらして平均する(縁の写しが線にならないように)
 
-void main() {
-    vec4 shape = texture(ShapeSampler, texCoord);
-    if (shape.a < 0.25 || shape.r <= 0.0) discard;
-
-    float nd = texture(NpcDepthSampler, texCoord).r;
-    float md = texture(MainDepthSampler, texCoord).r;
+bool visible(vec2 uv) {
+    vec4 s = texture(ShapeSampler, uv);
+    if (s.a < 0.25 || s.r <= 0.0) return false;
+    float nd = texture(NpcDepthSampler, uv).r;
+    float md = texture(MainDepthSampler, uv).r;
 #ifdef REVERSE
-    if (nd > 0.0 && md > nd + max(nd * 0.004, 0.000001)) discard;
+    return !(nd > 0.0 && md > nd + max(nd * 0.004, 0.000001));
 #else
-    if (nd < 1.0 && md < nd - 0.0001) discard;
+    return !(nd < 1.0 && md < nd - 0.0001);
 #endif
+}
+
+void main() {
+    // 画面の1ピクセルの中の4点のうち、形の中で、隠れていない点の割合ぶんだけ足す(縁をなめらかに)
+    vec2 q = 0.25 / vec2(textureSize(MainDepthSampler, 0));
+    vec2 at = vec2(0.0);
+    float covered = 0.0;
+    for (int i = 0; i < 4; i++) {
+        vec2 uv = texCoord + q * vec2((i & 1) == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0);
+        if (visible(uv)) {
+            at = uv;
+            covered += 0.25;
+        }
+    }
+    if (covered <= 0.0) discard;
+    vec4 shape = texture(ShapeSampler, at);
 
     vec2 size = vec2(textureSize(ShapeSampler, 0));
     float width = mix(8.0, 140.0, shape.g) * size.y / 1080.0;   // 広がる幅(ピクセル)
@@ -47,13 +62,13 @@ void main() {
         float previous = 0.0;
         for (int i = 1; i <= STEPS; i++) {
             float t = width * float(i) / float(STEPS);
-            if (texture(ShapeSampler, texCoord + dir * t / size).a < 0.25) {
+            if (texture(ShapeSampler, at + dir * t / size).a < 0.25) {
                 // 外に出た位置を、前の点との間で詰める(段にならないように)
                 float lo = previous;
                 float hi = t;
                 for (int j = 0; j < 4; j++) {
                     float mid = (lo + hi) * 0.5;
-                    if (texture(ShapeSampler, texCoord + dir * mid / size).a < 0.25) hi = mid;
+                    if (texture(ShapeSampler, at + dir * mid / size).a < 0.25) hi = mid;
                     else lo = mid;
                 }
                 near = 1.0 - hi / width;
@@ -69,7 +84,7 @@ void main() {
 
     vec3 base = vec3(1.0);
 #ifdef COLOR
-    vec4 c = texture(ColorSampler, texCoord);
+    vec4 c = texture(ColorSampler, at);
     if (c.a > 0.5) base = c.rgb;
 #endif
     // 裾は濃い色、中ほどは設定の色、縁のきわは白寄り
@@ -77,5 +92,5 @@ void main() {
     glow = mix(glow, vec3(1.0), smoothstep(0.65, 1.0, f) * 0.6);
 
     vec4 src = texture(SourceSampler, texCoord);
-    fragColor = vec4(min(src.rgb + glow * pow(f, 1.3) * shape.r * 1.2, vec3(1.0)), src.a);
+    fragColor = vec4(min(src.rgb + glow * pow(f, 1.3) * shape.r * 1.2 * covered, vec3(1.0)), src.a);
 }
