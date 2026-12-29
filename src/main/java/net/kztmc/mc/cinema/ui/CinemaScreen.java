@@ -21,6 +21,8 @@ import net.kztmc.mc.cinema.ui.panel.output.OutputScreen;
 import net.kztmc.mc.cinema.ui.panel.settings.SettingsScreen;
 import net.kztmc.mc.cinema.ui.panel.world.WorldPanel;
 import net.kztmc.mc.cinema.ui.widget.*;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -940,30 +942,39 @@ public class CinemaScreen extends Screen implements PanelHost {
         return (1f - side) * slideProgress();
     }
 
+    /** ぼかしの左端(ピクセル)。画面の右側の半分弱。右パネルより狭くはしない */
+    private int idleLeftPx() {
+        return Math.min(layout.rightX() - Theme.u(24), Math.round(this.width * 0.55f));
+    }
+
     /** ぼかしの左端(画面の幅に対する割合) */
     public float idleBlurLeft() {
-        return (float) (layout.rightX() - Theme.u(24)) / this.width;
+        return (float) idleLeftPx() / this.width;
     }
 
     /** ぼかしを左端でなじませる幅(画面の幅に対する割合) */
     public float idleBlurFeather() {
-        return (float) Theme.u(48) / this.width;
+        return (float) Theme.u(120) / this.width;
     }
+
+    private static final Identifier LOGO = Identifier.fromNamespaceAndPath("cinema", "textures/gui/logo.png");
+    private static final int LOGO_W = 922;
+    private static final int LOGO_H = 194;
 
     private void drawIdleBrand(GuiGraphicsExtractor g) {
         float amount = idleAmount();
         if (amount < 0.02f) return;
-        String title = "Cinema";
         String sub = "next generation npc mod";
-        float max = layout.panelW() * 0.85f;
-        float titleScale = Math.min(Theme.fontScale() * 3.5f, max / Math.max(1, this.font.width(title)));
+        float max = (this.width - idleLeftPx()) * 0.7f;
+        int logoW = Math.round(Math.min(max, Theme.u(520)));
+        int logoH = Math.round(logoW * (float) LOGO_H / LOGO_W);
         float subScale = Math.min(Theme.fontScale() * 1.1f, max / Math.max(1, this.font.width(sub)));
-        int cx = layout.rightX() + layout.panelW() / 2;
-        int titleH = Math.round(8 * titleScale);
-        int gap = Theme.u(6);
-        int y = (this.height - titleH - gap - Math.round(8 * subScale)) / 2;
-        Theme.textCentered(g, this.font, title, cx, y, withAlpha(Theme.ACCENT, amount), titleScale);
-        Theme.textCentered(g, this.font, sub, cx, y + titleH + gap, withAlpha(Theme.TEXT_LABEL, amount), subScale);
+        int cx = (idleLeftPx() + this.width) / 2;
+        int gap = Theme.u(10);
+        int y = (this.height - logoH - gap - Math.round(8 * subScale)) / 2;
+        g.blit(RenderPipelines.GUI_TEXTURED, LOGO, cx - logoW / 2, y, 0f, 0f, logoW, logoH,
+                LOGO_W, LOGO_H, LOGO_W, LOGO_H, withAlpha(0xFFFFFFFF, amount));
+        Theme.textCentered(g, this.font, sub, cx, y + logoH + gap, withAlpha(Theme.TEXT_LABEL, amount), subScale);
     }
 
     private static int withAlpha(int color, float alpha) {
