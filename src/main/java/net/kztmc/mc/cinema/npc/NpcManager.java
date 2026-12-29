@@ -51,7 +51,7 @@ public final class NpcManager {
     public static final String RIM_TAPER = "rimtaper";   // リムライトの先細り(0〜200。端へいくほど細くする量。100 を超えると、途中で消える)
     public static final String RIM_BLUR = "rimblur";   // リムライトのぼかし量(0〜100)
     public static final String RIM_COLOR = "rimcolor";   // リムライトの色(0xRRGGBB。無いときは白)
-    public static final String RIM_GLOW = "rimglow";   // リムライトの光の広がりの強さ(0〜100。0 は、なし)
+    public static final String RIM_GLOW = "rimglow";   // リムライトの光の広がりの強さ(0〜100。0 は、なし。初期値 15)
     public static final String RIM_GLOW_WIDTH = "rimglowwidth";   // 広がる幅(0〜100)
     public static final String RIM_ANGLE = "rimangle";   // リムライトの向き(度。画面で、右 = 0、上 = 90)
     public static final String OPACITY = "opacity";   // 透明度(0〜100。100 = 不透明。無いときも 100)
@@ -924,26 +924,26 @@ public final class NpcManager {
      */
     public static int rimTint(NpcData d) {
         if (!rimOn(d)) return 0;
-        int strength = Math.clamp(d.option(RIM, 100), 0, 100);
+        int strength = Math.clamp(d.option(RIM, 60), 0, 100);
         if (strength <= 0) return 0;
         int s = Math.round(31f * strength / 100f * opacity(d));
         if (s <= 0) return 0;
         int angle = Math.round(127f * Math.floorMod(d.option(RIM_ANGLE, 0), 360) / 360f) & 127;
-        int range = Math.round(15f * Math.clamp(d.option(RIM_RANGE, 50), 0, 100) / 100f);
-        int blur = Math.round(15f * Math.clamp(d.option(RIM_BLUR, 30), 0, 100) / 100f);
-        int taper = Math.round(15f * Math.clamp(d.option(RIM_TAPER, 50), 0, 200) / 200f);   // 100 を超えると、辺の途中で消える
+        int range = Math.round(15f * Math.clamp(d.option(RIM_RANGE, 40), 0, 100) / 100f);
+        int blur = Math.round(15f * Math.clamp(d.option(RIM_BLUR, 10), 0, 100) / 100f);
+        int taper = Math.round(15f * Math.clamp(d.option(RIM_TAPER, 100), 0, 200) / 200f);   // 100 を超えると、辺の途中で消える
         int bits = s | angle << 5 | range << 12 | blur << 16 | taper << 20;
         return 0xFF000000 | bits;
     }
 
     /** 光の広がりを使うか */
     public static boolean rimGlowOn(NpcData d) {
-        return rimOn(d) && d.option(RIM_GLOW, 0) > 0;
+        return rimOn(d) && d.option(RIM_GLOW, 15) > 0;
     }
 
     /** 光の広がりの設定を詰めた色(R = 強さ、G = 幅、B = 向き)。RimPass が、NPCの形を塗るのに使う */
     public static int rimGlowTint(NpcData d) {
-        int strength = Math.round(255f * Math.clamp(d.option(RIM_GLOW, 0), 0, 100) / 100f * opacity(d));
+        int strength = Math.round(255f * Math.clamp(d.option(RIM_GLOW, 15), 0, 100) / 100f * opacity(d));
         int width = Math.round(255f * Math.clamp(d.option(RIM_GLOW_WIDTH, 50), 0, 100) / 100f);
         int angle = Math.round(255f * Math.floorMod(d.option(RIM_ANGLE, 0), 360) / 360f) & 255;
         return 0xFF000000 | strength << 16 | width << 8 | angle;

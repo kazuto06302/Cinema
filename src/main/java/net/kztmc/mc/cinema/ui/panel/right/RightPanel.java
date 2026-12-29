@@ -361,20 +361,20 @@ public final class RightPanel{
         }));
         y += sh + lay.gap();
         if (!on) return y;   // 使わないときは、設定を出さない
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.strength"), "%", 0, 100, d.option(NpcManager.RIM, 100),
-                v -> edit(id, cur -> cur.withOption(NpcManager.RIM, (int) v))).setDefault(100));
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.strength"), "%", 0, 100, d.option(NpcManager.RIM, 60),
+                v -> edit(id, cur -> cur.withOption(NpcManager.RIM, (int) v))).setDefault(60));
         y += sh + Theme.rowExtra();
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.range"), "%", 0, 100, d.option(NpcManager.RIM_RANGE, 50),
-                v -> edit(id, cur -> cur.withOption(NpcManager.RIM_RANGE, (int) v))).setDefault(50));
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.range"), "%", 0, 100, d.option(NpcManager.RIM_RANGE, 40),
+                v -> edit(id, cur -> cur.withOption(NpcManager.RIM_RANGE, (int) v))).setDefault(40));
         y += sh + Theme.rowExtra();
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.taper"), "%", 0, 200, d.option(NpcManager.RIM_TAPER, 50),
-                v -> edit(id, cur -> cur.withOption(NpcManager.RIM_TAPER, (int) v))).setDefault(50));
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.taper"), "%", 0, 200, d.option(NpcManager.RIM_TAPER, 100),
+                v -> edit(id, cur -> cur.withOption(NpcManager.RIM_TAPER, (int) v))).setDefault(100));
         y += sh + Theme.rowExtra();
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.blur"), "%", 0, 100, d.option(NpcManager.RIM_BLUR, 30),
-                v -> edit(id, cur -> cur.withOption(NpcManager.RIM_BLUR, (int) v))).setDefault(30));
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.blur"), "%", 0, 100, d.option(NpcManager.RIM_BLUR, 10),
+                v -> edit(id, cur -> cur.withOption(NpcManager.RIM_BLUR, (int) v))).setDefault(10));
         y += sh + Theme.rowExtra();
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.glow"), "%", 0, 100, d.option(NpcManager.RIM_GLOW, 0),
-                v -> edit(id, cur -> cur.withOption(NpcManager.RIM_GLOW, (int) v))).setDefault(0));
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.glow"), "%", 0, 100, d.option(NpcManager.RIM_GLOW, 15),
+                v -> edit(id, cur -> cur.withOption(NpcManager.RIM_GLOW, (int) v))).setDefault(15));
         y += sh + Theme.rowExtra();
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.glow_width"), "%", 0, 100, d.option(NpcManager.RIM_GLOW_WIDTH, 50),
                 v -> edit(id, cur -> cur.withOption(NpcManager.RIM_GLOW_WIDTH, (int) v))).setDefault(50));
