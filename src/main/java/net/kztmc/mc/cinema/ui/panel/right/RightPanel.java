@@ -1424,7 +1424,7 @@ public final class RightPanel{
         for (int i = 0; i < presets.size(); i++) {
             PosePresets.Preset preset = presets.get(i);
             int column = i % columns;
-            add(new PoseCard(x + column * (cell + lay.gap()), y, cell, high, preset.id(), Tr.get(preset.labelKey()), () -> {
+            add(new PoseCard(x + column * (cell + lay.gap()), y, cell, high, preset, Tr.get(preset.labelKey()), () -> {
                 edit(id, preset::apply);
                 host.refresh();   // 位置・回転の欄に、入れた値を出す
             }));

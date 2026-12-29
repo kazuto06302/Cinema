@@ -20,8 +20,8 @@ public class HideButton extends AbstractWidget {
     private final Runnable onToggle;
     private float hover;
 
-    private static final Identifier SHOWN = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/hide/shown.png");
-    private static final Identifier HIDDEN = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/hide/hidden.png");
+    private static final Identifier SHOWN = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/icon/shown.png");
+    private static final Identifier HIDDEN = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/icon/hidden.png");
     private long checkedAt;
     private boolean present;
 

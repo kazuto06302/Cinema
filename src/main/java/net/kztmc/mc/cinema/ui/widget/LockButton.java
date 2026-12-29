@@ -21,8 +21,8 @@ public class LockButton extends AbstractWidget {
     private float hover;
 
     // 画像(16x16)。ロック中 / 解除中 の2枚。無いときは、従来の線の鍵を描く
-    private static final Identifier LOCKED = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/lock/locked.png");
-    private static final Identifier UNLOCKED = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/lock/unlocked.png");
+    private static final Identifier LOCKED = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/icon/locked.png");
+    private static final Identifier UNLOCKED = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/icon/unlocked.png");
     private long checkedAt;
     private boolean present;
 

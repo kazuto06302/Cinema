@@ -1,6 +1,6 @@
 package net.kztmc.mc.cinema.ui.widget;
 
-import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.entity.PosePresets;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.Minecraft;
@@ -11,25 +11,24 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 
 /**
  * ポーズのプリセットのカード。上に灰色の体の見本、下に名前。
- * 画像: assets/cinema/textures/gui/pose/<id>.png(128x160)。PosePresets の角度から描いたもの。
+ * 見本は、プリセットの角度から、その場で計算して描く(PosePreview)。
  */
 public class PoseCard extends AbstractWidget {
     private static final float LABEL_SCALE = 0.65f;
-    private static final int IMAGE_W = 128;
+    private static final int IMAGE_W = 128;   // 見本の縦横の比
     private static final int IMAGE_H = 160;
 
-    private final Identifier image;
+    private final PosePresets.Preset preset;
     private final String label;
     private final Runnable onPress;
     private float hover;
 
-    public PoseCard(int x, int y, int w, int h, String id, String label, Runnable onPress) {
+    public PoseCard(int x, int y, int w, int h, PosePresets.Preset preset, String label, Runnable onPress) {
         super(x, y, w, h, Component.literal(label));
-        this.image = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/pose/" + id + ".png");
+        this.preset = preset;
         this.label = label;
         this.onPress = onPress;
     }
@@ -47,8 +46,12 @@ public class PoseCard extends AbstractWidget {
         int h = Math.max(1, getHeight() - textH - pad * 3);
         int w = Math.min(getWidth() - pad * 2, Math.round(h * (float) IMAGE_W / IMAGE_H));
         h = Math.round(w * (float) IMAGE_H / IMAGE_W);
-        g.blit(RenderPipelines.GUI_TEXTURED, image, getX() + (getWidth() - w) / 2, getY() + pad, 0f, 0f, w, h,
-                IMAGE_W, IMAGE_H, IMAGE_W, IMAGE_H, Theme.faded(0xFFFFFFFF));
+        // 画面の実ピクセルと同じ大きさで作るので、拡大・縮小でぼやけない
+        double gui = Minecraft.getInstance().getWindow().getGuiScale();
+        int tw = Math.max(1, (int) Math.round(w * gui));
+        int th = Math.max(1, (int) Math.round(h * gui));
+        g.blit(RenderPipelines.GUI_TEXTURED, PosePreview.of(preset, tw, th), getX() + (getWidth() - w) / 2, getY() + pad,
+                0f, 0f, w, h, tw, th, tw, th, Theme.faded(0xFFFFFFFF));
         String shown = Theme.fit(font, label, getWidth() - Theme.u(4), LABEL_SCALE);
         Theme.textCentered(g, font, shown, getX() + getWidth() / 2, getY() + getHeight() - textH - pad,
                 Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover), LABEL_SCALE);

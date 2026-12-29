@@ -86,7 +86,7 @@ public class NpcTreeList extends AbstractWidget implements Draggable {
         this.onMenu = onMenu;
     }
 
-    private static final Identifier DOTS = Identifier.fromNamespaceAndPath(net.kztmc.mc.cinema.Cinema.MOD_ID, "textures/gui/list/dots.png");
+    private static final Identifier DOTS = Identifier.fromNamespaceAndPath(net.kztmc.mc.cinema.Cinema.MOD_ID, "textures/gui/icon/dots.png");
 
     private int dotsW() {
         return Theme.u(12);
