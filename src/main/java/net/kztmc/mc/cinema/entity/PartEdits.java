@@ -180,13 +180,78 @@ public final class PartEdits {
     // 描画の情報を作った直後に呼ぶ
     public static void attach(Entity entity, EntityRenderState state) {
         Map<String, PartTransform> edits = BY_ENTITY.get(entity);
-        if (edits != null) state.setData(KEY, edits);
+        if (edits == null) return;
+        state.setData(KEY, edits);
+        freeArm(state, edits.get("right_arm"), "rightArmPose");
+        freeArm(state, edits.get("left_arm"), "leftArmPose");
+    }
+
+    // アイテムを持つと、ゲームが腕を少し上げる。回転を編集した腕は、それを止めて、入れた角度のとおりにする
+    private static void freeArm(EntityRenderState state, PartTransform t, String field) {
+        if (t == null || (t.rx() == 0 && t.ry() == 0 && t.rz() == 0)) return;
+        if (!(EntityReflect.getObjectQuiet(state, field) instanceof Enum<?> pose)) return;
+        if (!pose.name().equals("ITEM")) return;   // 弓・盾などの使う動きは、そのまま
+        for (Object k : pose.getDeclaringClass().getEnumConstants()) {
+            if (((Enum<?>) k).name().equals("EMPTY")) {
+                EntityReflect.setObject(state, field, k);
+                return;
+            }
+        }
     }
 
     // ---- 描画(Mixin から呼ぶ) ----
 
     // 描画のスレッドだけで使う
     private static Map<String, PartTransform> current;
+
+    // 持ち物の位置を決める間だけ、パーツを動かした分の、元の値
+    private record Posed(ModelPart part, float x, float y, float z, float xRot, float yRot, float zRot,
+                         float sx, float sy, float sz) {}
+    private static final java.util.List<Posed> posed = new java.util.ArrayList<>();
+
+    // 持ち物は、描くより先に、腕の位置から置き場所が決まる。その間だけ、腕などに編集を足す(ItemInHandEditMixin から)
+    public static void poseForItem(Model model, EntityRenderState state) {
+        unposeForItem();
+        Map<String, PartTransform> edits = state.getData(KEY);
+        if (edits == null) return;
+        ModelPart root = model.root();
+        for (Map.Entry<String, PartTransform> e : edits.entrySet()) {
+            if (e.getKey().startsWith("@")) continue;
+            ModelPart part = find(root, e.getKey());
+            if (part == null) continue;
+            posed.add(new Posed(part, part.x, part.y, part.z, part.xRot, part.yRot, part.zRot,
+                    part.xScale, part.yScale, part.zScale));
+            transform(part, e.getValue());
+        }
+    }
+
+    public static void unposeForItem() {
+        for (Posed p : posed) {
+            ModelPart part = p.part();
+            part.x = p.x();
+            part.y = p.y();
+            part.z = p.z();
+            part.xRot = p.xRot();
+            part.yRot = p.yRot();
+            part.zRot = p.zRot();
+            part.xScale = p.sx();
+            part.yScale = p.sy();
+            part.zScale = p.sz();
+        }
+        posed.clear();
+    }
+
+    private static void transform(ModelPart part, PartTransform t) {
+        part.x += t.px();
+        part.y += t.py();
+        part.z += t.pz();
+        part.xRot += (float) Math.toRadians(t.rx());
+        part.yRot += (float) Math.toRadians(t.ry());
+        part.zRot += (float) Math.toRadians(t.rz());
+        part.xScale *= t.sx() / 100f;
+        part.yScale *= t.sy() / 100f;
+        part.zScale *= t.sz() / 100f;
+    }
 
     // モデルの姿勢を作る直前: この描画の、編集と、光らせるパーツを覚える
     public static void beginModel(Object state) {
@@ -228,15 +293,7 @@ public final class PartEdits {
                 ModelPart part = find(root, e.getKey());
                 if (part == null) continue;                 // このモデルに、無いパーツ(防具など)は飛ばす
                 PartTransform t = e.getValue();
-                part.x += t.px();
-                part.y += t.py();
-                part.z += t.pz();
-                part.xRot += (float) Math.toRadians(t.rx());
-                part.yRot += (float) Math.toRadians(t.ry());
-                part.zRot += (float) Math.toRadians(t.rz());
-                part.xScale *= t.sx() / 100f;
-                part.yScale *= t.sy() / 100f;
-                part.zScale *= t.sz() / 100f;
+                transform(part, t);
                 if (!t.visible()) {
                     remember(part);
                     part.visible = false;

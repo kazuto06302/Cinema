@@ -5,16 +5,31 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.kztmc.mc.cinema.entity.PartEdits;
+import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.world.entity.HumanoidArm;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ItemInHandLayer.class)
 public abstract class ItemInHandEditMixin {
+    // 持ち物が、編集した腕についてくるように、置き場所を計算する間だけ、腕を動かす
+    @Inject(method = "submitArmWithItem", at = @At("HEAD"))
+    private void cinema$poseArm(CallbackInfo ci, @Local(argsOnly = true) ArmedEntityRenderState state) {
+        PartEdits.poseForItem((Model) ((RenderLayer) (Object) this).getParentModel(), state);
+    }
+
+    @Inject(method = "submitArmWithItem", at = @At("RETURN"))
+    private void cinema$restoreArm(CallbackInfo ci) {
+        PartEdits.unposeForItem();
+    }
+
     @WrapOperation(method = "submitArmWithItem",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V")
     )

@@ -15,6 +15,7 @@ import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.kztmc.mc.cinema.ui.widget.ModernList;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 
 // 左パネル(パーツ一覧): 選択中のNPCのモデルのパーツを、全部並べる。クリックで選ぶ(右パネルで調整する)
@@ -53,10 +54,10 @@ public final class PartsPanel {
             for (ModelPartTree.Node n : ModelPartTree.of(live)) {
                 entries.add(new Entry(n.path(), ModelPartTree.label(n.name()), n.depth()));
             }
-            if (live instanceof LivingEntity) {
-                for (String item : new String[] {PartEdits.ITEM_MAIN, PartEdits.ITEM_OFF}) {
-                    entries.add(new Entry(item, ModelPartTree.label(item), 0));
-                }
+            if (live instanceof LivingEntity living) {
+                boolean rightHanded = living.getMainArm() == HumanoidArm.RIGHT;
+                addItem(entries, PartEdits.ITEM_MAIN, rightHanded ? "right_arm" : "left_arm");
+                addItem(entries, PartEdits.ITEM_OFF, rightHanded ? "left_arm" : "right_arm");
             }
         }
 
@@ -80,6 +81,19 @@ public final class PartsPanel {
             NpcManager.get(UUIDHolder.id).ifPresent(cur -> NpcManager.replace(PartEdits.reset(cur, null)));
             host.refresh();
         }));
+    }
+
+    /** 持っているアイテムは、持っている腕の下(入れ子)に並べる。腕のないモデルは、末尾に */
+    private static void addItem(List<Entry> entries, String item, String arm) {
+        for (int i = 0; i < entries.size(); i++) {
+            Entry e = entries.get(i);
+            if (!ModelPartTree.lastName(e.path()).equals(arm)) continue;
+            int end = i + 1;
+            while (end < entries.size() && entries.get(end).depth() > e.depth()) end++;   // 腕の子(袖など)の後ろ
+            entries.add(end, new Entry(item, ModelPartTree.label(item), e.depth() + 1));
+            return;
+        }
+        entries.add(new Entry(item, ModelPartTree.label(item), 0));
     }
 
     // パネルの背景と、見出し(ウィジェットの前に呼ぶ)

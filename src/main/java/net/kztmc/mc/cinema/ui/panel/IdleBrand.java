@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.panel;
 
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.CinemaLinks;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -64,7 +65,7 @@ public final class IdleBrand {
         int msgW = (int) Math.ceil(longest * msgScale);
         int msgH = Math.round(8 * msgScale);
         int buttonW = fixed - Math.round(font.width(">") * base) + Math.round(font.width(">") * msgScale) + msgW;
-        int border = Math.max(1, Theme.u(2));
+        int border = 1;
         int depth = Math.max(1, Theme.u(3));
         int buttonH = Math.max(icon, msgH) + pad + border * 2;
 
@@ -88,13 +89,21 @@ public final class IdleBrand {
         discordRect = new int[] {bx, y, buttonW, buttonH};
         boolean over = hoverable && inside(discordRect, mouseX, mouseY);
         discordHover += ((over ? 1f : 0f) - discordHover) * ease;
-        // 立体感: 下に影 → 白い枠 → 中の色 → 上の縁を明るく、下の縁を暗く
-        Theme.roundRect(g, bx, y + depth, buttonW, buttonH, alpha(0x80000000, amount));
-        Theme.roundRect(g, bx, y, buttonW, buttonH, alpha(0xFFFFFFFF, amount));
-        int ix = bx + border, iy = y + border, iw = buttonW - border * 2, ih = buttonH - border * 2;
-        Theme.roundRect(g, ix, iy, iw, ih, alpha(mix(DISCORD_COLOR, DISCORD_HOVER, discordHover), amount));
-        g.fill(ix + 2, iy, ix + iw - 2, iy + 1, alpha(0x66FFFFFF, amount));
-        g.fill(ix + 2, iy + ih - depth, ix + iw - 2, iy + ih, alpha(0x40000000, amount));
+        // 立体感: 下に影 → 細い白い枠 → 中の色 → 上の縁を明るく、下の縁を暗く。
+        // 枠を GUI の1ドットより細くするため、画面の実ピクセルで描く
+        int ps = Math.max(1, Math.round((float) Minecraft.getInstance().getWindow().getGuiScale()));
+        int line = Math.max(1, ps / 2);
+        int radius = ps * 3;
+        int px = bx * ps, py = y * ps, pw = buttonW * ps, ph = buttonH * ps;
+        g.pose().pushMatrix();
+        g.pose().scale(1f / ps, 1f / ps);
+        rounded(g, px, py + depth * ps, pw, ph, radius, alpha(0x80000000, amount));
+        rounded(g, px, py, pw, ph, radius, alpha(0xFFFFFFFF, amount));
+        int ix = px + line, iy = py + line, iw = pw - line * 2, ih = ph - line * 2;
+        rounded(g, ix, iy, iw, ih, radius - line, alpha(mix(DISCORD_COLOR, DISCORD_HOVER, discordHover), amount));
+        g.fill(ix + radius, iy, ix + iw - radius, iy + ps, alpha(0x66FFFFFF, amount));
+        g.fill(ix + radius, iy + ih - depth * ps, ix + iw - radius, iy + ih, alpha(0x40000000, amount));
+        g.pose().popMatrix();
         int x = bx + pad;
         g.blit(RenderPipelines.GUI_TEXTURED, DISCORD_ICON, x, y + (buttonH - icon) / 2, 0f, 0f, icon, icon,
                 DISCORD_SIZE, DISCORD_SIZE, DISCORD_SIZE, DISCORD_SIZE, alpha(0xFFFFFFFF, amount));
@@ -115,6 +124,17 @@ public final class IdleBrand {
         if (creditHover > 0.02f) {
             g.fill(left, y + smallH + 1, left + creditW, y + smallH + 2, alpha(Theme.ACCENT, amount * creditHover));
         }
+    }
+
+    /** 角の丸い四角(実ピクセル用)。1行ずつ、円に合わせて端を削る */
+    private static void rounded(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
+        for (int i = 0; i < r; i++) {
+            double d = r - i - 0.5;
+            int cut = r - (int) Math.round(Math.sqrt(r * (double) r - d * d));
+            g.fill(x + cut, y + i, x + w - cut, y + i + 1, color);
+            g.fill(x + cut, y + h - i - 1, x + w - cut, y + h - i, color);
+        }
+        g.fill(x, y + r, x + w, y + h - r, color);
     }
 
     /** 文を、下から上へ滑らせて、順に出し続ける(ボタンの外は切り取る) */
