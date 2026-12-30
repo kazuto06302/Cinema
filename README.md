@@ -184,4 +184,4 @@ Cinemaは「撮るためのNPC」の中でも、**撮ったあとに編集しや
 
 ## ライセンス
 
-[MIT License](LICENSE.txt)
+All Rights Reserved([LICENSE.txt](LICENSE.txt))。利用条件は、Mod内の「利用規約」を確認してください。

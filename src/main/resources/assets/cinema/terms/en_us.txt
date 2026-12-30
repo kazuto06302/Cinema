@@ -1,0 +1,37 @@
+Cinema Terms of Use
+Last updated: December 30, 2026
+
+These terms apply to the Minecraft mod "Cinema" (the "Mod"). By installing or using the Mod, you agree to them. If the Japanese and English versions differ, the Japanese version takes precedence.
+
+# 1. Ownership
+The code, images, logo and other parts of the Mod are copyrighted by the author (kzt / Kazut0). All Rights Reserved.
+
+# 2. You may
+- Use the Mod yourself or within your team.
+- Publish images, videos and thumbnails made with the Mod, including monetized ones. No permission or credit is required.
+- Include the Mod in a modpack, as long as it is delivered from the official Modrinth page.
+
+# 3. You may not
+- Redistribute, reupload or sell the Mod, in whole or in part.
+- Distribute modified versions or derivative works.
+- Reuse the code or assets of the Mod in other works.
+- Claim to be the author or an official source.
+- Use the Mod to harass or impersonate others, or to infringe their rights.
+
+# 4. Skins and the rights of others
+When you show other players' skins, names or works, respect their rights and wishes. You are responsible for any problem that arises.
+
+# 5. Network and data
+The Mod connects to Mojang (Minecraft) servers to show skins and capes. The author does not currently collect usage data. If that changes, you will be told in advance, for example through these terms.
+
+# 6. No warranty
+The Mod is provided "as is", with no warranty of any kind. To the extent permitted by law, the author is not liable for any damage from using it, including damaged worlds or data. Back up worlds that matter to you.
+
+# 7. Minecraft
+The Mod is unofficial and not affiliated with Mojang Studios or Microsoft. You must also follow the Minecraft EULA and Usage Guidelines, and the rules of any server you play on.
+
+# 8. Changes and termination
+These terms may change. The new version ships with newer versions of the Mod. Your right to use the Mod ends if you break these terms.
+
+# 9. Contact
+For questions or permission requests, contact the author through Discord or the Modrinth page.

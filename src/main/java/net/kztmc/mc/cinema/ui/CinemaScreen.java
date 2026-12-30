@@ -961,7 +961,7 @@ public class CinemaScreen extends Screen implements PanelHost {
 
     /** 題字のリンクを押せるか(右に何も出ていなくて、十分に見えているとき) */
     private boolean idleClickable() {
-        return !hasRight && !hasWorld && !hasGroup && idleAmount() > 0.5f;
+        return !hasRight && !hasWorld && !hasGroup && (IdleBrand.closed() || idleAmount() > 0.5f);
     }
 
     /** ぼかしの左端(ピクセル)。画面の右側の半分弱。右パネルより狭くはしない */
@@ -982,10 +982,15 @@ public class CinemaScreen extends Screen implements PanelHost {
     private void drawIdleBrand(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         updateIdle();
         float amount = idleAmount();
-        if (amount < 0.02f) return;
         boolean hoverable = !confirm.isOpen() && !menu.isOpen() && !CameraPreview.contains(mouseX, mouseY);
-        IdleBrand.draw(g, this.font, (idleLeftPx() + this.width) / 2, (this.width - idleLeftPx()) * 0.7f,
-                this.height, amount, mouseX, mouseY, hoverable);
+        if (amount >= 0.02f) {
+            IdleBrand.draw(g, this.font, (idleLeftPx() + this.width) / 2, (this.width - idleLeftPx()) * 0.7f,
+                    this.height, amount, mouseX, mouseY, hoverable);
+        }
+        // 閉じている間は、右に何もなければ、もう一度開くボタンを出す
+        if (IdleBrand.closed() && !hasRight && !hasWorld && !hasGroup) {
+            IdleBrand.drawReopen(g, this.font, slideProgress() * (1f - amount), mouseX, mouseY, hoverable);
+        }
     }
 
     // 左の dock(またはパネル)と、右に出ているパネルの間に描く

@@ -42,7 +42,7 @@ public final class IdleBrand {
     private static float termsHover;
     private static float closeHover;
 
-    /** ×で閉じたら、ゲームを終わるまで出さない(右側のぼかしも出さない) */
+    /** ×で閉じたら、右上の「Cinema」を押すまで出さない(右側のぼかしも出さない)。ゲームを終えると戻る */
     private static boolean closed;
     private static long lastFrame;
 
@@ -170,6 +170,29 @@ public final class IdleBrand {
         }
     }
 
+    /** 閉じている間に右上に出す、もう一度開くボタン。閉じる×と同じ場所で、押すと開く */
+    public static void drawReopen(GuiGraphicsExtractor g, Font font, float amount, int mouseX, int mouseY,
+                                  boolean hoverable) {
+        discordRect = creditRect = modrinthRect = termsRect = null;
+        float base = Theme.fontScale();
+        int h = Theme.u(24);
+        int margin = Theme.u(16);
+        int w = Theme.textWidth(font, "Cinema", base) + Theme.u(16);
+        closeRect = new int[] {g.guiWidth() - margin - w, margin, w, h};
+        boolean over = hoverable && inside(closeRect, mouseX, mouseY);
+        closeHover = over ? 1f : 0f;
+        g.fill(closeRect[0], closeRect[1], closeRect[0] + w, closeRect[1] + h,
+                alpha(over ? 0x90000000 : 0x40000000, amount));
+        int textY = closeRect[1] + (h - Math.round(8 * base)) / 2;
+        Theme.textCentered(g, font, "Cinema", closeRect[0] + w / 2, textY,
+                alpha(over ? 0xFFFFFFFF : Theme.TEXT_LABEL, amount), base);
+        if (over) {
+            String tip = Tr.get("cinema.ui.brand.open");
+            int tw = Theme.textWidth(font, tip, base);
+            Theme.text(g, font, tip, closeRect[0] - tw - Theme.u(6), textY, alpha(Theme.TEXT_LABEL, amount), base);
+        }
+    }
+
     /** 文字だけのボタン。立体感は、Discord のボタンと同じ(影・細い白い枠・上下の縁) */
     private static void textButton(GuiGraphicsExtractor g, Font font, int[] r, String label, int color,
                                    float scale, int depth, float amount) {
@@ -246,9 +269,13 @@ public final class IdleBrand {
     public static boolean click(double mx, double my) {
         if (inside(discordRect, mx, my)) open(CinemaLinks.DISCORD);
         else if (inside(creditRect, mx, my) || inside(modrinthRect, mx, my)) open(CinemaLinks.MODRINTH);
-        else if (inside(termsRect, mx, my)) open(CinemaLinks.TERMS);
+        else if (inside(termsRect, mx, my)) {
+            UiSounds.click();
+            Minecraft mc = Minecraft.getInstance();
+            mc.gui.setScreen(new TermsScreen(mc.gui.screen()));
+        }
         else if (inside(closeRect, mx, my)) {
-            closed = true;
+            closed = !closed;
             UiSounds.click();
         }
         else return false;

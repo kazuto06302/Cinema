@@ -12,9 +12,6 @@ public final class CinemaLinks {
     /** Modrinth のページ(https://...)。空の間は、押しても何も起きない */
     public static final String MODRINTH = "https://modrinth.com/mod/cinema-kazut0";
 
-    /** 利用規約のページ(https://...)。空の間は、押しても何も起きない */
-    public static final String TERMS = "";
-
     /** 画面に出すバージョン。gradle.properties の mod_version が、fabric.mod.json を通して入る */
     public static final String VERSION = FabricLoader.getInstance().getModContainer(Cinema.MOD_ID)
             .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
