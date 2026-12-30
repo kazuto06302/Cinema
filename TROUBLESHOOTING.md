@@ -130,3 +130,10 @@
 - 原因: NPCの選択は画面を閉じても残り、枠線の色はその選択だけを見ていた。
 - 対処: 枠線の色は `NpcManager.highlightedId()`(Cinemaの画面を開いている間だけ選択を返す)で決める。
 - 状態: 修正済み(ゲーム内は未確認)
+
+## カメラプレビューと書き出しに、発光(輪郭)が出ない
+
+- 症状: 「発光」を付けたNPCが、カメラプレビューでは光って見えない。
+- 原因: 撮影中は `enablePanoramicMode()` にしていて、バニラの `LevelExtractor.shouldShowEntityOutlines` はパノラマ撮影中は輪郭を出さない(jar の定義で確認)。
+- 対処: `mixin/world/PreviewEntityOutlineMixin` で、撮影中はこの判定のパノラマ撮影を無視する。
+- 状態: 修正済み(ゲーム内は未確認)

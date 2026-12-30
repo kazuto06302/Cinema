@@ -54,6 +54,7 @@
     "world.ParticleGroupFreezeMixin",
     "world.PreviewLevelRendererMixin",
     "world.PreviewGizmoMixin",
+    "world.PreviewEntityOutlineMixin",
     "world.PreviewCloudMixin",
     "world.PreviewOcclusionMixin",
     "world.PreviewSectionTrackerMixin",
