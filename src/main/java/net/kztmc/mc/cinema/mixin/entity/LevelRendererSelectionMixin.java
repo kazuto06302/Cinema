@@ -80,18 +80,21 @@ public abstract class LevelRendererSelectionMixin {
         List<SelectionOutline.Collected> selected = SelectionOutline.take();
         net.kztmc.mc.cinema.entity.RimPass.submit((LevelRenderer) (Object) this, entityRenderDispatcher, levelRenderState, poseStack, gameRenderer.useImprovedTransparency());   // リムライト(縁を白く。プレビュー・撮影にも出す)
         if (preview) return;
+        boolean outlines = net.kztmc.mc.cinema.ui.core.CinemaState.outlines;
         // 選んだパーツの方向軸と、定点カメラの線(Gizmos に、この1フレームぶんを足す)
         try (var scope = ((LevelRenderer) (Object) this).collectPerFrameRenderThreadGizmos()) {
             PartAxes.emit();
-            CameraNpc.emitGizmos();
-            ParticleNpc.emitGizmos();
-            ImageNpc.emitGizmos();
-            ModelNpc.emitGizmos();
-            GuiNpc.emitGizmos();
-            net.kztmc.mc.cinema.npc.CrackNpc.emitGizmos();
+            if (outlines) {
+                CameraNpc.emitGizmos();
+                ParticleNpc.emitGizmos();
+                ImageNpc.emitGizmos();
+                ModelNpc.emitGizmos();
+                GuiNpc.emitGizmos();
+                net.kztmc.mc.cinema.npc.CrackNpc.emitGizmos();
+            }
         }
         UUID blockSelected = BlockProps.selectedBlock();   // 選んでいるのがブロックなら、その輪郭も出す
-        if (selected.isEmpty() && blockSelected == null) return;
+        if (!outlines || selected.isEmpty() && blockSelected == null) return;
 
         cinema$storage = new SubmitNodeStorage();
         cinema$storage.setUseImprovedTransparency(gameRenderer.useImprovedTransparency());

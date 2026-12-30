@@ -24,6 +24,8 @@ public class HideButton extends AbstractWidget {
     private static final Identifier HIDDEN = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/icon/hidden.png");
     private long checkedAt;
     private boolean present;
+    private String showTip = "cinema.ui.right.show";
+    private String hideTip = "cinema.ui.right.hide";
 
     public HideButton(int x, int y, int size, BooleanSupplier hidden, Runnable onToggle) {
         super(x, y, size, size, Component.empty());
@@ -31,11 +33,18 @@ public class HideButton extends AbstractWidget {
         this.onToggle = onToggle;
     }
 
+    /** 説明の文(翻訳のキー)を変える。show: 非表示のときに出す / hide: 表示中に出す */
+    public HideButton tooltips(String show, String hide) {
+        this.showTip = show;
+        this.hideTip = hide;
+        return this;
+    }
+
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         boolean on = hidden.getAsBoolean();
         boolean hov = active && isMouseOver(mx, my);
-        if (hov) Tooltips.request(this, Tr.get(on ? "cinema.ui.right.show" : "cinema.ui.right.hide"));
+        if (hov) Tooltips.request(this, Tr.get(on ? showTip : hideTip));
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
 
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(),

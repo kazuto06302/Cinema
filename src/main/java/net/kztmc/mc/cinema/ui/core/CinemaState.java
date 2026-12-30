@@ -15,6 +15,9 @@ public final class CinemaState {
     /** Minecraft の不具合の回避(mixin/bugfix)を使うか。設定画面で変える。UiSettings に保存される */
     public static boolean bugfix = true;
 
+    /** 選択の発光・GUIなどの枠線・ギズモを出すか。画面下の目のボタンで切り替える(保存しない) */
+    public static boolean outlines = true;
+
     /** 左パネルを広げているか(画面を開き直しても保持する) */
     public static boolean leftOpen = false;
 

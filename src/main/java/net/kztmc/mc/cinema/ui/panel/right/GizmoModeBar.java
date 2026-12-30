@@ -2,16 +2,20 @@ package net.kztmc.mc.cinema.ui.panel.right;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.kztmc.mc.cinema.npc.NpcManager;
+import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.core.Layout;
 import net.kztmc.mc.cinema.ui.core.PanelHost;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
+import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.kztmc.mc.cinema.ui.widget.HideButton;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.util.Mth;
 
-/** 画面下中央の、ギズモの操作モード(移動・回転・拡大)の切り替え。下からスライドして出て、下へスライドして閉じる */
+/** 画面下中央の帯。元に戻す・やり直す・枠線の表示・ギズモの操作モード(移動・回転・拡大)。下からスライドして出て、下へスライドして閉じる */
 public final class GizmoModeBar {
     private static final long SLIDE_MS = 80;
 
@@ -22,6 +26,7 @@ public final class GizmoModeBar {
     private boolean lastWithScale;  // 閉じる動きの間も、同じ形で描く
     private float anim;             // 0 = 隠れている、1 = 出ている(直線)
     private long last;
+    private ModernButton undo, redo;
     private int x, y, w, h, slide, dy;
 
     /** 作り直すたびに呼ぶ。状態(anim)は、作り直しても保つ */
@@ -39,29 +44,52 @@ public final class GizmoModeBar {
         // 拡大が出ない所では、拡大のまま残らないように、移動へ戻す
         if (target && !lastWithScale && PartGizmo.mode == PartGizmo.Mode.SCALE) PartGizmo.mode = PartGizmo.Mode.MOVE;
 
-        String[] names = {Tr.get("cinema.ui.parts.mode.move"), Tr.get("cinema.ui.parts.mode.rotate"),
-                Tr.get("cinema.ui.parts.mode.scale")};
-        int count = lastWithScale ? 3 : 2;
+        // ← 元に戻す / → やり直す / 目: 選択の発光・枠線・ギズモ / 操作モード(押すたびに切り替え)
         int pad = lay.pad();
         int gap = lay.gap();
-        int bw = Theme.u(56);
         int bh = lay.btnH();
+        int modeW = Theme.u(56);
 
-        w = pad * 2 + bw * count + gap * (count - 1);
+        w = pad * 2 + bh * 3 + modeW + gap * 3;
         h = pad * 2 + bh;
         x = (host.screen().width - w) / 2;
         y = host.screen().height - lay.m() - h;
         slide = h + lay.m();   // 画面の外へ出るまでの距離
 
-        for (int i = 0; i < count; i++) {
-            PartGizmo.Mode mode = PartGizmo.Mode.values()[i];
-            buttons.add(host.add(new ModernButton(x + pad + i * (bw + gap), y + pad, bw, bh, names[i],
-                    ModernButton.Style.DEFAULT, () -> {
-                PartGizmo.mode = mode;
-                host.refresh();
-            }).setSelected(PartGizmo.mode == mode)));
-        }
+        int bx = x + pad;
+        undo = historyButton(host, bx, y + pad, bh, "←", "cinema.ui.gizmobar.undo", true);
+        bx += bh + gap;
+        redo = historyButton(host, bx, y + pad, bh, "→", "cinema.ui.gizmobar.redo", false);
+        bx += bh + gap;
+        buttons.add(host.add(new HideButton(bx, y + pad, bh, () -> !CinemaState.outlines,
+                () -> CinemaState.outlines = !CinemaState.outlines)
+                .tooltips("cinema.ui.gizmobar.outline.show", "cinema.ui.gizmobar.outline.hide")));
+        bx += bh + gap;
+
+        String[] names = {Tr.get("cinema.ui.parts.mode.move"), Tr.get("cinema.ui.parts.mode.rotate"),
+                Tr.get("cinema.ui.parts.mode.scale")};
+        int count = lastWithScale ? 3 : 2;
+        int current = Math.min(PartGizmo.mode.ordinal(), count - 1);
+        buttons.add(host.add(new ModernButton(bx, y + pad, modeW, bh, names[current], ModernButton.Style.DEFAULT, () -> {
+            PartGizmo.mode = PartGizmo.Mode.values()[(current + 1) % count];
+            host.refresh();
+        }).setSelected(true)));
         tick();
+    }
+
+    private ModernButton historyButton(PanelHost host, int bx, int by, int size, String arrow, String tooltip, boolean back) {
+        ModernButton button = host.add(new ModernButton(bx, by, size, size, arrow, ModernButton.Style.DEFAULT, () -> {
+            host.screen().setFocused(null);   // 入力中の欄は、先に確定する(戻したあとに、上書きしないように)
+            if (back ? NpcManager.undo() : NpcManager.redo()) {
+                if (back) UiSounds.undo();
+                else UiSounds.redo();
+                host.refresh();
+            } else {
+                UiSounds.deny();
+            }
+        }).setSilent(true).setTooltip(Tr.get(tooltip)));
+        buttons.add(button);
+        return button;
     }
 
     /** いますぐ閉じる動きを始める(右パネルを閉じるときなど) */
@@ -84,6 +112,9 @@ public final class GizmoModeBar {
         dy = Math.round((1f - eased) * slide);
 
         if (!target && anim <= 0f) shown = false;
+
+        if (undo != null) undo.setDisabled(!NpcManager.canUndo());
+        if (redo != null) redo.setDisabled(!NpcManager.canRedo());
 
         int pad = Math.max(1, (h - (buttons.isEmpty() ? 0 : buttons.get(0).getHeight())) / 2);
         for (AbstractWidget b : buttons) {

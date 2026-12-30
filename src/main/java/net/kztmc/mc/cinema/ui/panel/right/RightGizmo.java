@@ -7,6 +7,7 @@ import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
+import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.panel.PartSelection;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -124,7 +125,7 @@ public final class RightGizmo {
 
     /** カーソルが世界の上にあるとき、毎フレーム呼ぶ(矢印を光らせる) */
     public void hover(double mx, double my, boolean overWorld) {
-        if (!ready() || moveLocked()) {
+        if (!CinemaState.outlines || !ready() || moveLocked()) {
             PartAxes.hovered = -1;
             return;
         }
@@ -133,7 +134,7 @@ public final class RightGizmo {
 
     /** 押した: 軸を掴めたら true */
     public boolean press(double mx, double my) {
-        return ready() && !moveLocked() && PartGizmo.press(path(), mx, my);
+        return CinemaState.outlines && ready() && !moveLocked() && PartGizmo.press(path(), mx, my);
     }
 
     public boolean dragging() {
@@ -164,6 +165,6 @@ public final class RightGizmo {
 
     /** Draw the world-space axes in the Cinema GUI layer, clipped to the scene area. */
     public void drawAxes(GuiGraphicsExtractor g, int clipRight, int screenHeight) {
-        if (ready()) PartGizmo.drawAxes(g, path(), clipRight, screenHeight);
+        if (CinemaState.outlines && ready()) PartGizmo.drawAxes(g, path(), clipRight, screenHeight);
     }
 }
