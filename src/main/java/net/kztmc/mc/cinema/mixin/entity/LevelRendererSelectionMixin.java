@@ -88,6 +88,7 @@ public abstract class LevelRendererSelectionMixin {
             ImageNpc.emitGizmos();
             ModelNpc.emitGizmos();
             GuiNpc.emitGizmos();
+            net.kztmc.mc.cinema.npc.CrackNpc.emitGizmos();
         }
         UUID blockSelected = BlockProps.selectedBlock();   // 選んでいるのがブロックなら、その輪郭も出す
         if (selected.isEmpty() && blockSelected == null) return;

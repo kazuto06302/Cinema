@@ -82,6 +82,7 @@ public final class NpcManager {
             OWNERS.clear();
             NpcFill.reset();
             BlockProps.reset();
+            CrackNpc.reset();
             ParticleNpc.reset();
             net.kztmc.mc.cinema.CinemaTools.reset();
             SceneFreeze.clearRegistry();
@@ -108,6 +109,7 @@ public final class NpcManager {
         OWNERS.clear();
         NpcFill.reset();
         BlockProps.reset();
+        CrackNpc.reset();
         ParticleNpc.reset();
         net.kztmc.mc.cinema.CinemaTools.reset();
         SceneFreeze.clearRegistry();
@@ -174,6 +176,11 @@ public final class NpcManager {
         return selected;
     }
 
+    /** 枠線を「選択中」の色にするNPC。Cinemaの画面を開いている間だけ(閉じても選択自体は残るので、selectedId とは分ける) */
+    public static UUID highlightedId() {
+        return Minecraft.getInstance().gui.screen() instanceof net.kztmc.mc.cinema.ui.CinemaScreen ? selected : null;
+    }
+
     public static Optional<NpcData> selectedData() {
         return selected == null ? Optional.empty() : get(selected);
     }
@@ -218,6 +225,7 @@ public final class NpcManager {
                 if (!old.equals(data)) record(session);
                 DEFS.set(i, data);
                 if (NpcData.BLOCK.equals(data.kind()) && liveLevel != null) BlockProps.sync(liveLevel, data);
+                if (CrackNpc.is(data) && liveLevel != null) CrackNpc.sync(liveLevel, data);
                 if (ParticleNpc.is(data) && liveLevel != null) ParticleNpc.sync(liveLevel, data);
                 Entity e = LIVE.get(data.id());
                 if (e != null && !e.isRemoved()) applyState(e, data);
@@ -412,6 +420,7 @@ public final class NpcManager {
                     continue;
                 }
                 if (NpcData.BLOCK.equals(d.kind()) && liveLevel != null) BlockProps.sync(liveLevel, d);
+                if (CrackNpc.is(d) && liveLevel != null) CrackNpc.sync(liveLevel, d);
                 if (ParticleNpc.is(d) && liveLevel != null) ParticleNpc.sync(liveLevel, d);
                 Entity e = LIVE.get(d.id());
                 if (e != null && !e.isRemoved()) applyState(e, d);
@@ -443,6 +452,7 @@ public final class NpcManager {
             OWNERS.clear();
             NpcFill.reset();
             BlockProps.reset();
+            CrackNpc.reset();
             ParticleNpc.reset();
             liveLevel = level;
             SceneFreeze.clearRegistry();
@@ -453,6 +463,11 @@ public final class NpcManager {
             if (NpcData.BLOCK.equals(def.kind())) {   // ブロックは、エンティティにせず、描画だけ
                 if (def.dimension().equals(dim)) BlockProps.sync(level, def);
                 else BlockProps.remove(def.id());
+                continue;
+            }
+            if (CrackNpc.is(def)) {   // ひび割れは、毎tick入れ直す(入れ直さないと、時間で消える)
+                if (def.dimension().equals(dim)) CrackNpc.sync(level, def);
+                else CrackNpc.remove(def.id());
                 continue;
             }
             if (CameraNpc.isCamera(def) || ImageNpc.is(def) || ModelNpc.is(def) || GuiNpc.is(def)) continue;   // 定点カメラと画像は、エンティティを作らない
@@ -511,6 +526,7 @@ public final class NpcManager {
 
     private static void despawn(UUID id) {
         BlockProps.remove(id);
+        CrackNpc.remove(id);
         ParticleNpc.remove(id);
         Entity e = LIVE.remove(id);
         if (e != null) disown(e);
@@ -547,7 +563,7 @@ public final class NpcManager {
     }
 
     private static Entity createEntity(ClientLevel level, NpcData def) {
-        if (NpcData.BLOCK.equals(def.kind()) || CameraNpc.isCamera(def) || ParticleNpc.is(def) || ImageNpc.is(def) || ModelNpc.is(def) || GuiNpc.is(def)) return null;
+        if (NpcData.BLOCK.equals(def.kind()) || CrackNpc.is(def) || CameraNpc.isCamera(def) || ParticleNpc.is(def) || ImageNpc.is(def) || ModelNpc.is(def) || GuiNpc.is(def)) return null;
         if (NpcData.PLAYER.equals(def.kind())) {
             String name = def.skin().orElse("");
             GameProfile profile = new GameProfile(def.id(), name.isBlank() ? "NPC" : name);
@@ -995,6 +1011,7 @@ public final class NpcManager {
             if (!old.equals(next)) record(null);
             DEFS.set(i, next);
             if (NpcData.BLOCK.equals(next.kind()) && liveLevel != null) BlockProps.sync(liveLevel, next);
+            if (CrackNpc.is(next) && liveLevel != null) CrackNpc.sync(liveLevel, next);
             if (ParticleNpc.is(next) && liveLevel != null) ParticleNpc.sync(liveLevel, next);
             dirty = true;
             return;
@@ -1012,6 +1029,7 @@ public final class NpcManager {
         Entity e = LIVE.get(id);
         if (e != null) return e.getBoundingBox();
         NpcData d = get(id).orElse(null);
+        if (d != null && CrackNpc.is(d)) return CrackNpc.bounds(d);
         if (d != null && CameraNpc.isCamera(d)) return CameraNpc.bounds(d);
         if (d != null && ParticleNpc.is(d)) return ParticleNpc.bounds(d);
         if (d != null && ImageNpc.is(d)) return ImageNpc.bounds(d);

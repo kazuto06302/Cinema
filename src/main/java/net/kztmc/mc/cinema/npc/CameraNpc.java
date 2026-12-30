@@ -146,7 +146,7 @@ public final class CameraNpc {
         if (mc.level == null || mc.gui.hud.isHidden()) return;
         String dimension = mc.level.dimension().identifier().toString();
         Vec3 eye = mc.gameRenderer.mainCamera().position();
-        UUID selected = NpcManager.selectedId();
+        UUID selected = NpcManager.highlightedId();
         for (NpcData d : NpcManager.defs()) {
             if (!isCamera(d) || NpcManager.isHidden(d) || !d.dimension().equals(dimension)) continue;
             if (eye.distanceTo(new Vec3(d.x(), d.y(), d.z())) < HIDE_DISTANCE) continue;

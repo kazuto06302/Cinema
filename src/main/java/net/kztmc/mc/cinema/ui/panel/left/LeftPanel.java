@@ -479,6 +479,7 @@ public final class LeftPanel {
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.player"), () -> select(Tab.PLAYERS), false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.group"), this::addGroup, false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.block"), this::addBlock, false),
+                new ContextMenu.Entry(Tr.get("cinema.ui.npc.crack"), this::addCrack, false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.camera"), this::addCamera, false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.particle"), this::addParticle, false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.image"), this::addImage, false),
@@ -621,6 +622,13 @@ public final class LeftPanel {
     /** 画像を足す。OSの画面で、画像を選ぶ */
     private void addImage() {
         NpcManager.spawnImage();
+        tab = Tab.NPCS;
+        host.refresh();
+    }
+
+    /** ブロックのひび割れを足す。見ているブロックに付ける */
+    private void addCrack() {
+        net.kztmc.mc.cinema.npc.CrackNpc.spawn();
         tab = Tab.NPCS;
         host.refresh();
     }

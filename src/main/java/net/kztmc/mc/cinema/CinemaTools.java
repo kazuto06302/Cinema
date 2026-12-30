@@ -44,6 +44,7 @@ import net.minecraft.world.phys.Vec3;
  *                もう一度右クリック(どこでも) → 終わる。シフト+右クリック → 自分の位置の方を、すぐ向かせる
  *   削除の道具   NPCを右クリック → 確認ダイアログのあとで消す。シフト+右クリックは、確認なしで消す(ロック中は消えない)
  *   コピーの道具 NPCを右クリック → コピー / 地面を右クリック → 貼り付け / シフト+右クリック → コピーを空にする
+ *   ひび割れの道具 ブロックを右クリック → ひび割れを付ける・段階を進める / シフト+右クリック → 外す
  *   移動の道具   NPCを右クリック → 持ち上げる(高さは、そのまま。視線の先について来る)。もう一度右クリック(どこでも) → そこに置く
  */
 public final class CinemaTools {
@@ -53,6 +54,7 @@ public final class CinemaTools {
     public static Item DELETE;
     public static Item COPY;
     public static Item MOVE;
+    public static Item CRACK;
 
     private static final Identifier EARLY = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "tools");
 
@@ -88,7 +90,7 @@ public final class CinemaTools {
     public static boolean isTool(ItemStack stack) {
         if (stack.isEmpty()) return false;
         Item item = stack.getItem();
-        return item == ORIENT || item == DELETE || item == COPY || item == MOVE;
+        return item == ORIENT || item == DELETE || item == COPY || item == MOVE || item == CRACK;
     }
 
     public static void init() {
@@ -96,6 +98,7 @@ public final class CinemaTools {
         DELETE = register("delete_tool", 3);
         COPY = register("copy_tool", 4);
         MOVE = register("move_tool", 3);
+        CRACK = register("crack_tool", 3);
         UseItemCallback.EVENT.register((player, level, hand) -> handle(player, level, hand, null));
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> handle(player, level, hand, hit));
         UseEntityCallback.EVENT.addPhaseOrdering(EARLY, Event.DEFAULT_PHASE);
@@ -104,17 +107,18 @@ public final class CinemaTools {
 
     /** クリエイティブタブに並べる道具 */
     public static void displayItems(Consumer<ItemStack> out) {
-        List<Item> items = new ArrayList<>(List.of(ORIENT, DELETE, COPY, MOVE));
+        List<Item> items = new ArrayList<>(List.of(ORIENT, DELETE, COPY, MOVE, CRACK));
         for (Item item : items) out.accept(new ItemStack(item));
     }
 
     private static InteractionResult handle(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
         if (!level.isClientSide() || hand != InteractionHand.MAIN_HAND || !CinemaWand.available()) return InteractionResult.PASS;
         Item item = player.getItemInHand(hand).getItem();
-        if (item != ORIENT && item != DELETE && item != COPY && item != MOVE) return InteractionResult.PASS;
+        if (item != ORIENT && item != DELETE && item != COPY && item != MOVE && item != CRACK) return InteractionResult.PASS;
         Minecraft mc = Minecraft.getInstance();
         if (mc.gui.screen() != null) return InteractionResult.PASS;
 
+        if (item == CRACK) return crackTool(player);
         if (item == COPY) return copyTool(player, hit);
         if (item == MOVE) return moveTool(player);
         if (item == ORIENT && tracking != null) {   // 追従中は、もう一度クリックで終わる(どこをクリックしても)
@@ -125,6 +129,19 @@ public final class CinemaTools {
         if (target == null) return InteractionResult.PASS;
         if (item == ORIENT) orient(player, target);
         else delete(player, target);
+        return InteractionResult.SUCCESS;
+    }
+
+    // ---- ひび割れ ----
+
+    private static InteractionResult crackTool(Player player) {
+        if (player.isShiftKeyDown()) {
+            if (!net.kztmc.mc.cinema.npc.CrackNpc.erase()) return InteractionResult.PASS;
+            UiSounds.click();
+            return InteractionResult.SUCCESS;
+        }
+        if (net.kztmc.mc.cinema.npc.CrackNpc.cycle() < 0) return InteractionResult.PASS;
+        UiSounds.click();
         return InteractionResult.SUCCESS;
     }
 

@@ -364,7 +364,7 @@ public final class ParticleNpc {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.gui.hud.isHidden()) return;
         String dimension = mc.level.dimension().identifier().toString();
-        UUID selected = NpcManager.selectedId();
+        UUID selected = NpcManager.highlightedId();
         for (NpcData d : NpcManager.defs()) {
             if (!is(d) || NpcManager.isHidden(d) || !d.dimension().equals(dimension)) continue;
             int color = d.id().equals(selected) ? SELECTED_COLOR : COLOR;

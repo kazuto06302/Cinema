@@ -219,7 +219,8 @@ public final class RightPanel{
     /** パーツ(ポーズ)を持つNPCか。ブロック・カメラ・パーティクル・画像・モデル・GUIには、ない */
     public static boolean hasParts(NpcData d) {
         return !(NpcData.BLOCK.equals(d.kind()) || NpcData.CAMERA.equals(d.kind()) || NpcData.PARTICLE.equals(d.kind())
-                || NpcData.IMAGE.equals(d.kind()) || NpcData.MODEL.equals(d.kind()) || NpcData.GUI.equals(d.kind()));
+                || NpcData.IMAGE.equals(d.kind()) || NpcData.MODEL.equals(d.kind()) || NpcData.GUI.equals(d.kind())
+                || NpcData.CRACK.equals(d.kind()));
     }
 
     // 左側のパーツのボタンから、パーツのタブを開く
@@ -342,8 +343,9 @@ public final class RightPanel{
         y = buildMainBody(d, y);
         // 透明度: プレイヤー・モブは「モディファイア」の中。カメラにはない。それ以外は、専用のセクション
         boolean modifierKind = !NpcData.CAMERA.equals(d.kind()) && !NpcData.BLOCK.equals(d.kind()) && !NpcData.PARTICLE.equals(d.kind())
-                && !NpcData.IMAGE.equals(d.kind()) && !NpcData.MODEL.equals(d.kind()) && !NpcData.GUI.equals(d.kind());
-        if (!NpcData.CAMERA.equals(d.kind()) && !modifierKind) y = run("opacity", yy -> sectionOpacity(d, yy), y);
+                && !NpcData.IMAGE.equals(d.kind()) && !NpcData.MODEL.equals(d.kind()) && !NpcData.GUI.equals(d.kind())
+                && !NpcData.CRACK.equals(d.kind());
+        if (!NpcData.CAMERA.equals(d.kind()) && !NpcData.CRACK.equals(d.kind()) && !modifierKind) y = run("opacity", yy -> sectionOpacity(d, yy), y);
         // リムライト: 生き物(プレイヤー・モブ)・ブロック・モデル
         if (modifierKind || NpcData.BLOCK.equals(d.kind()) || NpcData.MODEL.equals(d.kind())) y = run("rim", yy -> sectionRim(d, yy), y);
         return y;
@@ -429,6 +431,11 @@ public final class RightPanel{
             y = run("particle", yy -> sectionParticle(d, yy), y);
             return y;
         }
+        if (NpcData.CRACK.equals(d.kind())) {   // ひび割れ: ブロックの位置と、段階
+            y = run("transform", yy -> sectionTransform(d, yy), y);
+            y = run("crack", yy -> sectionCrack(d, yy), y);
+            return y;
+        }
         if (NpcData.BLOCK.equals(d.kind())) {   // ブロック: 位置・回転・大きさと、アニメーションだけ
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("blockanim", yy -> sectionBlock(d, yy), y);
@@ -465,7 +472,8 @@ public final class RightPanel{
         boolean rider = NpcRides.isRider(id);
         boolean arranged = NpcFill.isArranged(id);
         boolean locked = rider || arranged;
-        boolean particle = NpcData.PARTICLE.equals(d.kind());
+        boolean crack = NpcData.CRACK.equals(d.kind());
+        boolean particle = NpcData.PARTICLE.equals(d.kind()) || crack;   // ひび割れも、位置だけ
         String positionText = Tr.get(rider ? "cinema.ui.right.transform.position.ride"
                 : arranged ? "cinema.ui.right.transform.position.fill"
                 : "cinema.ui.right.transform.position");
@@ -473,7 +481,7 @@ public final class RightPanel{
         else note(positionText, x, y);
         y += lay.th() + Theme.u(2);
         double[] position = {d.x(), d.y(), d.z()};
-        y = numberRow(y, position, 0.05, 0.1, this::changePosition, bodyPosFields, null, locked);
+        y = numberRow(y, position, 0.05, crack ? 1.0 : 0.1, this::changePosition, bodyPosFields, null, locked);
         y += lay.gap();
 
         // 回転(パーティクルには、向きがない)
@@ -1290,6 +1298,16 @@ public final class RightPanel{
         return y;
     }
     // ---- ブロック(スロットと、アニメーション) ----
+    private int sectionCrack(NpcData d, int y) {
+        label(Tr.get("cinema.ui.right.crack"), x, y, Theme.SECTION);
+        y += lay.th() + Theme.u(3);
+        int sh = lay.sliderH();
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.crack.stage"), "", 1, CrackNpc.MAX_STAGE,
+                d.option(CrackNpc.STAGE, CrackNpc.DEFAULT_STAGE),
+                v -> edit(id, cur -> cur.withOption(CrackNpc.STAGE, (int) v))).setDefault(CrackNpc.DEFAULT_STAGE));
+        return y + sh + lay.gap();
+    }
+
     private int sectionBlock(NpcData d, int y) {
         label(Tr.get("cinema.ui.right.block"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
@@ -1299,8 +1317,11 @@ public final class RightPanel{
 
         // アニメーション(開き具合・揺れ)と、周りを照らすか: そのブロックが持つ項目だけ
         List<EntityOption> specs = BlockProps.optionsOf(BlockProps.idOf(d));
-        if (specs.isEmpty()) return y;
         int sh = lay.sliderH();
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.crack.stage"), "", 0, CrackNpc.MAX_STAGE,
+                d.option(CrackNpc.STAGE, 0),
+                v -> edit(id, cur -> cur.withOption(CrackNpc.STAGE, (int) v))).setDefault(0));
+        y += sh + Theme.rowExtra();
         for (EntityOption spec : specs) {
             if (spec.kind() == EntityOption.Kind.CHECKBOX) {
                 add(new ModernCheckbox(x, y, w, sh, Tr.maybe(spec.label()), d.option(spec.key(), spec.def()) == 1,

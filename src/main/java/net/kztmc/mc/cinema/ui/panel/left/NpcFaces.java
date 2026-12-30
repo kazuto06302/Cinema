@@ -25,12 +25,24 @@ public final class NpcFaces {
             paintModel(g, x, y, size);
         } else if (NpcData.GUI.equals(d.kind())) {
             paintGui(g, x, y, size);
+        } else if (NpcData.CRACK.equals(d.kind())) {
+            paintCrack(g, x, y, size);
         } else if (NpcData.BLOCK.equals(d.kind())) {
             BlockProps.paintIcon(g, BlockProps.idOf(d), x, y, size);
         } else if (NpcData.PLAYER.equals(d.kind())) {
             MobIcons.paintPlayer(g, Minecraft.getInstance().font, d.skin().orElse(""), x, y, size);
         } else {
             MobIcons.paint(g, Minecraft.getInstance().font, d.entityType(), "", x, y, size);
+        }
+    }
+
+    // ひび割れ: 石の色の四角に、折れ線(図形で描く)
+    private static void paintCrack(GuiGraphicsExtractor g, int x, int y, int size) {
+        g.fill(x + 2 * size / 16, y + 2 * size / 16, x + 14 * size / 16, y + 14 * size / 16, 0xFF8A8A8A);
+        int[][] cells = {{7, 2}, {7, 3}, {8, 4}, {8, 5}, {7, 6}, {6, 7}, {7, 8}, {8, 9}, {9, 10}, {9, 11}, {8, 12}, {8, 13},
+                {5, 7}, {4, 8}, {3, 8}, {9, 8}, {10, 7}, {11, 7}, {12, 6}};
+        for (int[] c : cells) {
+            g.fill(x + c[0] * size / 16, y + c[1] * size / 16, x + (c[0] + 1) * size / 16, y + (c[1] + 1) * size / 16, 0xFF2A2A2A);
         }
     }
 

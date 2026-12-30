@@ -21,6 +21,10 @@ import net.minecraft.client.renderer.Lightmap;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.MovingBlockRenderState;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -307,10 +311,14 @@ public final class BlockProps {
 
                 float opacity = NpcManager.opacity(d);
                 SubmitNodeCollector to = outline == 0 && opacity < 1f ? FadedCollector.of(out, opacity) : out;
+                // ひび割れ(本体の描画だけ。輪郭や塗りの描画には、出さない)
+                int crack = outline == 0 ? Math.min(CrackNpc.MAX_STAGE, d.option(CrackNpc.STAGE, 0)) : 0;
                 if (p.state.getRenderShape() == RenderShape.MODEL || extracted == null) {
                     submitPlain(to, ps, p, scale, new Quaternionf(yaw).mul(tilt), outline);
+                    if (crack > 0 && p.state.getRenderShape() == RenderShape.MODEL) submitCrack(to, ps, p, crack);
                 }
                 if (extracted instanceof BlockEntityRenderState state) {
+                    if (crack > 0) state.breakProgress = new ModelFeatureRenderer.CrumblingOverlay(crack - 1, ps.last().copy());
                     disp.submit(state, ps, to, levelState.cameraRenderState);
                 }
             } finally {
@@ -409,6 +417,20 @@ public final class BlockProps {
         moving.cardinalLighting = rotated(p.level.cardinalLighting(), rotation);
         moving.lightEngine = p.level.getLightEngine();
         out.submitMovingBlock(ps, moving, outline);
+    }
+
+    /** ブロックの形に沿った、ひび割れ(バニラの、掘っている途中と同じ描き方) */
+    private static void submitCrack(SubmitNodeCollector out, PoseStack ps, Prop p, int stage) {
+        BlockStateModel model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(p.state);
+        List<BlockStateModelPart> parts = new ArrayList<>();
+        model.collectParts(RandomSource.create(p.state.getSeed(p.pos)), parts);
+        ps.pushPose();
+        try {
+            ps.translate(p.state.getOffset(p.pos));
+            out.submitBreakingBlockModel(ps, List.copyOf(parts), stage - 1, model.hasMaterialFlag(1));
+        } finally {
+            ps.popPose();
+        }
     }
 
     /** 面の陰影は、ブロック側の面の向きで決まるので、回転後のワールドの向きに合わせて作り直す */
