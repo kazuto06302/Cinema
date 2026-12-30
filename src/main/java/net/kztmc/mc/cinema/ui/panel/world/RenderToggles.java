@@ -100,14 +100,23 @@ public final class RenderToggles {
         if (copied) saveWorld();
     }
 
+    /** いまの、全部のオン/オフ */
+    static java.util.Map<String, Boolean> values() {
+        java.util.Map<String, Boolean> values = new java.util.LinkedHashMap<>();
+        for (Item item : Item.values()) values.put(item.name(), item.on);
+        return values;
+    }
+
+    static void setValues(java.util.Map<String, Boolean> values) {
+        for (Item item : Item.values()) item.on = values.getOrDefault(item.name(), item.on);
+    }
+
     /** いまのワールドの設定を、保存する */
     public static void saveWorld() {
         if (world == null) return;
-        java.util.Map<String, Boolean> values = new java.util.LinkedHashMap<>();
-        for (Item item : Item.values()) values.put(item.name(), item.on);
         try {
             java.nio.file.Path path = file(world);
-            if (!net.kztmc.mc.cinema.npc.NpcStorage.isProtected(path)) net.kztmc.mc.cinema.npc.NpcStorage.write(path, GSON.toJson(values));
+            if (!net.kztmc.mc.cinema.npc.NpcStorage.isProtected(path)) net.kztmc.mc.cinema.npc.NpcStorage.write(path, GSON.toJson(values()));
         } catch (java.io.IOException e) {
             net.kztmc.mc.cinema.Cinema.LOGGER.warn("[Cinema] could not write the render settings", e);
         }

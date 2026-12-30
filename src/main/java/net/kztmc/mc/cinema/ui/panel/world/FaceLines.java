@@ -269,6 +269,7 @@ public final class FaceLines {
     }
 
     public static void markDirty() {
+        WorldSettings.changed();
         dirty = true;
     }
 
@@ -284,6 +285,19 @@ public final class FaceLines {
 
     private static Path file(String worldKey) {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema").resolve(worldKey + ".facelines.json");
+    }
+
+    static String toJson() {
+        return GSON.toJson(LINES);
+    }
+
+    /** 元に戻す用: 線の一覧を、まるごと置き換える */
+    static void fromJson(String json) {
+        dragLine = null;
+        cancelPending();
+        LINES.clear();
+        java.util.Collections.addAll(LINES, GSON.fromJson(json, Line[].class));
+        dirty = true;
     }
 
     /** ワールドに入ったとき */

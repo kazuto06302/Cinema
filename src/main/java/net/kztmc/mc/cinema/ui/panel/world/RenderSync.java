@@ -35,9 +35,11 @@ public final class RenderSync {
     }
 
     public static void setShadows(boolean on) {
+        WorldSettings.beforeShared();
         Options options = Minecraft.getInstance().options;
         options.entityShadows().set(on);
         options.save();
+        WorldSettings.afterShared();
     }
 
     // ================= 雲 =================
@@ -59,10 +61,12 @@ public final class RenderSync {
     }
 
     public static void setClouds(CloudStatus status) {
+        WorldSettings.beforeShared();
         if (status != CloudStatus.OFF) lastCloud = status;
         Options options = Minecraft.getInstance().options;
         options.cloudStatus().set(status);
         options.save();
+        WorldSettings.afterShared();
     }
 
     // ================= フォグ =================
@@ -122,6 +126,18 @@ public final class RenderSync {
     /** Sodium Extra の、オフにする前のフォグの距離(ディメンションごと)。オンに戻すときに使う。WorldSettings が読み書きする */
     public static final java.util.Map<String, Integer> extraFog = new java.util.HashMap<>();
 
+    /** 連動しているときの、Sodium Extra のフォグの距離。連動していなければ null */
+    static Integer linkedDistance() {
+        return linkActive() ? ExtraLink.distance() : null;
+    }
+
+    /** 元に戻す用: フォグの距離を、控えておいた値にする */
+    static void setLinkedDistance(Integer distance) {
+        if (distance == null || !linkActive() || !ExtraLink.setDistance(distance)) return;
+        linkedDirty = true;
+        flush(true);
+    }
+
     /** フォグのオン・オフだけを切り替える。Sodium Extra で決めた距離は、オンに戻したときに、元へ戻す */
     public static void setFogOn(boolean on) {
         ClientLevel level = Minecraft.getInstance().level;
@@ -131,6 +147,7 @@ public final class RenderSync {
             return;
         }
         if (on == (now != ExtraLink.OFF)) return;   // もう、その状態
+        WorldSettings.beforeShared();
         String key = level.dimension().identifier().toString();
         if (!on) extraFog.put(key, now);
         Integer kept = on ? extraFog.remove(key) : null;
@@ -143,6 +160,7 @@ public final class RenderSync {
         linkedDirty = true;
         flush(true);
         WorldSettings.save();   // オフの間にゲームを閉じても、元の距離を忘れないように
+        WorldSettings.afterShared();
     }
 
     /** 切り替え(on)と倍率を、いっしょに設定する。immediate: すぐ保存する(スライダーの途中は、false にして、あとでまとめて書く) */
@@ -158,9 +176,11 @@ public final class RenderSync {
             } else {
                 distance = Mth.clamp(Math.round(renderDistance() * scale), 1, ExtraLink.maxDistance());
             }
+            WorldSettings.beforeShared();
             if (ExtraLink.setDistance(distance)) {
                 linkedDirty = true;
                 if (immediate) flush(true);
+                WorldSettings.afterShared();
                 return;
             }
         }

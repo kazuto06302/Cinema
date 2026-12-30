@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.entity.*;
+import net.kztmc.mc.cinema.ui.panel.world.WorldSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -71,12 +72,13 @@ public final class NpcManager {
             worldKey = NpcStorage.worldKey(client);
             SkinResolver.retryAll();   // あきらめたスキンを、もう一度試す
             DEFS.clear();
-            clearHistory();   // 前のワールドの、元に戻す・やり直すは、持ち越さない
             DEFS.addAll(NpcStorage.load(worldKey, registries));
             NpcTexts.load(worldKey);
             NpcGroups.load(worldKey);
             net.kztmc.mc.cinema.ui.panel.world.RenderToggles.loadWorld(worldKey);   // 描画のオン/オフは、ワールドごと
             net.kztmc.mc.cinema.ui.panel.world.FaceLines.loadWorld(worldKey);   // 面の上の線も、ワールドごと
+            WorldSettings.resetHistory();
+            clearHistory();   // 前のワールドの、元に戻す・やり直すは、持ち越さない
             NpcGroups.suspendOversized();   // 数が多すぎる Fill は、生成しない
             LIVE.clear();
             OWNERS.clear();
@@ -277,12 +279,13 @@ public final class NpcManager {
         if (d != null && e != null && !e.isRemoved()) applyState(e, d);
     }
 
-    // ---- 元に戻す・やり直す(NPCの追加・削除・並べ替え・設定の変更。ワールドごとに、20回まで) ----
+    // ---- 元に戻す・やり直す(NPCの追加・削除・並べ替え・設定の変更と、描画パネルの変更。ワールドごとに、20回まで) ----
 
     private static final int UNDO_MAX = 20;
 
-    /** ある時点の、NPCの定義・選択・グループ(設定・所属・入れ子)・文字の設定 */
-    private record Snapshot(List<NpcData> defs, UUID selected, NpcGroups.Memento groups, Map<UUID, Map<String, String>> texts) {}
+    /** ある時点の、NPCの定義・選択・グループ(設定・所属・入れ子)・文字の設定・描画パネルの設定 */
+    private record Snapshot(List<NpcData> defs, UUID selected, NpcGroups.Memento groups, Map<UUID, Map<String, String>> texts,
+                            WorldSettings.State world) {}
 
     private static final ArrayDeque<Snapshot> UNDO = new ArrayDeque<>();
     private static final ArrayDeque<Snapshot> REDO = new ArrayDeque<>();
@@ -308,7 +311,7 @@ public final class NpcManager {
         operation++;
     }
 
-    /** いまの状態を控えてから変える(MCP 用)。このあと文字の設定なども変えるとき、まとめて1回で戻せるように、先に呼ぶ */
+    /** いまの状態を控えてから変える。このあと文字の設定なども変えるとき、まとめて1回で戻せるように、先に呼ぶ */
     public static void recordOperation() {
         record(null);
     }
@@ -339,7 +342,7 @@ public final class NpcManager {
             Map<String, String> t = NpcTexts.snapshot(d.id());
             if (!t.isEmpty()) texts.put(d.id(), t);
         }
-        return new Snapshot(List.copyOf(DEFS), selected, NpcGroups.snapshot(), texts);
+        return new Snapshot(List.copyOf(DEFS), selected, NpcGroups.snapshot(), texts, WorldSettings.state());
     }
 
     /**
@@ -434,6 +437,7 @@ public final class NpcManager {
             selected = s.selected() != null && next.contains(s.selected()) ? s.selected() : null;
             if (selected != null) NpcGroups.select(null);
             NpcRides.refresh();
+            WorldSettings.restore(s.world());   // 描画パネルの設定(変わっていなければ、何もしない)
             dirty = true;
         } finally {
             restoring = false;

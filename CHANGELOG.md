@@ -1193,5 +1193,6 @@
 ## 24-26
 - [+] add an MCP server so AI apps can place, edit, delete and photograph things and change the world look (turn it on under "Other" in settings)
 - [+] add a button that copies the connection setup for AI apps
+- [+] support undo / redo for changes in the Render panel (World, Color, Brightness)
 - [=] fit the settings screen on short windows
 - [=] describe AI access in the terms and README
