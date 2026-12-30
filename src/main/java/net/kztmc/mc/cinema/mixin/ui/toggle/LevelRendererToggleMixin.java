@@ -57,6 +57,12 @@ public abstract class LevelRendererToggleMixin {
         if (RenderToggles.isOn(RenderToggles.Item.BLOCKS)) sections.renderGroup(group, pass, sampler, atlas, wireframe);
     }
 
+    /** ブロックのひび割れ(壊している途中の模様)。ブロックを描かないときは、これも描かない。cut では、地形の画像だけに出る */
+    @Inject(method = "submitBlockDestroyAnimation", at = @At("HEAD"), cancellable = true)
+    private void cinema$blockCracks(PoseStack poseStack, SubmitNodeCollector out, LevelRenderState state, CallbackInfo ci) {
+        if (!RenderToggles.isOn(RenderToggles.Item.BLOCKS)) ci.cancel();
+    }
+
     /** ブロックエンティティ(チェスト・看板・ビーコンなど)。ブロックをオフにしたら、これも描かない */
     @Redirect(method = "submitBlockEntities",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/blockentity/BlockEntityRenderDispatcher;submit(Lnet/minecraft/client/renderer/blockentity/state/BlockEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V"))

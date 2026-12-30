@@ -24,6 +24,7 @@ public class PoseCard extends AbstractWidget {
     private final PosePresets.Preset preset;
     private final String label;
     private final Runnable onPress;
+    private java.util.function.BiConsumer<Integer, Integer> onMenu;   // 右クリック(その位置)
     private float hover;
 
     public PoseCard(int x, int y, int w, int h, PosePresets.Preset preset, String label, Runnable onPress) {
@@ -31,6 +32,12 @@ public class PoseCard extends AbstractWidget {
         this.preset = preset;
         this.label = label;
         this.onPress = onPress;
+    }
+
+    /** 右クリックで、メニューを開く */
+    public PoseCard setOnMenu(java.util.function.BiConsumer<Integer, Integer> onMenu) {
+        this.onMenu = onMenu;
+        return this;
     }
 
     @Override
@@ -59,6 +66,11 @@ public class PoseCard extends AbstractWidget {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (onMenu != null && active && visible && Theme.isRightClick(event.button()) && isMouseOver(event.x(), event.y())) {
+            UiSounds.tab();
+            onMenu.accept((int) event.x(), (int) event.y());
+            return true;
+        }
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
         UiSounds.click();
         onPress.run();

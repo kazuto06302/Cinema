@@ -10,10 +10,13 @@ import net.kztmc.mc.cinema.npc.NpcData;
 public final class PosePresets {
     private PosePresets() {}
 
-    private static final String[] PARTS = {"head", "body", "right_arm", "left_arm", "right_leg", "left_leg"};
+    static final String[] PARTS = {"head", "body", "right_arm", "left_arm", "right_leg", "left_leg"};
 
-    /** angles は PARTS の順の {rx, ry, rz}。null は 0。drop は、体全体を下げる量(ピクセル) */
-    public record Preset(String id, float drop, float[][] angles) {
+    /**
+     * offsets は PARTS の順の {px, py, pz}(ピクセル)、angles は {rx, ry, rz}。どちらも、null の所は 0。
+     * name は、自分で保存したポーズの名前(最初から入っているものは null)
+     */
+    public record Preset(String id, String name, float[][] offsets, float[][] angles) {
         public String labelKey() {
             return "cinema.ui.parts.preset." + id;
         }
@@ -22,11 +25,12 @@ public final class PosePresets {
             NpcData out = d;
             for (int i = 0; i < PARTS.length; i++) {
                 float[] a = angles[i];
+                float[] o = offsets[i];
                 for (int axis = 0; axis < 3; axis++) {
                     out = out.withOption(PartEdits.key(PARTS[i], PartEdits.Channel.rotation(axis)),
                             PartEdits.encode(a == null ? 0 : a[axis]));
                     out = out.withOption(PartEdits.key(PARTS[i], PartEdits.Channel.position(axis)),
-                            PartEdits.encode(axis == 1 ? drop : 0));
+                            PartEdits.encode(o == null ? 0 : o[axis]));
                 }
             }
             return out;
@@ -39,7 +43,29 @@ public final class PosePresets {
 
     private static Preset preset(String id, float drop, float[] head, float[] body,
                                  float[] rightArm, float[] leftArm, float[] rightLeg, float[] leftLeg) {
-        return new Preset(id, drop, new float[][] {head, body, rightArm, leftArm, rightLeg, leftLeg});
+        float[][] offsets = new float[PARTS.length][];
+        if (drop != 0) java.util.Arrays.setAll(offsets, i -> r(0, drop, 0));   // 体全体を下げる
+        return new Preset(id, null, offsets, new float[][] {head, body, rightArm, leftArm, rightLeg, leftLeg});
+    }
+
+    /** いまのポーズ(パーツの位置と回転)から作る */
+    public static Preset of(NpcData d, String name) {
+        float[][] offsets = new float[PARTS.length][3];
+        float[][] angles = new float[PARTS.length][3];
+        for (int i = 0; i < PARTS.length; i++) {
+            for (int axis = 0; axis < 3; axis++) {
+                offsets[i][axis] = (float) PartEdits.get(d, PARTS[i], PartEdits.Channel.position(axis));
+                angles[i][axis] = (float) PartEdits.get(d, PARTS[i], PartEdits.Channel.rotation(axis));
+            }
+        }
+        return custom(name, offsets, angles);
+    }
+
+    /** 自分で保存したポーズ。id は中身から決める(見本の絵を、中身ごとに覚えておくため) */
+    static Preset custom(String name, float[][] offsets, float[][] angles) {
+        String id = "user_" + Integer.toHexString(java.util.Arrays.deepHashCode(offsets))
+                + "_" + Integer.toHexString(java.util.Arrays.deepHashCode(angles));
+        return new Preset(id, name, offsets, angles);
     }
 
     public static final List<Preset> ALL = List.of(

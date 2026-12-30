@@ -97,6 +97,8 @@ public final class RimPass {
     private static RenderTarget mainGlow;
     private static RenderTarget previewGlow;
     private static boolean glowReady;
+    private static boolean previewing;   // いまの描画が、カメラの撮影(プレビュー・書き出し)か
+    private static boolean coarse;       // いまの描画が、プレビューか(画素を落として、軽くする)
 
     /**
      * cut の撮影で塗った、NPCだけの色(アルファを掛けた値)と、アルファ(透け具合。NPCのない画素は 0)。塗れていなければ null。
@@ -203,6 +205,7 @@ public final class RimPass {
 
         RenderTarget main = gameRenderer.mainRenderTarget();
         boolean preview = net.kztmc.mc.cinema.ui.panel.CameraPreview.capturing() != null;
+        previewing = preview;
         if (maskPending != null) {
             if (maskOnly == null) {
                 maskOnly = new TextureTarget("Cinema Cut Mask", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
@@ -217,8 +220,10 @@ public final class RimPass {
             }
         }
         if (rimPending == null) return;
-        // 縁のカクカクを抑える: NPCの形は、縦横2倍で塗って、重ねるときに平均する(大きすぎる画面では、そのまま)
-        int ss = main.height <= 1440 ? 2 : 1;
+        // 縁のカクカクを抑える: NPCの形は、縦横2倍で塗って、重ねるときに平均する(大きすぎる画面では、そのまま)。
+        // カメラのプレビューは、軽さを優先して、そのままの大きさで塗る(書き出しは、2倍のまま)
+        coarse = preview && !net.kztmc.mc.cinema.ui.panel.CameraPreview.shooting();
+        int ss = !coarse && main.height <= 1440 ? 2 : 1;
         int rw = main.width * ss;
         int rh = main.height * ss;
         RenderTarget mine = preview ? previewTarget : mainTarget;
@@ -259,7 +264,8 @@ public final class RimPass {
         if (active && colorPending != null) {
             RenderTarget tinted = preview ? previewColor : mainColor;
             if (tinted == null) {
-                tinted = new TextureTarget("Cinema Rim Color", rw, rh, GpuFormat.RGBA8_UNORM, null);
+                // 深度つき: NPCどうしが重なった所で、手前のNPCの色を残す
+                tinted = new TextureTarget("Cinema Rim Color", rw, rh, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
             } else if (tinted.width != rw || tinted.height != rh) {
                 tinted.resize(rw, rh);
             }
@@ -271,7 +277,8 @@ public final class RimPass {
         if (active && glowPending != null) {
             RenderTarget shape = preview ? previewGlow : mainGlow;
             if (shape == null) {
-                shape = new TextureTarget("Cinema Rim Glow Shape", rw, rh, GpuFormat.RGBA8_UNORM, null);
+                // 深度つき: 色と同じで、手前のNPCの設定を残す
+                shape = new TextureTarget("Cinema Rim Glow Shape", rw, rh, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat());
             } else if (shape.width != rw || shape.height != rh) {
                 shape.resize(rw, rh);
             }
@@ -440,7 +447,7 @@ public final class RimPass {
         if (glowReady) {
             RimGlow.draw(glowTarget, depthKeep != null ? depthKeep : target,
                     sceneDepth != null ? sceneDepth : gameRenderer.mainRenderTarget(),
-                    colorReady ? colorTarget : null, gameRenderer.mainRenderTarget());
+                    colorReady ? colorTarget : null, gameRenderer.mainRenderTarget(), previewing, coarse);
         }
     }
 
@@ -471,6 +478,7 @@ public final class RimPass {
         mainGlow = null;
         previewGlow = null;
         glowTarget = null;
+        RimGlow.close();
         if (maskOnly != null) maskOnly.destroyBuffers();
         maskOnly = null;
         target = null;

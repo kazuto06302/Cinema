@@ -296,11 +296,15 @@ public class CinemaScreen extends Screen implements PanelHost {
         String name = String.valueOf(jsons.get(0).getFileName());
         if (name.toLowerCase(Locale.ROOT).endsWith(".json")) name = name.substring(0, name.length() - 5);
         String message = jsons.size() == 1
-                ? Tr.get("cinema.ui.left.import.confirm", name)
+                ? net.kztmc.mc.cinema.entity.UserPoses.isPose(jsons.get(0)) ? Tr.get("cinema.ui.parts.preset.import.confirm", name) : Tr.get("cinema.ui.left.import.confirm", name)
                 : Tr.get("cinema.ui.left.import.confirm.multi", jsons.size());
         menu.close();
         confirm.open(this.font, layout, this.width, this.height, message, Tr.get("cinema.ui.left.import"), false, () -> {
-            for (java.nio.file.Path file : jsons) left.importGroup(file);
+            for (java.nio.file.Path file : jsons) {
+                if (net.kztmc.mc.cinema.entity.UserPoses.isPose(file)) RightPanel.importPose(file);
+                else left.importGroup(file);
+            }
+            refresh();
         });
     }
 
@@ -858,6 +862,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         }
         updateLeftPanel();
         updateSidePanelAnimation();
+        if (modeBar.stale()) refreshWhenIdle();
         modeBar.tick();
         drawIdleBrand(g, mouseX, mouseY);   // パネルやプレビューより先に描く(上に重なる)
 

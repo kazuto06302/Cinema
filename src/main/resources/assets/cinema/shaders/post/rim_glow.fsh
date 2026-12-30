@@ -3,10 +3,13 @@
 
 // リムライトの「光の広がり」: 光の向きの縁から内側へ、幅の広い淡い光を、元の色に足す。
 // ShapeSampler: NPCの形(A)。色に、設定を詰めてある(R = 強さ、G = 幅、B = 向き)。
-// SourceSampler: 足す前の画面。深度2枚は、手前の物に隠れている所に、重ねないため。
+// LOW: プレビュー用。半分の大きさの描画先に、光だけを書く(A は、NPCの中なら 1)。ADD: それを広げて、画面に足す。
+// SourceSampler: 足す前の画面(ADD では、LOW の結果)。深度2枚は、手前の物に隠れている所に、重ねないため。
 
 uniform sampler2D ShapeSampler;
+#ifndef LOW
 uniform sampler2D SourceSampler;
+#endif
 uniform sampler2D NpcDepthSampler;
 uniform sampler2D MainDepthSampler;
 #ifdef COLOR
@@ -41,6 +44,9 @@ bool visible(vec2 uv) {
 void main() {
     // 画面の1ピクセルの中の4点のうち、形の中で、隠れていない点の割合ぶんだけ足す(縁をなめらかに)
     vec2 q = 0.25 / vec2(textureSize(MainDepthSampler, 0));
+#ifdef LOW
+    q *= 2.0;   // 描画先が、縦横半分
+#endif
     vec2 at = vec2(0.0);
     float covered = 0.0;
     for (int i = 0; i < 4; i++) {
@@ -51,6 +57,12 @@ void main() {
         }
     }
     if (covered <= 0.0) discard;
+#ifdef ADD
+    // 半分の大きさの光を広げる。NPCの外(A = 0)は平均に入れないので、縁のきわが暗くならない
+    vec4 light = texture(SourceSampler, texCoord);
+    if (light.a <= 0.0) discard;
+    fragColor = vec4(light.rgb / light.a * covered, 1.0);
+#else
     vec4 shape = texture(ShapeSampler, at);
 
     vec2 size = vec2(textureSize(ShapeSampler, 0));
@@ -86,7 +98,14 @@ void main() {
         total += weight;
     }
     float f = sum / total;
+#ifdef LOW
+    if (f <= 0.0) {
+        fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+#else
     if (f <= 0.0) discard;
+#endif
 
     vec3 base = vec3(1.0);
 #ifdef COLOR
@@ -97,6 +116,12 @@ void main() {
     vec3 glow = mix(base * base, base, smoothstep(0.0, 0.55, f));
     glow = mix(glow, vec3(1.0), smoothstep(0.65, 1.0, f) * 0.6);
 
+    vec3 add = glow * pow(f, 1.3) * shape.r * 1.2;
+#ifdef LOW
+    fragColor = vec4(min(add, vec3(1.0)), 1.0);
+#else
     vec4 src = texture(SourceSampler, texCoord);
-    fragColor = vec4(min(src.rgb + glow * pow(f, 1.3) * shape.r * 1.2 * covered, vec3(1.0)), src.a);
+    fragColor = vec4(min(src.rgb + add * covered, vec3(1.0)), src.a);
+#endif
+#endif
 }

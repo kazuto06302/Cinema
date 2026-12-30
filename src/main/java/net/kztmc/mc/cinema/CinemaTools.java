@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.kztmc.mc.cinema.npc.CameraNpc;
+import net.kztmc.mc.cinema.npc.CrackNpc;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.npc.ParticleNpc;
@@ -135,12 +136,13 @@ public final class CinemaTools {
     // ---- ひび割れ ----
 
     private static InteractionResult crackTool(Player player) {
-        if (player.isShiftKeyDown()) {
-            if (!net.kztmc.mc.cinema.npc.CrackNpc.erase()) return InteractionResult.PASS;
-            UiSounds.click();
-            return InteractionResult.SUCCESS;
+        int done = player.isShiftKeyDown() ? CrackNpc.erase() : CrackNpc.cycle();
+        if (done == CrackNpc.LOCKED) {
+            say("cinema.tool.locked");
+            UiSounds.deny();
+            return InteractionResult.SUCCESS;   // バニラの右クリック(チェストを開くなど)は、通さない
         }
-        if (net.kztmc.mc.cinema.npc.CrackNpc.cycle() < 0) return InteractionResult.PASS;
+        if (done < 0) return InteractionResult.PASS;
         UiSounds.click();
         return InteractionResult.SUCCESS;
     }

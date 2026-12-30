@@ -156,7 +156,7 @@ final class ImageClipboard {
     }
 
     /** コマンドを実行する。画像の中身は標準入力にも渡す。成功したら true */
-    private static boolean run(String path, String... command) {
+    static boolean run(String path, String... command) {
         try {
             ProcessBuilder builder = new ProcessBuilder(command)
                     .redirectInput(new java.io.File(path))
@@ -166,13 +166,13 @@ final class ImageClipboard {
             Process process = builder.start();
             if (!process.waitFor(20, TimeUnit.SECONDS)) {
                 process.destroy();
-                Cinema.LOGGER.warn("[Cinema] copying {} timed out", path);
+                Cinema.LOGGER.warn("[Cinema] {} timed out for {}", command[0], path);
                 return false;
             }
             if (process.exitValue() == 0) return true;
-            Cinema.LOGGER.warn("[Cinema] could not copy {} (exit {})", path, process.exitValue());
+            Cinema.LOGGER.warn("[Cinema] {} failed for {} (exit {})", command[0], path, process.exitValue());
         } catch (IOException e) {
-            Cinema.LOGGER.warn("[Cinema] could not copy {}", path, e);
+            Cinema.LOGGER.warn("[Cinema] could not run {} for {}", command[0], path, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

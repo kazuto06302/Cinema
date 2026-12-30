@@ -11,6 +11,7 @@ import net.kztmc.mc.cinema.ui.panel.PartSelection;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.panel.inventory.CinemaCreativeScreen;
+import net.kztmc.mc.cinema.ui.panel.left.ContextMenu;
 import net.kztmc.mc.cinema.ui.panel.left.NpcFaces;
 import net.kztmc.mc.cinema.ui.widget.*;
 import net.minecraft.client.Minecraft;
@@ -1447,17 +1448,127 @@ public final class RightPanel{
         int columns = 3;
         int cell = (w - lay.gap() * (columns - 1)) / columns;
         int high = cell + lay.th() + Theme.u(4);
-        List<PosePresets.Preset> presets = PosePresets.ALL;
+
+        // いまのポーズを、名前を付けて保存する
+        int saveW = Math.min(w / 3, Theme.u(56));
+        ModernTextField nameField = new ModernTextField(x, y, w - saveW - lay.gap(), lay.btnH());
+        nameField.setHint(Tr.get("cinema.ui.parts.preset.name"));
+        nameField.setMaxLength(40);
+        nameField.setValue(poseName);
+        nameField.setOnChange(s -> poseName = s);
+        add(nameField);
+        add(new ModernButton(x + w - saveW, y, saveW, lay.btnH(), Tr.get("cinema.ui.parts.preset.save"),
+                ModernButton.Style.PRIMARY, this::savePose));
+        y += lay.btnH() + lay.gap();
+        int half = (w - lay.gap()) / 2;
+        boolean dialogs = net.kztmc.mc.cinema.ui.panel.FileDialogs.supported();   // 選ぶ画面が出せないときは、フォルダに置いてもらう
+        if (dialogs) add(new ModernButton(x, y, half, lay.btnH(), Tr.get("cinema.ui.parts.preset.import"), ModernButton.Style.DEFAULT, () -> {
+            java.nio.file.Path picked = net.kztmc.mc.cinema.ui.panel.FileDialogs.open(
+                    Tr.get("cinema.ui.parts.preset.import.dialog"), UserPoses.dir());
+            if (picked != null && importPose(picked)) host.refresh();
+        }));
+        add(new ModernButton(dialogs ? x + half + lay.gap() : x, y, dialogs ? w - half - lay.gap() : w, lay.btnH(),
+                Tr.get("cinema.ui.parts.preset.folder"), ModernButton.Style.DEFAULT, RightPanel::openPoseFolder));
+        y += lay.btnH() + lay.gap();
+
+        // 自分で保存したポーズを先に、最初から入っているものを後に並べる
+        List<UserPoses.Saved> own = UserPoses.all();
+        List<PosePresets.Preset> presets = new java.util.ArrayList<>();
+        for (UserPoses.Saved s : own) presets.add(s.preset());
+        presets.addAll(PosePresets.ALL);
         for (int i = 0; i < presets.size(); i++) {
             PosePresets.Preset preset = presets.get(i);
+            java.nio.file.Path file = i < own.size() ? own.get(i).file() : null;
+            String name = preset.name() != null ? preset.name() : Tr.get(preset.labelKey());
             int column = i % columns;
-            add(new PoseCard(x + column * (cell + lay.gap()), y, cell, high, preset, Tr.get(preset.labelKey()), () -> {
+            add(new PoseCard(x + column * (cell + lay.gap()), y, cell, high, preset, name, () -> {
                 edit(id, preset::apply);
                 host.refresh();   // 位置・回転の欄に、入れた値を出す
-            }));
+            }).setOnMenu((mx, my) -> openPoseMenu(mx, my, preset, name, file)));
             if (column == columns - 1 || i == presets.size() - 1) y += high + lay.gap();
         }
         return y;
+    }
+
+    private static String poseName = "";   // 保存する名前の欄(作り直しても残す)
+
+    private void savePose() {
+        NpcManager.get(id).ifPresent(d -> {
+            String name = poseName.strip();
+            if (name.isEmpty()) name = Tr.get("cinema.ui.parts.preset.unnamed");
+            java.nio.file.Path file = UserPoses.save(PosePresets.of(d, name));
+            tell(file == null ? Tr.get("cinema.ui.parts.preset.export.fail") : Tr.get("cinema.ui.parts.preset.saved", name));
+            if (file == null) {
+                UiSounds.deny();
+                return;
+            }
+            poseName = "";
+            host.screen().setFocused(null);
+            host.refresh();
+        });
+    }
+
+    /** ポーズのファイルを読み込んで、一覧に加える(ボタンと、ドラッグ&ドロップで使う) */
+    public static boolean importPose(java.nio.file.Path file) {
+        PosePresets.Preset preset = UserPoses.importFile(file);
+        tell(preset == null ? Tr.get("cinema.ui.left.import.fail", String.valueOf(file.getFileName()))
+                : Tr.get("cinema.ui.parts.preset.imported", preset.name()));
+        if (preset == null) UiSounds.deny();
+        else UiSounds.success();
+        return preset != null;
+    }
+
+    // カードの右クリック: 書き出し(自分のポーズは、削除も)
+    private void openPoseMenu(int mx, int my, PosePresets.Preset preset, String name, java.nio.file.Path file) {
+        List<ContextMenu.Entry> list = new java.util.ArrayList<>();
+        list.add(new ContextMenu.Entry(Tr.get("cinema.ui.group.export"), () -> exportPose(preset, name), false));
+        if (file != null) {
+            list.add(ContextMenu.Entry.separator());
+            list.add(new ContextMenu.Entry(Tr.get("cinema.ui.delete"), () -> host.confirm(
+                    Tr.get("cinema.ui.gallery.delete.confirm", name), Tr.get("cinema.ui.delete"),
+                    () -> net.kztmc.mc.cinema.ui.panel.gallery.TrashBin.move(List.of(file), left -> {
+                        if (left.isEmpty()) {
+                            UiSounds.success();
+                        } else {
+                            tell(Tr.get("cinema.ui.gallery.delete.fail"));
+                            UiSounds.deny();
+                        }
+                        host.refresh();
+                    })), true));
+        }
+        host.openContextMenu(mx, my, list);
+    }
+
+    private static void exportPose(PosePresets.Preset preset, String name) {
+        PosePresets.Preset named = new PosePresets.Preset(preset.id(), name, preset.offsets(), preset.angles());
+        java.nio.file.Path target;
+        if (net.kztmc.mc.cinema.ui.panel.FileDialogs.supported()) {
+            target = net.kztmc.mc.cinema.ui.panel.FileDialogs.save(Tr.get("cinema.ui.parts.preset.export.dialog"),
+                    java.nio.file.Path.of(System.getProperty("user.home", ".")).resolve(UserPoses.fileName(name) + ".json"));
+            if (target == null) return;   // キャンセル
+            if (!UserPoses.write(named, target)) target = null;
+        } else {   // 保存先を選べないときは、ポーズのフォルダへ
+            target = UserPoses.save(named);
+        }
+        tell(target == null ? Tr.get("cinema.ui.parts.preset.export.fail")
+                : Tr.get("cinema.ui.parts.preset.exported", target.toString()));
+        if (target == null) UiSounds.deny();
+        else UiSounds.success();
+    }
+
+    private static void openPoseFolder() {
+        try {
+            java.nio.file.Files.createDirectories(UserPoses.dir());
+        } catch (java.io.IOException ignored) {
+            // 開けなければ、何も起きない
+        }
+        net.kztmc.mc.cinema.ui.panel.left.LeftPanel.openFolder(UserPoses.dir());
+    }
+
+    private static void tell(String message) {
+        Minecraft mc = Minecraft.getInstance();
+        String prefix = "[Cinema] ";
+        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(message.startsWith(prefix) ? message : prefix + message));
     }
 
     // 全体の回転(基本タブと同じ欄)

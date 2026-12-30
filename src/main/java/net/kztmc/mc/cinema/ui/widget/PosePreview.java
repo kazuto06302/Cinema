@@ -17,7 +17,7 @@ final class PosePreview {
 
     static Identifier of(PosePresets.Preset preset, int width, int height) {
         return CACHE.computeIfAbsent(preset.id() + "_" + width + "x" + height, key -> {
-            int[] pixels = PoseRaster.render(preset.angles(), preset.drop(), width, height);
+            int[] pixels = PoseRaster.render(preset.angles(), preset.offsets(), width, height);
             NativeImage image = new NativeImage(width, height, true);
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) image.setPixel(x, y, pixels[y * width + x]);

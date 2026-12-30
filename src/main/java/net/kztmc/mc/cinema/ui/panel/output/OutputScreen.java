@@ -17,6 +17,7 @@ import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.kztmc.mc.cinema.ui.widget.ModernCheckbox;
 import net.kztmc.mc.cinema.ui.widget.ModernSlider;
 import net.kztmc.mc.cinema.ui.widget.ScrollPane;
+import net.kztmc.mc.cinema.ui.widget.Tooltips;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -34,6 +35,7 @@ public class OutputScreen extends Screen {
 
     private final Screen parent;
     private int panelX, panelY, panelW, panelH, pad;
+    private int layeredX, layeredY, layeredW, layeredH;   // PSD・XCF の欄(説明を出す範囲)
     private int titleY, summaryY, progressY, headY, colW, barX, barY, barW, barH;
     private final List<int[]> cards = new ArrayList<>();   // 背景のカード { x, y, w, h }
     private int leftX, rightX;
@@ -145,9 +147,23 @@ public class OutputScreen extends Screen {
         auto.active = !running;
         addRenderableWidget(auto);
         sy += rowH + gap;
-        ModernCheckbox cutBox = new ModernCheckbox(x + ci, sy, sw, rowH, Tr.get("cinema.ui.output.cut"),
+        // cut の右に、PSD・XCF(cut のときだけ選べる)
+        int formatW = Theme.u(56);
+        ModernCheckbox psdBox = new ModernCheckbox(x + ci + sw - formatW * 2 - gap, sy, formatW, rowH, "PSD",
+                ScreenshotBatch.psdOption(), ScreenshotBatch::setPsdOption);
+        ModernCheckbox xcfBox = new ModernCheckbox(x + ci + sw - formatW, sy, formatW, rowH, "XCF",
+                ScreenshotBatch.xcfOption(), ScreenshotBatch::setXcfOption);
+        psdBox.active = xcfBox.active = !running && ScreenshotBatch.cutOption();
+        layeredX = x + ci + sw - formatW * 2 - gap;
+        layeredY = sy;
+        layeredW = formatW * 2 + gap;
+        layeredH = rowH;
+        addRenderableWidget(psdBox);
+        addRenderableWidget(xcfBox);
+        ModernCheckbox cutBox = new ModernCheckbox(x + ci, sy, sw - formatW * 2 - gap * 2, rowH, Tr.get("cinema.ui.output.cut"),
                 ScreenshotBatch.cutOption(), on -> {
                     ScreenshotBatch.setCutOption(on);
+                    rebuildWidgets();   // PSD・XCF を選べるようにする
                 });
         cutBox.active = !running;
         addRenderableWidget(cutBox);
@@ -270,6 +286,9 @@ public class OutputScreen extends Screen {
             startButton.setDisabled(selectedCameras.isEmpty() || selectedShaders.isEmpty());
         }
         super.extractRenderState(g, mouseX, mouseY, delta);
+        if (mouseX >= layeredX && mouseX < layeredX + layeredW && mouseY >= layeredY && mouseY < layeredY + layeredH) {
+            Tooltips.request(this, Tr.get("cinema.ui.output.layered.tip"));
+        }
         int ci = Math.max(3, Theme.u(6));
         int inner = panelW - pad * 2;
         int tw = Theme.u(72);
@@ -291,8 +310,11 @@ public class OutputScreen extends Screen {
         String summary;
         if (ScreenshotBatch.cutOption() && !running) {
             int npcs = ScreenshotBatch.cutTargets().size();
-            total *= 2 + npcs;   // 地形 + NPC + 完成見本
-            summary = Tr.get("cinema.ui.output.summary.cut", selectedCameras.size(), selectedShaders.size(), npcs, total);
+            int layered = ScreenshotBatch.layeredOption();
+            total *= 2 + npcs + layered;   // 地形 + NPC + 完成見本 + PSD・XCF
+            summary = layered == 0
+                    ? Tr.get("cinema.ui.output.summary.cut", selectedCameras.size(), selectedShaders.size(), npcs, total)
+                    : Tr.get("cinema.ui.output.summary.layered", selectedCameras.size(), selectedShaders.size(), npcs, layered, total);
         } else {
             summary = Tr.get("cinema.ui.output.summary", selectedCameras.size(), selectedShaders.size(), total);
         }
@@ -315,6 +337,7 @@ public class OutputScreen extends Screen {
             Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.output.note"), inner), panelX + pad, barY,
                     Theme.TEXT_DIM);
         }
+        Tooltips.draw(g, font, mouseX, mouseY, width, height);
     }
 
     private void columnTitle(GuiGraphicsExtractor g, int x, int y, int maxW, String title, String count) {

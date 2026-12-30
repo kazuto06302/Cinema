@@ -15,7 +15,8 @@ import net.minecraft.world.phys.Vec3;
 /**
  * ワールドのブロックに付ける、ひび割れ(破壊アニメーションの、止まった1コマ)。
  * バニラの破壊の途中経過(destroyBlockProgress)を、毎tick入れ直して出す。
- * バニラの仕様で、カメラから32ブロックより遠いものは、描かれない。
+ * バニラの仕様で、カメラから32ブロックより遠いものは、描かれない(カメラの撮影だけ、CrackDistanceMixin で広げる)。
+ * cut の書き出しでは、地形の画像に入る。
  */
 public final class CrackNpc {
     private CrackNpc() {}
@@ -26,7 +27,11 @@ public final class CrackNpc {
     public static final int MAX_STAGE = 10;
     public static final String TYPE = "minecraft:crack";
 
-    private static final double PICK_RANGE = 64.0;
+    /** 付けられる距離。バニラが、ひび割れを描く距離と同じ */
+    private static final double PICK_RANGE = 32.0;
+
+    /** cycle・erase の結果: ロック中で、変えられない */
+    public static final int LOCKED = -2;
     private static final int COLOR = 0xAAE8EEF7;
     private static final int SELECTED_COLOR = 0xFFFFD83D;
 
@@ -75,7 +80,9 @@ public final class CrackNpc {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return null;
         HitResult hit = mc.player.pick(PICK_RANGE, 1.0f, false);
-        return hit instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK ? b.getBlockPos() : null;
+        if (!(hit instanceof BlockHitResult b) || b.getType() != HitResult.Type.BLOCK) return null;
+        // 描かれるかどうかは、ブロックの中心までの距離で決まる
+        return b.getBlockPos().distToCenterSqr(mc.player.getEyePosition()) <= PICK_RANGE * PICK_RANGE ? b.getBlockPos() : null;
     }
 
     /** そのブロックに付いている、ひび割れ。なければ null */
@@ -106,7 +113,7 @@ public final class CrackNpc {
         else NpcManager.add(create(pos, DEFAULT_STAGE));
     }
 
-    /** ひび割れの道具: 見ているブロックに付ける。付いていれば段階を1つ進め、最後の次は1に戻る。戻り値は新しい段階(-1 = 何もしない) */
+    /** ひび割れの道具: 見ているブロックに付ける。付いていれば段階を1つ進め、最後の次は1に戻る。戻り値は新しい段階(-1 = 何もしない、LOCKED = ロック中) */
     public static int cycle() {
         BlockPos pos = lookedAt();
         if (pos == null) return -1;
@@ -115,20 +122,21 @@ public final class CrackNpc {
             NpcManager.add(create(pos, 1));
             return 1;
         }
-        if (NpcManager.isLocked(d)) return -1;
+        if (NpcManager.isLocked(d)) return LOCKED;
         int next = d.option(STAGE, DEFAULT_STAGE) % MAX_STAGE + 1;
         NpcManager.replace(d.withOption(STAGE, next));
         NpcManager.select(d.id());
         return next;
     }
 
-    /** ひび割れの道具(シフト): 見ているブロックのひび割れを外す。外したら true */
-    public static boolean erase() {
+    /** ひび割れの道具(シフト): 見ているブロックのひび割れを外す。戻り値は 0 = 外した、-1 = ひび割れがない、LOCKED = ロック中 */
+    public static int erase() {
         BlockPos pos = lookedAt();
         NpcData d = pos == null ? null : at(pos);
-        if (d == null) return false;
+        if (d == null) return -1;
+        if (NpcManager.isLocked(d)) return LOCKED;
         NpcManager.remove(d.id());
-        return NpcManager.get(d.id()).isEmpty();   // ロック中は、消えない
+        return 0;
     }
 
     /** ブロックの枠線。GUI画面の枠と同じ色で、画面を閉じていても出す */

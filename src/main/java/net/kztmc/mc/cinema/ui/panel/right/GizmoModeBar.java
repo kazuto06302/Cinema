@@ -15,7 +15,11 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.util.Mth;
 
-/** 画面下中央の帯。元に戻す・やり直す・枠線の表示・ギズモの操作モード(移動・回転・拡大)。下からスライドして出て、下へスライドして閉じる */
+/**
+ * 画面下中央の帯。元に戻す・やり直す・枠線の表示・ギズモの操作モード(移動・回転・拡大)。
+ * 戻せる(やり直せる)操作があれば、何も選んでいないときも出す。操作モードは、ギズモが使えるときだけ。
+ * 下からスライドして出て、下へスライドして閉じる
+ */
 public final class GizmoModeBar {
     private static final long SLIDE_MS = 80;
 
@@ -23,6 +27,7 @@ public final class GizmoModeBar {
 
     private boolean target;         // 出したい状態
     private boolean shown;          // 描く必要があるか(閉じる動きの間も true)
+    private boolean lastWithMode;   // 操作モードのボタンを出すか(閉じる動きの間も、同じ形で描く)
     private boolean lastWithScale;  // 閉じる動きの間も、同じ形で描く
     private float anim;             // 0 = 隠れている、1 = 出ている(直線)
     private long last;
@@ -30,11 +35,15 @@ public final class GizmoModeBar {
     private int x, y, w, h, slide, dy;
 
     /** 作り直すたびに呼ぶ。状態(anim)は、作り直しても保つ */
-    public void build(Layout lay, PanelHost host, boolean show, boolean withScale) {
+    public void build(Layout lay, PanelHost host, boolean withMode, boolean withScale) {
+        boolean show = withMode || hasHistory();
         buttons.clear();
         if (show != target) last = System.currentTimeMillis();
         target = show;
-        if (show) lastWithScale = withScale;
+        if (show) {
+            lastWithMode = withMode;
+            lastWithScale = withScale;
+        }
         if (!target && anim <= 0f) {
             shown = false;
             return;
@@ -42,7 +51,7 @@ public final class GizmoModeBar {
         shown = true;
 
         // 拡大が出ない所では、拡大のまま残らないように、移動へ戻す
-        if (target && !lastWithScale && PartGizmo.mode == PartGizmo.Mode.SCALE) PartGizmo.mode = PartGizmo.Mode.MOVE;
+        if (target && lastWithMode && !lastWithScale && PartGizmo.mode == PartGizmo.Mode.SCALE) PartGizmo.mode = PartGizmo.Mode.MOVE;
 
         // ← 元に戻す / → やり直す / 目: 選択の発光・枠線・ギズモ / 操作モード(押すたびに切り替え)
         int pad = lay.pad();
@@ -50,7 +59,7 @@ public final class GizmoModeBar {
         int bh = lay.btnH();
         int modeW = Theme.u(56);
 
-        w = pad * 2 + bh * 3 + modeW + gap * 3;
+        w = pad * 2 + bh * 3 + gap * 2 + (lastWithMode ? modeW + gap : 0);
         h = pad * 2 + bh;
         x = (host.screen().width - w) / 2;
         y = host.screen().height - lay.m() - h;
@@ -65,6 +74,10 @@ public final class GizmoModeBar {
                 () -> CinemaState.outlines = !CinemaState.outlines)
                 .tooltips("cinema.ui.gizmobar.outline.show", "cinema.ui.gizmobar.outline.hide")));
         bx += bh + gap;
+        if (!lastWithMode) {
+            tick();
+            return;
+        }
 
         String[] names = {Tr.get("cinema.ui.parts.mode.move"), Tr.get("cinema.ui.parts.mode.rotate"),
                 Tr.get("cinema.ui.parts.mode.scale")};
@@ -92,9 +105,18 @@ public final class GizmoModeBar {
         return button;
     }
 
-    /** いますぐ閉じる動きを始める(右パネルを閉じるときなど) */
+    private static boolean hasHistory() {
+        return NpcManager.canUndo() || NpcManager.canRedo();
+    }
+
+    /** 出ていないのに、戻せる操作ができたか(出すには、画面の作り直しが要る) */
+    public boolean stale() {
+        return !target && hasHistory();
+    }
+
+    /** いますぐ閉じる動きを始める(右パネルを閉じるときなど)。戻せる操作があるときは、出したままにする */
     public void hide() {
-        if (!target) return;
+        if (!target || hasHistory()) return;
         target = false;
         last = System.currentTimeMillis();
     }

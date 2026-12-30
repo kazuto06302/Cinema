@@ -119,6 +119,32 @@ public final class RenderSync {
         return ownFogScale;
     }
 
+    /** Sodium Extra の、オフにする前のフォグの距離(ディメンションごと)。オンに戻すときに使う。WorldSettings が読み書きする */
+    public static final java.util.Map<String, Integer> extraFog = new java.util.HashMap<>();
+
+    /** フォグのオン・オフだけを切り替える。Sodium Extra で決めた距離は、オンに戻したときに、元へ戻す */
+    public static void setFogOn(boolean on) {
+        ClientLevel level = Minecraft.getInstance().level;
+        Integer now = linkActive() ? ExtraLink.distance() : null;
+        if (level == null || now == null) {
+            setFog(on, ownFogScale, true);
+            return;
+        }
+        if (on == (now != ExtraLink.OFF)) return;   // もう、その状態
+        String key = level.dimension().identifier().toString();
+        if (!on) extraFog.put(key, now);
+        Integer kept = on ? extraFog.remove(key) : null;
+        int next = !on ? ExtraLink.OFF
+                : kept == null || kept < 0 ? ExtraLink.VANILLA : Math.min(kept, ExtraLink.maxDistance());
+        if (!ExtraLink.setDistance(next)) {
+            setFog(on, ownFogScale, true);
+            return;
+        }
+        linkedDirty = true;
+        flush(true);
+        WorldSettings.save();   // オフの間にゲームを閉じても、元の距離を忘れないように
+    }
+
     /** 切り替え(on)と倍率を、いっしょに設定する。immediate: すぐ保存する(スライダーの途中は、false にして、あとでまとめて書く) */
     public static void setFog(boolean on, float scale, boolean immediate) {
         scale = Mth.clamp(scale, FOG_MIN, FOG_MAX);

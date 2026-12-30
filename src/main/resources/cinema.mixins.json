@@ -67,6 +67,7 @@
     "world.PreviewSkyMixin",
     "world.CustomSkySwapMixin",
     "world.CustomSkyCloudMixin",
+    "world.CrackDistanceMixin",
     "world.CutCloudMixin",
     "world.CutWeatherMixin",
     "world.FaceOverlayMixin",

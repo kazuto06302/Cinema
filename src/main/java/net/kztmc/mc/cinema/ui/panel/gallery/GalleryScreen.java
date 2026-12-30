@@ -595,7 +595,7 @@ public class GalleryScreen extends Screen {
                 new ContextMenu.Entry(Tr.get("cinema.ui.delete"), () -> {
                     setFocused(null);
                     confirm.open(font, lay, width, height, Tr.get("cinema.ui.gallery.delete.confirm", shot.name()),
-                            Tr.get("cinema.ui.delete"), () -> delete(shot));
+                            Tr.get("cinema.ui.delete"), () -> delete(List.of(shot)));
                 }, true)));
     }
 
@@ -642,25 +642,37 @@ public class GalleryScreen extends Screen {
         if (targets.isEmpty()) return;
         setFocused(null);
         confirm.open(font, lay, width, height, Tr.get("cinema.ui.gallery.delete.confirm.many", targets.size()),
-                Tr.get("cinema.ui.delete"), () -> targets.forEach(this::delete));
+                Tr.get("cinema.ui.delete"), () -> delete(targets));
     }
 
-    private void delete(Shot shot) {
-        try {
-            Files.deleteIfExists(shot.file());
-        } catch (IOException | RuntimeException ex) {
-            Cinema.LOGGER.warn("[Cinema] could not delete {}", shot.file(), ex);
-            showStatus(Tr.get("cinema.ui.gallery.delete.fail"));
-            return;
-        }
+    // ごみ箱へ移す。移せたものだけを、一覧から外す
+    private void delete(List<Shot> targets) {
+        showStatus(Tr.get("cinema.ui.gallery.deleting"));
+        TrashBin.move(targets.stream().map(Shot::file).toList(), left -> {
+            if (gone) return;   // もう画面を閉じた
+            for (Shot shot : targets) {
+                if (!left.contains(shot.file())) forget(shot);
+            }
+            sessions.removeIf(s -> s.shots().isEmpty());
+            layout();   // スクロール位置は保つ
+            if (viewing >= shown.size()) view(-1);
+            if (left.isEmpty()) {
+                showStatus(Tr.get("cinema.ui.gallery.deleted", targets.size()));
+                UiSounds.success();
+            } else {
+                showStatus(Tr.get("cinema.ui.gallery.delete.fail"));
+                UiSounds.deny();
+            }
+        });
+    }
+
+    private void forget(Shot shot) {
         for (Session s : sessions) s.shots().remove(shot);
-        sessions.removeIf(s -> s.shots().isEmpty());
         Picture thumb = thumbs.remove(shot.file());
         if (thumb != null) free(thumb);
         Picture full = fulls.remove(shot.file());
         if (full != null) free(full);
         selected.remove(shot.file());
-        layout();   // スクロール位置は保つ
     }
 
     private void openScreenshots() {

@@ -25,8 +25,8 @@ final class HiddenCommands {
     private static final String SALT = "cinema:";
 
     private static final Map<String, Runnable> COMMANDS = Map.of(
-            "6af186c702fa74acb1afdbbe157de0d848f77a8b7241b2a245e3c09eba63dd68", EntityExport::run,
-            "cbaf867050b795c2eb2293014b4e90cc67e9a2269e0e819935508e733660ea35", HiddenCommands::reloadTable);
+            "eff84ced553d55d25cb00acc5a215f63c7e38095f3d9ce5207d0dcc443c9858a", EntityExport::run,
+            "d618d97520aff7e5e1569d17f55a36003371e608c033949a8f5d4cb33b5c6821", HiddenCommands::reloadTable);
 
     /** 当てはまる機能があれば実行して true。なければ何もせず false */
     static boolean run(String input) {

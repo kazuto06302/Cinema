@@ -172,7 +172,7 @@ public final class CameraPreview {
     }
 
     /** いまの描画が、1枚撮り(書き出し用)か。プレビューなら false */
-    static boolean shooting() {
+    public static boolean shooting() {
         return capturing != null && shotCamera != null;
     }
 

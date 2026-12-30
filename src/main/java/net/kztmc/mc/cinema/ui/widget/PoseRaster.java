@@ -20,8 +20,8 @@ final class PoseRaster {
     private static final int SS = 3;   // 縁を滑らかにするため、3倍で描いてから縮める
     private static final int OUTLINE = 0xFF37373A;
 
-    /** angles は6つの部位の {rx, ry, rz}(度。null は 0)。drop は、体全体を下げる量。戻り値は ARGB */
-    static int[] render(float[][] angles, float drop, int width, int height) {
+    /** angles は6つの部位の {rx, ry, rz}(度)、offsets は {px, py, pz}(ピクセル)。どちらも null は 0。戻り値は ARGB */
+    static int[] render(float[][] angles, float[][] offsets, int width, int height) {
         int w = width * SS, h = height * SS;
         double[] depth = new double[w * h];
         java.util.Arrays.fill(depth, Double.POSITIVE_INFINITY);
@@ -33,14 +33,15 @@ final class PoseRaster {
 
         for (int p = 0; p < PIVOT.length; p++) {
             float[] a = angles[p];
+            float[] o = offsets[p] == null ? new float[3] : offsets[p];
             double[][] corners = new double[8][];
             for (int c = 0; c < 8; c++) {
                 double[] v = {FROM[p][0] + SIZE[p][0] * (c >> 2 & 1), FROM[p][1] + SIZE[p][1] * (c >> 1 & 1),
                         FROM[p][2] + SIZE[p][2] * (c & 1)};
                 turn(v, a);
-                v[0] += PIVOT[p][0];
-                v[1] += PIVOT[p][1] + drop - 8;
-                v[2] += PIVOT[p][2];
+                v[0] += PIVOT[p][0] + o[0];
+                v[1] += PIVOT[p][1] + o[1] - 8;
+                v[2] += PIVOT[p][2] + o[2];
                 view(v);
                 corners[c] = new double[] {v[0] * scale + w / 2.0, v[1] * scale + h * 0.52, v[2]};
             }

@@ -488,10 +488,10 @@ public final class WorldPanel {
         }
         y += gap;
 
-        // フォグ(オンは、バニラと同じ距離)
+        // フォグ(オンに戻すと、Sodium Extra で決めてあった距離に戻る)
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.render.fog"), RenderSync.fogOn(), on -> {
             if (building) return;
-            RenderSync.setFog(on, 1f, true);
+            RenderSync.setFogOn(on);
         }));
         return y + sh;
     }
