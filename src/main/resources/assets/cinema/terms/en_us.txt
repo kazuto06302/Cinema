@@ -33,6 +33,8 @@ Your email address, login information and worlds are not sent. Your IP address i
 Only the author can see the records, and they are deleted after one year. Totals, such as the number of users, may be published.
 You can stop this at any time on the first notice screen, or with "Send usage data" under "Other" in Settings. Records sent before you turn it off remain until they are one year old.
 
+If you turn on "AI access (MCP)" in Settings (off by default), AI apps on the same PC can operate the Mod. Details of what you placed and pictures taken are then passed to the AI app you connect and may be sent to its provider, whose terms apply. The author is not responsible for changes or deletions made by an AI.
+
 # 6. No warranty
 The Mod is provided "as is", with no warranty of any kind. To the extent permitted by law, the author is not liable for any damage from using it, including damaged worlds or data. Back up worlds that matter to you.
 

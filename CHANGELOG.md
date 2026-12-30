@@ -1086,3 +1086,112 @@
 - [+] add a text field and send button to the "Other" settings section, matched by hash
 - [=] move the remaining developer commands to that text field
 - [=] fix a build error left in 23-39 (entity export)
+
+## 23-41
+- [=] merge world settings into the Render panel as World / Color / Brightness tabs, with a single dock button
+- [=] make wand, teleport, link and spear attack texts translatable
+
+## 24-1
+- [+] blur the right side of the screen and show a title while the right panel is closed
+
+## 24-2
+- [+] add a logo image to the title
+
+## 24-3
+- [+] add a Discord button and an author link to the logo screen
+
+## 24-4
+- [=] give the Discord button a raised look
+
+## 24-5
+- [+] add player pose presets shown as cards with previews
+
+## 24-6
+- [=] fix held items not following an edited arm
+- [=] list held items under the arm in the parts list
+- [=] round the corners of the logo screen button
+
+## 24-7
+- [=] draw pose previews from their angles so they stay sharp
+- [-] remove the pose preview images
+
+## 24-8
+- [+] add a glow spread and its width to rim light
+- [=] fix rim light looking like a line at high blur
+
+## 24-9
+- [=] smooth jagged rim light edges
+
+## 24-10
+- [=] fix spark-like spots in the rim light glow
+
+## 24-11
+- [=] fix rim light taper having little effect and raise its limit to 200%
+- [=] make the icons on mob flag buttons slightly smaller
+
+## 24-12
+- [+] add 18 more pose presets
+- [=] change the rim light defaults
+
+## 24-13
+- [+] add block cracks with selectable stages, and the Crack Tool
+- [=] fix outlines of GUI and similar NPCs staying yellow after closing Cinema
+
+## 24-14
+- [+] add undo, redo and outline visibility buttons to the bottom bar
+
+## 24-15
+- [+] add Modrinth, terms and close buttons to the logo screen
+- [=] read the displayed version from the mod metadata
+
+## 24-16
+- [=] update the Discord and Modrinth links
+
+## 24-17
+- [+] add terms of use readable inside the mod (Japanese and English)
+- [+] add a button to reopen the closed logo screen
+- [=] change the license to All Rights Reserved
+
+## 24-18
+- [+] add SVG icon support and use it for the Discord and Modrinth icons
+- [+] add translations for the logo screen and Discord button texts
+
+## 24-19
+- [=] fix the F3 crosshair and hitbox lines showing in previews and exports
+
+## 24-20
+- [=] fix glowing outlines missing from previews and exports
+
+## 24-21
+- [+] add selecting several gallery images to copy or delete at once
+
+## 24-22
+- [+] add saving, exporting and importing of poses
+- [+] add layered PSD / XCF files for cut exports
+- [=] move deleted gallery images to the recycle bin
+- [=] allow placing cracks up to 32 blocks away, and show them up to 128 blocks away in previews and exports
+- [=] fix cracks showing in the NPC images of cut exports
+- [=] fix overlapping rim-lit NPCs taking the color of the NPC behind
+- [=] reduce the cost of the rim light glow in previews
+- [=] fix the Sodium Extra fog distance being lost after turning fog off and on
+
+## 24-23
+- [+] show loaded companion mods (Sodium, Sodium Extra, Iris) on the logo screen
+- [=] delete a screenshot folder once its last image is deleted
+- [-] remove the link from the author name on the logo screen
+
+## 24-24
+- [+] add usage data sending (on by default), with a notice on first launch and a switch under "Other" in settings
+- [+] add the server and dashboard that receive usage data (`stats-worker`)
+- [=] describe usage data in the terms and README
+
+## 24-25
+- [+] add an English view to the usage dashboard
+- [=] strip unneeded metadata from images to reduce their size
+- [-] remove the accidentally added `package-lock.json`
+
+## 24-26
+- [+] add an MCP server so AI apps can place, edit, delete and photograph things and change the world look (turn it on under "Other" in settings)
+- [+] add a button that copies the connection setup for AI apps
+- [=] fit the settings screen on short windows
+- [=] describe AI access in the terms and README

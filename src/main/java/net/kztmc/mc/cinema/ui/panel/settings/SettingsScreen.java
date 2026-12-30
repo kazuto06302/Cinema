@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import net.kztmc.mc.cinema.Stats;
 import net.kztmc.mc.cinema.compat.IrisPreview;
+import net.kztmc.mc.cinema.mcp.Mcp;
 import net.kztmc.mc.cinema.ui.core.CinemaState;
+import net.kztmc.mc.cinema.ui.core.Modifiers;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.panel.Theme;
@@ -96,15 +98,17 @@ public class SettingsScreen extends Screen {
         int headH = th + Theme.u(5);
         int sectionGap = Theme.u(12);
 
-        // 高さ = 余白 + 題 + 見出し3つ + 10行 + スライダー + ボタン + 分類の中の隙間8つ + 分類の下の隙間3つ
+        // 高さ = 余白 + 題 + 見出し3つ + 11行 + スライダー + ボタン + 分類の中の隙間9つ + 分類の下の隙間3つ
         panelW = Math.min(width - Theme.u(20), Theme.u(280));
-        int rows = titleH + headH * 3 + boxH * 10 + sliderH + btnH + pad * 2;
+        int others = titleH + headH * 3 + sliderH + btnH + pad * 2;
+        boxH = Math.max(th + 2, Math.min(boxH, (height - 4 - others - 12) / 11));   // 低い画面でも収まるように、行も低くする
+        int rows = others + boxH * 11;
         int room = height - Theme.u(10) - rows;
-        if (gap * 8 + sectionGap * 3 > room) {   // 画面が低いときは、隙間を詰める
-            gap = Math.max(1, Math.min(gap, room / 17));
-            sectionGap = Math.max(1, Math.min(sectionGap, room / 17 * 3));
+        if (gap * 9 + sectionGap * 3 > room) {   // 画面が低いときは、隙間を詰める
+            gap = Math.max(1, Math.min(gap, room / 18));
+            sectionGap = Math.max(1, Math.min(sectionGap, room / 18 * 3));
         }
-        panelH = rows + gap * 8 + sectionGap * 3;
+        panelH = rows + gap * 9 + sectionGap * 3;
         panelX = (width - panelW) / 2;
         panelY = Math.max(2, (height - panelH) / 2);
 
@@ -179,6 +183,23 @@ public class SettingsScreen extends Screen {
         // 利用データの送信(最初はオン)
         addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.stats"), Stats.enabled(), Stats::setEnabled),
                 "cinema.ui.settings.stats.tip");
+        y += boxH + gap;
+
+        // AI連携(MCP。最初はオフ)と、つなぎ方をコピーするボタン(横並び)
+        int copyW = Math.min(w / 2, Theme.u(110));
+        addWithTip(new ModernCheckbox(x, y, w - copyW - gap, boxH, Tr.get("cinema.ui.settings.mcp"), Mcp.enabled(), on -> {
+            Mcp.setEnabled(on);
+            if (on && !Mcp.running()) UiSounds.deny();
+            rebuildWidgets();
+        }), "cinema.ui.settings.mcp.tip");
+        boolean busy = Mcp.enabled() && !Mcp.running();
+        ModernButton copy = new ModernButton(x + w - copyW, y, copyW, boxH,
+                Tr.get(busy ? "cinema.ui.settings.mcp.busy" : "cinema.ui.settings.mcp.copy"), ModernButton.Style.DEFAULT, () -> {
+            Minecraft.getInstance().keyboardHandler.setClipboard(Modifiers.shift() ? Mcp.json() : Mcp.command());
+            UiSounds.success();
+        });
+        copy.setDisabled(!Mcp.running());
+        addWithTip(copy, busy ? "cinema.ui.settings.mcp.busy.tip" : "cinema.ui.settings.mcp.copy.tip");
         y += boxH + gap;
 
         // 入力欄と送信ボタン(横並び)

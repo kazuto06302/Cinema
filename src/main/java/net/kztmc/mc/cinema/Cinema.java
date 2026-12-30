@@ -79,6 +79,8 @@ public class Cinema implements ClientModInitializer {
                             }
                         })
                         .build());
+        //AI連携(設定でオンにしたときだけ、待ち受ける)
+        net.kztmc.mc.cinema.mcp.Mcp.load();
         //log
         LOGGER.info("Cinema initialized");
     }

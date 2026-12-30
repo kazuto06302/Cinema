@@ -308,6 +308,11 @@ public final class NpcManager {
         operation++;
     }
 
+    /** いまの状態を控えてから変える(MCP 用)。このあと文字の設定なども変えるとき、まとめて1回で戻せるように、先に呼ぶ */
+    public static void recordOperation() {
+        record(null);
+    }
+
     private static int heldButtons;   // いま押されているマウスのボタン(ビットの集まり)
     private static long presses;   // マウスを押した回数
 
