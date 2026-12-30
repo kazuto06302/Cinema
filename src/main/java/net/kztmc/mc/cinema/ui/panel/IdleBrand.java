@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.panel;
 
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.CinemaLinks;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -9,7 +10,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 
-/** 右パネルがないときの、右側の題字: 説明・ロゴ・バージョン・Discord のボタン・作者のリンク */
+/** 右パネルがないときの、右側の題字: 説明・ロゴ・バージョン・Discord / Modrinth / 利用規約のボタン・作者のリンク・閉じる */
 public final class IdleBrand {
     private IdleBrand() {}
 
@@ -37,11 +38,29 @@ public final class IdleBrand {
     // マウスを重ねた具合(0..1)。色を、なめらかに切り替える
     private static float discordHover;
     private static float creditHover;
+    private static float modrinthHover;
+    private static float termsHover;
+    private static float closeHover;
+
+    /** ×で閉じたら、ゲームを終わるまで出さない(右側のぼかしも出さない) */
+    private static boolean closed;
     private static long lastFrame;
 
     // 最後に描いた、押せる所(x, y, 幅, 高さ)
     private static int[] discordRect;
     private static int[] creditRect;
+    private static int[] modrinthRect;
+    private static int[] termsRect;
+    private static int[] closeRect;
+
+    private static final int MODRINTH_COLOR = 0xFF1A9E55;
+    private static final int MODRINTH_HOVER = 0xFF15854A;
+    private static final int TERMS_COLOR = 0xFF4B5263;
+    private static final int TERMS_HOVER = 0xFF3D4352;
+
+    public static boolean closed() {
+        return closed;
+    }
 
     /** cx は帯の中央、max は中身の幅の上限。hoverable が false なら、マウスを重ねた表示をしない */
     public static void draw(GuiGraphicsExtractor g, Font font, int cx, float max, int screenH, float amount,
@@ -73,7 +92,7 @@ public final class IdleBrand {
         int smallH = Math.round(8 * smallScale);
         int gap = Theme.u(10);
         int wide = Theme.u(24);
-        int total = subH + gap + logoH + gap + smallH + wide + buttonH + depth + gap + smallH;
+        int total = subH + gap + logoH + gap + smallH + wide + (buttonH + depth + gap) * 2 + smallH;
         int y = (screenH - total) / 2;
 
         Theme.textCentered(g, font, SUB, cx, y, alpha(Theme.TEXT_LABEL, amount), subScale);
@@ -114,6 +133,31 @@ public final class IdleBrand {
         drawTicker(g, font, x, y, msgW, buttonH, textY, msgScale, alpha(0xFFFFFFFF, amount));
         y += buttonH + depth + gap;
 
+        // Modrinth と利用規約: Discord のボタンと同じ幅の中に、横に並べる
+        int half = (buttonW - gap) / 2;
+        modrinthRect = new int[] {bx, y, half, buttonH};
+        termsRect = new int[] {bx + buttonW - half, y, half, buttonH};
+        modrinthHover += ((hoverable && inside(modrinthRect, mouseX, mouseY) ? 1f : 0f) - modrinthHover) * ease;
+        termsHover += ((hoverable && inside(termsRect, mouseX, mouseY) ? 1f : 0f) - termsHover) * ease;
+        textButton(g, font, modrinthRect, "Modrinth", mix(MODRINTH_COLOR, MODRINTH_HOVER, modrinthHover), base, depth, amount);
+        textButton(g, font, termsRect, Tr.get("cinema.ui.brand.terms"), mix(TERMS_COLOR, TERMS_HOVER, termsHover), base, depth, amount);
+        y += buttonH + depth + gap;
+
+        // 閉じるボタン(画面の右上)
+        int size = Theme.u(24);
+        int margin = Theme.u(16);
+        closeRect = new int[] {g.guiWidth() - margin - size, margin, size, size};
+        closeHover += ((hoverable && inside(closeRect, mouseX, mouseY) ? 1f : 0f) - closeHover) * ease;
+        g.fill(closeRect[0], closeRect[1], closeRect[0] + size, closeRect[1] + size,
+                alpha(mix(0x40000000, 0x90000000, closeHover), amount));
+        Theme.textCentered(g, font, "×", closeRect[0] + size / 2, closeRect[1] + (size - Math.round(8 * base)) / 2,
+                alpha(mix(Theme.TEXT_LABEL, 0xFFFFFFFF, closeHover), amount), base);
+        if (hoverable && inside(closeRect, mouseX, mouseY)) {
+            int tw = Theme.textWidth(font, Tr.get("cinema.ui.brand.close"), smallScale);
+            Theme.text(g, font, Tr.get("cinema.ui.brand.close"), closeRect[0] - tw - Theme.u(6),
+                    closeRect[1] + (size - smallH) / 2, alpha(Theme.TEXT_LABEL, amount), smallScale);
+        }
+
         // 作者(Modrinth へのリンク)
         int creditW = Theme.textWidth(font, CREDIT, smallScale);
         int left = cx - creditW / 2;
@@ -124,6 +168,27 @@ public final class IdleBrand {
         if (creditHover > 0.02f) {
             g.fill(left, y + smallH + 1, left + creditW, y + smallH + 2, alpha(Theme.ACCENT, amount * creditHover));
         }
+    }
+
+    /** 文字だけのボタン。立体感は、Discord のボタンと同じ(影・細い白い枠・上下の縁) */
+    private static void textButton(GuiGraphicsExtractor g, Font font, int[] r, String label, int color,
+                                   float scale, int depth, float amount) {
+        int ps = Math.max(1, Math.round((float) Minecraft.getInstance().getWindow().getGuiScale()));
+        int line = Math.max(1, ps / 2);
+        int radius = ps * 3;
+        int px = r[0] * ps, py = r[1] * ps, pw = r[2] * ps, ph = r[3] * ps;
+        g.pose().pushMatrix();
+        g.pose().scale(1f / ps, 1f / ps);
+        rounded(g, px, py + depth * ps, pw, ph, radius, alpha(0x80000000, amount));
+        rounded(g, px, py, pw, ph, radius, alpha(0xFFFFFFFF, amount));
+        int ix = px + line, iy = py + line, iw = pw - line * 2, ih = ph - line * 2;
+        rounded(g, ix, iy, iw, ih, radius - line, alpha(color, amount));
+        g.fill(ix + radius, iy, ix + iw - radius, iy + ps, alpha(0x66FFFFFF, amount));
+        g.fill(ix + radius, iy + ih - depth * ps, ix + iw - radius, iy + ih, alpha(0x40000000, amount));
+        g.pose().popMatrix();
+        float s = Math.min(scale, (r[2] - Theme.u(6)) / (float) Math.max(1, font.width(label)));
+        Theme.textCentered(g, font, label, r[0] + r[2] / 2, r[1] + (r[3] - Math.round(8 * s)) / 2,
+                alpha(0xFFFFFFFF, amount), s);
     }
 
     /** 角の丸い四角(実ピクセル用)。1行ずつ、円に合わせて端を削る */
@@ -173,13 +238,19 @@ public final class IdleBrand {
 
     /** 押せる所の上か */
     public static boolean contains(double mx, double my) {
-        return inside(discordRect, mx, my) || inside(creditRect, mx, my);
+        return inside(discordRect, mx, my) || inside(creditRect, mx, my)
+                || inside(modrinthRect, mx, my) || inside(termsRect, mx, my) || inside(closeRect, mx, my);
     }
 
     /** 押した所のリンクを開く。押せる所でなければ false */
     public static boolean click(double mx, double my) {
         if (inside(discordRect, mx, my)) open(CinemaLinks.DISCORD);
-        else if (inside(creditRect, mx, my)) open(CinemaLinks.MODRINTH);
+        else if (inside(creditRect, mx, my) || inside(modrinthRect, mx, my)) open(CinemaLinks.MODRINTH);
+        else if (inside(termsRect, mx, my)) open(CinemaLinks.TERMS);
+        else if (inside(closeRect, mx, my)) {
+            closed = true;
+            UiSounds.click();
+        }
         else return false;
         return true;
     }

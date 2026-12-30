@@ -1,5 +1,7 @@
 package net.kztmc.mc.cinema;
 
+import net.fabricmc.loader.api.FabricLoader;
+
 /** 画面に出すリンクとバージョン。書き換える所は、ここだけ */
 public final class CinemaLinks {
     private CinemaLinks() {}
@@ -10,6 +12,10 @@ public final class CinemaLinks {
     /** Modrinth のページ(https://...)。空の間は、押しても何も起きない */
     public static final String MODRINTH = "";
 
-    /** 画面に出すバージョン */
-    public static final String VERSION = "PublicBeta-1.0";
+    /** 利用規約のページ(https://...)。空の間は、押しても何も起きない */
+    public static final String TERMS = "";
+
+    /** 画面に出すバージョン。gradle.properties の mod_version が、fabric.mod.json を通して入る */
+    public static final String VERSION = FabricLoader.getInstance().getModContainer(Cinema.MOD_ID)
+            .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
 }

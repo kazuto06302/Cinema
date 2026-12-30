@@ -951,7 +951,7 @@ public class CinemaScreen extends Screen implements PanelHost {
     /** 毎フレーム1回: 右に何か出ていれば 0 へ、何もなければ 1 へ、なめらかに寄せる */
     private void updateIdle() {
         float side = sidePanelAnimating ? sidePanelProgress : hasRight || hasWorld || hasGroup ? 1f : 0f;
-        float target = (1f - side) * slideProgress();
+        float target = IdleBrand.closed() ? 0f : (1f - side) * slideProgress();
         long now = System.currentTimeMillis();
         float dt = idleTick == 0 ? 0f : Math.min(100, now - idleTick);
         idleTick = now;

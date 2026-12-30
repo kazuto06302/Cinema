@@ -1,7 +1,6 @@
 package net.kztmc.mc.cinema.mixin.ui.title;
 
 import net.kztmc.mc.cinema.entity.EntityReflect;
-import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -26,7 +25,7 @@ public abstract class TitleScreenMixin {
 
         int color = (Theme.ACCENT & 0xFFFFFF) | (a << 24);
         int y = g.guiHeight() - 10 * (LINES_BELOW + 1);
-        g.text(Minecraft.getInstance().font, Tr.get("cinema.title.installed"), 2, y, color);
+        g.text(Minecraft.getInstance().font, "Cinema " + net.kztmc.mc.cinema.CinemaLinks.VERSION, 2, y, color);
     }
 
     /** バニラの文字と同じ、フェードインの透明度(0〜1)。表示から1秒待って、次の1秒で現れる */
