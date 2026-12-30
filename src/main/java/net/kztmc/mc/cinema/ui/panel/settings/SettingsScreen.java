@@ -6,9 +6,9 @@ import net.kztmc.mc.cinema.Stats;
 import net.kztmc.mc.cinema.compat.IrisPreview;
 import net.kztmc.mc.cinema.mcp.Mcp;
 import net.kztmc.mc.cinema.ui.core.CinemaState;
-import net.kztmc.mc.cinema.ui.core.Modifiers;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
+import net.kztmc.mc.cinema.ui.panel.McpGuideScreen;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSettings;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
@@ -185,21 +185,18 @@ public class SettingsScreen extends Screen {
                 "cinema.ui.settings.stats.tip");
         y += boxH + gap;
 
-        // AI連携(MCP。最初はオフ)と、つなぎ方をコピーするボタン(横並び)
-        int copyW = Math.min(w / 2, Theme.u(110));
-        addWithTip(new ModernCheckbox(x, y, w - copyW - gap, boxH, Tr.get("cinema.ui.settings.mcp"), Mcp.enabled(), on -> {
+        // AI連携(MCP。最初はオフ)と、導入方法の画面を開くボタン(横並び)。接続方法のコピーは、その画面で
+        int guideW = Math.min(w / 2, Theme.u(110));
+        addWithTip(new ModernCheckbox(x, y, w - guideW - gap, boxH, Tr.get("cinema.ui.settings.mcp"), Mcp.enabled(), on -> {
             Mcp.setEnabled(on);
             if (on && !Mcp.running()) UiSounds.deny();
             rebuildWidgets();
         }), "cinema.ui.settings.mcp.tip");
         boolean busy = Mcp.enabled() && !Mcp.running();
-        ModernButton copy = new ModernButton(x + w - copyW, y, copyW, boxH,
-                Tr.get(busy ? "cinema.ui.settings.mcp.busy" : "cinema.ui.settings.mcp.copy"), ModernButton.Style.DEFAULT, () -> {
-            Minecraft.getInstance().keyboardHandler.setClipboard(Modifiers.shift() ? Mcp.json() : Mcp.command());
-            UiSounds.success();
-        });
-        copy.setDisabled(!Mcp.running());
-        addWithTip(copy, busy ? "cinema.ui.settings.mcp.busy.tip" : "cinema.ui.settings.mcp.copy.tip");
+        addWithTip(new ModernButton(x + w - guideW, y, guideW, boxH,
+                Tr.get(busy ? "cinema.ui.settings.mcp.busy" : "cinema.ui.settings.mcp.guide"), ModernButton.Style.DEFAULT,
+                () -> Minecraft.getInstance().gui.setScreen(new McpGuideScreen(this))),
+                busy ? "cinema.ui.settings.mcp.busy.tip" : "cinema.ui.settings.mcp.guide.tip");
         y += boxH + gap;
 
         // 入力欄と送信ボタン(横並び)

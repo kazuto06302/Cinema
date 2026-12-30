@@ -1196,3 +1196,8 @@
 - [+] support undo / redo for changes in the Render panel (World, Color, Brightness)
 - [=] fit the settings screen on short windows
 - [=] describe AI access in the terms and README
+
+## 24-27
+- [+] add an in-game setup guide for AI access (MCP), opened under "Other" in settings
+- [=] move the connection-copy buttons to the setup guide
+- [=] fix the sky and lighting not updating when AI changes time or weather while the game is paused

@@ -1,0 +1,32 @@
+# How to set up AI access (MCP)
+AI apps such as Claude can place, edit, delete and photograph NPCs and cameras.
+
+# Getting ready
+1. Close this screen and turn on "AI access (MCP)" under Other in the settings.
+2. Open this screen again. The copy buttons below work only while it is on.
+3. Follow one of the two sections below, depending on your AI app.
+
+# Claude Code
+1. Press "Copy for Claude Code" below.
+2. Paste it into a terminal and run it.
+The command contains a secret key, so do not share it.
+
+# Claude Desktop
+1. Install Node.js 18 or later.
+2. Press "Copy Desktop JSON" below.
+3. In Claude Desktop, open Settings, then Developer, then Edit Config.
+4. Paste what you copied and save. If the file already has "mcpServers", add only the "cinema" part inside it.
+5. Quit Claude Desktop and start it again.
+After this setup, it connects whether you start the game or the app first.
+
+# Using it
+Join a world, then ask the AI.
+Example: "Line up these three and take a sunset shot from the left camera."
+Each AI operation can be undone with Ctrl+Z (up to 20). Locked NPCs are never changed or deleted.
+
+# If it does not work
+"Cannot start" means the port is in use. With two games open, only one can use this. You can change the port in config/cinema/mcp.json.
+If the AI cannot connect, check that the game is running, AI access is on and you have joined a world.
+
+# Note
+Only apps on this PC can connect. Scene details and pictures are sent to the AI you connect.

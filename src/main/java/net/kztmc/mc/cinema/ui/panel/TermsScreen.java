@@ -24,9 +24,17 @@ public class TermsScreen extends Screen {
     private final List<Line> lines = new ArrayList<>();
     private int panelX, panelY, panelW, panelH, pad, top, bottom, lineH, scroll, maxScroll;
 
+    private final String folder;
+
     public TermsScreen(Screen parent) {
-        super(Component.literal(Tr.get("cinema.ui.brand.terms")));
+        this(parent, "cinema.ui.brand.terms", "terms");
+    }
+
+    /** 同じ形の読み物の画面。本文は assets/cinema/(folder)/(言語).txt */
+    protected TermsScreen(Screen parent, String titleKey, String folder) {
+        super(Component.literal(Tr.get(titleKey)));
         this.parent = parent;
+        this.folder = folder;
     }
 
     @Override
@@ -61,22 +69,27 @@ public class TermsScreen extends Screen {
         maxScroll = Math.max(0, lines.size() * lineH - (bottom - top));
         scroll = Math.min(scroll, maxScroll);
 
-        int bw = Math.min(Theme.u(120), panelW - pad * 2);
-        addRenderableWidget(new ModernButton(panelX + (panelW - bw) / 2, panelY + panelH - pad - btnH, bw, btnH,
+        addButtons(panelX + pad, panelY + panelH - pad - btnH, panelW - pad * 2, btnH);
+    }
+
+    /** 下のボタン。x と w は、パネルの内側の左端と幅 */
+    protected void addButtons(int x, int y, int w, int h) {
+        int bw = Math.min(Theme.u(120), w);
+        addRenderableWidget(new ModernButton(x + (w - bw) / 2, y, bw, h,
                 Tr.get("cinema.ui.brand.close"), ModernButton.Style.DEFAULT, this::onClose));
     }
 
-    private static List<String> load() {
+    private List<String> load() {
         Minecraft mc = Minecraft.getInstance();
         String lang = mc.getLanguageManager().getSelected().startsWith("ja") ? "ja_jp" : "en_us";
         var resource = mc.getResourceManager().getResource(
-                Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "terms/" + lang + ".txt"));
-        if (resource.isEmpty()) return List.of("(terms not found)");
+                Identifier.fromNamespaceAndPath(Cinema.MOD_ID, folder + "/" + lang + ".txt"));
+        if (resource.isEmpty()) return List.of("(text not found)");
         try (BufferedReader in = resource.get().openAsReader()) {
             return in.lines().toList();
         } catch (IOException ex) {
-            Cinema.LOGGER.warn("[Cinema] could not read the terms", ex);
-            return List.of("(terms not found)");
+            Cinema.LOGGER.warn("[Cinema] could not read the text", ex);
+            return List.of("(text not found)");
         }
     }
 
