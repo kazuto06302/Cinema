@@ -537,12 +537,23 @@ final class McpTools implements McpServer.Tools {
             if (!biome.isEmpty()) ClientOverrides.biomeId = biome;
             BiomeOverride.apply();
         }
-        // ゲームが一時停止していると(AIのアプリに切り替えると、止まる)、時刻や天気が空に反映されない。覚えている値を捨てて、すぐ反映させる
-        var level = Minecraft.getInstance().level;
-        level.environmentAttributes().invalidateTickCache();
-        level.updateSkyBrightness();
+        if (Minecraft.getInstance().isPaused()) refreshPaused();
         WorldSettings.save();
         return world();
+    }
+
+    /**
+     * 一時停止中(AIのアプリに切り替えると、止まる)は、空の色・明るさが、カメラや光の計算の中に覚えられたまま、更新されない。
+     * 覚えている値を捨てて、見た目に関わる所だけを進める。2回進めるのは、前の値となめらかにつなぐための、古い値も残さないため
+     */
+    private static void refreshPaused() {
+        Minecraft mc = Minecraft.getInstance();
+        mc.level.environmentAttributes().invalidateTickCache();
+        mc.level.updateSkyBrightness();
+        mc.gameRenderer.tick();
+        mc.gameRenderer.tick();
+        // シェーダーの時刻は、ゲーム内の時間が進んだときに更新される。画面の側だけを1つ進める(再開すると、サーバーの時間に合う)
+        mc.level.getLevelData().setGameTime(mc.level.getGameTime() + 1);
     }
 
     private static JsonElement undo(JsonObject a) {
