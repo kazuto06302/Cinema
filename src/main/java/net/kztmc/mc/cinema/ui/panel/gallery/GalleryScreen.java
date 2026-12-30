@@ -649,6 +649,7 @@ public class GalleryScreen extends Screen {
     private void delete(List<Shot> targets) {
         showStatus(Tr.get("cinema.ui.gallery.deleting"));
         TrashBin.move(targets.stream().map(Shot::file).toList(), left -> {
+            removeEmptyFolders(targets);
             if (gone) return;   // もう画面を閉じた
             for (Shot shot : targets) {
                 if (!left.contains(shot.file())) forget(shot);
@@ -664,6 +665,23 @@ public class GalleryScreen extends Screen {
                 UiSounds.deny();
             }
         });
+    }
+
+    // 画像がなくなった撮影のフォルダを消す。ほかのファイル(PSD・failures.txt など)が残っていれば、消さない
+    private static void removeEmptyFolders(List<Shot> targets) {
+        Path root = Minecraft.getInstance().gameDirectory.toPath().resolve("screenshots").resolve("cinema");
+        Set<Path> folders = new LinkedHashSet<>();
+        for (Shot shot : targets) folders.add(shot.file().getParent());
+        folders.remove(root);
+        for (Path folder : folders) {
+            try {
+                Files.deleteIfExists(folder);   // 空のときだけ消える
+            } catch (java.nio.file.DirectoryNotEmptyException ignored) {
+                // まだ中身がある
+            } catch (IOException | RuntimeException ex) {
+                Cinema.LOGGER.warn("[Cinema] could not remove the folder {}", folder, ex);
+            }
+        }
     }
 
     private void forget(Shot shot) {

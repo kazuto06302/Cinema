@@ -1,5 +1,8 @@
 package net.kztmc.mc.cinema.ui.panel;
 
+import java.util.ArrayList;
+import java.util.List;
+import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.CinemaLinks;
 import net.kztmc.mc.cinema.ui.core.SvgIcon;
@@ -11,7 +14,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 
-/** 右パネルがないときの、右側の題字: 説明・ロゴ・バージョン・Discord / Modrinth / 利用規約のボタン・作者のリンク・閉じる */
+/** 右パネルがないときの、右側の題字: 説明・ロゴ・バージョン・Discord / Modrinth / 利用規約のボタン・作者・閉じる。連動するModが入っていれば、その名前も出す */
 public final class IdleBrand {
     private IdleBrand() {}
 
@@ -29,13 +32,23 @@ public final class IdleBrand {
             "cinema.ui.brand.discord.feature",
             "cinema.ui.brand.discord.question",
     };
+    /** 連動するMod(Sodium・Sodium Extra・Iris)のうち、読み込まれているもの。なければ空 */
+    private static final String LOADED = loaded("sodium", "Sodium", "sodium-extra", "Sodium Extra", "iris", "Iris");
+
+    private static String loaded(String... idsAndNames) {
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < idsAndNames.length; i += 2) {
+            if (FabricLoader.getInstance().isModLoaded(idsAndNames[i])) names.add(idsAndNames[i + 1]);
+        }
+        return String.join(" / ", names);
+    }
+
     /** 1つの文を出している時間と、次へ滑る時間(ミリ秒) */
     private static final long HOLD_MS = 2200;
     private static final long SLIDE_MS = 350;
 
     // マウスを重ねた具合(0..1)。色を、なめらかに切り替える
     private static float discordHover;
-    private static float creditHover;
     private static float modrinthHover;
     private static float termsHover;
     private static float closeHover;
@@ -46,7 +59,6 @@ public final class IdleBrand {
 
     // 最後に描いた、押せる所(x, y, 幅, 高さ)
     private static int[] discordRect;
-    private static int[] creditRect;
     private static int[] modrinthRect;
     private static int[] termsRect;
     private static int[] closeRect;
@@ -55,6 +67,7 @@ public final class IdleBrand {
     private static final int MODRINTH_HOVER = 0xFF15854A;
     private static final int TERMS_COLOR = 0xFF4B5263;
     private static final int TERMS_HOVER = 0xFF3D4352;
+    private static final int LOADED_COLOR = 0xFF7EE2A8;
 
     public static boolean closed() {
         return closed;
@@ -94,7 +107,10 @@ public final class IdleBrand {
         int smallH = Math.round(8 * smallScale);
         int gap = Theme.u(10);
         int wide = Theme.u(24);
-        int total = subH + gap + logoH + gap + smallH + wide + (buttonH + depth + gap) * 2 + smallH;
+        String mods = LOADED.isEmpty() ? "" : Tr.get("cinema.ui.brand.loaded", LOADED);
+        float modsScale = Math.min(base, max / Math.max(1, font.width(mods)));
+        int modsH = mods.isEmpty() ? 0 : Theme.u(6) + Math.round(8 * modsScale);   // バージョンの下の行
+        int total = subH + gap + logoH + gap + smallH + modsH + wide + (buttonH + depth + gap) * 2 + smallH;
         int y = (screenH - total) / 2;
 
         Theme.textCentered(g, font, sub, cx, y, alpha(Theme.TEXT_LABEL, amount), subScale);
@@ -103,7 +119,11 @@ public final class IdleBrand {
                 LOGO_W, LOGO_H, LOGO_W, LOGO_H, alpha(0xFFFFFFFF, amount));
         y += logoH + gap;
         Theme.textCentered(g, font, CinemaLinks.VERSION, cx, y, alpha(Theme.TEXT_LABEL, amount), smallScale);
-        y += smallH + wide;
+        y += smallH;
+        if (!mods.isEmpty()) {
+            Theme.textCentered(g, font, mods, cx, y + Theme.u(6), alpha(LOADED_COLOR, amount), modsScale);
+        }
+        y += modsH + wide;
 
         // Discord のボタン: アイコン > 流れる文
         int bx = cx - buttonW / 2;
@@ -163,22 +183,14 @@ public final class IdleBrand {
                     closeRect[1] + (size - smallH) / 2, alpha(Theme.TEXT_LABEL, amount), smallScale);
         }
 
-        // 作者(Modrinth へのリンク)
-        int creditW = Theme.textWidth(font, CREDIT, smallScale);
-        int left = cx - creditW / 2;
-        creditRect = new int[] {left, y - 2, creditW, smallH + 4};
-        boolean link = hoverable && inside(creditRect, mouseX, mouseY);
-        creditHover += ((link ? 1f : 0f) - creditHover) * ease;
-        Theme.text(g, font, CREDIT, left, y, alpha(mix(Theme.TEXT_LABEL, Theme.ACCENT, creditHover), amount), smallScale);
-        if (creditHover > 0.02f) {
-            g.fill(left, y + smallH + 1, left + creditW, y + smallH + 2, alpha(Theme.ACCENT, amount * creditHover));
-        }
+        // 作者
+        Theme.textCentered(g, font, CREDIT, cx, y, alpha(Theme.TEXT_LABEL, amount), smallScale);
     }
 
     /** 閉じている間に右上に出す、もう一度開くボタン。閉じる×と同じ場所で、押すと開く */
     public static void drawReopen(GuiGraphicsExtractor g, Font font, float amount, int mouseX, int mouseY,
                                   boolean hoverable) {
-        discordRect = creditRect = modrinthRect = termsRect = null;
+        discordRect = modrinthRect = termsRect = null;
         float base = Theme.fontScale();
         int h = Theme.u(24);
         int margin = Theme.u(16);
@@ -279,14 +291,14 @@ public final class IdleBrand {
 
     /** 押せる所の上か */
     public static boolean contains(double mx, double my) {
-        return inside(discordRect, mx, my) || inside(creditRect, mx, my)
+        return inside(discordRect, mx, my)
                 || inside(modrinthRect, mx, my) || inside(termsRect, mx, my) || inside(closeRect, mx, my);
     }
 
     /** 押した所のリンクを開く。押せる所でなければ false */
     public static boolean click(double mx, double my) {
         if (inside(discordRect, mx, my)) open(CinemaLinks.DISCORD);
-        else if (inside(creditRect, mx, my) || inside(modrinthRect, mx, my)) open(CinemaLinks.MODRINTH);
+        else if (inside(modrinthRect, mx, my)) open(CinemaLinks.MODRINTH);
         else if (inside(termsRect, mx, my)) {
             UiSounds.click();
             Minecraft mc = Minecraft.getInstance();

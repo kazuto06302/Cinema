@@ -6,6 +6,7 @@
   "cinema.ui.brand.discord.feature": "新機能の要望はこちら",
   "cinema.ui.brand.discord.question": "質問はこちら",
   "cinema.ui.brand.terms": "利用規約",
+  "cinema.ui.brand.loaded": "読み込み済み: %s",
   "cinema.ui.brand.close": "閉じる",
   "cinema.ui.brand.open": "ロゴ画面を表示",
   "cinema.pause.open": "Cinemaを開く",
