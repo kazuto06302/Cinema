@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.ui.panel.gallery;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
@@ -16,9 +17,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.mixin.ui.GuiBlitInvoker;
@@ -48,6 +51,7 @@ import net.minecraft.util.Util;
 /**
  * 書き出した画像の一覧(画面全体)。screenshots/cinema/ の画像を、撮った時間ごとに、新しい順に並べる。
  * 名前・日時で絞り込める。画像を押すと、大きく表示する(左右キーで前後、Esc で戻る)。
+ * Ctrl+クリックか「選択」ボタンで複数を選んで、まとめてコピー・削除できる。
  * 画像は、見えている分だけを、裏で読み込み、表示する大きさ(画面の画素数)まで縮めてから使う(ざらつきを抑える)。
  */
 public class GalleryScreen extends Screen {
@@ -84,6 +88,9 @@ public class GalleryScreen extends Screen {
     private ModernButton folder;   // screenshots フォルダを開く
     private final ContextMenu menu = new ContextMenu();   // 画像の右クリックメニュー
     private final ConfirmDialog confirm = new ConfirmDialog();
+    private final Set<Path> selected = new LinkedHashSet<>();   // 選んでいる画像(いま出ているものだけ)
+    private boolean selectMode;   // 「選択」ボタン: 押すだけで選択を切り替える
+    private ModernButton select, copySelected, deleteSelected, clearSelected;
     private Layout lay;
     private String status = "";    // コピー・削除の結果(少しの間だけ出す)
     private long statusUntil;
@@ -190,14 +197,17 @@ public class GalleryScreen extends Screen {
         int barH = Math.max(Theme.u(26), 24);
         int closeW = Math.max(Theme.u(70), 50);
         int sizeW = Math.max(Theme.u(100), 70);
-        int searchW = Math.min(Theme.u(220), width - pad * 6 - closeW - barH - sizeW - Theme.u(120));
-        int folderX = width - pad * 2 - closeW - barH;
+        int folderW = Math.max(16, barH * 3 / 4);   // フォルダのボタンは、ほかより小さく
+        int selectW = Math.max(Theme.u(60), 40);
+        int searchW = Math.min(Theme.u(220), width - pad * 7 - closeW - folderW - selectW - sizeW - Theme.u(120));
+        int folderX = width - pad * 2 - closeW - folderW;
+        int selectX = folderX - pad - selectW;
         lay = Layout.of(width, height);
         menu.close();
         confirm.reposition(font, lay, width, height);
         close = addRenderableWidget(new ModernButton(width - pad - closeW, pad, closeW, barH,
                 Tr.get("cinema.ui.settings.close"), ModernButton.Style.GHOST, this::onClose));
-        search = new ModernTextField(folderX - pad - searchW, pad, searchW, barH);
+        search = new ModernTextField(selectX - pad - searchW, pad, searchW, barH);
         search.setMaxLength(60);
         search.setHint(Tr.get("cinema.ui.gallery.search"));
         search.setValue(query);
@@ -207,20 +217,38 @@ public class GalleryScreen extends Screen {
             layout();
         });
         addRenderableWidget(search);
-        size = addRenderableWidget(new ModernSlider(folderX - pad * 2 - searchW - sizeW, pad, sizeW, barH,
+        size = addRenderableWidget(new ModernSlider(selectX - pad * 2 - searchW - sizeW, pad, sizeW, barH,
                 Tr.get("cinema.ui.gallery.size"), "%", SIZE_MIN, SIZE_MAX, 10, thumbSize, v -> {
                     thumbSize = (int) v;
                     layout();
                 }));
         size.setDefault(100);
-        folder = addRenderableWidget(new ModernButton(folderX, pad, barH, barH,
+        folder = addRenderableWidget(new ModernButton(folderX, pad + (barH - folderW) / 2, folderW, folderW,
                 "", ModernButton.Style.GHOST, this::openScreenshots));
+        select = addRenderableWidget(new ModernButton(selectX, pad, selectW, barH,
+                Tr.get("cinema.ui.gallery.select"), ModernButton.Style.GHOST, () -> {
+                    selectMode = !selectMode;
+                    if (!selectMode) selected.clear();
+                    selectionChanged();
+                }));
+        select.setSelected(selectMode);
+        // 選んでいる間だけ、下に出すボタン
+        int actionW = Math.max(Theme.u(70), 50);
+        int actionY = height - pad - barH;
+        clearSelected = addRenderableWidget(new ModernButton(width - pad - actionW, actionY, actionW, barH,
+                Tr.get("cinema.ui.gallery.deselect"), ModernButton.Style.GHOST, () -> {
+                    selected.clear();
+                    selectionChanged();
+                }));
+        deleteSelected = addRenderableWidget(new ModernButton(width - pad * 2 - actionW * 2, actionY, actionW, barH,
+                Tr.get("cinema.ui.delete"), ModernButton.Style.DANGER, this::confirmDeleteSelected));
+        copySelected = addRenderableWidget(new ModernButton(width - pad * 3 - actionW * 3, actionY, actionW, barH,
+                Tr.get("cinema.ui.gallery.copy"), ModernButton.Style.DEFAULT, this::copySelected));
         viewClose = addRenderableWidget(new ModernButton(width - pad - barH, pad, barH, barH,
                 "×", ModernButton.Style.GHOST, () -> view(-1)));
         bodyX = pad;
         bodyY = pad * 2 + barH;
         bodyW = width - pad * 2;
-        bodyH = height - bodyY - pad;
         layout();
         showWidgets();
     }
@@ -258,6 +286,14 @@ public class GalleryScreen extends Screen {
             y += gap;
         }
         contentH = y;
+        // 絞り込みで見えなくなった画像は、選択から外す(見えないまま削除しないように)
+        Set<Path> visible = new java.util.HashSet<>();
+        for (Shot shot : shown) visible.add(shot.file());
+        selected.retainAll(visible);
+        int pad = Math.max(6, Theme.u(12));
+        int barH = Math.max(Theme.u(26), 24);
+        bodyH = height - bodyY - pad - (selected.isEmpty() ? 0 : barH + pad);
+        showWidgets();
         scroll = Math.clamp(scroll, 0, maxScroll());
     }
 
@@ -271,6 +307,8 @@ public class GalleryScreen extends Screen {
         size.visible = list;
         close.visible = list;
         folder.visible = list;
+        select.visible = list;
+        copySelected.visible = deleteSelected.visible = clearSelected.visible = list && !selected.isEmpty();
         viewClose.visible = !list;
     }
 
@@ -385,6 +423,10 @@ public class GalleryScreen extends Screen {
             viewClose.extractRenderState(g, mouseX, mouseY, delta);   // 画像より手前に、もう一度描く
         } else {
             drawList(g, mx, my);
+            if (!selected.isEmpty()) {
+                Theme.text(g, font, Tr.get("cinema.ui.gallery.selected", selected.size()),
+                        bodyX, copySelected.getY() + (copySelected.getHeight() - Theme.textH()) / 2, Theme.TEXT);
+            }
             int side = folder.getHeight() * 3 / 4;
             int inset = (folder.getHeight() - side) / 2;
             GroupIcon.paint(g, folder.getX() + inset, folder.getY() + inset, side, Theme.TEXT, false);
@@ -425,6 +467,7 @@ public class GalleryScreen extends Screen {
                 int x = bodyX + i * (cellW + gap);
                 Theme.roundRect(g, x, y, cellW, cellH, index == hover ? Theme.SURFACE_HOVER : Theme.SURFACE);
                 drawPicture(g, picture(thumbs, shot.file(), cellW - 4, imageH - 2), x + 2, y + 2, cellW - 4, imageH - 2, false);
+                if (selectMode || selected.contains(shot.file())) drawMark(g, x, y, selected.contains(shot.file()));
                 if (index == hover) Tooltips.request(shot, shot.name());   // ファイル名は、乗せたときだけ出す
             }
         }
@@ -434,6 +477,22 @@ public class GalleryScreen extends Screen {
             Theme.roundRect(g, bar[0], bodyY, bar[2], bodyH, Theme.SURFACE);
             Theme.roundRect(g, bar[0], bar[1], bar[2], bar[3], draggingBar ? Theme.ACCENT : Theme.BORDER);
         }
+    }
+
+    // 選択の印: 左上のチェック欄と、選んでいる画像の枠
+    private void drawMark(GuiGraphicsExtractor g, int x, int y, boolean on) {
+        int t = Math.max(1, Theme.u(2));
+        if (on) {
+            Theme.fill(g, x, y, x + cellW, y + t, Theme.ACCENT);
+            Theme.fill(g, x, y + cellH - t, x + cellW, y + cellH, Theme.ACCENT);
+            Theme.fill(g, x, y + t, x + t, y + cellH - t, Theme.ACCENT);
+            Theme.fill(g, x + cellW - t, y + t, x + cellW, y + cellH - t, Theme.ACCENT);
+        }
+        int size = Theme.textH() + Theme.u(6);
+        int bx = x + Theme.u(5);
+        int by = y + Theme.u(5);
+        Theme.roundRect(g, bx, by, size, size, on ? Theme.ACCENT : 0xB0000000);
+        if (on) Theme.textCentered(g, font, "✔", bx + size / 2, by + (size - Theme.textH()) / 2, 0xFF000000);
     }
 
     private void drawViewer(GuiGraphicsExtractor g) {
@@ -500,7 +559,14 @@ public class GalleryScreen extends Screen {
             int index = indexAt(event.x(), event.y());
             if (index >= 0) {
                 UiSounds.click();
-                view(index);
+                setFocused(null);   // 検索欄から外す(Ctrl+A・Delete を一覧で使えるように)
+                if (selectMode || event.hasControlDownWithQuirk()) {
+                    Path file = shown.get(index).file();
+                    if (!selected.remove(file)) selected.add(file);
+                    selectionChanged();
+                } else {
+                    view(index);
+                }
                 return true;
             }
         }
@@ -510,6 +576,17 @@ public class GalleryScreen extends Screen {
     // ---- 右クリックメニュー ----
     private void openMenu(Shot shot, int mx, int my) {
         UiSounds.tab();
+        if (selected.size() > 1 && selected.contains(shot.file())) {   // 選んでいる画像の上: まとめて操作
+            menu.open(font, lay, width, height, mx, my, List.of(
+                    new ContextMenu.Entry(Tr.get("cinema.ui.gallery.open_folder"),
+                            () -> LeftPanel.openFolder(shot.file().getParent()), false),
+                    new ContextMenu.Entry(Tr.get("cinema.ui.gallery.copy.many", selected.size()),
+                            this::copySelected, false),
+                    ContextMenu.Entry.separator(),
+                    new ContextMenu.Entry(Tr.get("cinema.ui.gallery.delete.many", selected.size()),
+                            this::confirmDeleteSelected, true)));
+            return;
+        }
         menu.open(font, lay, width, height, mx, my, List.of(
                 new ContextMenu.Entry(Tr.get("cinema.ui.gallery.open_folder"),
                         () -> LeftPanel.openFolder(shot.file().getParent()), false),
@@ -529,15 +606,43 @@ public class GalleryScreen extends Screen {
 
     private void copy(Shot shot) {
         showStatus(Tr.get("cinema.ui.gallery.copying"));
-        ImageClipboard.copy(shot.file(), result -> {
-            switch (result) {
-                case IMAGE -> showStatus(Tr.get("cinema.ui.gallery.copied"));
-                case PATH -> showStatus(Tr.get("cinema.ui.gallery.copied.path"));
-                case FAILED -> showStatus(Tr.get("cinema.ui.gallery.copy.fail"));
-            }
-            if (result == ImageClipboard.Result.FAILED) UiSounds.deny();
-            else UiSounds.success();
-        });
+        ImageClipboard.copy(List.of(shot.file()), this::copied);
+    }
+
+    private void copied(ImageClipboard.Result result) {
+        switch (result) {
+            case IMAGE -> showStatus(Tr.get("cinema.ui.gallery.copied"));
+            case FILES -> showStatus(Tr.get("cinema.ui.gallery.copied.files"));
+            case PATH -> showStatus(Tr.get("cinema.ui.gallery.copied.path"));
+            case FAILED -> showStatus(Tr.get("cinema.ui.gallery.copy.fail"));
+        }
+        if (result == ImageClipboard.Result.FAILED) UiSounds.deny();
+        else UiSounds.success();
+    }
+
+    private void selectionChanged() {
+        select.setSelected(selectMode);
+        layout();   // 下のボタンの分、一覧の高さが変わる
+    }
+
+    // 選んでいる画像(表示順)
+    private List<Shot> selectedShots() {
+        return shown.stream().filter(s -> selected.contains(s.file())).toList();
+    }
+
+    private void copySelected() {
+        List<Path> files = selectedShots().stream().map(Shot::file).toList();
+        if (files.isEmpty()) return;
+        showStatus(Tr.get("cinema.ui.gallery.copying"));
+        ImageClipboard.copy(files, this::copied);
+    }
+
+    private void confirmDeleteSelected() {
+        List<Shot> targets = selectedShots();
+        if (targets.isEmpty()) return;
+        setFocused(null);
+        confirm.open(font, lay, width, height, Tr.get("cinema.ui.gallery.delete.confirm.many", targets.size()),
+                Tr.get("cinema.ui.delete"), () -> targets.forEach(this::delete));
     }
 
     private void delete(Shot shot) {
@@ -554,6 +659,7 @@ public class GalleryScreen extends Screen {
         if (thumb != null) free(thumb);
         Picture full = fulls.remove(shot.file());
         if (full != null) free(full);
+        selected.remove(shot.file());
         layout();   // スクロール位置は保つ
     }
 
@@ -611,6 +717,27 @@ public class GalleryScreen extends Screen {
             else if (event.isLeft()) step(-1);
             else if (event.isRight()) step(1);
             return true;
+        }
+        if (event.isEscape() && (selectMode || !selected.isEmpty())) {   // まず選択をやめる
+            selectMode = false;
+            selected.clear();
+            selectionChanged();
+            return true;
+        }
+        if (getFocused() != search) {
+            if (event.isSelectAll()) {
+                for (Shot shot : shown) selected.add(shot.file());
+                selectionChanged();
+                return true;
+            }
+            if (event.isCopy() && !selected.isEmpty()) {
+                copySelected();
+                return true;
+            }
+            if (event.input() == InputConstants.KEY_DELETE && !selected.isEmpty()) {
+                confirmDeleteSelected();
+                return true;
+            }
         }
         return super.keyPressed(event);
     }
