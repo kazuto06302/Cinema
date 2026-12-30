@@ -7,10 +7,10 @@ public final class CinemaLinks {
     private CinemaLinks() {}
 
     /** Discord の招待リンク(https://...)。空の間は、押しても何も起きない */
-    public static final String DISCORD = "";
+    public static final String DISCORD = "https://dsc.gg/kazut0";
 
     /** Modrinth のページ(https://...)。空の間は、押しても何も起きない */
-    public static final String MODRINTH = "";
+    public static final String MODRINTH = "https://modrinth.com/mod/cinema-kazut0";
 
     /** 利用規約のページ(https://...)。空の間は、押しても何も起きない */
     public static final String TERMS = "";
