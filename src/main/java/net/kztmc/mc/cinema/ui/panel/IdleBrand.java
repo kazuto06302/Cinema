@@ -84,7 +84,8 @@ public final class IdleBrand {
         float msgScale = Math.min(base, Math.max(1f, max - fixed) / longest);
         int msgW = (int) Math.ceil(longest * msgScale);
         int msgH = Math.round(8 * msgScale);
-        int buttonW = fixed - Math.round(font.width(">") * base) + Math.round(font.width(">") * msgScale) + msgW;
+        int contentW = fixed - Math.round(font.width(">") * base) + Math.round(font.width(">") * msgScale) + msgW;
+        int buttonW = Math.max(contentW, Math.round(Math.min(max, Theme.u(400))));   // ボタンは、中身より広げる
         int border = 1;
         int depth = Math.max(1, Theme.u(3));
         int buttonH = Math.max(icon, msgH) + pad + border * 2;
@@ -124,7 +125,7 @@ public final class IdleBrand {
         g.fill(ix + radius, iy, ix + iw - radius, iy + ps, alpha(0x66FFFFFF, amount));
         g.fill(ix + radius, iy + ih - depth * ps, ix + iw - radius, iy + ih, alpha(0x40000000, amount));
         g.pose().popMatrix();
-        int x = bx + pad;
+        int x = bx + (buttonW - contentW) / 2 + pad;   // 中身は、ボタンの中央に
         svg(g, "discord", x, y + (buttonH - icon) / 2, icon, alpha(0xFFFFFFFF, amount));
         x += icon + pad;
         int textY = y + (buttonH - msgH) / 2;
