@@ -1,4 +1,10 @@
 {
+  "cinema.ui.brand.sub": "next generation npc mod",
+  "cinema.ui.brand.discord.help": "Join to need help",
+  "cinema.ui.brand.discord.bug": "Join to report bugs",
+  "cinema.ui.brand.discord.contact": "Join to contact me",
+  "cinema.ui.brand.discord.feature": "Join to request new features",
+  "cinema.ui.brand.discord.question": "Join to ask questions",
   "cinema.ui.brand.terms": "Terms of Use",
   "cinema.ui.brand.close": "Close",
   "cinema.ui.brand.open": "Show the logo screen",

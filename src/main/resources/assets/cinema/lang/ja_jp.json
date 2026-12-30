@@ -1,4 +1,10 @@
 {
+  "cinema.ui.brand.sub": "次世代のNPC Mod",
+  "cinema.ui.brand.discord.help": "困ったときは参加",
+  "cinema.ui.brand.discord.bug": "バグ報告はこちら",
+  "cinema.ui.brand.discord.contact": "作者への連絡はこちら",
+  "cinema.ui.brand.discord.feature": "新機能の要望はこちら",
+  "cinema.ui.brand.discord.question": "質問はこちら",
   "cinema.ui.brand.terms": "利用規約",
   "cinema.ui.brand.close": "閉じる",
   "cinema.ui.brand.open": "ロゴ画面を表示",

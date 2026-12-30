@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.panel;
 
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.CinemaLinks;
+import net.kztmc.mc.cinema.ui.core.SvgIcon;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -17,19 +18,16 @@ public final class IdleBrand {
     private static final Identifier LOGO = Identifier.fromNamespaceAndPath("cinema", "textures/gui/logo.png");
     private static final int LOGO_W = 922;
     private static final int LOGO_H = 194;
-    private static final Identifier DISCORD_ICON = Identifier.fromNamespaceAndPath("cinema", "textures/gui/discord.png");
-    private static final int DISCORD_SIZE = 64;
     private static final int DISCORD_COLOR = 0xFF5865F2;
     private static final int DISCORD_HOVER = 0xFF4752C4;
 
-    private static final String SUB = "next generation npc mod";
     private static final String CREDIT = "created by @Kazut0_";
-    private static final String[] MESSAGES = {
-            "Join to need help",
-            "Join to report bugs",
-            "Join to contact me",
-            "Join to request new features",
-            "Join to ask questions",
+    private static final String[] MESSAGE_KEYS = {
+            "cinema.ui.brand.discord.help",
+            "cinema.ui.brand.discord.bug",
+            "cinema.ui.brand.discord.contact",
+            "cinema.ui.brand.discord.feature",
+            "cinema.ui.brand.discord.question",
     };
     /** 1つの文を出している時間と、次へ滑る時間(ミリ秒) */
     private static final long HOLD_MS = 2200;
@@ -69,14 +67,17 @@ public final class IdleBrand {
         float ease = 1f - (float) Math.exp(-Math.min(100, now - lastFrame) / 70f);
         lastFrame = now;
         float base = Theme.fontScale();
-        float subScale = Math.min(base * 1.1f, max / Math.max(1, font.width(SUB)));
+        String sub = Tr.get("cinema.ui.brand.sub");
+        String[] messages = new String[MESSAGE_KEYS.length];
+        for (int i = 0; i < messages.length; i++) messages[i] = Tr.get(MESSAGE_KEYS[i]);
+        float subScale = Math.min(base * 1.1f, max / Math.max(1, font.width(sub)));
         float smallScale = Math.min(base, max / Math.max(1, font.width(CREDIT)));
 
         int logoW = Math.round(Math.min(max, Theme.u(520)));
         int logoH = Math.round(logoW * (float) LOGO_H / LOGO_W);
 
         int longest = 1;
-        for (String m : MESSAGES) longest = Math.max(longest, font.width(m));
+        for (String m : messages) longest = Math.max(longest, font.width(m));
         int pad = Theme.u(8);
         int icon = Theme.u(18);
         int fixed = pad + icon + pad + Math.round(font.width(">") * base) + pad + pad;
@@ -95,7 +96,7 @@ public final class IdleBrand {
         int total = subH + gap + logoH + gap + smallH + wide + (buttonH + depth + gap) * 2 + smallH;
         int y = (screenH - total) / 2;
 
-        Theme.textCentered(g, font, SUB, cx, y, alpha(Theme.TEXT_LABEL, amount), subScale);
+        Theme.textCentered(g, font, sub, cx, y, alpha(Theme.TEXT_LABEL, amount), subScale);
         y += subH + gap;
         g.blit(RenderPipelines.GUI_TEXTURED, LOGO, cx - logoW / 2, y, 0f, 0f, logoW, logoH,
                 LOGO_W, LOGO_H, LOGO_W, LOGO_H, alpha(0xFFFFFFFF, amount));
@@ -124,13 +125,16 @@ public final class IdleBrand {
         g.fill(ix + radius, iy + ih - depth * ps, ix + iw - radius, iy + ih, alpha(0x40000000, amount));
         g.pose().popMatrix();
         int x = bx + pad;
-        g.blit(RenderPipelines.GUI_TEXTURED, DISCORD_ICON, x, y + (buttonH - icon) / 2, 0f, 0f, icon, icon,
-                DISCORD_SIZE, DISCORD_SIZE, DISCORD_SIZE, DISCORD_SIZE, alpha(0xFFFFFFFF, amount));
+        svg(g, "discord", x, y + (buttonH - icon) / 2, icon, alpha(0xFFFFFFFF, amount));
         x += icon + pad;
         int textY = y + (buttonH - msgH) / 2;
         Theme.text(g, font, ">", x, textY, alpha(0xFFFFFFFF, amount), msgScale);
         x += Math.round(font.width(">") * msgScale) + pad;
-        drawTicker(g, font, x, y, msgW, buttonH, textY, msgScale, alpha(0xFFFFFFFF, amount));
+        // 文は、ボタンの枠や下の影にかからないように、文字の行のまわりだけに出す
+        int clipTop = Math.max(y + border, textY - pad / 2);
+        int clipBottom = Math.min(y + buttonH - depth, textY + msgH + pad / 2);
+        drawTicker(g, font, messages, x, clipTop, msgW, clipBottom - clipTop, textY, msgScale,
+                alpha(0xFFFFFFFF, amount));
         y += buttonH + depth + gap;
 
         // Modrinth と利用規約: Discord のボタンと同じ幅の中に、横に並べる
@@ -139,8 +143,8 @@ public final class IdleBrand {
         termsRect = new int[] {bx + buttonW - half, y, half, buttonH};
         modrinthHover += ((hoverable && inside(modrinthRect, mouseX, mouseY) ? 1f : 0f) - modrinthHover) * ease;
         termsHover += ((hoverable && inside(termsRect, mouseX, mouseY) ? 1f : 0f) - termsHover) * ease;
-        textButton(g, font, modrinthRect, "Modrinth", mix(MODRINTH_COLOR, MODRINTH_HOVER, modrinthHover), base, depth, amount);
-        textButton(g, font, termsRect, Tr.get("cinema.ui.brand.terms"), mix(TERMS_COLOR, TERMS_HOVER, termsHover), base, depth, amount);
+        textButton(g, font, modrinthRect, "modrinth", "Modrinth", mix(MODRINTH_COLOR, MODRINTH_HOVER, modrinthHover), base, depth, amount);
+        textButton(g, font, termsRect, null, Tr.get("cinema.ui.brand.terms"), mix(TERMS_COLOR, TERMS_HOVER, termsHover), base, depth, amount);
         y += buttonH + depth + gap;
 
         // 閉じるボタン(画面の右上)
@@ -193,8 +197,8 @@ public final class IdleBrand {
         }
     }
 
-    /** 文字だけのボタン。立体感は、Discord のボタンと同じ(影・細い白い枠・上下の縁) */
-    private static void textButton(GuiGraphicsExtractor g, Font font, int[] r, String label, int color,
+    /** 文字のボタン(iconName があれば、その SVG を左に並べる)。立体感は、Discord のボタンと同じ(影・細い白い枠・上下の縁) */
+    private static void textButton(GuiGraphicsExtractor g, Font font, int[] r, String iconName, String label, int color,
                                    float scale, int depth, float amount) {
         int ps = Math.max(1, Math.round((float) Minecraft.getInstance().getWindow().getGuiScale()));
         int line = Math.max(1, ps / 2);
@@ -209,9 +213,22 @@ public final class IdleBrand {
         g.fill(ix + radius, iy, ix + iw - radius, iy + ps, alpha(0x66FFFFFF, amount));
         g.fill(ix + radius, iy + ih - depth * ps, ix + iw - radius, iy + ih, alpha(0x40000000, amount));
         g.pose().popMatrix();
-        float s = Math.min(scale, (r[2] - Theme.u(6)) / (float) Math.max(1, font.width(label)));
-        Theme.textCentered(g, font, label, r[0] + r[2] / 2, r[1] + (r[3] - Math.round(8 * s)) / 2,
+        int icon = iconName == null ? 0 : Theme.u(16);
+        int space = iconName == null ? 0 : Theme.u(5);
+        float s = Math.min(scale, (r[2] - Theme.u(6) - icon - space) / (float) Math.max(1, font.width(label)));
+        int left = r[0] + (r[2] - icon - space - Theme.textWidth(font, label, s)) / 2;
+        if (iconName != null) svg(g, iconName, left, r[1] + (r[3] - icon) / 2, icon, alpha(0xFFFFFFFF, amount));
+        Theme.text(g, font, label, left + icon + space, r[1] + (r[3] - Math.round(8 * s)) / 2,
                 alpha(0xFFFFFFFF, amount), s);
+    }
+
+    /** SVG のアイコンを描く。ぼやけないように、画面の実ピクセルに合わせる */
+    private static void svg(GuiGraphicsExtractor g, String name, int x, int y, int size, int color) {
+        int ps = Math.max(1, Math.round((float) Minecraft.getInstance().getWindow().getGuiScale()));
+        g.pose().pushMatrix();
+        g.pose().scale(1f / ps, 1f / ps);
+        SvgIcon.draw(g, name, x * ps, y * ps, size * ps, color);
+        g.pose().popMatrix();
     }
 
     /** 角の丸い四角(実ピクセル用)。1行ずつ、円に合わせて端を削る */
@@ -226,18 +243,18 @@ public final class IdleBrand {
     }
 
     /** 文を、下から上へ滑らせて、順に出し続ける(ボタンの外は切り取る) */
-    private static void drawTicker(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, int textY,
+    private static void drawTicker(GuiGraphicsExtractor g, Font font, String[] messages, int x, int y, int w, int h, int textY,
                                    float scale, int color) {
         long step = HOLD_MS + SLIDE_MS;
         long now = System.currentTimeMillis();
-        int index = (int) (now / step % MESSAGES.length);
+        int index = (int) (now / step % messages.length);
         float t = Math.max(0f, (now % step - HOLD_MS) / (float) SLIDE_MS);
         float e = t * t * (3f - 2f * t);
-        float move = h * 0.7f;
+        float move = h;
         g.enableScissor(x, y, x + w, y + h);
         // 出ていく文は薄くしながら上へ、次の文は濃くしながら下から
-        ticker(g, font, MESSAGES[index], x, textY, -move * e, scale, alpha(color, 1f - e));
-        ticker(g, font, MESSAGES[(index + 1) % MESSAGES.length], x, textY, move * (1f - e), scale, alpha(color, e));
+        ticker(g, font, messages[index], x, textY, -move * e, scale, alpha(color, 1f - e));
+        ticker(g, font, messages[(index + 1) % messages.length], x, textY, move * (1f - e), scale, alpha(color, e));
         g.disableScissor();
     }
 
