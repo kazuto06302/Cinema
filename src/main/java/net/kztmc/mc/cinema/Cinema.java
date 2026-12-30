@@ -35,6 +35,8 @@ public class Cinema implements ClientModInitializer {
     public void onInitializeClient() {
         //config
         UiSettings.load();
+        Stats.load();
+        ClientTickEvents.END_CLIENT_TICK.register(Stats::tick);
         //npc
         NpcManager.init();
         ClientTickEvents.END_CLIENT_TICK.register(BlockLights::tick);

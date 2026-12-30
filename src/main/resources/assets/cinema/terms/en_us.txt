@@ -1,5 +1,5 @@
 Cinema Terms of Use
-Last updated: December 30, 2026
+Last updated: December 31, 2026
 
 These terms apply to the Minecraft mod "Cinema" (the "Mod"). By installing or using the Mod, you agree to them. If the Japanese and English versions differ, the Japanese version takes precedence.
 
@@ -22,7 +22,16 @@ The code, images, logo and other parts of the Mod are copyrighted by the author 
 When you show other players' skins, names or works, respect their rights and wishes. You are responsible for any problem that arises.
 
 # 5. Network and data
-The Mod connects to Mojang (Minecraft) servers to show skins and capes. The author does not currently collect usage data. If that changes, you will be told in advance, for example through these terms.
+The Mod connects to Mojang (Minecraft) servers to show skins and capes. 
+
+To understand how the Mod is used and guide development, it also sends the following to the author's server (Cloudflare) on each launch.
+- The version of the Mod
+- Country (only the country, determined from the connection)
+- Launch time (to the minute)
+- Your Minecraft account UUID, used to count users (your player name can be looked up from it using public information)
+Your email address, login information and worlds are not sent. Your IP address is used for the connection and to stop repeated requests, but the author does not store it.
+Only the author can see the records, and they are deleted after one year. Totals, such as the number of users, may be published.
+You can stop this at any time on the first notice screen, or with "Send usage data" under "Other" in Settings. Records sent before you turn it off remain until they are one year old.
 
 # 6. No warranty
 The Mod is provided "as is", with no warranty of any kind. To the extent permitted by law, the author is not liable for any damage from using it, including damaged worlds or data. Back up worlds that matter to you.

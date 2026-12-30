@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.panel.settings;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.kztmc.mc.cinema.Stats;
 import net.kztmc.mc.cinema.compat.IrisPreview;
 import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.core.Tr;
@@ -95,15 +96,15 @@ public class SettingsScreen extends Screen {
         int headH = th + Theme.u(5);
         int sectionGap = Theme.u(12);
 
-        // 高さ = 余白 + 題 + 見出し3つ + 9行 + スライダー + ボタン + 分類の中の隙間7つ + 分類の下の隙間3つ
+        // 高さ = 余白 + 題 + 見出し3つ + 10行 + スライダー + ボタン + 分類の中の隙間8つ + 分類の下の隙間3つ
         panelW = Math.min(width - Theme.u(20), Theme.u(280));
-        int rows = titleH + headH * 3 + boxH * 9 + sliderH + btnH + pad * 2;
+        int rows = titleH + headH * 3 + boxH * 10 + sliderH + btnH + pad * 2;
         int room = height - Theme.u(10) - rows;
-        if (gap * 7 + sectionGap * 3 > room) {   // 画面が低いときは、隙間を詰める
-            gap = Math.max(1, Math.min(gap, room / 16));
-            sectionGap = Math.max(1, Math.min(sectionGap, room / 16 * 3));
+        if (gap * 8 + sectionGap * 3 > room) {   // 画面が低いときは、隙間を詰める
+            gap = Math.max(1, Math.min(gap, room / 17));
+            sectionGap = Math.max(1, Math.min(sectionGap, room / 17 * 3));
         }
-        panelH = rows + gap * 7 + sectionGap * 3;
+        panelH = rows + gap * 8 + sectionGap * 3;
         panelX = (width - panelW) / 2;
         panelY = Math.max(2, (height - panelH) / 2);
 
@@ -173,6 +174,11 @@ public class SettingsScreen extends Screen {
 
         addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.bugfix"), CinemaState.bugfix,
                 on -> CinemaState.bugfix = on), "cinema.ui.settings.bugfix.tip");
+        y += boxH + gap;
+
+        // 利用データの送信(最初はオン)
+        addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.stats"), Stats.enabled(), Stats::setEnabled),
+                "cinema.ui.settings.stats.tip");
         y += boxH + gap;
 
         // 入力欄と送信ボタン(横並び)

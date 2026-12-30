@@ -4,3 +4,8 @@ run/
 build/
 .gradle/
 gradle/
+
+# stats-worker
+node_modules/
+.wrangler/
+.dev.vars

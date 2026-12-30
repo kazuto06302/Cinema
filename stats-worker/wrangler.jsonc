@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cinema-stats",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // access record
+  "observability": { "enabled": false },
+  "triggers": { "crons": ["17 18 * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cinema-stats",
+      "database_id": "f16c882f-c774-447a-bce5-698d7b928000"
+    }
+  ],
+  // rate limit
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "4192", "simple": { "limit": 10, "period": 60 } }
+  ]
+}
