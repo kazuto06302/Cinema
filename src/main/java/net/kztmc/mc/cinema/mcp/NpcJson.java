@@ -248,6 +248,7 @@ final class NpcJson {
             put(out, EntityMotion.LOADED, 0, 1, 0, "Crossbow is loaded");
             put(out, EntityMotion.SPEAR, 0, 2, 0, "Spear attack: 0 = none, 1 = jab, 2 = charge");
             put(out, EntityMotion.SPEAR_AMOUNT, 0, 100, 50, "Spear jab progress");
+            put(out, EntityMotion.ELYTRA, 0, 100, 0, "How far elytra wings are open (needs elytra on the chest): 0 = folded, 100 = gliding");
         }
         profile.options().forEach(o -> put(out, o));
     }

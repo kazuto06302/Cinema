@@ -15,6 +15,7 @@ import net.kztmc.mc.cinema.ui.core.Layout;
 import net.kztmc.mc.cinema.ui.core.NpcNames;
 import net.kztmc.mc.cinema.ui.core.PanelHost;
 import net.kztmc.mc.cinema.ui.core.Tr;
+import net.kztmc.mc.cinema.ui.npc.PlayerFavorites;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.panel.left.GroupIcon;
@@ -431,7 +432,13 @@ public final class GroupPanel {
         y += lay.th() + Theme.u(3);
         if (current != null) {
             int randomW = Math.min(Theme.u(56), cw / 3);
-            ModernTextField field = new ModernTextField(cx, y, cw - randomW - gap, lay.btnH());
+            int starW = lay.btnH() + Theme.u(4);
+            add(new ModernButton(cx + cw - randomW - gap - starW, y, starW, lay.btnH(), PlayerFavorites.is(current) ? "★" : "☆",
+                    ModernButton.Style.DEFAULT, () -> {
+                PlayerFavorites.toggle(current);
+                host.refresh();
+            }).setDisabled(current.isBlank()).setTooltip(Tr.get("cinema.ui.skin.favorite.tip")));
+            ModernTextField field = new ModernTextField(cx, y, cw - randomW - starW - gap * 2, lay.btnH());
             field.setHint(Tr.get("cinema.ui.left.username"));
             field.setMaxLength(16);
             field.setCharFilter(cp -> cp < 128 && (Character.isLetterOrDigit(cp) || cp == '_'));

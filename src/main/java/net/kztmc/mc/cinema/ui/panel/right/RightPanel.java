@@ -20,6 +20,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.kztmc.mc.cinema.ui.npc.PlayerFavorites;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -1112,11 +1113,18 @@ public final class RightPanel{
             y += lay.th();
             UUID npcId = id;
             int randomW = Theme.u(56);
-            ModernTextField skinField = new ModernTextField(x, y, w - randomW - pgap, lay.btnH());
+            int starW = lay.btnH() + Theme.u(4);
+            String skin = d.skin().orElse("");
+            add(new ModernButton(x + w - randomW - pgap - starW, y, starW, lay.btnH(), PlayerFavorites.is(skin) ? "★" : "☆",
+                    ModernButton.Style.DEFAULT, () -> {
+                PlayerFavorites.toggle(skin);
+                host.refresh();
+            }).setDisabled(skin.isBlank()).setTooltip(Tr.get("cinema.ui.skin.favorite.tip")));
+            ModernTextField skinField = new ModernTextField(x, y, w - randomW - starW - pgap * 2, lay.btnH());
             skinField.setHint(Tr.get("cinema.ui.left.username"));
             skinField.setMaxLength(16);
             skinField.setCharFilter(cp -> cp < 128 && (Character.isLetterOrDigit(cp) || cp == '_'));
-            skinField.setValue(d.skin().orElse(""));
+            skinField.setValue(skin);
             skinField.setOnCommit(s -> {
                 NpcManager.setSkin(npcId, s);
                 host.refresh();
@@ -1237,6 +1245,15 @@ public final class RightPanel{
         }
         y += ch + lay.gap();
 
+        // エリトラの開き具合(胴に着けているときだけ)
+        boolean elytra = EntityMotion.isElytra(EquipmentEdit.stackOf(d, EquipmentSlot.CHEST))
+                && (NpcData.PLAYER.equals(d.kind()) || profile.isHumanoid());
+        if (elytra) {
+            add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.elytra"), "%", 0, 100, d.option(EntityMotion.ELYTRA, 0),
+                    v -> edit(id, cur -> cur.withOption(EntityMotion.ELYTRA, (int) v))).setDefault(0));
+            y += sh + Theme.rowExtra();
+        }
+
         // 手の動作(使えるアイテムを持っているときだけ)
         ItemStack mainItem = EquipmentEdit.stackOf(d, EquipmentSlot.MAINHAND);
         ItemStack offItem = EquipmentEdit.stackOf(d, EquipmentSlot.OFFHAND);
@@ -1282,7 +1299,7 @@ public final class RightPanel{
                     on -> edit(id, cur -> cur.withOption(EntityMotion.LOADED, on ? 1 : 0))));//.setDefault(false));
             y += sh + Theme.rowExtra();
         }
-        return anyMotion ? y : y - lay.gap();   // 下の余白は、セクションの間隔だけにする
+        return anyMotion || elytra ? y : y - lay.gap();   // 下の余白は、セクションの間隔だけにする
     }
 
     // 持ち物がそのまま内容物のエンティティ(落下ブロック・額縁): メインハンドのスロットだけ(中央に置く)

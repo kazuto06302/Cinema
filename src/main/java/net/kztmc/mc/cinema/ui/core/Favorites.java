@@ -6,11 +6,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 
-/** 星を付けたもの(お気に入り)の一覧。config/cinema/ のファイルに保存する。モブとシェーダーで使う */
+/** 星を付けたもの(お気に入り)の一覧。config/cinema/ のファイルに保存する。モブ・シェーダー・プレイヤーで使う */
 public final class Favorites {
     private static final Gson GSON = new Gson();
 
@@ -33,6 +34,11 @@ public final class Favorites {
             Cinema.LOGGER.warn("[Cinema] could not read {}", file, e);
         }
         return ids;
+    }
+
+    /** 付けた順 */
+    public List<String> all() {
+        return List.copyOf(ids());
     }
 
     public boolean is(String id) {

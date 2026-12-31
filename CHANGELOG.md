@@ -1226,3 +1226,9 @@
 ## 25-10
 - [+] add favorites (stars) to the shader list in the output screen; starred shaders come first
 - [=] replace the waiting time settings with "Automatic" (default) and "Set seconds", and explain what each time is for
+
+## 25-11
+- [+] add favorites (stars) for players, on the add screen and next to the skin field
+- [+] add a slider to open elytra wings
+- [=] fold elytra wings the way they look on a standing or sneaking player
+- [+] remove a player from the history with Shift+click (favorites cannot be removed)

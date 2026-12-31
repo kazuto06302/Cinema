@@ -12,6 +12,7 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.npc.MobCatalog;
 import net.kztmc.mc.cinema.ui.npc.MobFavorites;
 import net.kztmc.mc.cinema.ui.npc.MobIcons;
+import net.kztmc.mc.cinema.ui.npc.PlayerFavorites;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSettings;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
@@ -352,7 +353,20 @@ public final class LeftPanel {
                 name -> name,
                 (g, name, ix, iy, size) -> MobIcons.paintPlayer(g, host.font(), name, ix, iy, size),
                 this::addPlayer);
-        playerGrid.setItems(PlayerHistory.names());
+        playerGrid.setFavorite(PlayerFavorites::is, name -> {
+            PlayerFavorites.toggle(name);
+            playerGrid.setItems(PlayerFavorites.withHistory());   // お気に入りが先頭に来るように並べ直す(位置は保つ)
+        });
+        playerGrid.setRemove(name -> {
+            if (PlayerFavorites.is(name)) {   // お気に入りは消せない(先に星を外す)
+                UiSounds.deny();
+                return;
+            }
+            PlayerHistory.remove(name);
+            UiSounds.click();
+            playerGrid.setItems(PlayerFavorites.withHistory());
+        }, Tr.get("cinema.ui.left.history.remove"));
+        playerGrid.setItems(PlayerFavorites.withHistory());
         playerGrid.setScroll(playerScroll);
         host.add(playerGrid);
     }

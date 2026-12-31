@@ -44,6 +44,9 @@ public final class EntityMotion {
             "cinema.ui.right.handmovements.spear.jab",
             "cinema.ui.right.handmovements.spear.charge"};
 
+    /** エリトラの開き具合(%)。0 で畳んだ姿(立っているときと同じ)、100 で滑空中の姿 */
+    public static final String ELYTRA = "elytra";
+
     /** 水泳の、足のバタ足の強さ(歩行スライダーが0のとき) */
     private static final float SWIM_SPEED = 0.6f;
 
@@ -62,6 +65,8 @@ public final class EntityMotion {
 
         applyWalk(living, options.getOrDefault(WALK, 0) / 100f, partialTick, e.tickCount + partialTick);
 
+        applyElytra(living, options.getOrDefault(ELYTRA, 0) / 100f);
+
         int arms = options.getOrDefault(ARMS, 0);
         if (living instanceof Mob mob) {
             mob.setAggressive(arms == 1);   // 構える: ゾンビは腕を上げ、スケルトンは弓を構える
@@ -74,6 +79,27 @@ public final class EntityMotion {
         float swing = spearMode == 1 ? options.getOrDefault(SPEAR_AMOUNT, 50) / 100f : swingPercent / 100f;
         applySwing(living, swing, swingAnimationOf(mainStack));
         applyHandUse(living, options, spearMode == 2);
+    }
+
+    // ---- エリトラ ----
+
+    /** 背中に羽が出る装備か(エリトラと、同じように滑空できるもの) */
+    public static boolean isElytra(ItemStack stack) {
+        return !stack.isEmpty() && stack.has(DataComponents.GLIDER);
+    }
+
+    /** 羽の角度(ラジアン)。NPCはティックされず、バニラの計算が動かないので、直接書く。数値は ElytraAnimationState と同じ */
+    private static void applyElytra(LivingEntity living, float open) {
+        boolean crouching = living.getPose() == Pose.CROUCHING;
+        setWings(living, "rotX", crouching ? 0.6981317f : 0.2617994f, 0.34906584f, open);
+        setWings(living, "rotY", crouching ? 0.08726646f : 0f, 0f, open);
+        setWings(living, "rotZ", crouching ? -0.7853982f : -0.2617994f, -1.5707964f, open);
+    }
+
+    private static void setWings(LivingEntity living, String field, float folded, float opened, float open) {
+        float value = folded + (opened - folded) * open;
+        EntityReflect.setFloat(living.elytraAnimationState, field, value);
+        EntityReflect.setFloat(living.elytraAnimationState, field + "Old", value);   // 補間されても、同じ値になるように
     }
 
     // ---- アイテムの判定 ----

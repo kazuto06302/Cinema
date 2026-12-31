@@ -50,6 +50,12 @@ public final class PlayerHistory {
         save();
     }
 
+    /** 履歴から消す(大文字小文字は区別しない) */
+    public static void remove(String name) {
+        load();
+        if (NAMES.removeIf(n -> n.equalsIgnoreCase(name))) save();
+    }
+
     private static void save() {
         try {
             Files.createDirectories(file().getParent());

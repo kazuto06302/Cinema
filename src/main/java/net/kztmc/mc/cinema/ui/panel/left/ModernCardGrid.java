@@ -5,9 +5,11 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import net.kztmc.mc.cinema.ui.core.Modifiers;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.widget.ScrollFade;
+import net.kztmc.mc.cinema.ui.widget.Tooltips;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -49,6 +51,17 @@ public class ModernCardGrid<T> extends AbstractWidget {
     public ModernCardGrid<T> setFavorite(Predicate<T> isFavorite, Consumer<T> toggle) {
         this.favorite = isFavorite;
         this.onFavorite = toggle;
+        return this;
+    }
+
+    // ---- Shift+クリックでの削除 ----
+    private Consumer<T> onRemove;
+    private String removeTip = "";
+
+    /** Shift+クリックで remove を呼ぶ(選択は呼ばれない)。tip は、カードに乗せたときの説明 */
+    public ModernCardGrid<T> setRemove(Consumer<T> remove, String tip) {
+        this.onRemove = remove;
+        this.removeTip = tip;
         return this;
     }
 
@@ -166,6 +179,7 @@ public class ModernCardGrid<T> extends AbstractWidget {
             boolean hl = highlight.test(item);
             Theme.roundRect(g, cx, cy, cw, ch, (hov || hl) ? Theme.SURFACE_HOVER : Theme.CARD);
             if (hov || hl) Theme.outline(g, cx, cy, cw, ch, Theme.ACCENT);
+            if (hov && onRemove != null) Tooltips.request(item, label.apply(item) + "\n" + removeTip);
 
             painter.paint(g, item, cx + (cw - icon) / 2, cy + gap, icon);
 
@@ -208,6 +222,10 @@ public class ModernCardGrid<T> extends AbstractWidget {
         boolean onCard = relX - col * (cw + gap) < cw && relY - row * (ch + gap) < ch;
         int index = row * cols + col;
         if (col < cols && onCard && index >= 0 && index < items.size()) {
+            if (onRemove != null && Modifiers.shift()) {
+                onRemove.accept(items.get(index));
+                return true;
+            }
             if (favorite != null) {
                 int ss = starSize(cw);
                 double inX = relX - col * (cw + gap), inY = relY - row * (ch + gap);
