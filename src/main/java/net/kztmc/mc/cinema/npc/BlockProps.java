@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.entity.EntityFlags;
 import net.kztmc.mc.cinema.entity.EntityOption;
 import net.kztmc.mc.cinema.entity.EntityReflect;
@@ -329,7 +330,7 @@ public final class BlockProps {
                             && BlockEntityRenderState.class.isAssignableFrom(m.getReturnType())) {
                         m.setAccessible(true);
                         extractMethod = m;
-                        Cinema.LOGGER.info("[Cinema] tryExtractRenderState params: {}",
+                        Dev.log("Block", "tryExtractRenderState params: {}",
                                 Arrays.toString(m.getParameterTypes()));
                         break;
                     }

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import com.google.common.collect.ImmutableList;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -104,7 +105,7 @@ public final class IrisPreview {
             if (created) {
                 // The block id table is the same as the main one. Setting it again would rebuild all terrain
                 blockIdsField.setBoolean(own, true);
-                Cinema.LOGGER.info("[Cinema][Preview] created an own shader pipeline for the preview");
+                Dev.log("Preview", "created an own shader pipeline for the preview");
             }
             planShadows(own);
             return own;

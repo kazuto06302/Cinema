@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.function.Consumer;
 
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -217,7 +218,9 @@ public final class NpcFill {
                     new HashSet<>(f.removed), base.x(), base.z(), base.yRot());
             if (!key.equals(st.key)) {
                 st.key = key;
+                long start = System.nanoTime();
                 st.slots = layout(g.id(), f, members, base);
+                Dev.log("Fill", "{}: {} with {} slots from {} members in {} ms", g.displayName(), f.shape, st.slots.size(), members.size(), Dev.ms(start));
             }
             searchSkins(g.id(), st, members, f);
             sync(level, st, members, base, dim, arranged, f);
@@ -568,7 +571,7 @@ public final class NpcFill {
         UUID hitMember = null;
 
         for (Clone c : st.clones.values()) {
-            if (c.entity == null) continue;
+            if (c.entity == null || isNotDrawn(c.entity)) continue;
             Optional<Vec3> r = c.entity.getBoundingBox().inflate(0.1).clip(from, to);
             if (r.isEmpty()) continue;
             double d = from.distanceToSqr(r.get());
@@ -582,7 +585,7 @@ public final class NpcFill {
         for (Slot s : st.slots) {   // The slot of a real NPC. Deleted slots cannot be selected
             if (s.memberId() == null || s.removed()) continue;
             Entity e = NpcManager.entityOf(s.memberId());
-            if (e == null) continue;
+            if (e == null || isNotDrawn(e)) continue;
             Optional<Vec3> r = e.getBoundingBox().inflate(0.1).clip(from, to);
             if (r.isEmpty()) continue;
             double d = from.distanceToSqr(r.get());

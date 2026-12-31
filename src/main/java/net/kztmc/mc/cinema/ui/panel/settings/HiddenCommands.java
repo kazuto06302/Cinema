@@ -6,8 +6,10 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.entity.EntityExport;
 import net.kztmc.mc.cinema.entity.EntityTable;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -24,8 +26,9 @@ final class HiddenCommands {
     private static final String SALT = "cinema:";
 
     private static final Map<String, Runnable> COMMANDS = Map.of(
-            "eff84ced553d55d25cb00acc5a215f63c7e38095f3d9ce5207d0dcc443c9858a", EntityExport::run,
-            "d618d97520aff7e5e1569d17f55a36003371e608c033949a8f5d4cb33b5c6821", HiddenCommands::reloadTable);
+            "3e17c4f9ec98193e06da90eb3a9554b2bd1a5b8779c30f89460ec0f2c349e0d6", EntityExport::run,
+            "4aa4c05289b10c951d846fba4dd7701d9eb3098e560f63e4cd3418972fdcd22b", HiddenCommands::reloadTable,
+            "d502413dcce4e87a9e4e2d63553efb092f025c17da467338f48ac02f6f3cb2ce", HiddenCommands::toggleDev);
 
     /** Runs the matching feature. Returns false if there is none */
     static boolean run(String input) {
@@ -50,6 +53,14 @@ final class HiddenCommands {
     private static void reloadTable() {
         EntityTable.reload();
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("[Cinema] entities.csv を読み込み直しました"));
+        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("[Cinema] " + Tr.get("cinema.message.entities.reloaded")));
+    }
+
+    private static void toggleDev() {
+        Dev.toggle();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            mc.player.sendOverlayMessage(Component.literal("[Cinema] " + Tr.get(Dev.on() ? "cinema.message.dev.on" : "cinema.message.dev.off")));
+        }
     }
 }

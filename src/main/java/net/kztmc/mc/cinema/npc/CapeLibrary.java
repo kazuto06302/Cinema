@@ -19,6 +19,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -198,7 +199,7 @@ public final class CapeLibrary {
                 Files.move(tmp, folder().resolve(name + ".png"), StandardCopyOption.REPLACE_EXISTING);
                 UNAVAILABLE.remove(name);
                 Minecraft.getInstance().execute(() -> LOADED.remove(name));   // Reload after overwriting
-                Cinema.LOGGER.info("[Cinema] downloaded cape {}", name);
+                Dev.log("Cape", "downloaded cape {}", name);
             } catch (IOException ex) {
                 Cinema.LOGGER.warn("[Cinema] could not save cape {}", name, ex);
             } finally {

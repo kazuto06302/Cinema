@@ -108,8 +108,8 @@ public final class Stats {
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
                     .sendAsync(request, HttpResponse.BodyHandlers.discarding())
                     .whenComplete((response, error) -> {
-                        if (error != null) Cinema.LOGGER.debug("[Cinema] could not send usage data", error);
-                        else if (response.statusCode() >= 300) Cinema.LOGGER.debug("[Cinema] usage data was refused: {}", response.statusCode());
+                        if (error != null) Dev.log("Stats", "could not send usage data", error);
+                        else if (response.statusCode() >= 300) Dev.log("Stats", "usage data was refused: {}", response.statusCode());
                     });
         } catch (RuntimeException e) {   // Such as a mistyped address
             Cinema.LOGGER.warn("[Cinema] could not send usage data", e);

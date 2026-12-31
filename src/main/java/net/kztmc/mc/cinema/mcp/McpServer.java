@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
+import net.kztmc.mc.cinema.Dev;
 
 /**
  * A small MCP server (Streamable HTTP) that does not depend on Minecraft.
@@ -132,6 +133,7 @@ public final class McpServer {
         } catch (BadRequest e) {
             reply = new Reply(e.status, "");
         }
+        if (reply.status() >= 400) Dev.log("MCP", "request refused with HTTP {}", reply.status());
         byte[] body = reply.body().getBytes(StandardCharsets.UTF_8);
         StringBuilder head = new StringBuilder("HTTP/1.1 ").append(reply.status()).append(' ').append(reason(reply.status())).append("\r\n");
         if (body.length > 0) head.append("Content-Type: application/json\r\n");

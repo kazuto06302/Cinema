@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import com.mojang.blaze3d.platform.Window;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.entity.RimBlend;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
@@ -365,8 +366,8 @@ public final class FaceOverlay {
             }
         }
 
-        if (CameraPreview.capturing() != null && previewLogs++ < 4) {
-            Cinema.LOGGER.info("[Cinema][Preview] face overlay drawn on the camera preview: {}x{}, rules {}, exact {}, shader pack {}",
+        if (Dev.on() && CameraPreview.capturing() != null && previewLogs++ < 4) {
+            Dev.log("Preview", "face overlay drawn on the camera preview: {}x{}, rules {}, exact {}, shader pack {}",
                     target.width, target.height, FaceRules.all().size(), exact, ShaderControl.inUse());
         }
         boolean bright = false;

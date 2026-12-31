@@ -22,6 +22,7 @@ import com.mojang.renderpearl.api.pipeline.ShaderType;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.compat.VariantKey;
 import net.kztmc.mc.cinema.npc.BlockProps;
 import net.kztmc.mc.cinema.npc.CutCollector;
@@ -100,6 +102,7 @@ public final class RimPass {
     private static int paintsLogged;
     private static final Map<VariantKey, RenderPipeline> DEPTH_VARIANTS =
             new HashMap<>();
+    private static final Set<VariantKey> DESCRIBED = new HashSet<>();   // Already in the dev log
     private static final Set<RenderPipeline> DEPTH_OWN =
             Collections.newSetFromMap(new IdentityHashMap<>());
     private static SubmitNodeStorage maskStorage;
@@ -343,9 +346,9 @@ public final class RimPass {
                         frameToDraw.executeOutline(renderPass);
                     } finally {
                         painting = false;
-                        if (depth && paintsLogged < 3) {
+                        if (Dev.on() && depth && paintsLogged < 3) {
                             paintsLogged++;
-                            Cinema.LOGGER.info("[Cinema][Rim] painted with depth: pipelines requested {}, depth variants {}",
+                            Dev.log("Rim", "painted with depth: pipelines requested {}, depth variants {}",
                                     swapCalls, DEPTH_VARIANTS.size());
                         }
                     }
@@ -390,7 +393,9 @@ public final class RimPass {
             }
             DEPTH_VARIANTS.put(key, v);
             DEPTH_OWN.add(v);
-            Cinema.LOGGER.info("[Cinema][Rim] depth variant for {} (depth state was {})", p.getLocation(), p.getDepthStencilState());
+        }
+        if (Dev.on() && DESCRIBED.add(key)) {
+            Dev.log("Rim", "depth variant for {} (depth state was {})", p.getLocation(), p.getDepthStencilState());
         }
         return v;
     }

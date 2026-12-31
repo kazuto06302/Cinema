@@ -1,6 +1,7 @@
 package net.kztmc.mc.cinema.compat;
 
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.minecraft.client.Minecraft;
 import org.joml.Matrix4f;
 
@@ -120,7 +121,7 @@ public final class SodiumIsolation {
             }
         } catch (Throwable t) {
             failed = true;
-            Cinema.LOGGER.debug("[Cinema] Sodium isolation restore failed: {}", t.toString());
+            Dev.log("Preview", "Sodium isolation restore failed: {}", t.toString());
         }
     }
 

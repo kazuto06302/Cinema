@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.npc.CameraNpc;
 import net.kztmc.mc.cinema.npc.CrackNpc;
@@ -188,6 +189,7 @@ final class McpTools implements McpServer.Tools {
         if (tool == null) return null;
         JsonArray content = new JsonArray();
         boolean failed = false;
+        long start = System.nanoTime();
         try {
             JsonObject known = schema(tool).getAsJsonObject("properties");
             for (String key : a.keySet()) {   // Report misspelled arguments instead of ignoring them
@@ -210,6 +212,8 @@ final class McpTools implements McpServer.Tools {
             content.add(text("Internal error: " + e));
             failed = true;
         }
+        // Only the names of the arguments, because the values are texts of the player
+        Dev.log("MCP", "{} {} -> {} in {} ms", name, a.keySet(), failed ? "failed" : "ok", Dev.ms(start));
         JsonObject result = new JsonObject();
         result.add("content", content);
         result.addProperty("isError", failed);

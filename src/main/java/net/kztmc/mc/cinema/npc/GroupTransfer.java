@@ -18,6 +18,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.RegistryOps;
 
@@ -83,6 +84,7 @@ public final class GroupTransfer {
             Path file = target != null ? target : freeFile(group.displayName());
             if (file.getParent() != null) Files.createDirectories(file.getParent());
             Files.writeString(file, GSON.toJson(root), StandardCharsets.UTF_8);
+            Dev.log("Group", "exported {} to {}", group.displayName(), file);
             return file;
         } catch (IOException | RuntimeException ex) {
             Cinema.LOGGER.warn("[Cinema] could not export the group", ex);
@@ -140,6 +142,7 @@ public final class GroupTransfer {
             NpcGroups.Group group = importNode(root, ops, dimension, null);
             if (group == null) return null;
             NpcGroups.select(group.id());
+            Dev.log("Group", "imported {} from {}", group.displayName(), file);
             return group;
         } catch (IOException | RuntimeException ex) {
             Cinema.LOGGER.warn("[Cinema] could not import {}", file, ex);

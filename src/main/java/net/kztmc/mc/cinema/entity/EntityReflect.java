@@ -6,6 +6,7 @@ import java.lang.reflect.Modifier;
 import java.util.*;
 
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.world.entity.Entity;
 
@@ -19,6 +20,16 @@ public final class EntityReflect {
     private static final Map<String, Field> FIELDS = new HashMap<>();
     private static final Set<String> FAILED = new HashSet<>();
     private static final Map<String, List<Field>> MATCHED = new HashMap<>();
+
+    /** Logs the fields found so far, including those from before dev mode was turned on */
+    public static void logMatched() {
+        MATCHED.forEach((key, fields) -> Dev.log("Entity", "writing {}: {}", key, names(fields)));
+    }
+
+    private static List<String> names(List<Field> fields) {
+        return fields.stream().map(f -> f.getDeclaringClass().getSimpleName() + "." + f.getName()).toList();
+    }
+
 
     @FunctionalInterface
     private interface Setter {
@@ -144,9 +155,7 @@ public final class EntityReflect {
                 Cinema.LOGGER.warn("[Cinema] no float field matched {} x {} on {}. Related fields: {}",
                         anyOfA, anyOfB, cls.getName(), related(cls, anyOfA));
             } else {
-                List<String> names = new ArrayList<>();
-                for (Field f : fields) names.add(f.getDeclaringClass().getSimpleName() + "." + f.getName());
-                Cinema.LOGGER.info("[Cinema] writing {} on {}: {}", anyOfA, cls.getSimpleName(), names);
+                Dev.log("Entity", "writing {}: {}", key, names(fields));
             }
         }
 

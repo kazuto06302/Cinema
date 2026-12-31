@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.CinemaTools;
 import net.kztmc.mc.cinema.entity.*;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
@@ -72,6 +73,7 @@ public final class NpcManager {
     public static final String HIDE = "hidden";   // 1 = hidden
 
     private static int nextEntityId = 0x40000000;
+    private static final Set<String> UNKNOWN_TYPES = new HashSet<>();   // Already warned about in this world
     private static boolean transientApply;   // Do not rebuild Ride groups while applying clones
 
     private static final Set<EntityRenderState> NPC_STATES = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -104,6 +106,7 @@ public final class NpcManager {
             liveLevel = null;
             selected = null;
             Cinema.LOGGER.info("Loaded {} NPC(s) for {}", DEFS.size(), worldKey);
+            UNKNOWN_TYPES.clear();
             MissingModsScreen.joined(hasNpc());
         });
         // DISCONNECT fires on the network thread, so tick cleans up once the level is gone
@@ -111,7 +114,11 @@ public final class NpcManager {
             if (dirty) saveNow();
             WorldSettings.saveIfDirty();
         });
-        ClientTickEvents.END_CLIENT_TICK.register(NpcManager::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            long start = System.nanoTime();
+            tick(client);
+            Dev.npcTick(System.nanoTime() - start);
+        });
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
                 SceneFreeze.isFrozenNpc(entity) ? InteractionResult.FAIL : InteractionResult.PASS);
     }
@@ -119,6 +126,7 @@ public final class NpcManager {
     /** Render thread only. Saves pending changes before clearing */
     private static void leave() {
         if (worldKey == null) return;
+        Dev.log("World", "leaving {} with {} entries", worldKey, DEFS.size());
         if (dirty) saveNow();
         WorldSettings.saveIfDirty();
         LIVE.clear();
@@ -213,6 +221,7 @@ public final class NpcManager {
         if (!CameraNpc.isCamera(data) && !hasNpc()) MissingModsScreen.request();
         record(null);
         DEFS.add(data);
+        Dev.log("NPC", "added {} {} {}", data.kind(), data.entityType(), data.id());
         selected = data.id();
         NpcGroups.select(null);
         dirty = true;
@@ -289,6 +298,7 @@ public final class NpcManager {
     private static void forceRemove(UUID id) {
         if (get(id).isPresent()) record(null);
         DEFS.removeIf(d -> d.id().equals(id));
+        Dev.log("NPC", "removed {}", id);
         NpcTexts.remove(id);
         NpcGroups.forgetNpc(id);
         despawn(id);
@@ -389,6 +399,7 @@ public final class NpcManager {
         UNDO.addLast(snapshot());
         while (UNDO.size() > UNDO_MAX) UNDO.removeFirst();
         REDO.clear();
+        Dev.log("Undo", "recorded step {} of {} (session {})", UNDO.size(), UNDO_MAX, session);
         recordedOperation = operation;
         recordedSession = session;
     }
@@ -415,6 +426,7 @@ public final class NpcManager {
         REDO.addLast(snapshot());
         while (REDO.size() > UNDO_MAX) REDO.removeFirst();
         restore(UNDO.removeLast());
+        Dev.log("Undo", "undone, {} steps left", UNDO.size());
         return true;
     }
 
@@ -423,6 +435,7 @@ public final class NpcManager {
         UNDO.addLast(snapshot());
         while (UNDO.size() > UNDO_MAX) UNDO.removeFirst();
         restore(REDO.removeLast());
+        Dev.log("Undo", "redone, {} steps left", REDO.size());
         return true;
     }
 
@@ -534,9 +547,11 @@ public final class NpcManager {
 
     private static void saveNow() {
         if (worldKey != null && registries != null) {
+            long start = System.nanoTime();
             NpcStorage.save(worldKey, registries, DEFS);
             NpcTexts.save(worldKey);
             NpcGroups.save(worldKey);
+            Dev.log("Save", "{} entries to {} in {} ms", DEFS.size(), worldKey, Dev.ms(start));
         }
         dirty = false;
         saveCooldown = 0;
@@ -551,7 +566,12 @@ public final class NpcManager {
         applyState(e, def);
         level.addEntity(e);
         Entity old = LIVE.put(def.id(), e);
-        if (old != null) disown(old);
+        Dev.log("NPC", "spawned {} {} as entity {} at {}, {}, {}{}", def.entityType(), def.id(), e.getId(), def.x(), def.y(), def.z(),
+                old != null ? " (again)" : "");
+        if (old != null) {   // Its chunk was unloaded
+            disown(old);
+            SceneFreeze.unregister(old);
+        }
         own(e, def.id());
         NpcRides.refresh();
     }
@@ -561,6 +581,7 @@ public final class NpcManager {
         CrackNpc.remove(id);
         ParticleNpc.remove(id);
         Entity e = LIVE.remove(id);
+        if (e != null) Dev.log("NPC", "despawned {} (entity {})", id, e.getId());
         if (e != null) disown(e);
         if (e != null) SceneFreeze.unregister(e);
         if (e != null && liveLevel != null) {
@@ -606,7 +627,8 @@ public final class NpcManager {
                 ? Optional.empty()
                 : BuiltInRegistries.ENTITY_TYPE.getOptional(typeId);
         if (type.isEmpty()) {
-            Cinema.LOGGER.warn("Unknown entity type: {}", def.entityType());
+            // tick tries again every time, so only warn once per type
+            if (UNKNOWN_TYPES.add(def.entityType())) Cinema.LOGGER.warn("Unknown entity type: {}", def.entityType());
             return null;
         }
         return type.get().create(level, EntitySpawnReason.LOAD);

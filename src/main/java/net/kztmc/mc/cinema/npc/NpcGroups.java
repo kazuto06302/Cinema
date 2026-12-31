@@ -304,7 +304,8 @@ public final class NpcGroups {
                     try {
                         UUID c = UUID.fromString(child);
                         UUID p = UUID.fromString(parent);
-                        if (find(c) != null && find(p) != null && !c.equals(p)) PARENT_OF.put(c, p);
+                        // Leave out links that would form a loop, which only happens in hand-edited files
+                        if (find(c) != null && find(p) != null && !c.equals(p) && !isDescendant(p, c)) PARENT_OF.put(c, p);
                     } catch (IllegalArgumentException ignored) {
                         // Skip broken ids
                     }

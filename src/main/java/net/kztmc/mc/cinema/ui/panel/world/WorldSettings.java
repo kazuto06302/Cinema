@@ -12,6 +12,7 @@ import java.util.Map;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.npc.NpcStorage;
 import net.minecraft.client.CloudStatus;
@@ -150,6 +151,7 @@ public final class WorldSettings {
             if (!NpcStorage.isProtected(FILE)) NpcStorage.write(FILE, GSON.toJson(current()));
             dirty = false;
             lastWrite = System.currentTimeMillis();
+            Dev.log("Save", "world settings");
         } catch (IOException e) {
             Cinema.LOGGER.warn("[Cinema] could not write world_panel.json", e);
         }

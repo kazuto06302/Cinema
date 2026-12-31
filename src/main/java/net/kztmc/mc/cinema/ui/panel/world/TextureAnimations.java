@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -134,7 +135,7 @@ public final class TextureAnimations {
             setList(atlas, List.of());
         }
 
-        if (!fixed) Cinema.LOGGER.info("[Cinema] texture animation fixed at tick {}: {} of {} states", tick, done, original.size());
+        if (!fixed) Dev.log("Texture", "texture animation fixed at tick {}: {} of {} states", tick, done, original.size());
         fixed = true;
         fixedTick = tick;
         return true;

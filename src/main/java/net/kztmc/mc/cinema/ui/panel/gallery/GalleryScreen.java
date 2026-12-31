@@ -29,6 +29,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.mixin.ui.GuiBlitInvoker;
 import net.kztmc.mc.cinema.ui.core.Layout;
 import net.kztmc.mc.cinema.ui.core.Tr;
@@ -172,6 +173,7 @@ public class GalleryScreen extends Screen {
     }
 
     private void scan() {
+        long start = System.nanoTime();
         sessions.clear();
         Path root = Minecraft.getInstance().gameDirectory.toPath().resolve("screenshots").resolve("cinema");
         if (!Files.isDirectory(root)) return;
@@ -190,6 +192,7 @@ public class GalleryScreen extends Screen {
         sessions.addAll(found.values());
         sessions.sort(Comparator.comparing(Session::time).reversed());
         for (Session s : sessions) s.shots().sort(Comparator.comparing(Shot::name));
+        Dev.log("Gallery", "found {} captures in {} ms", sessions.size(), Dev.ms(start));
     }
 
     // From the folder name, which is when the capture started, or else from the file time

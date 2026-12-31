@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.panel.settings;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.Stats;
 import net.kztmc.mc.cinema.compat.IrisPreview;
 import net.kztmc.mc.cinema.compat.ShaderControl;
@@ -355,7 +356,7 @@ public class SettingsScreen extends Screen {
         int my = covered ? -1 : mouseY;
         super.extractRenderState(g, mx, my, delta);
 
-        Theme.text(g, font, Tr.get("cinema.ui.settings.title"), panelX + pad, titleY, Theme.ACCENT);
+        Theme.text(g, font, Tr.get("cinema.ui.settings.title") + (Dev.on() ? "  [DEV]" : ""), panelX + pad, titleY, Theme.ACCENT);
         Theme.text(g, font, Tr.get("cinema.ui.settings.theme"), panelX + pad + Theme.u(7), colorLabelY, Theme.TEXT_LABEL);
         for (Heading h : headings) {
             Theme.text(g, font, h.text(), panelX + pad, h.y(), Theme.SECTION);

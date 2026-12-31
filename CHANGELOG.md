@@ -1287,3 +1287,13 @@
 ## 25-20
 - [=] clean up the code comments and write them in English
 - [=] use imports instead of fully qualified class names
+
+## 25-21
+- [+] add a dev mode that writes details to the log. It is off after a restart
+- [=] write the existing diagnostic logs only in dev mode
+- [=] fix the log filling up with warnings about NPCs whose entity type no longer exists
+- [=] fix old entities staying in memory after their chunk is loaded again
+- [=] fix hidden Fill clones being selectable in the world
+- [=] fix one kind of circle mark being ignored in entities.csv
+- [=] fix Japanese messages showing in other languages
+- [=] fix a crash when groups in the save file contain each other

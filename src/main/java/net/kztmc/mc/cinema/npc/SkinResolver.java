@@ -12,6 +12,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.mixin.entity.ProfileResolverCacheAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.DefaultPlayerSkin;
@@ -115,6 +116,7 @@ public final class SkinResolver {
 
     private static void attempt(Entry e) {
         e.attempts++;
+        Dev.log("Skin", "requesting {} (attempt {}/{})", e.name, e.attempts, MAX_ATTEMPTS);
         Minecraft mc = Minecraft.getInstance();
         try {
             var resolver = mc.services().profileResolver();
@@ -145,7 +147,10 @@ public final class SkinResolver {
         Supplier<PlayerSkin> skin = e.skin;
         GameProfile profile = e.profile;
         if (skin == null || profile == null) return;
-        if (!skin.get().equals(DefaultPlayerSkin.get(profile))) return;
+        if (!skin.get().equals(DefaultPlayerSkin.get(profile))) {
+            Dev.log("Skin", "{} arrived", e.name);
+            return;
+        }
         retryLater(e, "skin did not arrive (still the default skin)");
     }
 
@@ -156,7 +161,7 @@ public final class SkinResolver {
             return;
         }
         long wait = RETRY_SECONDS[Math.min(e.attempts - 1, RETRY_SECONDS.length - 1)];
-        Cinema.LOGGER.info("[Cinema] skin of {} is not ready ({}). retrying in {}s ({}/{})",
+        Dev.log("Skin", "skin of {} is not ready ({}). retrying in {}s ({}/{})",
                 e.name, reason, wait, e.attempts, MAX_ATTEMPTS);
         EXECUTOR.schedule(() -> attempt(e), wait, TimeUnit.SECONDS);
     }

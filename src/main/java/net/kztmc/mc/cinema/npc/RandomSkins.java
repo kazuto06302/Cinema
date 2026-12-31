@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.CinemaLinks;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.mixin.entity.ProfileResolverCacheAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.players.NameAndId;
@@ -205,6 +206,7 @@ public final class RandomSkins {
             }
             Collections.shuffle(found);   // The order of the reply could be biased
             STOCK.addAll(found);
+            Dev.log("Skin", "random lookup: {} of {} names exist", found.size(), names.size());
             fails = 0;
             waitUntil = System.nanoTime() + LOOKUP_INTERVAL * 1_000_000;
         } catch (InterruptedException e) {
@@ -235,6 +237,7 @@ public final class RandomSkins {
 
     private static void checked(Candidate c, Result result) {
         active--;
+        Dev.log("Skin", "random candidate {}: {} ({} waiting)", c.name(), result, QUEUE.size());
         if (result == Result.FAILED) {
             // Maybe just busy, so try again later
             if (c.tries() + 1 < MAX_TRIES) STOCK.addLast(new Candidate(c.name(), c.id(), c.tries() + 1));
@@ -250,6 +253,7 @@ public final class RandomSkins {
     /** Waits 1, 2, 4... seconds, and gives up after too many in a row */
     private static void failed(String reason) {
         fails++;
+        Dev.log("Skin", "random skin request failed ({} in a row): {}", fails, reason);
         waitUntil = System.nanoTime() + (1000L << Math.min(fails - 1, 4)) * 1_000_000;
         if (fails < MAX_FAILS) return;
         Cinema.LOGGER.warn("[Cinema] could not find a random skin: {}", reason);

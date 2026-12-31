@@ -1,14 +1,13 @@
 package net.kztmc.mc.cinema.ui.panel;
 
 import java.util.Locale;
-import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 
-/** Logs the frame time with the preview open and closed to debug.log, every 5 seconds and up to 20 lines per session. */
+/** Logs the frame time with the preview open and closed every 5 seconds in dev mode. */
 final class PreviewStats {
     private PreviewStats() {}
 
     private static final long PERIOD = 5_000_000_000L;
-    private static int lines;
     private static boolean open;
     private static long start, last;
     private static int frames, captures;
@@ -19,7 +18,10 @@ final class PreviewStats {
 
     /** Called every frame after the level */
     static void frame(boolean previewOpen) {
-        if (lines >= 20) return;
+        if (!Dev.on()) {
+            last = 0;
+            return;
+        }
         long now = System.nanoTime();
         // Start over after opening, closing or a pause such as loading
         if (previewOpen != open || last == 0 || now - last > 500_000_000L) reset(previewOpen, now);
@@ -30,9 +32,8 @@ final class PreviewStats {
         if (!open) {
             closedMs = ms;
         } else if (captures > 0) {
-            lines++;
-            Cinema.LOGGER.debug(String.format(Locale.ROOT,
-                    "[Cinema][Preview] frame %.2f ms (closed %.2f ms), %.1f captures/s at %dx%d%s, cpu per capture: extract %.2f + render %.2f, all %.2f ms",
+            Dev.log("Preview", String.format(Locale.ROOT,
+                    "frame %.2f ms (closed %.2f ms), %.1f captures/s at %dx%d%s, cpu per capture: extract %.2f + render %.2f, all %.2f ms",
                     ms, closedMs, captures / ((now - start) / 1.0e9), width, height, own ? " (own shader pipeline)" : "",
                     extractNanos / 1.0e6 / captures, renderNanos / 1.0e6 / captures, totalNanos / 1.0e6 / captures));
         }

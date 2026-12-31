@@ -14,6 +14,7 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
@@ -58,9 +59,9 @@ public final class RimBlend {
 
     /** rim: the rim light with its depth. Without usable depth it is blended without a depth test */
     public static void draw(RenderTarget rim, RenderTarget npcDepth, RenderTarget sceneDepth, RenderTarget color, RenderTarget main) {
-        if (!logged) {
+        if (Dev.on() && !logged) {
             logged = true;
-            Cinema.LOGGER.info("[Cinema][Rim] depth blend: rim depth {}, main depth {}, reverse depth {}, failed {}",
+            Dev.log("Rim", "depth blend: rim depth {}, main depth {}, reverse depth {}, failed {}",
                     rim.hasDepth(), main.hasDepth(), RimPass.reverseDepth(), failed);
         }
         if (failed || !rim.hasDepth() || !npcDepth.hasDepth() || !sceneDepth.hasDepth() || !main.hasDepth()) {

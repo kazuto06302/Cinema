@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 
 /** Switches Iris shader packs. IrisApi cannot select a pack, so this also uses Iris internals, all through reflection. */
 public final class ShaderControl {
@@ -119,6 +120,7 @@ public final class ShaderControl {
     public static boolean apply(String name) {
         init();
         if (!loaded) return OFF.equals(name);
+        Dev.log("Shader", "switching to {}", OFF.equals(name) ? "no pack" : name);
         try {
             Object config = apiConfig.invoke(api);
             Method setEnabled = config.getClass().getMethod("setShadersEnabledAndApply", boolean.class);

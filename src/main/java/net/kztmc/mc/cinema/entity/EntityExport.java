@@ -10,7 +10,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.StringJoiner;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.npc.NpcPose;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.npc.MobCatalog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -36,7 +38,7 @@ public final class EntityExport {
         ids.sort(String::compareTo);
 
         StringBuilder sb = new StringBuilder("\uFEFF");
-        sb.append("# 〇=はい ×=いいえ 空欄=コードの設定のまま / equipment: full, animal, main(メインハンドだけ), none / poses: STANDING/CROUCHING/SWIMMING/FALL_FLYING/SITTING\n");
+        sb.append("# " + Tr.get("cinema.message.entities.help") + "\n");
         sb.append(String.join(",", HEADER)).append('\n');
 
         for (String id : ids) {
@@ -72,10 +74,10 @@ public final class EntityExport {
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, sb.toString());
-            Cinema.LOGGER.info("[Cinema] wrote {} entities to {}", ids.size(), file);
+            Dev.log("Entity", "wrote {} entities to {}", ids.size(), file);
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) {
-                mc.player.sendOverlayMessage(Component.literal("[Cinema] " + ids.size() + "件を " + file.getFileName() + " に書き出しました"));
+                mc.player.sendOverlayMessage(Component.literal("[Cinema] " + Tr.get("cinema.message.entities.exported", ids.size(), file.getFileName().toString())));
             }
         } catch (IOException ex) {
             Cinema.LOGGER.warn("[Cinema] could not write entities.csv", ex);

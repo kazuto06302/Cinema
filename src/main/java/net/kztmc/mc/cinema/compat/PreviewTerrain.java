@@ -8,6 +8,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -213,9 +214,9 @@ public final class PreviewTerrain {
         }
         renderLists.set(manager, lists);   // SodiumIsolation restores it after the capture
         renderTree.set(manager, tree);
-        if (!logged && still) {
+        if (Dev.on() && !logged && still) {
             logged = true;
-            Cinema.LOGGER.info("[Cinema][Preview] own terrain list in use: {} sections (was {})", visibleCount.invoke(manager), loggedBefore);
+            Dev.log("Preview", "own terrain list in use: {} sections (was {})", visibleCount.invoke(manager), loggedBefore);
         }
         return true;
     }

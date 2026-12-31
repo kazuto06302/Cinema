@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.npc.NpcPose;
@@ -71,14 +72,14 @@ public final class EntityTable {
                 if (!list.isEmpty()) p.poses(list.toArray(new NpcPose[0]));
             }
         }
-        Cinema.LOGGER.info("[Cinema] entities.csv: {} rows applied", rows.size());
+        Dev.log("Entity", "entities.csv: {} rows applied", rows.size());
     }
 
     private static Boolean flag(Map<String, String> row, String key) {
         String s = row.getOrDefault(key, "").trim().toLowerCase(Locale.ROOT);
         if (s.isEmpty()) return null;
         return switch (s) {
-            case "y", "yes", "○", "true", "1" -> Boolean.TRUE;
+            case "y", "yes", "○", "〇", "◯", "true", "1" -> Boolean.TRUE;
             case "n", "no", "×", "false", "0" -> Boolean.FALSE;
             default -> null;
         };

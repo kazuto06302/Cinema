@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.compat.CaptureRecovery;
 import net.kztmc.mc.cinema.compat.IrisPreview;
 import net.kztmc.mc.cinema.compat.PreviewTerrain;
@@ -311,6 +312,7 @@ public final class CameraPreview {
      * The target, sky and fog are its own, so the main screen is not overwritten.
      */
     public static void captureInFrame(Minecraft mc) {
+        Dev.frame();
         boolean shot = shotCamera != null && mc.level != null;
         NpcData d = shot ? shotCamera : activeCamera(mc);
         if (!shot) PreviewStats.frame(d != null);
@@ -433,6 +435,8 @@ public final class CameraPreview {
             if (shot && ++shotFrames >= 3 && (shotSkipMin || shotElapsed >= shotWarmMs)
                     && (level.hasRenderedAllSections() || shotElapsed >= shotWarmMs + SHOT_EXTRA_MS)) {
                 Consumer<NativeImage> sink = shotSink;
+                Dev.log("Shot", "{}x{} (cut {}) after {} frames and {} ms, terrain ready {}", target.width, target.height, cutKind,
+                        shotFrames, shotElapsed, level.hasRenderedAllSections());
                 shotCamera = null;
                 shotSink = null;
                 RenderTarget shape = cutKind == 2 ? TerrainMask.target() : RimPass.maskTarget();

@@ -5,7 +5,7 @@ import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
-import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.panel.world.GlassLayer;
 import net.kztmc.mc.cinema.ui.panel.world.NormalBuffer;
@@ -105,8 +105,8 @@ public abstract class NormalPassMixin {
         ChunkSectionsToRender chunks = cinema$chunks;
         FeatureRenderDispatcher.PreparedFrame prepared = cinema$prepared;
         RenderPass pass = NormalBuffer.begin(gameRenderer.mainRenderTarget());   // Null if the normals are not needed
-        if (CameraPreview.capturing() != null && cinema$previewLogs++ < 4) {
-            Cinema.LOGGER.info("[Cinema][Preview] normal pass for the camera preview: started {}, chunks {}, prepared {}",
+        if (Dev.on() && CameraPreview.capturing() != null && cinema$previewLogs++ < 4) {
+            Dev.log("Preview", "normal pass for the camera preview: started {}, chunks {}, prepared {}",
                     pass != null, chunks != null, prepared != null);
         }
         if (pass == null) return;
@@ -128,9 +128,9 @@ public abstract class NormalPassMixin {
                         NormalBuffer.failOit(e);   // Only the translucent part is turned off
                     }
                 }
-                if (!cinema$logged) {
+                if (Dev.on() && !cinema$logged) {
                     cinema$logged = true;
-                    Cinema.LOGGER.info("[Cinema] face normal pass ran (improved transparency: {})", improved);
+                    Dev.log("Normal", "face normal pass ran (improved transparency: {})", improved);
                 }
                 ok = true;
             }

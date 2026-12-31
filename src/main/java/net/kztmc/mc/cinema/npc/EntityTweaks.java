@@ -2,7 +2,7 @@ package net.kztmc.mc.cinema.npc;
 
 import java.util.Map;
 
-import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityProfiles;
 import net.kztmc.mc.cinema.entity.EntityReflect;
@@ -72,9 +72,9 @@ public final class EntityTweaks {
         String field = rightArm ? "rightArmPose" : "leftArmPose";
 
         Object current = EntityReflect.getObjectQuiet(state, field);
-        if (!tridentLogged) {
+        if (Dev.on() && !tridentLogged) {
             tridentLogged = true;
-            Cinema.LOGGER.info("[Cinema] trident: {} = {} (state {})", field, current, state.getClass().getSimpleName());
+            Dev.log("Entity", "trident: {} = {} (state {})", field, current, state.getClass().getSimpleName());
         }
         if (!(current instanceof Enum<?> pose)) return;
         for (Object k : pose.getDeclaringClass().getEnumConstants()) {

@@ -18,6 +18,7 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,7 @@ import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.compat.VariantKey;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
@@ -65,6 +67,7 @@ public final class NormalBuffer {
     private static final Map<Long, TextureTarget> TARGETS = new HashMap<>();
 
     private static final Map<VariantKey, RenderPipeline> VARIANTS = new HashMap<>();
+    private static final Set<VariantKey> DESCRIBED = new HashSet<>();   // Already in the dev log
     private static final Set<RenderPipeline> OWN = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** The normals of this frame are ready and have this size */
@@ -213,7 +216,7 @@ public final class NormalBuffer {
                         } finally {
                             buffer.close();
                         }
-                        Cinema.LOGGER.debug("[Cinema][Pick] ({}, {}) of {}x{} -> {}", cx, cy, w, h,
+                        Dev.log("Pick", "({}, {}) of {}x{} -> {}", cx, cy, w, h,
                                 result == null ? "no normal near the cursor" : String.format("(%.2f, %.2f, %.2f)", result[0], result[1], result[2]));
                         cb.accept(result);
                     }, 0, x0, y0, rw, rh);
@@ -253,19 +256,22 @@ public final class NormalBuffer {
             OWN.add(v);
             VARIANTS.put(key, v);
         }
+        if (Dev.on() && DESCRIBED.add(key)) describe(p);
         return v;
+    }
+
+    /** Logs each pipeline once, to find out why something cannot be selected */
+    private static void describe(RenderPipeline p) {
+        Dev.log("Normal", "pipeline {} (vertex {}, defines {}, color targets {}, layouts {})", p.getLocation(),
+                p.getShaders().get(ShaderType.VERTEX), p.getShaderDefines(), p.getColorTargetStates().size(), p.getBindGroupLayouts().size());
+        Dev.log("Normal", "  depth {} / cull {} / vertex format {}", p.getDepthStencilState(), p.isCull(),
+                p.getVertexFormatBindings().isEmpty() ? "none" : p.getVertexFormatBinding(0));
     }
 
     private static RenderPipeline build(RenderPipeline p) {
         Identifier vs = p.getShaders().get(ShaderType.VERTEX);
         String ns = vs == null ? "" : vs.getNamespace();
         String path = vs == null ? "" : vs.getPath();
-        // Log each one once, to find out why something cannot be selected
-        Cinema.LOGGER.info("[Cinema][Normal] pipeline {} (vertex {}, defines {}, color targets {}, layouts {})",
-                p.getLocation(), vs, p.getShaderDefines(), p.getColorTargetStates().size(), p.getBindGroupLayouts().size());
-        Cinema.LOGGER.info("[Cinema][Normal]   depth {} / cull {} / vertex format {}", p.getDepthStencilState(), p.isCull(),
-                p.getVertexFormatBindings().isEmpty() ? "none" : p.getVertexFormatBinding(0));
-
         if (ns.equals("sodium") && path.equals("blocks/block_layer_opaque")) {
             return finish(p, "sodium",
                     Identifier.fromNamespaceAndPath("cinema", "normal/sodium_terrain"),

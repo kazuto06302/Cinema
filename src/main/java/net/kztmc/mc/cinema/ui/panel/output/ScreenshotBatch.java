@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.Dev;
 import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
@@ -270,6 +271,8 @@ public final class ScreenshotBatch {
             return false;
         }
         phase = Phase.NEXT_SHADER;
+        Dev.log("Export", "started: {} shaders, {} cameras, {} images per camera, cut {}, psd {}, xcf {}, to {}", shaders.size(), cameras.size(),
+                outputsPerCamera(), cut, psd, xcf, dir);
         return true;
     }
 
@@ -809,15 +812,17 @@ public final class ScreenshotBatch {
         Path to = dir;
         background(() -> {
             Stack.Layer part = null;
+            long start = System.nanoTime();
             Path partial = target.resolveSibling(file + ".part");   // Rename it when finished, so the gallery never reads half a file
             try (NativeImage image = source.get()) {
                 if (skipBlank && blank(image)) {
                     skippedCount.incrementAndGet();
-                    Cinema.LOGGER.info("[Cinema] {} is not in view of {}; no image was saved", layerName, cameraLabel);
+                    Dev.log("Export", "{} is not in view of {}; no image was saved", layerName, cameraLabel);
                 } else {
                     image.writeToFile(partial);
                     Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);
                     savedCount.incrementAndGet();
+                    Dev.log("Export", "saved {} in {} ms", file, Dev.ms(start));
                     part = new Stack.Layer(layerName, target, distance);
                 }
             } catch (IOException | RuntimeException ex) {
@@ -843,6 +848,8 @@ public final class ScreenshotBatch {
 
     private static void finish(boolean cancelled) {
         phase = Phase.IDLE;
+        Dev.log("Export", "{}: {} saved, {} failed, {} out of view", cancelled ? "canceled" : "finished", savedCount.get(), failedCount.get(),
+                skippedCount.get());
         dropShot();
         freeMatte();
         Minecraft mc = Minecraft.getInstance();
