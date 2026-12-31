@@ -24,6 +24,17 @@ public final class ClientOverrides {
     public static String biomeId = "minecraft:plains";   // The biome whose look is used
     public static int skySize = 100;      // In % of the screen width, from CustomSky.MIN_SIZE to MAX_SIZE
 
+    /** Brightness of the world: 1 = the brightest game setting, BRIGHT_MAX = no darkness at all, BRIGHT_GAME = as in the game settings */
+    public static float bright = -1f;
+    public static final float BRIGHT_GAME = -1f;
+    public static final float BRIGHT_MAX = 5f;
+
+    /** Light added everywhere, from 0 (at 1 and below) to 1 (at BRIGHT_MAX). Squared, because small values already show a lot */
+    public static float brightLight() {
+        float rise = Math.clamp((bright - 1f) / (BRIGHT_MAX - 1f), 0f, 1f);
+        return rise * rise;
+    }
+
     /** The real time, updated by the mixin for display */
     public static long realTime;
 

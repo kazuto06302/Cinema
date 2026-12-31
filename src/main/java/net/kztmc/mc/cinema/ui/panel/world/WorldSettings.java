@@ -49,6 +49,7 @@ public final class WorldSettings {
         boolean biomeOn;
         boolean biomeParticles = true;
         String biomeId = "minecraft:plains";
+        float bright = ClientOverrides.BRIGHT_GAME;
         boolean fogOn = true;   // Used without Sodium Extra
         Map<String, Integer> extraFog = new HashMap<>();   // Fog distance of Sodium Extra before it was turned off, by dimension. Only in the shared file
         List<FaceRules.Rule> faceRules = new ArrayList<>();   // Directions and levels
@@ -119,6 +120,7 @@ public final class WorldSettings {
         ClientOverrides.skyYaw = Math.max(-100f, Math.min(100f, d.skyYaw));
         ClientOverrides.skyPitch = Math.max(-90f, Math.min(90f, d.skyPitch));
         ClientOverrides.skySize = Math.max(CustomSky.MIN_SIZE, Math.min(CustomSky.MAX_SIZE, d.skySize));
+        ClientOverrides.bright = d.bright < 0f ? ClientOverrides.BRIGHT_GAME : Math.min(ClientOverrides.BRIGHT_MAX, d.bright);
         FaceRules.setAll(d.faceRules);
         RenderSync.ownFogOn = d.fogOn;
         RenderSync.extraFog.clear();
@@ -148,6 +150,7 @@ public final class WorldSettings {
         d.biomeParticles = ClientOverrides.biomeParticles;
         d.biomeId = ClientOverrides.biomeId;
         d.faceRules = new ArrayList<>(FaceRules.all());
+        d.bright = ClientOverrides.bright;
         d.fogOn = RenderSync.ownFogOn;
         d.extraFog.putAll(RenderSync.extraFog);
         return d;

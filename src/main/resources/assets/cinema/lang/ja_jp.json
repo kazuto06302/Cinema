@@ -335,6 +335,8 @@
   "cinema.ui.world.section.sky": "空",
   "cinema.ui.world.section.texture": "アニメーションの固定",
   "cinema.ui.world.section.render": "描画",
+  "cinema.ui.world.section.bright": "ワールドの明るさ",
+  "cinema.ui.render.bright": "明るさ",
   "cinema.ui.world.section.face": "面の明るさ",
   "cinema.ui.world.section.line": "線の明るさ",
   "cinema.ui.world.weather.override": "天気を上書きする",

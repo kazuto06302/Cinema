@@ -159,6 +159,7 @@ public final class WorldPanel {
                 y = section("curve", Tr.get("cinema.ui.world.section.curve"), this::sectionCurve, y);
             }
             case BRIGHTNESS -> {
+                y = section("bright", Tr.get("cinema.ui.world.section.bright"), this::sectionBright, y);
                 y = section("face", counted("cinema.ui.world.section.face", FaceRules.all().size()), this::sectionFace, y);
                 y = section("line", counted("cinema.ui.world.section.line", FaceLines.all().size()), this::sectionLine, y);
             }
@@ -543,6 +544,19 @@ public final class WorldPanel {
     }
 
     /** Darkens or brightens all faces with the same direction as the selected ones */
+    private int sectionBright(int y) {
+        int sh = lay.sliderH();
+        int game = (int) Math.round(Minecraft.getInstance().options.gamma().get() * 100);
+        int now = ClientOverrides.bright < 0f ? game : Math.round(ClientOverrides.bright * 100);
+        scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.bright"), "%", 0, Math.round(ClientOverrides.BRIGHT_MAX * 100), 1, now, v -> {
+            if (building) return;
+            int percent = (int) Math.round(v);
+            ClientOverrides.bright = percent == game ? ClientOverrides.BRIGHT_GAME : percent / 100f;   // The default follows the game settings
+            WorldSettings.markDirty();
+        }).setDefault(game));
+        return y + sh;
+    }
+
     private int sectionFace(int y) {
         int sh = lay.sliderH();
         int gap = Theme.rowGap(3);

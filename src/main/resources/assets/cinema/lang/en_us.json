@@ -335,6 +335,8 @@
   "cinema.ui.world.section.sky": "Sky",
   "cinema.ui.world.section.texture": "Freeze Animations",
   "cinema.ui.world.section.render": "Rendering",
+  "cinema.ui.world.section.bright": "World brightness",
+  "cinema.ui.render.bright": "Brightness",
   "cinema.ui.world.section.face": "Face brightness",
   "cinema.ui.world.section.line": "Line brightness",
   "cinema.ui.world.weather.override": "Override weather",

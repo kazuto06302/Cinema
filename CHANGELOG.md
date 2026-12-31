@@ -1316,3 +1316,14 @@
 
 ## 25-25
 - [=] save time, weather, moon, sky, biome, fog, frozen textures and face brightness per world
+
+## 25-26
+- [+] add a slider for the brightness of the world, from 0% to 500% (full bright)
+
+## 25-27
+- [=] fix the brightness of the world having no effect with shaders
+- [=] translate the label of the brightness slider
+
+## 25-28
+- [=] give AI apps fixed steps for finishing a picture, with values for world brightness, face brightness, rim light and color
+- [+] tell AI apps with every screenshot which light and color settings are still untouched
