@@ -3,12 +3,13 @@ package net.kztmc.mc.cinema.ui;
 import java.util.List;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.kztmc.mc.cinema.ui.panel.gallery.GalleryScreen;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.network.chat.Component;
 
-/** ESC メニューに、Cinema の画面を開く、標準のボタンを足す */
+/** ESC メニューに、Cinema の画面とギャラリーを開く、標準のボタンを足す */
 public final class PauseMenuButton {
     private PauseMenuButton() {}
 
@@ -31,9 +32,16 @@ public final class PauseMenuButton {
             }
             int y = Math.min(maxBottom + GAP, scaledHeight - BUTTON_H - GAP);   // 画面の下に、はみ出さない
 
+            int galleryW = (maxRight - minX - GAP) * 2 / 5;   // 並べて、上のボタンと同じ幅に収める
+            int openW = maxRight - minX - GAP - galleryW;
+
             buttons.add(Button.builder(Component.translatable("cinema.pause.open"),
                             button -> client.gui.setScreen(new CinemaScreen()))
-                    .bounds(minX, y, maxRight - minX, BUTTON_H)
+                    .bounds(minX, y, openW, BUTTON_H)
+                    .build());
+            buttons.add(Button.builder(Component.translatable("cinema.pause.gallery"),
+                            button -> client.gui.setScreen(new GalleryScreen(screen)))
+                    .bounds(minX + openW + GAP, y, galleryW, BUTTON_H)
                     .build());
         });
     }

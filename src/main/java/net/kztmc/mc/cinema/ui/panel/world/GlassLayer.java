@@ -6,8 +6,10 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
@@ -29,12 +31,13 @@ import net.minecraft.resources.Identifier;
 import org.joml.Vector4f;
 
 /**
- * 半透明のブロック(ガラス・水など)だけの、色(アルファを掛けた値)と透け具合。使うときだけ、別の描画先に描く。
+ * 半透明の物(ガラス・水などのブロックと、不透明度を下げた NPC・スキン・文字・線など)だけの、色(アルファを掛けた値)と透け具合。使うときだけ、別の描画先に描く。
  * 画面の色は、後ろの空と混ざったあとなので、ガラス越しの空を差し替える・透明にするには、混ざる前のものが要る。
- *  - シェーダーパック使用中の、自分の画像の空(SkyKey): ガラスの後ろにも、画像を出す
+ *  - シェーダーパック使用中の、自分の画像の空(SkyKey): ガラスや薄くした NPC の後ろにも、画像を出す
  *  - cut の地形だけの画像(TerrainMask): ガラス越しの空の所を、半透明にする
- * 1段目で不透明な物の深度だけを書き(深度が、消したときの値のままの画素 = 後ろが空)、2段目で半透明のブロックを重ねる。
- * もう1つの描画先(cover)には、半透明のブロックの面がある画素の深度を書く。色のないガラスの内側は、色では「何もない」のと見分けられないため
+ * 1段目で不透明な物の深度だけを書いて控え(solid。深度が、消したときの値のままの画素 = 後ろが空)、2段目で半透明の物を、画面と同じ順に重ねる。
+ * ふつうのスキンも半透明の種類で描かれるが、透けていない画素(アルファが 1)は、使う側で、画面の色をそのまま残す。
+ * もう1つの描画先(cover)には、半透明の物の面がある画素の深度を書く。色のないガラスの内側は、色では「何もない」のと見分けられないため
  * (パックは、そこにも黒くした空を塗る)。
  * パックを使っていても、パックのシェーダーは通さず、もとの描き方で描く(パイプラインの差し替えは NormalPipelineMixin)。
  */
@@ -46,7 +49,8 @@ public final class GlassLayer {
     private static Phase phase = Phase.NONE;
     private static TextureTarget target;
     private static TextureTarget cover;
-    /** 大きさごとの { target, cover }(本画面とプレビューで大きさが違うので、毎回の作り直しを避ける) */
+    private static TextureTarget solid;   // 不透明な物だけの深度
+    /** 大きさごとの { target, cover, solid }(本画面とプレビューで大きさが違うので、毎回の作り直しを避ける) */
     private static final Map<Long, TextureTarget[]> TARGETS = new HashMap<>();
     private static boolean ready;
     private static boolean failed;
@@ -66,44 +70,41 @@ public final class GlassLayer {
         return ready && target.width == main.width && target.height == main.height;
     }
 
-    /** 半透明のブロックの色(アルファを掛けた値)と、透け具合 */
+    /** 半透明の物の色(アルファを掛けた値)と、透け具合 */
     public static GpuTextureView colorView() {
         return target.getColorTextureView();
     }
 
     /** 不透明な物の深度。消したときの値(0。シェーダーパック使用中は、Iris が深度の向きを逆にするので 1)のままなら、後ろは空 */
     public static GpuTextureView depthView() {
-        return target.getDepthTextureView();
+        return solid.getDepthTextureView();
     }
 
-    /** 半透明のブロックの面の深度。消したときの値のままなら、面がない(手前に不透明な物があるかは、見ていない) */
+    /** 半透明の物の面の深度。消したときの値のままなら、面がない(手前に不透明な物があるかは、見ていない) */
     public static GpuTextureView coverView() {
         return cover.getDepthTextureView();
     }
 
-    /**
-     * レベルを描くたびに呼ぶ。terrain は不透明な地形、others は地形ではない物(エンティティ・線・文字・パーティクルなど)、
-     * glass は半透明のブロックを、渡したパスに描く
-     */
-    public static void draw(RenderTarget main, java.util.function.Consumer<RenderPass> terrain,
-                            java.util.function.Consumer<RenderPass> others, java.util.function.Consumer<RenderPass> glass) {
+    /** レベルを描くたびに呼ぶ。opaque は不透明な物、translucent は半透明の物(画面と同じ順)を、渡したパスに描く */
+    public static void draw(RenderTarget main, java.util.function.Consumer<RenderPass> opaque,
+                            java.util.function.Consumer<RenderPass> translucent) {
         ready = false;
         if (!wanted() || main == null || !main.hasDepth()) return;
         try {
             use(main);
-            // 面の明るさ(NormalBuffer)を使っていれば、地形の深度がもうあるので、それを使って、描き直しを省く(撮影では、正確さを優先して描く)
-            boolean reuse = !CameraPreview.shooting() && NormalBuffer.available(main.width, main.height);
-            if (reuse) target.copyDepthFrom(NormalBuffer.target());
-            try (RenderPass pass = open(target, !reuse)) {
+            // NormalBuffer の深度は、半透明の NPC も書かれているので、使い回せない
+            try (RenderPass pass = open(target, true)) {
                 phase = Phase.DEPTH;
-                if (!reuse) terrain.accept(pass);
-                others.accept(pass);   // NormalBuffer は、線や文字の深度を書かないので、いつも描く。ないと、ガラスの手前の線などが、空で塗りつぶされる
+                opaque.accept(pass);
+            }
+            solid.copyDepthFrom(target);
+            try (RenderPass pass = open(target, false)) {
                 phase = Phase.COLOR;
-                glass.accept(pass);
+                translucent.accept(pass);
             }
             try (RenderPass pass = open(cover, true)) {
                 phase = Phase.COVER;
-                glass.accept(pass);
+                translucent.accept(pass);
             }
             ready = true;
         } catch (RuntimeException e) {
@@ -125,11 +126,13 @@ public final class GlassLayer {
             }
             pair = new TextureTarget[] {
                     new TextureTarget("Cinema glass layer", main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat()),
-                    new TextureTarget("Cinema glass cover", main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat())};
+                    new TextureTarget("Cinema glass cover", main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat()),
+                    new TextureTarget("Cinema glass solid", main.width, main.height, GpuFormat.RGBA8_UNORM, main.getDepthTexture().getFormat())};
             TARGETS.put(key, pair);
         }
         target = pair[0];
         cover = pair[1];
+        solid = pair[2];
     }
 
     // 色を消してから描くパス。clearDepth なら、深度も消す
@@ -147,6 +150,7 @@ public final class GlassLayer {
         TARGETS.clear();
         target = null;
         cover = null;
+        solid = null;
         ready = false;
     }
 
@@ -186,10 +190,11 @@ public final class GlassLayer {
                 .withPrimitiveTopology(p.getPrimitiveTopology())
                 .withPushConstantSize(p.pushConstantSize());
         DepthStencilState depth = p.getDepthStencilState();
-        if (depth != null) {
-            // 色の段では、深度を書かない(奥から順に描かれるので、重なりは正しく混ざる。深度は、不透明な物だけのまま残す)
-            b.withDepthStencilState(new DepthStencilState(depth.depthTest(), phase == Phase.COVER || !color && depth.writeDepth(),
-                    depth.depthBiasScaleFactor(), depth.depthBiasConstant()));
+        if (phase == Phase.COVER) {   // 深度を見ない種類(手前に出す線など)も、面があることを残す
+            b.withDepthStencilState(depth == null ? new DepthStencilState(CompareOp.ALWAYS_PASS, true)
+                    : new DepthStencilState(depth.depthTest(), true, depth.depthBiasScaleFactor(), depth.depthBiasConstant()));
+        } else if (depth != null) {
+            b.withDepthStencilState(depth);   // 画面と同じ(手前の NPC の後ろの面は、画面と同じように隠れる)
         }
         for (BindGroupLayout layout : p.getBindGroupLayouts()) b.withBindGroupLayout(layout);
         List<VertexFormat> bindings = p.getVertexFormatBindings();
@@ -205,8 +210,20 @@ public final class GlassLayer {
             }
         }
         b.withColorTargetState(color
-                ? new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_ALL)
+                ? new ColorTargetState(Optional.of(blend(p)), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_ALL)
                 : new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_NONE));
         return b.build();
+    }
+
+    // 重ね方。光を足すだけの種類(エンチャントの光沢など)は、色だけを足して、透け具合は変えない
+    private static BlendFunction blend(RenderPipeline p) {
+        for (ColorTargetState state : p.getColorTargetStates()) {
+            if (state == null || state.blendFunction().isEmpty()) continue;
+            BlendFunction own = state.blendFunction().get();
+            if (own.color().destFactor() == BlendFactor.ONE) {
+                return new BlendFunction(own.color().sourceFactor(), BlendFactor.ONE, BlendFactor.ZERO, BlendFactor.ONE);
+            }
+        }
+        return BlendFunction.TRANSLUCENT;
     }
 }

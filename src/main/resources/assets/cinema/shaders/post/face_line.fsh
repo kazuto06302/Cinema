@@ -11,7 +11,7 @@ layout(std140) uniform LineInfo {
     mat4 Proj;          // 投影行列
     mat4 FromWorld;     // ワールドの向き → 画面(カメラ)の向き
     vec4 Params;        // x: 深度を -1..1 に直すなら 1 / y: 空の深度 / z: 向きの判定(0 深度 / 2 法線を描いた色 / 3 法線を描いた色(シェーダーパック)) / w: 線の数
-    vec4 Cursor;        // xy: 読み取る画素の位置(0..1、下が 0)(PICK のとき) / z: 目印を描く点の数(線 + 引きかけの線)
+    vec4 Cursor;        // xy: 読み取る画素の位置(0..1、下が 0)(PICK のとき) / z: 目印を描く点の数(線 + 引きかけの線) / w: 1 = 2点目を選んでいる(いちばん後ろの線の面を光らせる)
     vec4 LineN[16];     // xyz: 面の向き(ワールド) / w: 面の縁までの距離(-u 側)
     vec4 LineU[16];     // xyz: 面の上の横方向 u(v = cross(n, u)) / w: 縁までの距離(+u 側)
     vec4 LineO[16];     // xyz: 面の基準点(カメラからの相対) / w: 縁までの距離(-v 側)
@@ -206,6 +206,19 @@ void main() {
     vec3 pm = worldPos(texCoord);
     float rad = max(0.03, 0.012 * length(pm));   // 遠くても、画面で同じくらいの大きさ
     vec4 outc = vec4(0.0);
+    // 2点目を選んでいるとき: 置ける面(1点目と同じ面の、縁の内側)だけを光らせる
+    if (Cursor.w > 0.5) {
+        int o = mc - 1;
+        vec3 n = LineN[o].xyz;
+        vec3 u = LineU[o].xyz;
+        vec3 r = pm - LineO[o].xyz;
+        float s = dot(r, u), t = dot(r, cross(n, u));
+        vec4 nd = pixelNormal(texCoord);
+        if (nd.w > 0.75 && dot(nd.xyz, n) > 0.97 && abs(dot(r, n)) < 0.03 + 0.0015 * length(pm)
+                && s >= -LineN[o].w && s <= LineU[o].w && t >= -LineO[o].w && t <= LineF[o].x) {
+            outc = vec4(0.15, 0.85, 1.0, 0.45);
+        }
+    }
     // 1点目と2点目を結ぶ線
     for (int i = 0; i < 16; i++) {
         if (i >= mc) break;

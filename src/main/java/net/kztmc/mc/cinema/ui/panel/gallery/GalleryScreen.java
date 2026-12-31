@@ -137,7 +137,7 @@ public class GalleryScreen extends Screen {
 
     @Override
     public boolean isPauseScreen() {
-        return false;
+        return parent != null && parent.isPauseScreen();   // ESC メニューから開いたときは、一時停止のまま
     }
 
     @Override

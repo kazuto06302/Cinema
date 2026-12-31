@@ -2,8 +2,6 @@ package net.kztmc.mc.cinema.ui.panel.world;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 import net.minecraft.client.CloudStatus;
@@ -205,15 +203,6 @@ public final class RenderSync {
     }
 
     // ================= 連動している Mod =================
-
-    /** 入っている、Sodium 系の Mod の名前(パネルの表示用)。なければ空 */
-    public static String linkedNames() {
-        FabricLoader loader = FabricLoader.getInstance();
-        List<String> names = new ArrayList<>();
-        if (loader.isModLoaded("sodium")) names.add("Sodium");
-        if (loader.isModLoaded("sodium-extra")) names.add("Sodium Extra");
-        return String.join(" / ", names);
-    }
 
     /** Sodium Extra の、フォグの距離(atmospheric.distanceChunks)を、リフレクションで読み書きする */
     private static final class ExtraLink {

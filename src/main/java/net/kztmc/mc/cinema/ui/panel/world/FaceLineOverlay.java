@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.function.Consumer;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
@@ -116,7 +117,9 @@ public final class FaceLineOverlay {
         java.util.List<FaceLines.Line> lines = new java.util.ArrayList<>(FaceLines.all());
         FaceLines.Line open = FaceLines.pending;
         if (open != null && lines.size() < FaceLines.MAX) lines.add(open);
-        final int markers = FaceLines.drawMode ? lines.size() : 0;
+        final boolean onScreen = FaceLines.drawMode && CameraPreview.capturing() == null;   // 目印は、プレビュー・撮影には出さない
+        final int markers = onScreen ? lines.size() : 0;
+        final boolean choosing = onScreen && open != null && lines.contains(open);   // 2点目を選んでいる
         if (failed || ((effects == 0 && markers == 0) && !pick)) return;
         try {
             if (ubo == null) {
@@ -131,7 +134,7 @@ public final class FaceLineOverlay {
                         .putMat4f(new Matrix4f(inverseProjection).invert())
                         .putMat4f(new Matrix4f(toWorld).invert())
                         .putVec4(remap ? 1f : 0f, skyDepth, mode, (float) effects)
-                        .putVec4(pick ? pendingU : 0f, pick ? pendingV : 0f, (float) markers, 0f);
+                        .putVec4(pick ? pendingU : 0f, pick ? pendingV : 0f, (float) markers, choosing ? 1f : 0f);
                 for (int i = 0; i < FaceLines.MAX; i++) {   // 面の向きと、-u 側の縁
                     FaceLines.Line l = i < n ? lines.get(i) : null;
                     b.putVec4(l == null ? 0f : l.nx, l == null ? 0f : l.ny, l == null ? 0f : l.nz, l == null ? 0f : l.e0);

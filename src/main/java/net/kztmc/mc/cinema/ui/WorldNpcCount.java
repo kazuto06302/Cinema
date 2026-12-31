@@ -32,10 +32,10 @@ public final class WorldNpcCount {
         int count = count(NpcStorage.fileOf(key));
         if (count <= 0) return;
         Font font = Minecraft.getInstance().font;
-        String text = Tr.get("cinema.ui.world.npcs", count);
+        String text = Tr.get(count == 1 ? "cinema.ui.world.npcs.one" : "cinema.ui.world.npcs", count);
         int w = font.width(text);
         int nameRight = x + font.width(name);
-        int tx = Math.min(nameRight + 8, right - w);
+        int tx = Math.min(nameRight + 4, right - w);
         if (tx < nameRight + 4) g.fill(tx - 3, y - 1, tx + w + 2, y + 9, 0xE0000000);   // 長い名前に重なるときは、下地を敷く
         g.text(font, text, tx, y, Theme.ACCENT);
     }

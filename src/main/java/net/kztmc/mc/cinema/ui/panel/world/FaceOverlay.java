@@ -351,7 +351,7 @@ public final class FaceOverlay {
             float inner = (float) Math.cos(Math.toRadians(FaceSelect.tolerance));
             float outer = (float) Math.cos(Math.toRadians(Math.min(89f, FaceSelect.tolerance + FaceSelect.SOFT)));
             b.putVec4(cursor != null ? cursor[0] : 0f, cursor != null ? cursor[1] : 0f, inner, outer);
-            b.putVec4(0.15f, 0.85f, 1.0f, cursor != null ? 0.55f : 0f);   // 光らせる色(水色)
+            b.putVec4(0.15f, 0.85f, 1.0f, cursor != null && !FaceLines.waitingForEnd() ? 0.55f : 0f);   // 光らせる色(水色)。線の2点目を選ぶときは、置ける面だけを FaceLineOverlay が光らせる
             for (int i = 0; i < FaceRules.MAX; i++) {   // 明るさの上げ幅(x)
                 b.putVec4(i < FaceRules.all().size() ? FaceRules.all().get(i).gain() : 0f, 0f, 0f, 0f);
             }

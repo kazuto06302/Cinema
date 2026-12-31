@@ -61,24 +61,23 @@ public abstract class NormalPassMixin {
         cinema$prepared = null;
     }
 
-    /** ガラス越しの空を扱うとき: 半透明のブロックだけを、別に描く(GlassLayer) */
+    /** ガラスや薄くした NPC 越しの空を扱うとき: 半透明の物だけを、別に描く(GlassLayer) */
     @Unique
     private void cinema$drawGlass() {
         ChunkSectionsToRender chunks = cinema$chunks;
         FeatureRenderDispatcher.PreparedFrame prepared = cinema$prepared;
         if (chunks == null || prepared == null) return;
         net.kztmc.mc.cinema.ui.panel.world.GlassLayer.draw(
-                // 「透明度の改善」では、スキンなどが別の段で描かれて、ガラスの手前にいるか分からないので、描かない(撮影では、オフにしてある)
+                // 「透明度の改善」では、半透明の物が別の段で、別の描き方で描かれるので、描かない(撮影では、オフにしてある)
                 gameRenderer.useImprovedTransparency() ? null : gameRenderer.mainRenderTarget(), pass -> {
             if (cinema$blocksOn()) cinema$terrain(chunks, net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup.OPAQUE, pass);
-        }, pass -> {
             prepared.executeSolid(pass);
-            prepared.executeTranslucent(pass);   // スキンなど。手前にあるNPCの上に、後ろのガラスを出さないため
+        }, pass -> {
+            // 画面と同じ順。executeClassicTransparency は呼ばない(天気や雲も描かれ、Iris の処理も動いてしまう)
+            prepared.executeTranslucent(pass);   // スキン・薄くした NPC など
+            if (cinema$blocksOn()) cinema$terrain(chunks, net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup.TRANSLUCENT, pass);
             prepared.executeTranslucentAfterTerrain(pass);
             prepared.executeAlwaysOnTop(pass);   // 編集用の線など
-        }, pass -> {
-            // executeClassicTransparency は呼ばない(天気や雲も描かれ、Iris の処理も動いてしまう)
-            if (cinema$blocksOn()) cinema$terrain(chunks, net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup.TRANSLUCENT, pass);
         });
     }
 

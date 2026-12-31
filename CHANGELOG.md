@@ -1263,3 +1263,10 @@
 - [=] split the brightness tab into faces and lines, with shorter descriptions and the number of items in the headings
 - [=] picking faces and drawing lines are now separate modes
 - [-] remove the favorite star from the skin of a selected clone
+
+## 25-17
+- [+] add a gallery button to the pause menu
+- [=] show the NPC count of worlds and servers in parentheses
+- [=] highlight only the face where the second point of a line can be placed
+- [=] fix the custom sky image turning black behind translucent NPCs while a shader pack is in use
+- [-] remove the note about Sodium and Sodium Extra from the render section

@@ -24,7 +24,7 @@ bool glassOverSky(vec2 uv) {
 
 void main() {
     vec4 glass = texture(GlassSampler, texCoord);
-    if (glassOverSky(texCoord)) {
+    if (glassOverSky(texCoord) && glass.a <= 0.995) {   // 透けていない画素は、不透明な物と同じ
         fragColor = glass.a > 0.0 ? vec4(min(glass.rgb / glass.a, 1.0), glass.a) : vec4(0.0);
         return;
     }

@@ -451,14 +451,6 @@ public final class WorldPanel {
         int sh = lay.sliderH();
         int gap = Theme.rowGap(3);
 
-        // Sodium・Sodium Extra が入っていれば、同じ設定を共有していることを、知らせる
-        String linked = RenderSync.linkedNames();
-        if (!linked.isEmpty()) {
-            scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.world.render.linked", linked), w),
-                    x, y, Theme.TEXT_DIM));
-            y += lay.th() + Theme.u(4);
-        }
-
         // エンティティの影
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.render.shadows"), RenderSync.shadows(), on -> {
             if (building) return;
