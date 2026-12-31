@@ -946,6 +946,11 @@ public class CinemaScreen extends Screen implements PanelHost {
         Tooltips.draw(g, this.font, mouseX, mouseY, this.width, this.height);
     }
 
+    /** 右に出ているパネル(と、戻るボタン)に隠れない範囲の、右端 */
+    public int freeRight() {
+        return layout != null && (hasRight || hasWorld || hasGroup) ? layout.rightX() : this.width;
+    }
+
     // ================= 右パネルがないときの、右側のぼかしと題字 =================
 
     private float idleShown;   // いま出している濃さ(目標へ、なめらかに寄せる)

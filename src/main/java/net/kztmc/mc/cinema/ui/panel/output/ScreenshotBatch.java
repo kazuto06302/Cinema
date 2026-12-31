@@ -17,6 +17,7 @@ import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
+import net.kztmc.mc.cinema.ui.panel.ProgressHud;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.Minecraft;
@@ -146,36 +147,12 @@ public final class ScreenshotBatch {
 
     private static void drawHud(GuiGraphicsExtractor g) {
         if (!running()) return;
-        Minecraft mc = Minecraft.getInstance();
-        var font = mc.font;
-        int pad = Math.max(3, Theme.u(6));
-        int th = Theme.textH();
-        int gap = Math.max(2, Theme.u(3));
-        int barH = Math.max(3, Theme.u(4));
-        int w = Math.min(g.guiWidth() / 2, Theme.u(190));
-        int h = pad * 2 + th * 3 + gap * 3 + barH;
-        int margin = Math.max(4, Theme.u(8));
-        int x = g.guiWidth() - w - margin;
-        int y = g.guiHeight() - h - margin;
-        int inner = w - pad * 2;
-        Theme.panel(g, x, y, w, h);
-        int done = done();
-        int all = Math.max(1, total());
-        int ty = y + pad;
-        Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.output.hud.title", done, total()), inner), x + pad, ty,
-                Theme.ACCENT);
-        Theme.textRight(g, font, Math.round(done * 100f / all) + "%", x + w - pad, ty, Theme.TEXT);
-        ty += th + gap;
-        Theme.text(g, font, Theme.fit(font, currentLabel + (currentCamera.isEmpty() ? "" : "  " + currentCamera), inner),
-                x + pad, ty, Theme.TEXT);
-        ty += th + gap;
-        Theme.text(g, font, Theme.fit(font, phaseLabel() + (failures.isEmpty() ? ""
-                : "  " + Tr.get("cinema.ui.output.hud.failed", failedCount.get())), inner), x + pad, ty,
-                failures.isEmpty() ? Theme.TEXT_DIM : Theme.CHANGED);
-        ty += th + gap;
-        Theme.roundRect(g, x + pad, ty, inner, barH, Theme.SURFACE);
-        int fill = Math.round(inner * Math.min(1f, done / (float) all));
-        if (fill > 0) Theme.roundRect(g, x + pad, ty, Math.max(fill, barH), barH, Theme.ACCENT);
+        int margin = ProgressHud.margin();
+        ProgressHud.draw(g, g.guiWidth() - margin, g.guiHeight() - margin,
+                Tr.get("cinema.ui.output.hud.title", done(), total()),
+                currentLabel + (currentCamera.isEmpty() ? "" : "  " + currentCamera),
+                phaseLabel() + (failures.isEmpty() ? "" : "  " + Tr.get("cinema.ui.output.hud.failed", failedCount.get())),
+                failures.isEmpty() ? Theme.TEXT_DIM : Theme.CHANGED, done(), total());
     }
 
     public static boolean running() {

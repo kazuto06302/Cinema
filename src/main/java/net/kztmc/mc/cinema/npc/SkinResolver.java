@@ -40,8 +40,8 @@ public final class SkinResolver {
         final UUID fallbackId;
         volatile Supplier<PlayerSkin> skin;   // 取得できるまで null
         volatile GameProfile profile;
-        int attempts;                         // EXECUTOR のスレッドだけで触る
-        boolean gaveUp;                       // 同上
+        volatile int attempts;                // 書くのは EXECUTOR のスレッドだけ
+        volatile boolean gaveUp;                       // 同上
 
         Entry(String name) {
             this.name = name;
@@ -79,6 +79,36 @@ public final class SkinResolver {
                 EXECUTOR.execute(() -> attempt(e));
             }
         });
+    }
+
+    // ---- 進み具合(描画スレッドだけで使う) ----
+
+    /** current: いま取得している名前 / waiting: 失敗して、やり直すまで待っている */
+    public record Progress(int done, int total, String current, boolean waiting) {}
+
+    private static final long SHOW_AFTER_MS = 700;   // すぐ終わるときは、出さない
+    private static int settledBefore;    // この回が始まる前に、済んでいた数
+    private static long pendingSince;
+
+    /** 名前からスキンの情報を取る作業の、進み具合。していなければ null */
+    public static Progress progress() {
+        int all = 0, settled = 0;
+        Entry current = null;
+        for (Entry e : CACHE.values()) {
+            all++;
+            if (e.skin != null || e.gaveUp) settled++;
+            else if (current == null || e.attempts > current.attempts) current = e;
+        }
+        if (current == null) {
+            settledBefore = settled;
+            pendingSince = 0;
+            return null;
+        }
+        long now = System.currentTimeMillis();
+        if (pendingSince == 0) pendingSince = now;
+        settledBefore = Math.min(settledBefore, settled);
+        if (now - pendingSince < SHOW_AFTER_MS) return null;
+        return new Progress(settled - settledBefore, all - settledBefore, current.name, current.attempts > 1);
     }
 
     // ---- 取得(EXECUTOR のスレッドで動く) ----

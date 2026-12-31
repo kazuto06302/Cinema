@@ -61,6 +61,7 @@ public class Cinema implements ClientModInitializer {
         net.kztmc.mc.cinema.ui.panel.DofPass.init();
         net.kztmc.mc.cinema.ui.panel.world.SkyKey.init();
         net.kztmc.mc.cinema.ui.panel.output.ScreenshotBatch.init();
+        net.kztmc.mc.cinema.ui.panel.SkinHud.init();
         PauseMenuButton.init();
         //item
         CinemaWand.init();

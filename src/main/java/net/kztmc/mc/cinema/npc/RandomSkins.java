@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.authlib.GameProfile;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -34,7 +35,7 @@ import net.minecraft.server.players.NameAndId;
 /**
  * ランダムなスキン: 数字だけのMCID(100〜10000)を引いて、そのプレイヤーのスキンを使う。
  * 名前は10件まとめて調べて、いる人だけを候補に残す(いない数字は、その場で捨てて引き直しになる)。
- * 候補のスキンは、何人分か同時に調べて、スキンを設定していない人を外す。
+ * 候補のスキンは、何人分か同時に調べて、スキンを設定していない人と、標準スキン(スティーブなど)の人を外す。
  */
 public final class RandomSkins {
     private RandomSkins() {}
@@ -62,6 +63,19 @@ public final class RandomSkins {
         }
     }
 
+    /** 右下に出す進み具合。waiting: 回数制限などで待っている / ended: 終わった直後 / failed: 見つけられずに、やめた */
+    public record Progress(int done, int total, String last, boolean waiting, boolean ended, boolean failed) {}
+
+    private static final long LINGER_MS = 1500;   // 終わってからも、少しの間は出しておく
+    private static volatile Progress shown;
+    private static volatile long endedAt;
+
+    /** 進み具合。探していなければ null(どのスレッドからでもよい) */
+    public static Progress progress() {
+        Progress p = shown;
+        return p == null || p.ended() && System.currentTimeMillis() - endedAt > LINGER_MS ? null : p;
+    }
+
     private record Candidate(String name, UUID id) {}
 
     private enum Result { OK, NO_SKIN, FAILED }
@@ -81,6 +95,11 @@ public final class RandomSkins {
     private static int active;         // いま、スキンを調べている人数
     private static int fails;          // 続けて通信に失敗した回数
     private static long waitUntil;     // この時刻までは、通信しない(System.nanoTime)
+    // 進み具合。待っている人がいなくなったら、次に頼まれたときに数え直す
+    private static int allCount;
+    private static int doneCount;
+    private static String last = "";
+    private static boolean gaveUp;
 
     private static Thread daemon(Runnable r, String name) {
         Thread t = new Thread(r, name);
@@ -92,6 +111,13 @@ public final class RandomSkins {
     public static Search find(Consumer<String> done) {
         Search search = new Search(done);
         EXECUTOR.execute(() -> {
+            if (QUEUE.isEmpty()) {
+                allCount = 0;
+                doneCount = 0;
+                last = "";
+                gaveUp = false;
+            }
+            allCount++;
             QUEUE.add(search);
             step();
         });
@@ -99,8 +125,29 @@ public final class RandomSkins {
     }
 
     private static void step() {
+        int before = QUEUE.size();
         QUEUE.removeIf(s -> s.cancelled);
-        while (!READY.isEmpty() && !QUEUE.isEmpty()) deliver(QUEUE.poll(), READY.poll());
+        allCount -= before - QUEUE.size();
+        while (!READY.isEmpty() && !QUEUE.isEmpty()) {
+            last = READY.poll();
+            doneCount++;
+            deliver(QUEUE.poll(), last);
+        }
+        publish();
+        advance();
+        publish();
+    }
+
+    private static void publish() {
+        boolean ended = QUEUE.isEmpty();
+        Progress old = shown;
+        if (ended && old != null && !old.ended()) endedAt = System.currentTimeMillis();
+        boolean waiting = !ended && fails > 0 && System.nanoTime() < waitUntil;
+        shown = allCount <= 0 ? null : new Progress(doneCount, allCount, last, waiting, ended, gaveUp);
+    }
+
+    /** 待っている人の分だけ、名前とスキンを調べ始める */
+    private static void advance() {
 
         while (active < PARALLEL && QUEUE.size() > active) {
             long wait = waitUntil - System.nanoTime();
@@ -177,8 +224,9 @@ public final class RandomSkins {
                 return Result.FAILED;
             }
             var packed = services.sessionService().getPackedTextures(profile.get());
-            return packed != null && services.sessionService().unpackTextures(packed).skin() != null ? Result.OK : Result.NO_SKIN;
-        } catch (RuntimeException e) {
+            var skin = packed == null ? null : services.sessionService().unpackTextures(packed).skin();
+            return skin == null || DefaultSkins.isDefault(skin.getUrl()) ? Result.NO_SKIN : Result.OK;
+        } catch (IOException | RuntimeException e) {
             return Result.FAILED;
         }
     }
@@ -204,6 +252,7 @@ public final class RandomSkins {
         Cinema.LOGGER.warn("[Cinema] could not find a random skin: {}", reason);
         fails = 0;
         waitUntil = System.nanoTime() + 2_000_000_000L;   // 次に頼まれたときは、長く待たせない
+        gaveUp = true;
         List<Search> waiting = List.copyOf(QUEUE);
         QUEUE.clear();
         for (Search s : waiting) deliver(s, null);

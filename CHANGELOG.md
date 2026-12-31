@@ -1212,3 +1212,7 @@
 - [+] add random skins for players (picks a numeric username from 100 to 10000)
 - [+] add a random skin for each player in Fill groups, with a reroll button and a skin field for the selected clone
 - [+] allow changing the skin of a placed player
+
+## 25-8
+- [+] show the progress of finding and loading skins in the bottom right corner
+- [=] leave out the default skins (Steve, Alex and the others) when picking random skins
