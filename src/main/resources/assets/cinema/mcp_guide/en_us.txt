@@ -1,13 +1,16 @@
 @ Claude Desktop|Desktop app
 1. Install Node.js 18 or later.
-2. Copy the connection setup.
-+ Copy connection setup|{json}
-3. In the Claude Desktop settings, open Desktop app, then Extensions, then Manage, then Edit Config.
-Open the file named claude_desktop_config in a text editor.
-4. Paste what you copied and save.
-If the file already has content, keep it and add only the "cinema" part inside "mcpServers".
-5. Quit Claude Desktop and start it again.
-6. Join a world and ask "What is in the scene?" If you get an answer, you are done.
+2. In the Claude Desktop settings, open Desktop app, then Extensions, then Manage, then Edit Config.
+Open claude_desktop_config.json in a text editor.
+3. Paste the following and save.
+& {json}
++ Copy all|{json}
+If the file already has "mcpServers", add only the colored part inside it.
++ Copy colored part|{entry}
+If it has other content but no "mcpServers", keep that content and add everything except the outermost { }.
+Separate it from other entries with a comma.
+4. Quit Claude Desktop and start it again.
+5. Join a world and ask "What is in the scene?" If you get an answer, you are done.
 
 @ ChatGPT|Desktop app
 1. Install Node.js 18 or later.

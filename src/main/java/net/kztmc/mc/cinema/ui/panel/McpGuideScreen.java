@@ -20,8 +20,9 @@ import net.minecraft.network.chat.Component;
  *   "# 文"               … 番号なしのカード(見出し)
  *   "= 項目名|値"        … 値と、コピーのボタン
  *   "+ ボタンの名前|値"  … コピーのボタンだけ(値は見せない)
+ *   "& 値"               … 値を、枠の中に全部見せる(JSON用。"cinema" の部分は色を変える)
  *   そのほか             … 補足の文
- * 値の {path} {json} {command} {codex} は、その場で置き換わる
+ * 値の {path} {json} {entry} {command} {codex} は、その場で置き換わる
  */
 public class McpGuideScreen extends Screen {
     private static final long COPIED_MS = 1500;
@@ -32,6 +33,7 @@ public class McpGuideScreen extends Screen {
     /** カードの中の1行分。y は、中身の先頭からの位置 */
     private record TextLine(String text, int x, int y, int color) {}
     private record Field(String label, String value, int y) {}
+    private record Code(int x, int y, int w, int h) {}
     private record Copy(ModernButton button, String label, int y) {}
     private record Card(int number, int y, int h) {}
 
@@ -40,6 +42,7 @@ public class McpGuideScreen extends Screen {
     private final List<Card> cards = new ArrayList<>();
     private final List<TextLine> texts = new ArrayList<>();
     private final List<Field> fields = new ArrayList<>();
+    private final List<Code> codes = new ArrayList<>();
     private final List<Copy> copies = new ArrayList<>();
 
     private int panelX, panelY, panelW, panelH, pad, gap, lineH, rowH;
@@ -135,6 +138,7 @@ public class McpGuideScreen extends Screen {
         return switch (raw) {
             case "{path}" -> Mcp.bridgePath();
             case "{json}" -> Mcp.json();
+            case "{entry}" -> Mcp.jsonEntry();
             case "{command}" -> Mcp.command();
             case "{codex}" -> Mcp.codexCommand();
             default -> raw;
@@ -146,6 +150,7 @@ public class McpGuideScreen extends Screen {
         cards.clear();
         texts.clear();
         fields.clear();
+        codes.clear();
         copies.clear();
         copied = null;
         cardIn = Math.max(3, Theme.u(8));
@@ -187,6 +192,11 @@ public class McpGuideScreen extends Screen {
                 int bw = Math.min(w, Theme.textWidth(font, p[0]) + Theme.u(24));
                 copyButton(x, y, bw, p[0], p[1]);
                 y += rowH + Math.max(1, Theme.u(1));
+            } else if (raw.startsWith("& ")) {
+                y += Math.max(1, Theme.u(3));
+                int h = addCode(value(raw.substring(2)), x, y, w);
+                codes.add(new Code(x, y, w, h));
+                y += h + Math.max(1, Theme.u(3));
             } else {
                 String text = step ? raw.substring(3) : heading ? raw.substring(2) : raw;
                 int color = heading ? Theme.ACCENT : step ? Theme.TEXT : Theme.TEXT_DIM;
@@ -202,6 +212,27 @@ public class McpGuideScreen extends Screen {
         }
         maxScroll = Math.max(0, y - (bottom - top));
         scroll = Math.clamp(scroll, 0, maxScroll);
+    }
+
+    /** 枠の中に、字下げを保って並べる。長い行(パス)は折り返す。戻り値は枠の高さ */
+    private int addCode(String code, int x, int y, int w) {
+        int in = Math.max(2, Theme.u(5));
+        int ty = y + in;
+        for (String line : code.split("\n")) {
+            String body = line.stripLeading();
+            int depth = line.length() - body.length();
+            int tx = x + in + Theme.u(4) * depth;
+            // 字下げ4つ以上が "cinema" の部分(すでに mcpServers があるときに足す所)
+            int color = depth >= 4 ? Theme.ACCENT : Theme.TEXT;
+            while (!body.isEmpty()) {
+                int end = body.length();
+                while (end > 1 && Theme.textWidth(font, body.substring(0, end)) > x + w - in - tx) end--;
+                texts.add(new TextLine(body.substring(0, end), tx, ty + (lineH - Theme.textH()) / 2, color));
+                body = body.substring(end);
+                ty += lineH;
+            }
+        }
+        return ty + in - y;
     }
 
     /** 幅に収まるように折り返す。英単語は空白で切り、句読点や閉じ括弧は行の先頭に、開き括弧は行の終わりに置かない */
@@ -326,6 +357,7 @@ public class McpGuideScreen extends Screen {
             Theme.textCentered(g, font, String.valueOf(c.number()), cardX + cardIn + badge / 2,
                     by + (badge - Theme.textH()) / 2, 0xFFFFFFFF);
         }
+        for (Code c : codes) Theme.roundRect(g, c.x(), y0 + c.y(), c.w(), c.h(), Theme.SLOT);
         for (TextLine t : texts) Theme.text(g, font, t.text(), t.x(), y0 + t.y(), t.color());
 
         int right = cardX + cardW - cardIn;

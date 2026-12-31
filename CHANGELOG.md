@@ -1206,3 +1206,4 @@
 - [+] add ChatGPT (desktop app) and Codex CLI steps to the AI access (MCP) setup guide and README
 - [=] rework the AI access setup guide: pick an app on the left, follow numbered steps, and turn access on or copy each value on the same screen
 - [=] correct where to open the Claude Desktop config file
+- [+] show the text to add to `claude_desktop_config.json` in the setup guide

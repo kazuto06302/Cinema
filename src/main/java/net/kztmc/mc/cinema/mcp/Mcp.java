@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.HexFormat;
+import java.util.stream.Collectors;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.CinemaLinks;
@@ -141,5 +142,11 @@ public final class Mcp {
         JsonObject root = new JsonObject();
         root.add("mcpServers", servers);
         return new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root);
+    }
+
+    /** json() のうち、"cinema" の部分だけ(すでに mcpServers がある設定ファイルに足す用) */
+    public static String jsonEntry() {
+        return json().lines().filter(line -> line.startsWith("    ")).map(line -> line.substring(4))
+                .collect(Collectors.joining("\n"));
     }
 }
