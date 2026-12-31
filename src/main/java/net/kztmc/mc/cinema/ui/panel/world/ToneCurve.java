@@ -8,13 +8,13 @@ import java.util.List;
  * Points are sorted by x, with x and y from 0 to 1. The first and last stay at x = 0 and x = 1 and only move in y. The default
  * (0,0) to (1,1) changes nothing.
  */
-final class ToneCurve {
+public final class ToneCurve {
     private ToneCurve() {}
 
     static final int CHANNELS = 4;
-    static final int MAX_POINTS = 16;
+    public static final int MAX_POINTS = 16;
     /** Smallest distance in x between points */
-    static final float GAP = 0.02f;
+    public static final float GAP = 0.02f;
 
     private static final List<List<float[]>> CH = new ArrayList<>();
 
@@ -33,7 +33,7 @@ final class ToneCurve {
         return CH.get(c);
     }
 
-    static boolean isDefault(int c) {
+    public static boolean isDefault(int c) {
         List<float[]> l = CH.get(c);
         return l.size() == 2 && l.get(0)[1] == 0f && l.get(1)[1] == 1f;
     }
@@ -104,7 +104,7 @@ final class ToneCurve {
     }
 
     /** For saving: x, y, x, y, ... */
-    static float[] flat(int c) {
+    public static float[] flat(int c) {
         List<float[]> l = CH.get(c);
         float[] f = new float[l.size() * 2];
         for (int i = 0; i < l.size(); i++) {
@@ -115,7 +115,7 @@ final class ToneCurve {
     }
 
     /** For loading. Invalid data becomes a straight line */
-    static void setFlat(int c, float[] f) {
+    public static void setFlat(int c, float[] f) {
         reset(c);
         if (f == null || f.length < 4 || f.length % 2 != 0 || f.length / 2 > MAX_POINTS) return;
         List<float[]> l = new ArrayList<>();

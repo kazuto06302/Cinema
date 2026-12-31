@@ -239,7 +239,7 @@ final class NpcEdit {
         if (!ok) throw new Problem(key + " is only for " + what);
     }
 
-    private static JsonObject object(JsonObject a, String key) {
+    static JsonObject object(JsonObject a, String key) {
         if (a.get(key) instanceof JsonObject o) return o;
         throw new Problem(key + " must be an object");
     }

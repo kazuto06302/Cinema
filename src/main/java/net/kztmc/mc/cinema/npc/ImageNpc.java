@@ -6,15 +6,18 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
@@ -68,6 +71,19 @@ public final class ImageNpc {
 
     public static Path directory() {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema/images");
+    }
+
+    /** The images in the folder, as used in entityType */
+    public static List<String> files() {
+        Path dir = directory();
+        if (!Files.isDirectory(dir)) return List.of();
+        try (Stream<Path> found = Files.walk(dir, 4)) {
+            return found.filter(Files::isRegularFile).map(p -> dir.relativize(p).toString().replace('\\', '/'))
+                    .filter(f -> f.toLowerCase(Locale.ROOT).matches(".*\\.(png|jpe?g|gif|bmp)")).sorted().toList();
+        } catch (IOException | UncheckedIOException e) {
+            Cinema.LOGGER.warn("[Cinema] could not list the images", e);
+            return List.of();
+        }
     }
 
     public static String shortName(String file) {

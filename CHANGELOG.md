@@ -1305,3 +1305,8 @@
 - [=] change the default key of the camera preview to X and leave the tool keys unassigned
 - [=] shorten the names of the tool keys
 - [=] update the ChatGPT steps of the AI access guide
+
+## 25-23
+- [+] let AI apps set rim lights for several NPCs at once
+- [+] let AI apps change the tone curve, face brightness, sky image, clouds, entity shadows, frozen textures and what is drawn
+- [+] tell AI apps how to compose, light and grade a shot

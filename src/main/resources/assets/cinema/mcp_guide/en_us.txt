@@ -37,6 +37,7 @@ It contains a secret key, so do not share it.
 @ Tips and help
 # Example request
 "Line up these three and take a sunset shot from the left camera."
+"Make it a sunset, give both an orange rim light and raise the saturation a little."
 # Undoing changes
 Each AI operation can be undone with Ctrl+Z (up to 20). Locked NPCs are never changed or deleted.
 # The AI cannot connect
