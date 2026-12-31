@@ -116,7 +116,7 @@ public final class CameraPreview {
     }
 
     // ---- cut(NPCごと・地形だけの撮影) ----
-    /** 0 = 通常、1 = 1体のNPCだけ(地形・空・ほかのものは描かない)、2 = 地形だけ(NPCは描かない) */
+    /** 0 = 通常、1 = 1体のNPCだけ(地形・空・ほかのものは描かない)、2 = 地形だけ(NPC・雲は描かない。空の所は、型で透明にする)、4 = 空だけ(雲・雨・雪も) */
     private static int cutKind;
     private static UUID cutNpc;
 
@@ -127,10 +127,10 @@ public final class CameraPreview {
         return shotSoft;
     }
 
-    // NPCだけの撮影のとき、本画像と一緒に読み出す、NPCの形(白)。null なら読まない
+    // NPCだけ・地形だけの撮影のとき、本画像と一緒に読み出す、形(白)。null なら読まない
     private static java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> cutMaskSink;
 
-    /** 次の1枚撮りで、NPCの形(NPCのある画素が白)も、一緒に読み出して渡す(NPCだけの撮影のとき)。requestShot の前に呼ぶ */
+    /** 次の1枚撮りで、NPC(地形だけの撮影なら、地形)のある画素が白の型も、一緒に読み出して渡す。requestShot の前に呼ぶ */
     public static void setMaskSink(java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> sink) {
         cutMaskSink = sink;
     }
@@ -151,9 +151,14 @@ public final class CameraPreview {
         return cutting() && (cutKind == 1 || cutKind == 3);
     }
 
-    /** NPCを1体も描かない撮影中か(地形だけ・何もなし) */
+    /** 雲を描かない撮影中か(空だけの撮影でなければ、描かない) */
+    public static boolean cuttingNoClouds() {
+        return cutting() && cutKind != 4;
+    }
+
+    /** NPCを1体も描かない撮影中か(地形だけ・空だけ・何もなし) */
     public static boolean cuttingNoNpc() {
-        return cutting() && (cutKind == 2 || cutKind == 3);
+        return cutting() && cutKind != 1;
     }
 
     /** 1体のNPCだけを描く撮影中か */
@@ -362,14 +367,23 @@ public final class CameraPreview {
                     target.getColorTexture(), new Vector4f(fr, fg, fb, 1f),
                     target.getDepthTexture(), 1.0);
             updateGlobals(renderer);   // シェーダーに渡すカメラ位置も、定点カメラにする
-            renderer.renderLevel();
+            // 地形だけの撮影: 「透明度の改善」がオンだと、ガラスや水が深度を書かず、空と見分けられないので、この1枚だけオフにする
+            var options = renderer.gameRenderState().optionsRenderState;
+            boolean improved = options.improvedTransparency;
+            if (cuttingTerrain()) options.improvedTransparency = false;
+            try {
+                renderer.renderLevel();
+            } finally {
+                options.improvedTransparency = improved;
+            }
             long rendered = System.nanoTime();
             level.blitEntityOutline();   // 発光(輪郭)は、描画先(いまは target)へ重ねる
             // 背景ぼかし(このカメラで使うときだけ)。cut のNPCだけの撮影では、型もぼかす
             RenderTarget softMask = null;
             // パーティクルは、深度を持たないものがあって、距離が分からないので、ぼかさない
             if (cuttingNpc() && net.kztmc.mc.cinema.npc.ParticleNpc.is(cutNpc)) softMask = null;
-            else if (cuttingNpc()) softMask = DofPass.applyCut(target, d, winSize, net.kztmc.mc.cinema.entity.RimPass.maskTarget());
+            else if (cuttingNpc()) softMask = DofPass.applyCut(target, d, winSize, net.kztmc.mc.cinema.entity.RimPass.maskTarget(), true);
+            else if (cuttingTerrain() && TerrainMask.target() != null) softMask = DofPass.applyCut(target, d, winSize, TerrainMask.target(), false);
             else DofPass.apply(target, d, winSize);
             previewFog.endFrame();
             captured = d.id();
@@ -384,12 +398,13 @@ public final class CameraPreview {
                 java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> sink = shotSink;
                 shotCamera = null;
                 shotSink = null;
+                RenderTarget shape = cutKind == 2 ? TerrainMask.target() : net.kztmc.mc.cinema.entity.RimPass.maskTarget();
                 net.minecraft.client.Screenshot.takeScreenshot(target, sink);
                 java.util.function.Consumer<com.mojang.blaze3d.platform.NativeImage> maskOut = cutMaskSink;
                 cutMaskSink = null;
                 if (maskOut != null) {
                     shotSoft = softMask != null;
-                    RenderTarget maskTarget = softMask != null ? softMask : net.kztmc.mc.cinema.entity.RimPass.maskTarget();
+                    RenderTarget maskTarget = softMask != null ? softMask : shape;
                     if (maskTarget == null) maskOut.accept(null);   // 形が塗れなかった(NPCが画面に入っていない・描けなかった)
                     else if (shotSoft) net.minecraft.client.Screenshot.takeScreenshot(maskTarget, maskOut);
                     else readWithAlpha(maskTarget, maskOut);

@@ -435,7 +435,7 @@ public class OutputScreen extends Screen {
         if (ScreenshotBatch.cutOption()) {
             int npcs = ScreenshotBatch.cutTargets().size();
             int layered = ScreenshotBatch.layeredOption();
-            total *= 2 + npcs + layered;   // 地形 + NPC + 完成見本 + PSD・XCF
+            total *= ScreenshotBatch.CUT_EXTRA + npcs + layered;   // 地形 + 空 + NPC + 完成見本 + PSD・XCF
             detail += layered == 0 ? Tr.get("cinema.ui.output.detail.cut", npcs)
                     : Tr.get("cinema.ui.output.detail.layered", npcs, layered);
         }

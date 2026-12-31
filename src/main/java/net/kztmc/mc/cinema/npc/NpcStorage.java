@@ -35,7 +35,20 @@ public final class NpcStorage {
 
     /** 保存ファイルの名前に使う、ワールドの名前。使えない文字を置き換えたときは、別のワールドと重ならないように、元の名前のハッシュを付ける */
     public static String worldKey(Minecraft mc) {
-        String raw = rawKey(mc);
+        return safeKey(rawKey(mc));
+    }
+
+    /** シングルのワールドの、セーブフォルダ名から */
+    public static String worldKeyOf(String levelId) {
+        return safeKey("sp_" + levelId);
+    }
+
+    /** サーバーのアドレスから */
+    public static String serverKeyOf(String address) {
+        return safeKey("mp_" + address);
+    }
+
+    private static String safeKey(String raw) {
         String safe = raw.replaceAll("[^A-Za-z0-9._-]", "_");
         if (safe.equals(raw)) return safe;
         String hash = UUID.nameUUIDFromBytes(raw.getBytes(StandardCharsets.UTF_8)).toString().substring(0, 8);
@@ -54,6 +67,11 @@ public final class NpcStorage {
             raw = "unknown";
         }
         return raw;
+    }
+
+    /** NPCを保存しているファイル(まだなければ、保存される場所) */
+    public static Path fileOf(String key) {
+        return file(key);
     }
 
     private static Path file(String key) {

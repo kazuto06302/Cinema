@@ -49,7 +49,7 @@ public final class ScreenshotBatch {
     private static float shaderWait() { return autoAdvance ? AUTO_SHADER_SEC : shaderWaitSec; }
     private static float cameraWait() { return autoAdvance ? AUTO_CAMERA_SEC : cameraWaitSec; }
 
-    private static boolean cutOption;   // 出力画面の cut: NPCごとに分けて、地形だけの画像も別に出す
+    private static boolean cutOption;   // 出力画面の cut: NPCごとに分けて、地形だけ・空だけの画像も別に出す
 
     public static boolean cutOption() { return cutOption; }
     public static void setCutOption(boolean v) { cutOption = v; }
@@ -62,6 +62,9 @@ public final class ScreenshotBatch {
     public static void setPsdOption(boolean v) { psdOption = v; }
     public static boolean xcfOption() { return xcfOption; }
     public static void setXcfOption(boolean v) { xcfOption = v; }
+
+    /** cut で、NPCのほかに撮る枚数(地形・空・完成見本) */
+    static final int CUT_EXTRA = 3;
 
     /** cut で、カメラ1つにつき足される、レイヤーつきのファイルの数 */
     public static int layeredOption() { return (psdOption ? 1 : 0) + (xcfOption ? 1 : 0); }
@@ -309,16 +312,17 @@ public final class ScreenshotBatch {
                 wait = SHOT_TIMEOUT_TICKS + Math.round(cameraWait() * 20);
                 pendingNumber = number;
                 currentCamera = cameraName(cameras.get(cameraIndex));
-                // cut: 0番 = 地形だけ、1番〜 = NPCだけ(NPCの形も一緒に読み出して、背景を透明にする)。
+                // cut: 0番 = 地形だけ、1番〜 = NPCだけ(どちらも、形を一緒に読み出して、背景を透明にする)、そのあとに、空だけ。
                 // 地形はもう読み込み済みなので、2枚目以降は、待たずに撮る
                 boolean first = jobIndex == 0;
                 if (first) stack = psd || xcf ? new Stack(camera, number, shaders.get(shaderIndex), jobsPerCamera()) : null;
                 // 最後の番号 = 完成見本(全部そろった、ふつうの画像)
                 if (cut && jobIndex == 0) CameraPreview.setCut(2, null);
                 else if (npcJob()) CameraPreview.setCut(1, cutNpcs.get(jobIndex - 1).id());
+                else if (skyJob()) CameraPreview.setCut(4, null);
                 else CameraPreview.setCut(0, null);
                 freeMatte();
-                if (npcJob()) {
+                if (maskJob()) {
                     CameraPreview.setMaskSink(mask -> {
                         if (token != shotToken) {
                             if (mask != null) mask.close();
@@ -339,7 +343,7 @@ public final class ScreenshotBatch {
                 phase = Phase.WAIT_SHOT;
             }
             case WAIT_SHOT -> {
-                boolean needMask = npcJob();
+                boolean needMask = maskJob();
                 if (arrived && (!needMask || maskArrived || result == null)) {
                     NativeImage image = result;
                     result = null;
@@ -353,8 +357,16 @@ public final class ScreenshotBatch {
                         write(() -> image, pendingNumber, shaders.get(shaderIndex), "", null, 0);
                         nextJob();
                     } else if (jobIndex == 0) {
-                        write(() -> image, pendingNumber, shaders.get(shaderIndex), "_terrain",
-                                Tr.get("cinema.ui.output.layer.terrain"), Double.POSITIVE_INFINITY);
+                        NativeImage mask = maskResult;
+                        maskResult = null;
+                        maskArrived = false;
+                        boolean soft = CameraPreview.softMask() && mask != null;
+                        write(() -> soft ? softCutout(image, mask, 1f) : terrainCutout(image, mask), pendingNumber, shaders.get(shaderIndex), "_terrain",
+                                Tr.get("cinema.ui.output.layer.terrain"), Double.MAX_VALUE);
+                        nextJob();
+                    } else if (skyJob()) {
+                        write(() -> image, pendingNumber, shaders.get(shaderIndex), "_sky",
+                                Tr.get("cinema.ui.output.layer.sky"), Double.POSITIVE_INFINITY);
                         nextJob();
                     } else if (!npcJob()) {
                         write(() -> image, pendingNumber, shaders.get(shaderIndex), "_full",
@@ -398,8 +410,8 @@ public final class ScreenshotBatch {
     // ---- cut ----
     private static boolean cut;                       // この撮影は cut か
     private static List<NpcData> cutNpcs = List.of();  // cut で、1体ずつ撮るNPC
-    private static int jobIndex;                      // 通常は 0 のみ。cut: 0 = 地形だけ、1〜 = NPC、最後 = 完成見本
-    private static volatile NativeImage maskResult;   // NPCの形(NPCだけの撮影で、本画像と一緒に読み出す)
+    private static int jobIndex;                      // 通常は 0 のみ。cut: 0 = 地形だけ、1〜 = NPC、その次 = 空だけ、最後 = 完成見本
+    private static volatile NativeImage maskResult;   // 形(NPCだけ・地形だけの撮影で、本画像と一緒に読み出す)
     private static volatile boolean maskArrived;
 
     // いまの撮影が、cut の「NPC1体だけ」か
@@ -407,9 +419,19 @@ public final class ScreenshotBatch {
         return cut && jobIndex > 0 && jobIndex <= cutNpcs.size();
     }
 
-    // 撮影の回数(カメラ1つあたり)。cut: 地形 + NPC + 完成見本
+    // いまの撮影が、cut の「空だけ」か
+    private static boolean skyJob() {
+        return cut && jobIndex == cutNpcs.size() + 1;
+    }
+
+    // いまの撮影で、形も一緒に読み出すか
+    private static boolean maskJob() {
+        return cut && jobIndex == 0 || npcJob();
+    }
+
+    // 撮影の回数(カメラ1つあたり)。cut: 地形 + NPC + 空 + 完成見本
     private static int jobsPerCamera() {
-        return cut ? 2 + cutNpcs.size() : 1;
+        return cut ? CUT_EXTRA + cutNpcs.size() : 1;
     }
 
     // 保存される画像の枚数(カメラ1つあたり)
@@ -469,6 +491,20 @@ public final class ScreenshotBatch {
                 }
             }
             return out;
+        }
+    }
+
+    /** 地形だけの画像の、空の所(mask が 0)を透明にする。縁は削らない(草や葉のような細い物が、消えるため)。mask が null(作れなかった)なら、空もそのまま残す */
+    private static NativeImage terrainCutout(NativeImage image, NativeImage mask) {
+        if (mask == null) return image;
+        try (mask) {
+            if (mask.getWidth() != image.getWidth() || mask.getHeight() != image.getHeight()) return image;
+            for (int y = 0; y < image.getHeight(); y++) {
+                for (int x = 0; x < image.getWidth(); x++) {
+                    if (mask.getPixel(x, y) >>> 24 == 0) image.setPixel(x, y, 0);
+                }
+            }
+            return image;
         }
     }
 
@@ -558,7 +594,7 @@ public final class ScreenshotBatch {
 
     /** カメラ1つぶんの画像。全部そろったら(失敗した分は飛ばして)、最後の1枚を保存したスレッドが、1つのファイルにまとめる */
     private static final class Stack {
-        /** 奥から手前へ並べるため、カメラからの距離も持つ。地形は無限に遠く、完成見本はいちばん手前 */
+        /** 奥から手前へ並べるため、カメラからの距離も持つ。空はいちばん奥、地形はその手前、完成見本はいちばん手前 */
         private record Part(String name, Path file, double distance) {}
 
         private final net.minecraft.world.phys.Vec3 eye;
@@ -595,7 +631,7 @@ public final class ScreenshotBatch {
             String base = "camera" + number + "_" + fileSafe(shaderLabel(shader));
             if (writePsd) save(dir.resolve(base + ".psd"), file -> {
                 int[] size = size();
-                // 全部重ねた絵 = 完成見本。撮れなかったときは、地形で代わりにする
+                // 全部重ねた絵 = 完成見本。撮れなかったときは、いちばん奥のもので代わりにする
                 Part whole = parts.getLast().distance() == Double.NEGATIVE_INFINITY ? parts.getLast() : parts.getFirst();
                 LayeredImage.writePsd(file, size[0], size[1], layers, () -> open(whole.file()));
             });

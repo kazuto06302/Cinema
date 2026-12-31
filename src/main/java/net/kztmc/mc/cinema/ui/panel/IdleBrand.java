@@ -14,7 +14,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 
-/** 右パネルがないときの、右側の題字: 説明・ロゴ・バージョン・Discord / Modrinth / 利用規約のボタン・作者・閉じる。連動するModが入っていれば、その名前も出す */
+/** 右パネルがないときの、右側の題字: 説明・ロゴ・バージョン・Discord / Modrinth / 利用規約のボタン・閉じる。連動するModが入っていれば、その名前も出す */
 public final class IdleBrand {
     private IdleBrand() {}
 
@@ -24,7 +24,6 @@ public final class IdleBrand {
     private static final int DISCORD_COLOR = 0xFF5865F2;
     private static final int DISCORD_HOVER = 0xFF4752C4;
 
-    private static final String CREDIT = "created by @Kazut0_";
     private static final String[] MESSAGE_KEYS = {
             "cinema.ui.brand.discord.help",
             "cinema.ui.brand.discord.bug",
@@ -84,7 +83,7 @@ public final class IdleBrand {
         String[] messages = new String[MESSAGE_KEYS.length];
         for (int i = 0; i < messages.length; i++) messages[i] = Tr.get(MESSAGE_KEYS[i]);
         float subScale = Math.min(base * 1.1f, max / Math.max(1, font.width(sub)));
-        float smallScale = Math.min(base, max / Math.max(1, font.width(CREDIT)));
+        float smallScale = Math.min(base, max / Math.max(1, font.width(CinemaLinks.VERSION)));
 
         int logoW = Math.round(Math.min(max, Theme.u(520)));
         int logoH = Math.round(logoW * (float) LOGO_H / LOGO_W);
@@ -110,7 +109,7 @@ public final class IdleBrand {
         String mods = LOADED.isEmpty() ? "" : Tr.get("cinema.ui.brand.loaded", LOADED);
         float modsScale = Math.min(base, max / Math.max(1, font.width(mods)));
         int modsH = mods.isEmpty() ? 0 : Theme.u(6) + Math.round(8 * modsScale);   // バージョンの下の行
-        int total = subH + gap + logoH + gap + smallH + modsH + wide + (buttonH + depth + gap) * 2 + smallH;
+        int total = subH + gap + logoH + gap + smallH + modsH + wide + (buttonH + depth) * 2 + gap;
         int y = (screenH - total) / 2;
 
         Theme.textCentered(g, font, sub, cx, y, alpha(Theme.TEXT_LABEL, amount), subScale);
@@ -166,7 +165,6 @@ public final class IdleBrand {
         termsHover += ((hoverable && inside(termsRect, mouseX, mouseY) ? 1f : 0f) - termsHover) * ease;
         textButton(g, font, modrinthRect, "modrinth", "Modrinth", mix(MODRINTH_COLOR, MODRINTH_HOVER, modrinthHover), base, depth, amount);
         textButton(g, font, termsRect, null, Tr.get("cinema.ui.brand.terms"), mix(TERMS_COLOR, TERMS_HOVER, termsHover), base, depth, amount);
-        y += buttonH + depth + gap;
 
         // 閉じるボタン(画面の右上)
         int size = Theme.u(24);
@@ -182,9 +180,6 @@ public final class IdleBrand {
             Theme.text(g, font, Tr.get("cinema.ui.brand.close"), closeRect[0] - tw - Theme.u(6),
                     closeRect[1] + (size - smallH) / 2, alpha(Theme.TEXT_LABEL, amount), smallScale);
         }
-
-        // 作者
-        Theme.textCentered(g, font, CREDIT, cx, y, alpha(Theme.TEXT_LABEL, amount), smallScale);
     }
 
     /** 閉じている間に右上に出す、もう一度開くボタン。閉じる×と同じ場所で、押すと開く */

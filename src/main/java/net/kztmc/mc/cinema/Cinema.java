@@ -59,6 +59,7 @@ public class Cinema implements ClientModInitializer {
         net.kztmc.mc.cinema.ui.panel.SideBlur.init();
         net.kztmc.mc.cinema.entity.RimGlow.init();
         net.kztmc.mc.cinema.ui.panel.DofPass.init();
+        net.kztmc.mc.cinema.ui.panel.TerrainMask.init();
         net.kztmc.mc.cinema.ui.panel.world.SkyKey.init();
         net.kztmc.mc.cinema.ui.panel.output.ScreenshotBatch.init();
         net.kztmc.mc.cinema.ui.panel.SkinHud.init();

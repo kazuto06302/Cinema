@@ -54,6 +54,7 @@ public final class DofPass {
     private static TextureTarget depth;   // レベルを描き終えた所の深度
     private static boolean depthReady;
     private static MappableRingBuffer ubo;
+    private static boolean trimEdge;   // cut: 型の縁の1画素を削るか
     private static boolean failed;
     private static java.lang.reflect.Method depthVersion;   // Iris の、深度バッファの番号を読むメソッド
 
@@ -72,7 +73,8 @@ public final class DofPass {
      */
     public static void beforeRender(NpcData d, RenderTarget main, RenderTarget target) {
         // 単色の空(SkyKey)も、撮影の深度を読むので、同じ扱いにする
-        if (!(wanted(d) || net.kztmc.mc.cinema.ui.panel.world.SkyKey.active())
+        // cut の地形だけの撮影(TerrainMask)も
+        if (!(wanted(d) || CameraPreview.cuttingTerrain() || net.kztmc.mc.cinema.ui.panel.world.SkyKey.active())
                 || !net.kztmc.mc.cinema.compat.ShaderControl.inUse()) return;
         try {
             if (depthVersion == null) {
@@ -120,9 +122,10 @@ public final class DofPass {
 
     /**
      * cut のNPCだけの撮影用。mask は、NPCの形(NPCのある画素が白)。target には「型の中の色だけ」をぼかしたもの
-     * (色に不透明度がかかった状態)を書き、同じようにぼかした型を返す。かけないときは、何も変えずに null
+     * (色に不透明度がかかった状態)を書き、同じようにぼかした型を返す。かけないときは、何も変えずに null。
+     * trim は、型の縁の1画素を削るか(地形では、草や葉のような細い物が消えるので、削らない)
      */
-    public static RenderTarget applyCut(RenderTarget target, NpcData d, int[] view, RenderTarget mask) {
+    public static RenderTarget applyCut(RenderTarget target, NpcData d, int[] view, RenderTarget mask, boolean trim) {
         if (!ready(target, d) || mask == null || mask.width != target.width || mask.height != target.height) return null;
         try {
             copyColor(target);
@@ -131,6 +134,7 @@ public final class DofPass {
             } else if (softMask.width != target.width || softMask.height != target.height) {
                 softMask.resize(target.width, target.height);
             }
+            trimEdge = trim;
             pass(softMask, target, d, view, 2, mask);
             pass(target, target, d, view, 1, mask);
             return softMask;
@@ -172,7 +176,7 @@ public final class DofPass {
             Std140Builder.intoBuffer(view.data())
                     .putVec4(CameraNpc.dofFocus(d), CameraNpc.dofRange(d), radius, far)
                     .putVec4(1f / size[0], 1f / size[1], net.minecraft.client.Camera.PROJECTION_Z_NEAR, mode)
-                    .putVec4(CameraPreview.shooting() ? 96f : 40f, 0f, 0f, 0f);   // 色を拾う数。プレビューは小さいので、少なくて足りる
+                    .putVec4(CameraPreview.shooting() ? 96f : 40f, trimEdge ? 1f : 0f, 0f, 0f);   // 色を拾う数。プレビューは小さいので、少なくて足りる
         }
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "Cinema DoF", out.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {

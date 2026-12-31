@@ -1236,3 +1236,11 @@
 ## 25-12
 - [+] move between input fields with Tab and Shift+Tab
 - [-] remove the favorite star next to the skin field of a placed player
+
+## 25-13
+- [+] show the number of NPCs next to each world and server name in the selection screens
+- [+] play a sound when moving between input fields with Tab
+
+## 25-14
+- [+] save the sky (with clouds) as its own image in cut, and make the sky transparent in the terrain image
+- [-] remove the "created by" line under the logo

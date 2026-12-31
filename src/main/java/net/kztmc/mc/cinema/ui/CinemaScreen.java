@@ -577,6 +577,7 @@ public class CinemaScreen extends Screen implements PanelHost {
             if (pane.focusedChild() == null) return false;
             NpcManager.beginOperation();   // 前の欄と次の欄の変更を、別々に元に戻せるようにする
             int index = pane.moveInput(back);
+            if (index >= 0) UiSounds.tab();
             if (index >= 0 && pendingRefresh) {   // 確定で、部品が作り直される
                 refocusPane = panes().indexOf(pane);
                 refocusInput = index;
@@ -597,6 +598,7 @@ public class CinemaScreen extends Screen implements PanelHost {
         if (number != null) number.commitEditing();
         setFocused(null);
         setFocused(InputCycle.start(next));
+        UiSounds.tab();
         return true;
     }
 

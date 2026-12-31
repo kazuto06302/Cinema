@@ -11,7 +11,7 @@ uniform sampler2D MaskSampler;     // cut: NPCだけの色と、アルファ
 layout(std140) uniform DofInfo {
     vec4 Focus;   // x: ピントの距離(ブロック) / y: くっきり見える幅(前後) / z: ぼけの最大半径(px) / w: far
     vec4 Screen;  // xy: カメラの映像の1画素の大きさ / z: near / w: 0 = ふつう、1 = 型の中の色だけ、2 = 型そのもの
-    vec4 Quality; // x: 色を拾う数
+    vec4 Quality; // x: 色を拾う数 / y: 1 = 型の縁の1画素を削る
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -41,7 +41,7 @@ vec3 value(vec2 uv) {
     vec4 m = texture(MaskSampler, uv);
     float around = min(min(texture(MaskSampler, uv + vec2(p.x, 0.0)).a, texture(MaskSampler, uv - vec2(p.x, 0.0)).a),
                        min(texture(MaskSampler, uv + vec2(0.0, p.y)).a, texture(MaskSampler, uv - vec2(0.0, p.y)).a));
-    if (m.a <= 0.0 || around <= 0.0) return vec3(0.0);
+    if (m.a <= 0.0 || around <= 0.0 && Quality.y > 0.5) return vec3(0.0);
     if (Screen.w > 1.5) return vec3(m.a);
     return m.a < 0.999 ? m.rgb : texture(SourceSampler, uv).rgb;
 }

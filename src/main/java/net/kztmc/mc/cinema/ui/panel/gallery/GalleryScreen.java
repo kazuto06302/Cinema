@@ -65,10 +65,10 @@ public class GalleryScreen extends Screen {
     private static final int KEEP = 96;           // 持っておく一覧用の画像の数
     private static final int LOADS = 2;           // 同時に読み込む数
 
-    // ScreenshotBatch が付ける名前: camera番号_シェーダー(_terrain / _full / _npc番号_名前).png
-    private static final Pattern NAME = Pattern.compile("camera(\\d+)_(.+?)(?:_(terrain|full|npc\\d+_.+))?\\.png");
+    // ScreenshotBatch が付ける名前: camera番号_シェーダー(_terrain / _sky / _full / _npc番号_名前).png
+    private static final Pattern NAME = Pattern.compile("camera(\\d+)_(.+?)(?:_(terrain|sky|full|npc\\d+_.+))?\\.png");
 
-    /** title・sub: 画像の下に出す2行 / clear: 背景が透明な画像(NPC だけの cut) */
+    /** title・sub: 画像の下に出す2行 / clear: 背景が透明な画像(NPC だけ・地形だけの cut) */
     private record Shot(Path file, String name, String when, String title, String sub, boolean clear) {
         static Shot of(Path file, String when) {
             String name = file.getFileName().toString();
@@ -79,7 +79,7 @@ public class GalleryScreen extends Screen {
             boolean npc = part != null && part.startsWith("npc");
             if (npc) title += "  " + part.substring(part.indexOf('_') + 1);
             else if (part != null) title += "  " + Tr.get("cinema.ui.output.layer." + part);
-            return new Shot(file, name, when, title, m.group(2), npc);
+            return new Shot(file, name, when, title, m.group(2), npc || "terrain".equals(part));
         }
     }
     private record Session(LocalDateTime time, String label, List<Shot> shots) {}

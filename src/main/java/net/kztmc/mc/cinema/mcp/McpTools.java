@@ -146,7 +146,7 @@ final class McpTools implements McpServer.Tools {
                     "action":{"type":"string","enum":["start","status","cancel"]},
                     "cameras":{"type":"array","items":{"type":"string"},"description":"Camera ids. Default: all in this dimension"},
                     "shaders":{"type":"array","items":{"type":"string"},"description":"Shader pack names from search_catalog kind=shader, or \\"off\\". Default: the current one"},
-                    "cut":{"type":"boolean","description":"Also save each NPC alone on a transparent background"}""", "\"action\"", false, false),
+                    "cut":{"type":"boolean","description":"Also save each NPC and the terrain alone on a transparent background, and the sky alone"}""", "\"action\"", false, false),
             new Tool("undo", "Undo the last change to NPCs, groups or the world look (also ones the player made), or redo it.",
                     "\"redo\":{\"type\":\"boolean\"}", "", false, false));
 
