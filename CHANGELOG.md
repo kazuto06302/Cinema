@@ -1258,3 +1258,8 @@
 - [=] keep a broken favorites file instead of overwriting it, and ignore case in player favorites
 - [=] fix images opened in the gallery while they are being saved staying unreadable
 - [=] free the graphics memory used for large screenshots
+
+## 25-16
+- [=] split the brightness tab into faces and lines, with shorter descriptions and the number of items in the headings
+- [=] picking faces and drawing lines are now separate modes
+- [-] remove the favorite star from the skin of a selected clone

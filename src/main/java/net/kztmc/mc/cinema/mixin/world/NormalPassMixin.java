@@ -5,7 +5,6 @@ import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import net.kztmc.mc.cinema.Cinema;
-import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.ui.panel.world.NormalBuffer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -33,7 +32,7 @@ public abstract class NormalPassMixin {
     @Shadow
     protected abstract void executeSolid(ChunkSectionsToRender chunks, FeatureRenderDispatcher.PreparedFrame prepared, RenderPass pass);
 
-    @Shadow @Final private net.minecraft.client.renderer.texture.TextureManager textureManager;
+    @Shadow @Final private net.minecraft.client.resources.model.sprite.AtlasManager atlasManager;
     @Shadow private com.mojang.renderpearl.api.textures.GpuSampler chunkLayerSampler;
 
     @Unique private static boolean cinema$logged;
@@ -91,7 +90,7 @@ public abstract class NormalPassMixin {
     @Unique
     private void cinema$terrain(ChunkSectionsToRender chunks, net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup group, RenderPass pass) {
         chunks.renderGroup(group, pass, chunkLayerSampler,
-                textureManager.getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS).getTextureView(), false);
+                atlasManager.getAtlasOrThrow(net.minecraft.data.AtlasIds.BLOCKS).getTextureView(), false);
     }
 
     @Unique

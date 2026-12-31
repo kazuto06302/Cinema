@@ -11,6 +11,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import net.kztmc.mc.cinema.Cinema;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.Sheets;
@@ -21,7 +22,6 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.core.Direction;
@@ -113,11 +113,12 @@ public final class FadedCollector {
         int[] tints = (int[]) a[5];
         ItemQuads quads = (ItemQuads) a[6];
         int count = tints.length;
+        Identifier blocks = blockAtlas();
         List<BakedQuad> out = new ArrayList<>(quads.all().size());
         for (BakedQuad q : quads.all()) {
             BakedQuad.MaterialInfo m = q.materialInfo();
             count = Math.max(count, m.tintIndex() + 1);
-            boolean block = m.sprite().atlasLocation().equals(TextureAtlas.LOCATION_BLOCKS);
+            boolean block = m.sprite().atlasLocation().equals(blocks);
             // 色のない面は 0 番(白)、色のある面は、1つずらす
             BakedQuad.MaterialInfo faded = new BakedQuad.MaterialInfo(m.sprite(), m.layer(),
                     block ? Sheets.translucentBlockItemSheet() : Sheets.translucentItemSheet(),
@@ -133,11 +134,16 @@ public final class FadedCollector {
         a[6] = new ItemQuads(out, List.of(), out);
     }
 
+    /** ブロックの絵をまとめた画像の場所 */
+    private static Identifier blockAtlas() {
+        return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).location();
+    }
+
     /** ブロックのモデル(持っているブロック・頭に載せたブロックなど)を、半透明で出す */
     private static void submitParts(OrderedSubmitNodeCollector to, PoseStack ps, List<BlockStateModelPart> source, int[] tints,
                                     int light, int overlay, float opacity) {
         List<BlockStateModelPart> parts = List.copyOf(source);   // 描くのは後なので、写しておく
-        to.submitCustomGeometry(ps, RenderTypes.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS), (pose, vc) -> {
+        to.submitCustomGeometry(ps, RenderTypes.entityTranslucentCull(blockAtlas()), (pose, vc) -> {
             QuadInstance instance = new QuadInstance();
             instance.setLightCoords(light);
             instance.setOverlayCoords(overlay);

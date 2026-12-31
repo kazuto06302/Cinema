@@ -160,7 +160,10 @@ public final class WorldPanel {
                 y = section("color", Tr.get("cinema.ui.world.section.color"), this::sectionColor, y);
                 y = section("curve", Tr.get("cinema.ui.world.section.curve"), this::sectionCurve, y);
             }
-            case BRIGHTNESS -> y = section("face", Tr.get("cinema.ui.world.section.face"), this::sectionFace, y);
+            case BRIGHTNESS -> {
+                y = section("face", counted("cinema.ui.world.section.face", FaceRules.all().size()), this::sectionFace, y);
+                y = section("line", counted("cinema.ui.world.section.line", FaceLines.all().size()), this::sectionLine, y);
+            }
         }
 
         scroll.end(y, barX, barW);
@@ -555,57 +558,36 @@ public final class WorldPanel {
         return y + lay.btnH();
     }
 
+    /** 面の明るさ: 選んだ面と同じ向きの面を、まとめて暗く・明るくする */
     private int sectionFace(int y) {
         int sh = lay.sliderH();
         int gap = Theme.rowGap(3);
-        int swatchW = Math.max(2, Theme.u(3));
-        int sg = Math.max(2, Theme.u(4));
+        boolean picking = FaceSelect.active && !FaceLines.drawMode;
+        List<FaceRules.Rule> rules = FaceRules.all();
 
-        // 面の選択(カーソルの下の面と、同じ向きの面を、画面全体で光らせる)
-        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.select.mode"), FaceSelect.active, on -> {
+        y = note("cinema.ui.render.face.description", y);
+        // 「面を選ぶ」と「線を引く」は、どちらか一方だけ(右クリックの働きが、どちらか分かるように)
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.select.mode"), picking, on -> {
             if (building) return;
+            FaceLines.setDrawMode(false);
             FaceSelect.active = on;
-            if (!on) FaceLines.setDrawMode(false);
             host.refresh();
         }));
         y += sh + gap;
-        // 線を引く(面の上に、影・光の線を引く。面の選択も、一緒にオンになる)
-        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.line.mode"), FaceLines.drawMode, on -> {
-            if (building) return;
-            FaceLines.setDrawMode(on);
-            if (on) FaceSelect.active = true;
-            host.refresh();
-        }));
-        y += sh + gap;
-        if (FaceSelect.active) {   // カーソルの下の面を見せる
+        if (picking) {   // カーソルの下の面を見せる
             scroll.add(new FaceHoverRow(x, y, w, sh));
             y += sh + gap;
         }
-        y += Theme.u(2);
+        y += Theme.u(3);
+        if (rules.isEmpty()) return note("cinema.ui.render.face.empty", y);
 
-        scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.description"), w), x, y, Theme.TEXT_DIM));
-        y += lay.th() + Theme.u(2);
-        scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.legend"), w), x, y, Theme.TEXT_DIM));
-        y += lay.th() + Theme.u(4);
-
-        List<FaceRules.Rule> rules = FaceRules.all();
-        if (rules.isEmpty()) {
-            scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.face.empty"), w), x, y, Theme.TEXT_DIM));
-            y += lay.th() + Theme.u(4);
-        }
-        int delW = Math.max(sh, Theme.u(10));
+        int swatchW = swatchW(), sg = swatchGap(), delW = deleteW();
+        int sliderW = w - swatchW - sg - delW - sg;
         for (int i = 0; i < rules.size(); i++) {
             final int index = i;
             FaceRules.Rule r = rules.get(i);
-            String dir = FaceRules.directionKey(r);
-            String name = dir != null ? Tr.get("cinema.ui.render.face.name." + dir)
-                    : Tr.get("cinema.ui.render.face.rule.custom", String.format("%.1f", r.x), String.format("%.1f", r.y), String.format("%.1f", r.z));
-            int sliderW = w - swatchW - sg - delW - sg;
-            // 値の文字(黒 100% など)に、名前がかからないように、残りの幅に収める
-            int labelW = Math.max(8, sliderW - Theme.textWidth(host.font(), Tr.get("cinema.ui.render.face.level.bright", "100")) - Theme.u(10));
             scroll.add(new FaceSwatch(x, y, swatchW, sh, r.color(), index));
-            scroll.add(new FaceLevelSlider(x + swatchW + sg, y, sliderW, sh,
-                    Theme.fit(host.font(), (i + 1) + ". " + name, labelW),
+            scroll.add(new FaceLevelSlider(x + swatchW + sg, y, sliderW, sh, levelLabel(i, r, sliderW),
                     Math.round(r.level * 100), v -> {
                 if (building) return;
                 r.level = (float) (v / 100.0);
@@ -619,45 +601,46 @@ public final class WorldPanel {
             y += sh + gap;
         }
         y += Theme.u(2);
-        ModernButton clear = scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.face.reset"), ModernButton.Style.DEFAULT, () -> {
+        scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.face.reset"), ModernButton.Style.DEFAULT, () -> {
             FaceRules.clear();
             WorldSettings.save();
             host.refresh();
         }));
-        clear.active = !rules.isEmpty();
-        y += lay.btnH() + Theme.u(6);
+        return y + lay.btnH();
+    }
 
-        // ---- 面の上の線 ----
-        scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.line.title"), w), x, y, Theme.TEXT));
-        y += lay.th() + Theme.u(2);
-        scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.line.description"), w), x, y, Theme.TEXT_DIM));
-        y += lay.th() + Theme.u(4);
+    /** 線の明るさ: 面の上に引いた線に沿って、薄れていく影・光を付ける */
+    private int sectionLine(int y) {
+        int sh = lay.sliderH();
+        int gap = Theme.rowGap(3);
         List<FaceLines.Line> lines = FaceLines.all();
-        if (lines.isEmpty()) {
-            scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.line.empty"), w), x, y, Theme.TEXT_DIM));
-            y += lay.th() + Theme.u(4);
-        }
+
+        y = note("cinema.ui.render.line.description", y);
+        scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.line.mode"), FaceLines.drawMode, on -> {
+            if (building) return;
+            FaceLines.setDrawMode(on);
+            FaceSelect.active = on;   // 線を引くときは、面の判定も使う
+            host.refresh();
+        }));
+        y += sh + gap + Theme.u(3);
+        if (lines.isEmpty()) return note("cinema.ui.render.line.empty", y);
+
+        int swatchW = swatchW(), sg = swatchGap(), delW = deleteW();
+        int sliderW = w - swatchW - sg - delW - sg;
+        int sliderX = x + swatchW + sg;
         for (int i = 0; i < lines.size(); i++) {
             final int index = i;
             FaceLines.Line l = lines.get(i);
-            String dir = FaceRules.directionKey(new FaceRules.Rule(l.nx, l.ny, l.nz, 0f));
-            String name = dir != null ? Tr.get("cinema.ui.render.face.name." + dir)
-                    : Tr.get("cinema.ui.render.face.rule.custom", String.format("%.1f", l.nx), String.format("%.1f", l.ny), String.format("%.1f", l.nz));
-            int levelW = w - delW - sg;
-            int labelW = Math.max(8, levelW - Theme.textWidth(host.font(), Tr.get("cinema.ui.render.face.level.bright", "100")) - Theme.u(10));
-            scroll.add(new FaceLevelSlider(x, y, levelW, sh,
-                    Theme.fit(host.font(), Tr.get("cinema.ui.render.line.name", i + 1, name), labelW),
+            FaceRules.Rule facing = new FaceRules.Rule(l.nx, l.ny, l.nz, 0f);
+            int blockH = sh * 2 + gap;   // 明るさとぼかしの2段で、1本分。帯と×は、2段にまたがる
+            scroll.add(new FaceSwatch(x, y, swatchW, blockH, facing.color(), -1));
+            scroll.add(new FaceLevelSlider(sliderX, y, sliderW, sh, levelLabel(i, facing, sliderW),
                     Math.round(l.level * 100), v -> {
                 if (building) return;
                 l.level = (float) (v / 100.0);
                 FaceLines.markDirty();
             }));
-            scroll.add(new ModernButton(x + w - delW, y, delW, sh, "\u00d7", ModernButton.Style.DANGER, () -> {
-                FaceLines.remove(index);
-                host.refresh();
-            }));
-            y += sh + gap;
-            ModernSlider blur = new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.render.line.blur"), "%",
+            ModernSlider blur = new ModernSlider(sliderX, y + sh + gap, sliderW, sh, Tr.get("cinema.ui.render.line.blur"), "%",
                     0, 100, Math.round(l.blur * 100), v -> {
                 if (building) return;
                 l.blur = (float) (v / 100.0);
@@ -665,14 +648,52 @@ public final class WorldPanel {
             });
             blur.setDefault(80);
             scroll.add(blur);
-            y += sh + gap + Theme.u(4);
+            scroll.add(new ModernButton(x + w - delW, y, delW, blockH, "\u00d7", ModernButton.Style.DANGER, () -> {
+                FaceLines.remove(index);
+                host.refresh();
+            }));
+            y += blockH + gap + Theme.u(5);
         }
-        ModernButton clearLines = scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.line.reset"), ModernButton.Style.DEFAULT, () -> {
+        scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.line.reset"), ModernButton.Style.DEFAULT, () -> {
             FaceLines.clear();
             host.refresh();
         }));
-        clearLines.active = !lines.isEmpty();
         return y + lay.btnH();
+    }
+
+    /** 見出しに、いまの数を付ける(畳んでいても、設定が残っているか分かる) */
+    private static String counted(String key, int count) {
+        return count == 0 ? Tr.get(key) : Tr.get(key) + " (" + count + ")";
+    }
+
+    /** 説明の文。幅に収まらないときは、折り返す。次の y を返す */
+    private int note(String key, int y) {
+        for (String line : ConfirmDialog.wrap(host.font(), Tr.get(key), w)) {
+            scrollLabels.add(new Label(line, x, y, Theme.TEXT_DIM));
+            y += lay.th() + Theme.u(1);
+        }
+        return y + Theme.u(3);
+    }
+
+    private static int swatchW() {
+        return Math.max(2, Theme.u(3));
+    }
+
+    private static int swatchGap() {
+        return Math.max(2, Theme.u(4));
+    }
+
+    private int deleteW() {
+        return Math.max(lay.sliderH(), Theme.u(10));
+    }
+
+    /** 「1. 上」のような名前。値の文字(黒 100% など)に、かからないように、残りの幅に収める */
+    private String levelLabel(int i, FaceRules.Rule r, int sliderW) {
+        String dir = FaceRules.directionKey(r);
+        String name = dir != null ? Tr.get("cinema.ui.render.face.name." + dir)
+                : Tr.get("cinema.ui.render.face.rule.custom", String.format("%.1f", r.x), String.format("%.1f", r.y), String.format("%.1f", r.z));
+        int labelW = Math.max(8, sliderW - Theme.textWidth(host.font(), Tr.get("cinema.ui.render.face.level.bright", "100")) - Theme.u(10));
+        return Theme.fit(host.font(), (i + 1) + ". " + name, labelW);
     }
 
     /** ワンドで何もない所を右クリックしたときは、ワールドのタブを出す */
