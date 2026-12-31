@@ -24,17 +24,9 @@ public class TermsScreen extends Screen {
     private final List<Line> lines = new ArrayList<>();
     private int panelX, panelY, panelW, panelH, pad, top, bottom, lineH, scroll, maxScroll;
 
-    private final String folder;
-
     public TermsScreen(Screen parent) {
-        this(parent, "cinema.ui.brand.terms", "terms");
-    }
-
-    /** 同じ形の読み物の画面。本文は assets/cinema/(folder)/(言語).txt */
-    protected TermsScreen(Screen parent, String titleKey, String folder) {
-        super(Component.literal(Tr.get(titleKey)));
+        super(Component.literal(Tr.get("cinema.ui.brand.terms")));
         this.parent = parent;
-        this.folder = folder;
     }
 
     @Override
@@ -61,7 +53,7 @@ public class TermsScreen extends Screen {
 
         lines.clear();
         int wrap = panelW - pad * 2 - Theme.u(8);
-        for (String raw : load()) {
+        for (String raw : load("terms")) {
             boolean heading = raw.startsWith("# ");
             if (heading) lines.add(new Line("", false));
             wrap(heading ? raw.substring(2) : raw, wrap, heading);
@@ -69,17 +61,13 @@ public class TermsScreen extends Screen {
         maxScroll = Math.max(0, lines.size() * lineH - (bottom - top));
         scroll = Math.min(scroll, maxScroll);
 
-        addButtons(panelX + pad, panelY + panelH - pad - btnH, panelW - pad * 2, btnH);
-    }
-
-    /** 下のボタン。x と w は、パネルの内側の左端と幅 */
-    protected void addButtons(int x, int y, int w, int h) {
-        int bw = Math.min(Theme.u(120), w);
-        addRenderableWidget(new ModernButton(x + (w - bw) / 2, y, bw, h,
+        int bw = Math.min(Theme.u(120), panelW - pad * 2);
+        addRenderableWidget(new ModernButton(panelX + (panelW - bw) / 2, panelY + panelH - pad - btnH, bw, btnH,
                 Tr.get("cinema.ui.brand.close"), ModernButton.Style.DEFAULT, this::onClose));
     }
 
-    private List<String> load() {
+    /** 画面に出す文章を読む。assets/cinema/(folder)/(言語).txt */
+    static List<String> load(String folder) {
         Minecraft mc = Minecraft.getInstance();
         String lang = mc.getLanguageManager().getSelected().startsWith("ja") ? "ja_jp" : "en_us";
         var resource = mc.getResourceManager().getResource(

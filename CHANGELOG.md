@@ -1201,3 +1201,8 @@
 - [+] add an in-game setup guide for AI access (MCP), opened under "Other" in settings
 - [=] move the connection-copy buttons to the setup guide
 - [=] fix the sky and lighting not updating when AI changes time or weather while the game is paused
+
+## 25-5
+- [+] add ChatGPT (desktop app) and Codex CLI steps to the AI access (MCP) setup guide and README
+- [=] rework the AI access setup guide: pick an app on the left, follow numbered steps, and turn access on or copy each value on the same screen
+- [=] correct where to open the Claude Desktop config file

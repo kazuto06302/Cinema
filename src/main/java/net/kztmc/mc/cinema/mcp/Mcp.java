@@ -119,10 +119,20 @@ public final class Mcp {
         return "claude mcp add --transport http cinema " + url() + " --header \"Authorization: Bearer " + data.token + "\"";
     }
 
+    /** 中継の場所(フルパス) */
+    public static String bridgePath() {
+        return BRIDGE.toAbsolutePath().normalize().toString();
+    }
+
+    /** Codex CLI(ChatGPT のデスクトップアプリと設定が共通)に登録するコマンド。合言葉は入らない */
+    public static String codexCommand() {
+        return "codex mcp add cinema -- node \"" + bridgePath() + "\"";
+    }
+
     /** 設定ファイルに書く形(Claude のデスクトップアプリなど)。中継を通してつなぐ。合言葉は入らない */
     public static String json() {
         JsonArray args = new JsonArray();
-        args.add(BRIDGE.toAbsolutePath().normalize().toString());
+        args.add(bridgePath());
         JsonObject cinema = new JsonObject();
         cinema.addProperty("command", "node");
         cinema.add("args", args);

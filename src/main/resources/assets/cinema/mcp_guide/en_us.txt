@@ -1,32 +1,44 @@
-# How to set up AI access (MCP)
-AI apps such as Claude can place, edit, delete and photograph NPCs and cameras.
-
-# Getting ready
-1. Close this screen and turn on "AI access (MCP)" under Other in the settings.
-2. Open this screen again. The copy buttons below work only while it is on.
-3. Follow one of the two sections below, depending on your AI app.
-
-# Claude Code
-1. Press "Copy for Claude Code" below.
-2. Paste it into a terminal and run it.
-The command contains a secret key, so do not share it.
-
-# Claude Desktop
+@ Claude Desktop|Desktop app
 1. Install Node.js 18 or later.
-2. Press "Copy Desktop JSON" below.
-3. In Claude Desktop, open Settings, then Developer, then Edit Config.
-4. Paste what you copied and save. If the file already has "mcpServers", add only the "cinema" part inside it.
+2. Copy the connection setup.
++ Copy connection setup|{json}
+3. In the Claude Desktop settings, open Desktop app, then Extensions, then Manage, then Edit Config.
+Open the file named claude_desktop_config in a text editor.
+4. Paste what you copied and save.
+If the file already has content, keep it and add only the "cinema" part inside "mcpServers".
 5. Quit Claude Desktop and start it again.
-After this setup, it connects whether you start the game or the app first.
+6. Join a world and ask "What is in the scene?" If you get an answer, you are done.
 
-# Using it
-Join a world, then ask the AI.
-Example: "Line up these three and take a sunset shot from the left camera."
+@ ChatGPT|Desktop app
+1. Install Node.js 18 or later.
+2. In ChatGPT, open Settings, then MCP servers, then Add server.
+3. Choose STDIO and enter the following.
+= Name|cinema
+= Command|node
+= Argument|{path}
+4. Save, then select Restart.
+5. Join a world and type /mcp in the message box. If cinema is listed, you are done.
+If not, select Codex in the app and try again. ChatGPT in a browser cannot use it.
+# Adding it from Codex CLI
+It shares the setup above, so you only need to add it once.
++ Copy setup command|{codex}
+
+@ Claude Code|Command line
+1. Copy the setup command.
++ Copy setup command|{command}
+It contains a secret key, so do not share it.
+2. Paste it into a terminal and run it.
+3. Restart Claude Code.
+4. Join a world and ask "What is in the scene?" If you get an answer, you are done.
+
+@ Tips and help
+# Example request
+"Line up these three and take a sunset shot from the left camera."
+# Undoing changes
 Each AI operation can be undone with Ctrl+Z (up to 20). Locked NPCs are never changed or deleted.
-
-# If it does not work
-"Cannot start" means the port is in use. With two games open, only one can use this. You can change the port in config/cinema/mcp.json.
-If the AI cannot connect, check that the game is running, AI access is on and you have joined a world.
-
-# Note
-Only apps on this PC can connect. Scene details and pictures are sent to the AI you connect.
+# The AI cannot connect
+Check that the game is running, "AI access (MCP)" above is on and you have joined a world.
+# It says the port is in use
+With two games open, only one can use this. You can change the port in config/cinema/mcp.json.
+# What is sent to the AI
+Scene details and pictures are sent to the AI you connect. Only apps on this PC can connect.
