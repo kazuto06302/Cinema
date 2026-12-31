@@ -17,7 +17,7 @@ public final class LinkedMods {
 
     /** 入れておくことをすすめるMod。id は Modrinth のページの名前と同じ */
     public enum Recommended {
-        SODIUM("sodium", "Sodium"), IRIS("iris", "Iris");
+        SODIUM("sodium", "Sodium"), IRIS("iris", "Iris"), SODIUM_EXTRA("sodium-extra", "Sodium Extra");
 
         public final String id;
         public final String label;

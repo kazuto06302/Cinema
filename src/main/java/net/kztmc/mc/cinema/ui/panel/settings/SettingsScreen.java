@@ -9,6 +9,7 @@ import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.panel.McpGuideScreen;
+import net.kztmc.mc.cinema.ui.panel.MissingModsScreen;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSettings;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
@@ -99,7 +100,7 @@ public class SettingsScreen extends Screen {
         int sectionGap = Theme.u(12);
 
         boolean iris = net.kztmc.mc.cinema.compat.ShaderControl.available();   // なければ、シェーダー用の2行は出さない
-        int lineCount = iris ? 11 : 9;
+        int lineCount = iris ? 12 : 10;
         int gapCount = lineCount - 2;
 
         // 高さ = 余白 + 題 + 見出し3つ + 行(lineCount) + スライダー + ボタン + 分類の中の隙間(gapCount) + 分類の下の隙間3つ
@@ -186,6 +187,11 @@ public class SettingsScreen extends Screen {
 
         addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.bugfix"), CinemaState.bugfix,
                 on -> CinemaState.bugfix = on), "cinema.ui.settings.bugfix.tip");
+        y += boxH + gap;
+
+        // おすすめのMod がないときの警告
+        addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.modwarning"), MissingModsScreen.enabled,
+                on -> MissingModsScreen.enabled = on), "cinema.ui.settings.modwarning.tip");
         y += boxH + gap;
 
         // 利用データの送信(最初はオン)

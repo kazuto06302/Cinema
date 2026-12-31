@@ -1276,3 +1276,10 @@
 - [=] fix terrain missing from cameras without Sodium when you cannot see it from where you stand
 - [=] fix face and line brightness not working on terrain without Sodium
 - [=] hide the shader settings without Iris
+
+## 25-19
+- [+] turn the warning about missing mods on or off in the settings
+- [=] fix terrain and NPCs disappearing after changing the biome without Sodium
+- [=] remove the spaces inside the parentheses of the NPC count
+- [+] recommend Sodium Extra as well
+- [=] make the warning about missing mods easier to read

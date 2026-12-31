@@ -171,9 +171,10 @@ public final class BiomeOverride {
         ClientLevel level = mc.level;
         if (level == null) return;
         try {
-            level.clearTintCaches();
             level.environmentAttributes().invalidateTickCache();
-            mc.levelRenderer.invalidateCompiledGeometry(level, mc.options, mc.gameRenderer.mainCamera(), mc.getBlockColors());
+            // F3+A と同じ作り直し(色の記憶も消える)。levelRenderer.invalidateCompiledGeometry を直接呼ぶと、バニラでは地形が
+            // 消えるだけで「作り直しが必要」の印が付かず、地形も、その中のエンティティも、出なくなる
+            mc.levelExtractor.allChanged();
         } catch (RuntimeException ex) {
             Cinema.LOGGER.warn("[Cinema] could not refresh the biome override", ex);
         }
