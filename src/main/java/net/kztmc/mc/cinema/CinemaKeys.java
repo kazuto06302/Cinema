@@ -20,15 +20,17 @@ public final class CinemaKeys {
     private static final KeyMapping.Category CATEGORY =
             KeyMapping.Category.register(Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "cinema"));
 
+    private static final int UNASSIGNED = InputConstants.UNKNOWN.getValue();
+
     private static final KeyMapping OPEN_GUI = register("open_gui", InputConstants.KEY_C);
     private static final KeyMapping CAMERA_PREV = register("camera_prev", InputConstants.KEY_LEFT);
     private static final KeyMapping CAMERA_NEXT = register("camera_next", InputConstants.KEY_RIGHT);
-    private static final KeyMapping CAMERA_TOGGLE = register("camera_toggle", InputConstants.KEY_Z);
-    // Use a tool on whatever the crosshair points at, without holding it
-    private static final KeyMapping TOOL_ORIENT = register("tool_orient", InputConstants.KEY_V);
-    private static final KeyMapping TOOL_DELETE = register("tool_delete", InputConstants.KEY_B);
-    private static final KeyMapping TOOL_COPY = register("tool_copy", InputConstants.KEY_N);
-    private static final KeyMapping TOOL_MOVE = register("tool_move", InputConstants.KEY_M);
+    private static final KeyMapping CAMERA_TOGGLE = register("camera_toggle", InputConstants.KEY_X);
+    // Use a tool on whatever the crosshair points at, without holding it. Not assigned by default
+    private static final KeyMapping TOOL_ORIENT = register("tool_orient", UNASSIGNED);
+    private static final KeyMapping TOOL_DELETE = register("tool_delete", UNASSIGNED);
+    private static final KeyMapping TOOL_COPY = register("tool_copy", UNASSIGNED);
+    private static final KeyMapping TOOL_MOVE = register("tool_move", UNASSIGNED);
 
     private static KeyMapping register(String name, int key) {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.cinema." + name, key, CATEGORY));

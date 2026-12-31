@@ -14,14 +14,14 @@ Separate it from other entries with a comma.
 
 @ ChatGPT|Desktop app
 1. Install Node.js 18 or later.
-2. In ChatGPT, open Settings, then MCP servers, then Add server.
+2. In ChatGPT, open Settings, then Plugins, then Add, then MCP server.
 3. Choose STDIO and enter the following.
 = Name|cinema
 = Command|node
 = Argument|{path}
 4. Save, then select Restart.
-5. Join a world and type /mcp in the message box. If cinema is listed, you are done.
-If not, select Codex in the app and try again. ChatGPT in a browser cannot use it.
+5. Join a world and ask "What is in the scene?" If you get an answer, you are done.
+ChatGPT in a browser cannot use it.
 # Adding it from Codex CLI
 It shares the setup above, so you only need to add it once.
 + Copy setup command|{codex}

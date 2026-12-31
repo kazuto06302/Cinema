@@ -18,7 +18,9 @@ import net.minecraft.world.item.ItemStack;
  * Never changes the real inventory or sends anything to the server. Items can only be copied for NPCs.
  */
 public class CinemaCreativeScreen extends CreativeModeInventoryScreen {
+    private static final int OUTSIDE = -999;   // Slot id of vanilla for clicks outside
     private final InventoryOverlay overlay = new InventoryOverlay(this, () -> this.getMenu().getCarried());
+    private boolean pressedInside;
 
     public CinemaCreativeScreen(LocalPlayer player, FeatureFlagSet features, boolean operatorTab) {
         super(player, features, true);
@@ -38,30 +40,42 @@ public class CinemaCreativeScreen extends CreativeModeInventoryScreen {
     }
 
     /**
-     * Leaves the player inventory alone: shift-click does nothing, clicks in the hotbar copy to the cursor, the item list works
-     * as usual, and everything else is blocked.
+     * Leaves the player inventory alone: clicking an item there copies it to the cursor, clicking outside deletes the held item,
+     * the item list works as usual, and everything else is blocked.
      */
     @Override
     protected void slotClicked(Slot slot, int slotId, int mouseButton, ContainerInput type) {
-        if (slot == null || this.minecraft.player == null) return;
+        if (this.minecraft.player == null) return;
+        if (slot == null) {
+            // Vanilla would drop the held item here
+            if (slotId == OUTSIDE && (type == ContainerInput.PICKUP || type == ContainerInput.THROW)) discard();
+            return;
+        }
         // No shift-click anywhere
         if (type == ContainerInput.QUICK_MOVE) return;
         Inventory playerInventory = this.minecraft.player.getInventory();
 
         if (slot.container == playerInventory) {
-            if (slot.index >= 0 && slot.index < 9 && (type == ContainerInput.PICKUP || type == ContainerInput.CLONE)) {
-                ItemStack source = slot.getItem();
-                if (!source.isEmpty()) {
-                    ItemStack copy = source.copy();
-                    copy.setCount(1);
-                    this.getMenu().setCarried(copy);
-                }
+            // slot.index differs between the tabs, so it cannot tell which slot this is
+            if ((type == ContainerInput.PICKUP || type == ContainerInput.CLONE) && slot.hasItem()) {
+                this.getMenu().setCarried(slot.getItem().copyWithCount(1));
+                UiSounds.pickItem();
             }
             return;
         }
         // From the item list, only taking and cloning
         if (type != ContainerInput.PICKUP && type != ContainerInput.CLONE) return;
+        int before = this.getMenu().getCarried().getCount();
         super.slotClicked(slot, slotId, mouseButton, type);
+        int after = this.getMenu().getCarried().getCount();
+        if (after > before) UiSounds.pickItem();
+        else if (after < before) UiSounds.discardItem();
+    }
+
+    private void discard() {
+        if (this.getMenu().getCarried().isEmpty()) return;
+        this.getMenu().setCarried(ItemStack.EMPTY);
+        UiSounds.discardItem();
     }
 
     /** No swapping into the hotbar with the number keys */
@@ -85,13 +99,20 @@ public class CinemaCreativeScreen extends CreativeModeInventoryScreen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        pressedInside = false;
         if (overlay.handleClick(event, doubleClick)) return true;
+        pressedInside = !hasClickedOutside(event.x(), event.y(), this.leftPos, this.topPos);
         return super.mouseClicked(event, doubleClick);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        boolean fromInside = pressedInside;
+        pressedInside = false;
         if (overlay.handleRelease(event)) return true;
-        return super.mouseReleased(event);
+        boolean handled = super.mouseReleased(event);
+        // Vanilla ignores the release that ends the same press an item was picked up with, so handle dragging it outside here
+        if (fromInside && hasClickedOutside(event.x(), event.y(), this.leftPos, this.topPos)) discard();
+        return handled;
     }
 }

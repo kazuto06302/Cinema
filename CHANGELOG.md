@@ -1297,3 +1297,11 @@
 - [=] fix one kind of circle mark being ignored in entities.csv
 - [=] fix Japanese messages showing in other languages
 - [=] fix a crash when groups in the save file contain each other
+
+## 25-22
+- [+] delete the held item when you drop it outside of the equipment inventory
+- [+] add sounds for picking up and deleting items there
+- [=] fix copying items from the hotbar not working in the item list tabs
+- [=] change the default key of the camera preview to X and leave the tool keys unassigned
+- [=] shorten the names of the tool keys
+- [=] update the ChatGPT steps of the AI access guide

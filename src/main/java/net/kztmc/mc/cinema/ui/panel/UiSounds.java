@@ -78,6 +78,10 @@ public final class UiSounds {
 
     public static void unequip() {play(SoundEvents.ITEM_PICKUP, 1.0f, 0.8f);}
 
+    public static void pickItem() {play(SoundEvents.BUNDLE_REMOVE_ONE, 1.2f, 0.8f);}
+
+    public static void discardItem() {play(SoundEvents.LAVA_EXTINGUISH, 1.8f, 0.3f);}
+
     public static void inventoryClose() {play(SoundEvents.CHEST_CLOSE, 1.0f, 0.5f);}
 
     public static void equip() {play(SoundEvents.ARMOR_EQUIP_DIAMOND, 1.0f, 0.6f);}
