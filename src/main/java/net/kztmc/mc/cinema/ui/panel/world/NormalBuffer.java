@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.compat.ShaderControl;
+import net.kztmc.mc.cinema.compat.VariantKey;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.resources.Identifier;
@@ -62,12 +63,16 @@ public final class NormalBuffer {
     // 大きさごとに持つ(本画面とプレビューで大きさが違うとき、毎フレーム作り直さないため)
     private static final Map<Long, TextureTarget> TARGETS = new HashMap<>();
 
-    private static final Map<RenderPipeline, RenderPipeline> VARIANTS = new HashMap<>();
+    private static final Map<VariantKey, RenderPipeline> VARIANTS = new HashMap<>();
     private static final Set<RenderPipeline> OWN = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** このフレームに、法線を描き終えていて、その大きさが width x height か */
     public static boolean available(int width, int height) {
         return ready && target != null && target.width == width && target.height == height;
+    }
+
+    static TextureTarget target() {
+        return target;
     }
 
     public static GpuTextureView colorView() {
@@ -114,7 +119,7 @@ public final class NormalBuffer {
      * 深度を消すときの値(いちばん遠い所)。26.3 は、深度の判定が「以上」(逆Z)なので、遠いほど 0 に近い。
      * パイプラインの既定の判定から決める(「以下」「未満」なら、通常の Z で、1)。
      */
-    private static double clearDepth() {
+    static double clearDepth() {
         CompareOp op = DepthStencilState.DEFAULT.depthTest();
         return op == CompareOp.GREATER_THAN_OR_EQUAL || op == CompareOp.GREATER_THAN ? 0.0 : 1.0;
     }
@@ -233,7 +238,8 @@ public final class NormalBuffer {
     /** p を描くとき、代わりに使うパイプライン(差し替えないなら p のまま) */
     public static RenderPipeline variant(RenderPipeline p) {
         if (OWN.contains(p)) return p;
-        RenderPipeline v = VARIANTS.get(p);
+        VariantKey key = VariantKey.of(p);
+        RenderPipeline v = VARIANTS.get(key);
         if (v == null) {
             try {
                 v = build(p);
@@ -242,7 +248,7 @@ public final class NormalBuffer {
                 return p;
             }
             OWN.add(v);
-            VARIANTS.put(p, v);
+            VARIANTS.put(key, v);
         }
         return v;
     }
@@ -294,7 +300,7 @@ public final class NormalBuffer {
     private static RenderPipeline finish(RenderPipeline p, String kind, Identifier vs, Identifier fs, boolean writeColor) {
         RenderPipeline.Builder b = RenderPipeline.builder()
                 .withLocation(Identifier.fromNamespaceAndPath("cinema",
-                        "pipeline/normal/" + kind + "_" + Integer.toHexString(System.identityHashCode(p))))
+                        "pipeline/normal/" + kind + "_" + Integer.toHexString(System.identityHashCode(p)) + VariantKey.suffix()))
                 .withVertexShader(vs)
                 .withFragmentShader(fs)
                 .withCull(p.isCull())

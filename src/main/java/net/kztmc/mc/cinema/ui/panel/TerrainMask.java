@@ -11,32 +11,43 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.ui.panel.world.ColorGrade;
+import net.kztmc.mc.cinema.ui.panel.world.GlassLayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /**
- * cut の地形だけの撮影で、空の所を透明にするための型(地形のある画素が白、空は 0)。
+ * cut の地形だけの撮影で、空の所を透明にするための型(地形のある画素のアルファが 1、空は 0)。
  * 空は深度を書かないので、レベルを描き終えた所の深度から作る。
+ * 後ろが空のガラスなどは、画面の色には空が混ざっているので、ガラスだけの色と透け具合(GlassLayer)を入れる。
  */
 public final class TerrainMask {
     private TerrainMask() {}
 
-    private static final RenderPipeline PIPELINE = RenderPipelines.register(
-            RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
-                    .withLocation(Identifier.fromNamespaceAndPath("cinema", "pipeline/terrain_mask"))
-                    .withVertexShader("core/screenquad")
-                    .withFragmentShader(Identifier.fromNamespaceAndPath("cinema", "post/terrain_mask"))
-                    .withBindGroupLayout(BindGroupLayout.builder()
-                            .withUniform("DepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
-                            .build())
-                    .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_ALL))
-                    .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-                    .build());
+    private static final RenderPipeline SHAPE = pipeline("terrain_mask", "DepthSampler", "GlassSampler", "GlassDepthSampler", "GlassCoverSampler");
+    private static final RenderPipeline PREMULTIPLY = pipeline("terrain_mask_premultiply", "SourceSampler");
 
+    private static RenderPipeline pipeline(String name, String... samplers) {
+        BindGroupLayout.Builder layout = BindGroupLayout.builder();
+        for (String s : samplers) layout.withUniform(s, UniformType.COMBINED_IMAGE_SAMPLER);
+        return RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                .withLocation(Identifier.fromNamespaceAndPath("cinema", "pipeline/" + name))
+                .withVertexShader("core/screenquad")
+                .withFragmentShader(Identifier.fromNamespaceAndPath("cinema", "post/" + name))
+                .withBindGroupLayout(layout.build())
+                .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_ALL))
+                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                .build());
+    }
+
+    private static TextureTarget raw;    // 色に、アルファを掛ける前
     private static TextureTarget mask;
+    private static TextureTarget empty;  // ガラスだけの画像がないときの、代わり(透明な1画素)
+    private static boolean captured;
     private static boolean ready;
 
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
@@ -45,29 +56,69 @@ public final class TerrainMask {
     /** レベルを描き終えた所(深度が残っているうち)で呼ぶ。地形だけの撮影中でなければ、何もしない */
     public static void capture(RenderTarget main) {
         if (!CameraPreview.cuttingTerrain()) return;
+        captured = false;
         ready = false;
         if (main == null || !main.hasDepth()) return;
         try {
-            if (mask == null) {
-                mask = new TextureTarget("Cinema terrain mask", main.width, main.height, GpuFormat.RGBA8_UNORM, null);
-            } else if (mask.width != main.width || mask.height != main.height) {
-                mask.resize(main.width, main.height);
+            raw = sized(raw, "Cinema terrain mask (raw)", main);
+            boolean glass = GlassLayer.available(main);
+            if (!glass && empty == null) {
+                empty = new TextureTarget("Cinema empty", 1, 1, GpuFormat.RGBA8_UNORM, null);
+                RenderSystem.getDevice().createCommandEncoder().clearColorTexture(empty.getColorTexture(), new org.joml.Vector4f(0f));
             }
-            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                    () -> "Cinema terrain mask", mask.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {
-                pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
+            GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+            try (RenderPass pass = open(raw)) {
+                pass.setPipeline(RenderSystem.getCompiledPipeline(SHAPE));
                 RenderSystem.bindDefaultUniforms(pass);
-                pass.setUniform("DepthSampler", main.getDepthTextureView(),
+                pass.setUniform("DepthSampler", main.getDepthTextureView(), nearest);
+                pass.setUniform("GlassSampler", glass ? GlassLayer.colorView() : empty.getColorTextureView(), nearest);
+                pass.setUniform("GlassDepthSampler", glass ? GlassLayer.depthView() : main.getDepthTextureView(), nearest);
+                pass.setUniform("GlassCoverSampler", glass ? GlassLayer.coverView() : main.getDepthTextureView(), nearest);
+                pass.draw(3, 1, 0, 0);
+            }
+            captured = true;
+        } catch (RuntimeException e) {
+            fail(e);
+        }
+    }
+
+    /** 画面の色調整のあとに呼ぶ。ガラスの色にも同じ色調整をかけて、型を仕上げる */
+    public static void finish() {
+        if (!captured || !CameraPreview.cuttingTerrain()) return;
+        captured = false;
+        try {
+            ColorGrade.apply(raw);
+            mask = sized(mask, "Cinema terrain mask", raw);
+            try (RenderPass pass = open(mask)) {
+                pass.setPipeline(RenderSystem.getCompiledPipeline(PREMULTIPLY));
+                RenderSystem.bindDefaultUniforms(pass);
+                pass.setUniform("SourceSampler", raw.getColorTextureView(),
                         RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
                 pass.draw(3, 1, 0, 0);
             }
             ready = true;
         } catch (RuntimeException e) {
-            Cinema.LOGGER.error("[Cinema] could not make the terrain mask", e);
+            fail(e);
         }
     }
 
-    /** いまの撮影の型。作れなかったときは null */
+    // 深度は使わないが、色調整(ColorGrade)が、深度つきの描画先を前提にしている
+    private static TextureTarget sized(TextureTarget t, String name, RenderTarget like) {
+        if (t == null) return new TextureTarget(name, like.width, like.height, GpuFormat.RGBA8_UNORM, like.getDepthTexture().getFormat());
+        if (t.width != like.width || t.height != like.height) t.resize(like.width, like.height);
+        return t;
+    }
+
+    private static RenderPass open(RenderTarget to) {
+        return RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                () -> "Cinema terrain mask", to.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty());
+    }
+
+    private static void fail(RuntimeException e) {
+        Cinema.LOGGER.error("[Cinema] could not make the terrain mask", e);
+    }
+
+    /** いまの撮影の型(色はアルファを掛けた値)。作れなかったときは null */
     public static RenderTarget target() {
         return ready ? mask : null;
     }

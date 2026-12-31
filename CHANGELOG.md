@@ -1244,3 +1244,8 @@
 ## 25-14
 - [+] save the sky (with clouds) as its own image in cut, and make the sky transparent in the terrain image
 - [-] remove the "created by" line under the logo
+
+## 25-15
+- [=] fix the custom sky image turning black behind glass while a shader pack is in use
+- [=] make glass see-through in the terrain image of cut instead of keeping the sky color
+- [=] fix streaks of light and broken face brightness after turning a shader pack on or off while playing

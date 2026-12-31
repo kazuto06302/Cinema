@@ -27,6 +27,7 @@ public abstract class FaceOverlayMixin {
         // 自分の画像の空(シェーダー使用中): パックの加工を受けていない画像を描き直す(色調整は、かける)
         net.kztmc.mc.cinema.ui.panel.world.SkyKey.apply(((GameRenderer) (Object) this).mainRenderTarget(), false);
         ColorGrade.apply(((GameRenderer) (Object) this).mainRenderTarget());   // 画面全体の色の調整(面の黒・明るさのあと)
+        net.kztmc.mc.cinema.ui.panel.TerrainMask.finish();   // cut の地形だけの撮影
         // 単色の空(シェーダー使用中): 色調整のあとに塗って、指定どおりの色にする
         net.kztmc.mc.cinema.ui.panel.world.SkyKey.apply(((GameRenderer) (Object) this).mainRenderTarget(), true);
         // 編集画面の右側のぼかし(右パネルがないとき)。カメラの撮影には、かけない

@@ -33,6 +33,9 @@ public abstract class NormalPassMixin {
     @Shadow
     protected abstract void executeSolid(ChunkSectionsToRender chunks, FeatureRenderDispatcher.PreparedFrame prepared, RenderPass pass);
 
+    @Shadow @Final private net.minecraft.client.renderer.texture.TextureManager textureManager;
+    @Shadow private com.mojang.renderpearl.api.textures.GpuSampler chunkLayerSampler;
+
     @Unique private static boolean cinema$logged;
     @Unique private static int cinema$previewLogs;
     @Unique private ChunkSectionsToRender cinema$chunks;
@@ -54,8 +57,29 @@ public abstract class NormalPassMixin {
                                 GpuBufferSlice terrainFog, Vector4f fogColor, boolean shouldRenderSky,
                                 boolean consistentDepthRequired, CallbackInfo ci) {
         cinema$drawNormals();
+        cinema$drawGlass();
         cinema$chunks = null;
         cinema$prepared = null;
+    }
+
+    /** ガラス越しの空を扱うとき: 半透明のブロックだけを、別に描く(GlassLayer) */
+    @Unique
+    private void cinema$drawGlass() {
+        ChunkSectionsToRender chunks = cinema$chunks;
+        FeatureRenderDispatcher.PreparedFrame prepared = cinema$prepared;
+        if (chunks == null || prepared == null) return;
+        net.kztmc.mc.cinema.ui.panel.world.GlassLayer.draw(
+                // 「透明度の改善」では、スキンなどが別の段で描かれて、ガラスの手前にいるか分からないので、描かない(撮影では、オフにしてある)
+                gameRenderer.useImprovedTransparency() ? null : gameRenderer.mainRenderTarget(), pass -> {
+            executeSolid(chunks, prepared, pass);
+            prepared.executeTranslucent(pass);   // スキンなど。手前にあるNPCの上に、後ろのガラスを出さないため
+            prepared.executeTranslucentAfterTerrain(pass);
+        }, pass -> {
+            if (!net.kztmc.mc.cinema.ui.panel.world.RenderToggles.isOn(net.kztmc.mc.cinema.ui.panel.world.RenderToggles.Item.BLOCKS)) return;
+            // executeClassicTransparency は呼ばない(天気や雲も描かれ、Iris の処理も動いてしまう)
+            chunks.renderGroup(net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup.TRANSLUCENT, pass, chunkLayerSampler,
+                    textureManager.getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS).getTextureView(), false);
+        });
     }
 
     @Unique

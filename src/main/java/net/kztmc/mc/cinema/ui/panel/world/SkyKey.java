@@ -28,6 +28,7 @@ import net.minecraft.resources.Identifier;
 /**
  * シェーダーパックを使っているときの、単色の空と、自分の画像の空。パックは、貼った画像にも自分の加工(地平線を黒くする、霧、
  * 色調整)をかけるので、描き終えた映像の「何も描かれていない所」に、画像(単色は 1x1)を描き直す。
+ * ガラスなどの後ろの空にも出す(パックが黒くした空が、ガラス越しに残らないように。GlassLayer)。
  * 本画面と、カメラのプレビュー(撮影)の、どちらにも使う。深度は、レベルを描き終えた所で控える(keepDepth)。
  */
 public final class SkyKey {
@@ -41,6 +42,9 @@ public final class SkyKey {
                     .withBindGroupLayout(BindGroupLayout.builder()
                             .withUniform("DepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("ImageSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("GlassSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("GlassDepthSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                            .withUniform("GlassCoverSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("SkyKeyInfo", UniformType.UNIFORM_BUFFER)
                             .build())
                     .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, 7))   // 画像の透明な所は、下の空が見える
@@ -97,11 +101,12 @@ public final class SkyKey {
             if (ubo == null) {
                 ubo = new MappableRingBuffer(() -> "Cinema sky key", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 32);
             }
+            boolean glass = GlassLayer.available(target);
             float[] rect = CustomSky.screenRect();
             try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
                 Std140Builder.intoBuffer(view.data())
                         .putVec4(rect[0], rect[1], rect[2], rect[3])
-                        .putVec4(CustomSky.light(), 0f, 0f, 0f);
+                        .putVec4(CustomSky.light(), glass ? 1f : 0f, 0f, 0f);
             }
             try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                     () -> "Cinema sky key", target.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {
@@ -109,6 +114,12 @@ public final class SkyKey {
                 RenderSystem.bindDefaultUniforms(pass);
                 pass.setUniform("SkyKeyInfo", ubo.currentBuffer());
                 pass.setUniform("DepthSampler", depth.getDepthTextureView(),
+                        RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+                pass.setUniform("GlassSampler", glass ? GlassLayer.colorView() : CustomSky.textureView(),
+                        RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+                pass.setUniform("GlassDepthSampler", glass ? GlassLayer.depthView() : depth.getDepthTextureView(),
+                        RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+                pass.setUniform("GlassCoverSampler", glass ? GlassLayer.coverView() : depth.getDepthTextureView(),
                         RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
                 pass.setUniform("ImageSampler", CustomSky.textureView(), CustomSky.sampler());
                 pass.draw(3, 1, 0, 0);

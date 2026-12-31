@@ -494,14 +494,16 @@ public final class ScreenshotBatch {
         }
     }
 
-    /** 地形だけの画像の、空の所(mask が 0)を透明にする。縁は削らない(草や葉のような細い物が、消えるため)。mask が null(作れなかった)なら、空もそのまま残す */
+    /** 地形だけの画像の、空の所(mask が 0)を透明にする。後ろが空のガラスなど(mask が半透明)は、空の混ざっていない mask の色を使う。縁は削らない(草や葉のような細い物が、消えるため)。mask が null(作れなかった)なら、空もそのまま残す */
     private static NativeImage terrainCutout(NativeImage image, NativeImage mask) {
         if (mask == null) return image;
         try (mask) {
             if (mask.getWidth() != image.getWidth() || mask.getHeight() != image.getHeight()) return image;
             for (int y = 0; y < image.getHeight(); y++) {
                 for (int x = 0; x < image.getWidth(); x++) {
-                    if (mask.getPixel(x, y) >>> 24 == 0) image.setPixel(x, y, 0);
+                    int m = mask.getPixel(x, y);
+                    int a = m >>> 24;
+                    if (a < 255) image.setPixel(x, y, a == 0 ? 0 : a << 24 | lit(m, null));
                 }
             }
             return image;

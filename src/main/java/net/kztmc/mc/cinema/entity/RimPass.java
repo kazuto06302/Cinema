@@ -69,8 +69,8 @@ public final class RimPass {
     private static boolean layering;   // cut の撮影で、NPCだけの色と透け具合を塗る描画を、集めている最中か
     /** cut の型を塗っているあいだだけ true。輪郭用のパイプラインを、色と透け具合を出す版に差し替える(NormalPipelineMixin) */
     public static volatile boolean paintingLayer;
-    private static final java.util.Map<com.mojang.renderpearl.api.pipeline.RenderPipeline, com.mojang.renderpearl.api.pipeline.RenderPipeline> LAYER_VARIANTS =
-            new java.util.IdentityHashMap<>();
+    private static final java.util.Map<net.kztmc.mc.cinema.compat.VariantKey, com.mojang.renderpearl.api.pipeline.RenderPipeline> LAYER_VARIANTS =
+            new java.util.HashMap<>();
     private static SubmitNodeStorage storage;   // 生き物・ブロック・モデル(バニラの輪郭の描画に出す。モデルは、縁取りの描画の種類なので、輪郭の段に入る)
     private static boolean warned;
     private static boolean active;
@@ -80,8 +80,8 @@ public final class RimPass {
     public static volatile boolean painting;
     private static int swapCalls;       // 診断: 塗っているあいだに、パイプラインを求められた回数
     private static int paintsLogged;    // 診断: ログに出した回数(最初の数回だけ)
-    private static final java.util.Map<com.mojang.renderpearl.api.pipeline.RenderPipeline, com.mojang.renderpearl.api.pipeline.RenderPipeline> DEPTH_VARIANTS =
-            new java.util.IdentityHashMap<>();
+    private static final java.util.Map<net.kztmc.mc.cinema.compat.VariantKey, com.mojang.renderpearl.api.pipeline.RenderPipeline> DEPTH_VARIANTS =
+            new java.util.HashMap<>();
     private static final java.util.Set<com.mojang.renderpearl.api.pipeline.RenderPipeline> DEPTH_OWN =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private static SubmitNodeStorage maskStorage;
@@ -364,7 +364,8 @@ public final class RimPass {
     public static com.mojang.renderpearl.api.pipeline.RenderPipeline depthVariant(com.mojang.renderpearl.api.pipeline.RenderPipeline p) {
         swapCalls++;
         if (p.getDepthStencilState() != null || DEPTH_OWN.contains(p)) return p;
-        com.mojang.renderpearl.api.pipeline.RenderPipeline v = DEPTH_VARIANTS.get(p);
+        net.kztmc.mc.cinema.compat.VariantKey key = net.kztmc.mc.cinema.compat.VariantKey.of(p);
+        com.mojang.renderpearl.api.pipeline.RenderPipeline v = DEPTH_VARIANTS.get(key);
         if (v == null) {
             try {
                 v = buildDepthVariant(p);
@@ -372,7 +373,7 @@ public final class RimPass {
                 Cinema.LOGGER.warn("[Cinema][Rim] could not make a depth variant of {}", p.getLocation(), e);
                 v = p;
             }
-            DEPTH_VARIANTS.put(p, v);
+            DEPTH_VARIANTS.put(key, v);
             DEPTH_OWN.add(v);
             Cinema.LOGGER.info("[Cinema][Rim] depth variant for {} (depth state was {})", p.getLocation(), p.getDepthStencilState());
         }
@@ -381,7 +382,7 @@ public final class RimPass {
 
     private static com.mojang.renderpearl.api.pipeline.RenderPipeline buildDepthVariant(com.mojang.renderpearl.api.pipeline.RenderPipeline p) {
         com.mojang.renderpearl.api.pipeline.RenderPipeline.Builder b = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
-                .withLocation(Identifier.fromNamespaceAndPath("cinema", "pipeline/rim_depth_" + Integer.toHexString(System.identityHashCode(p))))
+                .withLocation(Identifier.fromNamespaceAndPath("cinema", "pipeline/rim_depth_" + Integer.toHexString(System.identityHashCode(p)) + net.kztmc.mc.cinema.compat.VariantKey.suffix()))
                 .withVertexShader(p.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.VERTEX))
                 .withFragmentShader(p.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.FRAGMENT))
                 .withCull(p.isCull())
@@ -412,9 +413,10 @@ public final class RimPass {
     /** p を描くとき、代わりに使うパイプライン。輪郭用のものは、画像の色と透け具合を重ねて出す版にする。cut の型を塗るあいだだけ使う */
     public static com.mojang.renderpearl.api.pipeline.RenderPipeline layerVariant(com.mojang.renderpearl.api.pipeline.RenderPipeline p) {
         if (!p.getLocation().getPath().startsWith("pipeline/outline_")) return p;
-        return LAYER_VARIANTS.computeIfAbsent(p, o -> {
+        return LAYER_VARIANTS.computeIfAbsent(net.kztmc.mc.cinema.compat.VariantKey.of(p), k -> {
+            com.mojang.renderpearl.api.pipeline.RenderPipeline o = k.pipeline();
             com.mojang.renderpearl.api.pipeline.RenderPipeline.Builder b = com.mojang.renderpearl.api.pipeline.RenderPipeline.builder()
-                    .withLocation(Identifier.fromNamespaceAndPath("cinema", o.getLocation().getPath().replace("outline", "cut_layer")))
+                    .withLocation(Identifier.fromNamespaceAndPath("cinema", o.getLocation().getPath().replace("outline", "cut_layer") + net.kztmc.mc.cinema.compat.VariantKey.suffix()))
                     .withVertexShader(o.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.VERTEX))
                     .withFragmentShader(Identifier.fromNamespaceAndPath("cinema", "core/cut_layer"))
                     .withCull(o.isCull())

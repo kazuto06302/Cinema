@@ -367,10 +367,10 @@ public final class CameraPreview {
                     target.getColorTexture(), new Vector4f(fr, fg, fb, 1f),
                     target.getDepthTexture(), 1.0);
             updateGlobals(renderer);   // シェーダーに渡すカメラ位置も、定点カメラにする
-            // 地形だけの撮影: 「透明度の改善」がオンだと、ガラスや水が深度を書かず、空と見分けられないので、この1枚だけオフにする
+            // 「透明度の改善」がオンだと、ガラスや水が深度を書かず、空と見分けられないので、ガラス越しの空を扱う撮影ではオフにする
             var options = renderer.gameRenderState().optionsRenderState;
             boolean improved = options.improvedTransparency;
-            if (cuttingTerrain()) options.improvedTransparency = false;
+            if (cuttingTerrain() || net.kztmc.mc.cinema.ui.panel.world.GlassLayer.wanted()) options.improvedTransparency = false;
             try {
                 renderer.renderLevel();
             } finally {
