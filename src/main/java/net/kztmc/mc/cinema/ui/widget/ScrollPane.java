@@ -147,6 +147,44 @@ public class ScrollPane extends AbstractWidget implements Draggable {
         return this;
     }
 
+    // ================= Tab での移動 =================
+
+    /** いまの欄を確定して、次(back なら前)の入力欄へ移る。移った欄の番号を返す(欄がなければ -1) */
+    public int moveInput(boolean back) {
+        if (locked) return -1;
+        List<Item> inputs = inputs();
+        if (inputs.isEmpty()) return -1;
+        int current = -1;
+        for (int i = 0; i < inputs.size(); i++) {
+            if (InputCycle.isCurrent(inputs.get(i).widget, innerFocus)) current = i;
+        }
+        int next = InputCycle.step(current, inputs.size(), back);
+        focusInput(next);
+        return next;
+    }
+
+    /** 番号の入力欄で、入力を始める。見えていなければ、見える所までスクロールする */
+    public void focusInput(int index) {
+        List<Item> inputs = inputs();
+        if (locked || index < 0 || index >= inputs.size()) return;
+        if (innerFocus != null) innerFocus.setFocused(false);   // 確定
+        Item it = inputs.get(index);
+        int margin = Theme.u(12);
+        int top = it.baseY - getY() - margin;
+        int bottom = it.baseY + it.widget.getHeight() - getY() - getHeight() + margin;
+        if (scroll > top) setScroll(top);
+        else if (scroll < bottom) setScroll(bottom);
+        innerFocus = InputCycle.begin(it.widget);
+    }
+
+    private List<Item> inputs() {
+        List<Item> out = new ArrayList<>();
+        for (Item it : items) {
+            if (!it.hidden && InputCycle.isInput(it.widget)) out.add(it);
+        }
+        return out;
+    }
+
     // ================= 配置 =================
 
     private void layout() {

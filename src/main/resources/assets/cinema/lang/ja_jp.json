@@ -176,7 +176,7 @@
   "cinema.ui.left.search": "mobを検索...",
   "cinema.ui.left.nohit": "該当するmobがいません",
   "cinema.ui.left.nonpc": "NPCはまだいません",
-  "cinema.ui.skin.label": "スキン(MCID)",
+  "cinema.ui.skin.label": "スキン",
   "cinema.ui.skin.random": "ランダム",
   "cinema.ui.skin.random.add": "ランダムなスキンで追加",
   "cinema.ui.skin.random.tip": "数字のMCID(100〜10000)から1つ選んで、その人のスキンを使います",

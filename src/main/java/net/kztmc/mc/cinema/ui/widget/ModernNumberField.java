@@ -109,6 +109,11 @@ public class ModernNumberField extends AbstractWidget implements Draggable {
         return editing;
     }
 
+    /** 入力を始める(中身は全選択)。先に setFocused(true) しておくこと */
+    public void beginEditing() {
+        startEditing();
+    }
+
     /** 画面から呼ぶ: ほかをクリックしたときに、確定する */
     public void commitEditing() {
         commit();

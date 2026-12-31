@@ -77,6 +77,17 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
         return field != null && field.isEditing() ? field : null;
     }
 
+    /** 値を数値で入力できるか(色の名前などを出すものは、できない) */
+    boolean canType() {
+        return field != null && formatter == null;
+    }
+
+    /** 入力を始める前の、値の欄(いまの値を入れておく) */
+    ModernNumberField typingField() {
+        field.setValueSilently(value);
+        return field;
+    }
+
     /** 値の所を押したときの、文字の届け先(なければ null) */
     ModernNumberField pressedField() {
         return valuePressed ? field : null;

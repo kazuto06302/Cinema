@@ -90,6 +90,12 @@ public class ModernTextField extends AbstractWidget {
         return this;
     }
 
+    /** 全部選択する(次に打った文字で置き換わる) */
+    public void selectAll() {
+        selectionAnchor = 0;
+        cursor = value.length();
+    }
+
     public String getValue() {
         return value;
     }

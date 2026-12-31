@@ -20,7 +20,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.kztmc.mc.cinema.ui.npc.PlayerFavorites;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -1113,18 +1112,11 @@ public final class RightPanel{
             y += lay.th();
             UUID npcId = id;
             int randomW = Theme.u(56);
-            int starW = lay.btnH() + Theme.u(4);
-            String skin = d.skin().orElse("");
-            add(new ModernButton(x + w - randomW - pgap - starW, y, starW, lay.btnH(), PlayerFavorites.is(skin) ? "★" : "☆",
-                    ModernButton.Style.DEFAULT, () -> {
-                PlayerFavorites.toggle(skin);
-                host.refresh();
-            }).setDisabled(skin.isBlank()).setTooltip(Tr.get("cinema.ui.skin.favorite.tip")));
-            ModernTextField skinField = new ModernTextField(x, y, w - randomW - starW - pgap * 2, lay.btnH());
+            ModernTextField skinField = new ModernTextField(x, y, w - randomW - pgap, lay.btnH());
             skinField.setHint(Tr.get("cinema.ui.left.username"));
             skinField.setMaxLength(16);
             skinField.setCharFilter(cp -> cp < 128 && (Character.isLetterOrDigit(cp) || cp == '_'));
-            skinField.setValue(skin);
+            skinField.setValue(d.skin().orElse(""));
             skinField.setOnCommit(s -> {
                 NpcManager.setSkin(npcId, s);
                 host.refresh();

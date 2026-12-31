@@ -568,6 +568,44 @@ public class CinemaScreen extends Screen implements PanelHost {
         return null;
     }
 
+    private int refocusPane = -1, refocusInput = -1;   // 部品を作り直したあとに、入力を続ける欄(何番目の一覧の、何番目か)
+
+    /** いまの欄を確定して、同じ一覧の中の、次・前の入力欄へ移る。何も入力していなければ false */
+    private boolean moveInput(boolean back) {
+        GuiEventListener focused = getFocused();
+        if (focused instanceof ScrollPane pane) {
+            if (pane.focusedChild() == null) return false;
+            NpcManager.beginOperation();   // 前の欄と次の欄の変更を、別々に元に戻せるようにする
+            int index = pane.moveInput(back);
+            if (index >= 0 && pendingRefresh) {   // 確定で、部品が作り直される
+                refocusPane = panes().indexOf(pane);
+                refocusInput = index;
+            }
+            return true;
+        }
+        ModernNumberField number = editingField();
+        AbstractWidget current = number != null ? number : focusedTextField();
+        if (current == null) return false;
+        List<AbstractWidget> widgets = new ArrayList<>();
+        boolean right = current.getX() >= this.width / 2;
+        for (GuiEventListener child : children()) {   // 左右のパネルをまたがない
+            if (child instanceof AbstractWidget w && w.getX() + w.getWidth() / 2 >= this.width / 2 == right) widgets.add(w);
+        }
+        AbstractWidget next = InputCycle.next(widgets, current, back);
+        if (next == null) return true;
+        NpcManager.beginOperation();
+        if (number != null) number.commitEditing();
+        setFocused(null);
+        setFocused(InputCycle.start(next));
+        return true;
+    }
+
+    private List<ScrollPane> panes() {
+        List<ScrollPane> out = new ArrayList<>();
+        for (GuiEventListener child : children()) if (child instanceof ScrollPane pane) out.add(pane);
+        return out;
+    }
+
     /** 検索欄・ユーザー名欄に、フォーカスがあるか(あれば、Del/Backspace は文字の削除に使う) */
     private boolean textFieldFocused() {
         return focusedTextField() != null;
@@ -766,6 +804,9 @@ public class CinemaScreen extends Screen implements PanelHost {
             return true;
         }
 
+        // Tab / Shift+Tab: 入力している間は、次・前の入力欄へ移る
+        if (key == 9 && moveInput(event.hasShiftDown())) return true;
+
         // 数値を入力している間は、キーを入力欄へ直接渡す(Escで、画面が閉じないように)
         ModernNumberField field = editingField();
         if (field != null) {
@@ -840,6 +881,12 @@ public class CinemaScreen extends Screen implements PanelHost {
             left.saveScroll();
             parts.saveScroll();
             rebuildWidgets();
+            if (refocusPane >= 0 && refocusPane < panes().size()) {
+                ScrollPane pane = panes().get(refocusPane);
+                setFocused(pane);
+                pane.focusInput(refocusInput);
+            }
+            refocusPane = -1;
             if (sidePanelFinishing) {
                 sidePanelFinishing = false;
                 sidePanelAnimating = false;

@@ -176,7 +176,7 @@
   "cinema.ui.left.search": "Search for mobs...",
   "cinema.ui.left.nohit": "No matching mob found",
   "cinema.ui.left.nonpc": "There are no NPCs yet",
-  "cinema.ui.skin.label": "Skin (username)",
+  "cinema.ui.skin.label": "Skin",
   "cinema.ui.skin.random": "Random",
   "cinema.ui.skin.random.add": "Add with a random skin",
   "cinema.ui.skin.random.tip": "Picks a numeric username (100 to 10000) and uses that player's skin",

@@ -1232,3 +1232,7 @@
 - [+] add a slider to open elytra wings
 - [=] fold elytra wings the way they look on a standing or sneaking player
 - [+] remove a player from the history with Shift+click (favorites cannot be removed)
+
+## 25-12
+- [+] move between input fields with Tab and Shift+Tab
+- [-] remove the favorite star next to the skin field of a placed player
