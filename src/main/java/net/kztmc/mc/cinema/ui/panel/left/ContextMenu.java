@@ -10,10 +10,10 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 
-/** 右クリックで開く、小さいメニュー。外をクリックすると閉じる(そのクリックは、そのまま下へ通す)。 */
+/** A small right-click menu. Clicking outside closes it, and that click still reaches what is below. */
 public final class ContextMenu {
     public record Entry(String label, Runnable action, boolean danger) {
-        /** 区切りの線(押せない) */
+        /** A line that cannot be clicked */
         public static Entry separator() {
             return new Entry("", null, false);
         }
@@ -65,9 +65,9 @@ public final class ContextMenu {
         for (int i = 0; i < entries.size(); i++) {
             Entry e = entries.get(i);
             int eh = heightOf(i);
-            if (e.isSeparator()) {   // 区切りの線
+            if (e.isSeparator()) {
                 int ly = ry + eh / 2;
-                Theme.fill(g, x + Theme.u(6), ly, x + w - Theme.u(6), ly + 1, 0x88FFFFFF);   // 見えるように、白っぽい半透明
+                Theme.fill(g, x + Theme.u(6), ly, x + w - Theme.u(6), ly + 1, 0x88FFFFFF);
             } else {
                 boolean hov = mx >= x && mx < x + w && my >= ry && my < ry + eh;
                 if (hov) Theme.fill(g, x + 1, ry, x + w - 1, ry + eh, Theme.SURFACE_HOVER);
@@ -78,7 +78,7 @@ public final class ContextMenu {
         }
     }
 
-    /** メニューの中のクリックは、ここで受ける(true)。外のクリックは、閉じて、false を返す(下へ通す) */
+    /** Returns false for clicks outside, after closing the menu */
     public boolean mouseClicked(MouseButtonEvent event) {
         if (!open) return false;
         if (!contains(event.x(), event.y())) {
@@ -90,7 +90,7 @@ public final class ContextMenu {
             for (int i = 0; i < entries.size(); i++) {
                 int eh = heightOf(i);
                 if (event.y() >= top && event.y() < top + eh) {
-                    if (entries.get(i).isSeparator()) return true;   // 線は、押せない
+                    if (entries.get(i).isSeparator()) return true;
                     Runnable action = entries.get(i).action();
                     close();
                     UiSounds.tab();

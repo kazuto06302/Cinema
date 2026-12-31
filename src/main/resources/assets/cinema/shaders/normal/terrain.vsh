@@ -1,8 +1,8 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// バニラの地形(core/terrain)の頂点シェーダーと同じ位置の出し方で、面の向きを出すために、位置も渡す。
-// 位置は、カメラからの相対(軸はワールドと同じ)。
+// Same position as in the vanilla terrain shader (core/terrain), also passed on to derive the direction of the face.
+// Relative to the camera, with the world axes.
 
 #include <minecraft:globals.glsl>
 #include <minecraft:projection.glsl>

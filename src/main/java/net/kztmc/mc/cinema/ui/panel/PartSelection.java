@@ -2,7 +2,7 @@ package net.kztmc.mc.cinema.ui.panel;
 
 import net.kztmc.mc.cinema.entity.PartGlow;
 
-// 選んでいるパーツ(左のパーツ一覧と、右の調整で共有する)
+// The selected part, shared by the list on the left and the settings on the right
 public final class PartSelection {
     private PartSelection() {}
 
@@ -12,7 +12,7 @@ public final class PartSelection {
         return selected;
     }
 
-    // 選ぶ(選んだパーツが、本体で光る)。null で、選択を外す
+    // The selected part glows on the NPC. Null deselects
     public static void select(String path) {
         selected = path;
         PartGlow.select(path);

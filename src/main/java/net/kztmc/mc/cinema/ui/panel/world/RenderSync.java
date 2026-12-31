@@ -2,21 +2,23 @@ package net.kztmc.mc.cinema.ui.panel.world;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.Map;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.compat.LinkedMods;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
 
 /**
- * 描画設定(エンティティの影・雲・フォグ)を、Sodium・Sodium Extra の設定と、同じものとして読み書きする。
- * <ul>
- *   <li>影・雲: Sodium の設定画面も、バニラの設定(Options)を直接読み書きしているので、バニラの設定を触れば、そのまま連動する。</li>
- *   <li>フォグ: Sodium Extra の「フォグの距離」(atmospheric.distanceChunks: -1 = なし、0 = バニラ、1以上 = チャンク数)を読み書きする。
- *       Sodium Extra がない(または、読み書きできない)ときは、こちらの Mixin(FogOverrideMixin)で、同じ見た目にする。</li>
- * </ul>
- * Sodium Extra は、コンパイル時には使わず、リフレクションで触る(26.3 用の全バージョンで、構造は同じだが、変わっても落ちないように)。
+ * Reads and writes entity shadows, clouds and fog as the same settings that Sodium and Sodium Extra use.
+ * Shadows and clouds: Sodium also uses the vanilla options, so changing those is enough.
+ * Fog: uses the fog distance of Sodium Extra (atmospheric.distanceChunks: -1 = off, 0 = vanilla, 1 and up = chunks). Without it,
+ * FogOverrideMixin does the same.
+ * Sodium Extra is accessed by reflection, so a change in it cannot crash the game.
  */
 public final class RenderSync {
     private RenderSync() {}
@@ -24,8 +26,6 @@ public final class RenderSync {
     public static final float FOG_MIN = 0.1f;
     public static final float FOG_MAX = 4f;
     private static final long FLUSH_INTERVAL_MS = 500;
-
-    // ================= 影 =================
 
     public static boolean shadows() {
         return Minecraft.getInstance().options.entityShadows().get();
@@ -39,9 +39,7 @@ public final class RenderSync {
         WorldSettings.afterShared();
     }
 
-    // ================= 雲 =================
-
-    private static CloudStatus lastCloud = CloudStatus.FANCY;   // 雲を切ったあと、入れ直すときの種類
+    private static CloudStatus lastCloud = CloudStatus.FANCY;   // The type to return to when clouds are turned on again
 
     public static CloudStatus clouds() {
         return Minecraft.getInstance().options.cloudStatus().get();
@@ -51,7 +49,7 @@ public final class RenderSync {
         return clouds() != CloudStatus.OFF;
     }
 
-    /** 入れているときは、いまの種類。切っているときは、最後に使っていた種類 */
+    /** The current type, or the last one while clouds are off */
     public static CloudStatus cloudQuality() {
         CloudStatus now = clouds();
         return now != CloudStatus.OFF ? now : lastCloud;
@@ -66,35 +64,33 @@ public final class RenderSync {
         WorldSettings.afterShared();
     }
 
-    // ================= フォグ =================
-
-    // Sodium Extra がないときの、こちらの設定(WorldSettings が読み書きする)
+    // Used without Sodium Extra. Saved by WorldSettings
     public static boolean ownFogOn = true;
     public static float ownFogScale = 1f;
 
-    private static float lastScale = 1f;   // フォグを切っているあいだも、倍率は覚えておく
+    private static float lastScale = 1f;   // Remembered while the fog is off
     private static boolean linkedDirty;
     private static long linkedWrite;
 
     /**
-     * Sodium Extra のフォグの距離と連動するか。オーバーワールドだけ。
-     * ネザー・エンド(と、そのバイオームを選んだとき)は、フォグの主役が「環境のフォグ」で、Sodium Extra の距離を変えると、その見た目が置き換わってしまい、
-     * 倍率が x1.0 のときだけ見た目が違うことになる。そのため、こちらの設定だけで、全てのフォグを変える。
+     * Whether to use the fog distance of Sodium Extra. Only in the overworld.
+     * The Nether, the End and their biomes mostly have environmental fog, which the setting of Sodium Extra would replace. There,
+     * all fog is changed here instead.
      */
     private static boolean linkActive() {
         if (!ExtraLink.available()) return false;
         var level = Minecraft.getInstance().level;
-        if (level == null || level.dimension() != net.minecraft.world.level.Level.OVERWORLD) return false;
+        if (level == null || level.dimension() != Level.OVERWORLD) return false;
         var kind = BiomeOverride.activeKind();
         return kind != BiomeOverride.Kind.NETHER && kind != BiomeOverride.Kind.END;
     }
 
-    /** Sodium Extra の設定を読み書きできるか */
+    /** The settings of Sodium Extra can be read and written */
     public static boolean fogLinked() {
         return linkActive();
     }
 
-    /** Mixin 用: こちらで、フォグを変えるか(Sodium Extra と連動しているときは、あちらが変えるので、しない) */
+    /** For the mixin: whether to change the fog here. Not needed when Sodium Extra does it */
     public static boolean ownFogActive() {
         return !linkActive() && (!ownFogOn || ownFogScale != 1f);
     }
@@ -120,22 +116,22 @@ public final class RenderSync {
         return ownFogScale;
     }
 
-    /** Sodium Extra の、オフにする前のフォグの距離(ディメンションごと)。オンに戻すときに使う。WorldSettings が読み書きする */
-    public static final java.util.Map<String, Integer> extraFog = new java.util.HashMap<>();
+    /** Fog distance of Sodium Extra before it was turned off, by dimension. Saved by WorldSettings */
+    public static final Map<String, Integer> extraFog = new HashMap<>();
 
-    /** 連動しているときの、Sodium Extra のフォグの距離。連動していなければ null */
+    /** Null if it is not linked */
     static Integer linkedDistance() {
         return linkActive() ? ExtraLink.distance() : null;
     }
 
-    /** 元に戻す用: フォグの距離を、控えておいた値にする */
+    /** For undo */
     static void setLinkedDistance(Integer distance) {
         if (distance == null || !linkActive() || !ExtraLink.setDistance(distance)) return;
         linkedDirty = true;
         flush(true);
     }
 
-    /** フォグのオン・オフだけを切り替える。Sodium Extra で決めた距離は、オンに戻したときに、元へ戻す */
+    /** Turning it on restores the distance that was set in Sodium Extra */
     public static void setFogOn(boolean on) {
         ClientLevel level = Minecraft.getInstance().level;
         Integer now = linkActive() ? ExtraLink.distance() : null;
@@ -143,7 +139,7 @@ public final class RenderSync {
             setFog(on, ownFogScale, true);
             return;
         }
-        if (on == (now != ExtraLink.OFF)) return;   // もう、その状態
+        if (on == (now != ExtraLink.OFF)) return;
         WorldSettings.beforeShared();
         String key = level.dimension().identifier().toString();
         if (!on) extraFog.put(key, now);
@@ -156,11 +152,11 @@ public final class RenderSync {
         }
         linkedDirty = true;
         flush(true);
-        WorldSettings.save();   // オフの間にゲームを閉じても、元の距離を忘れないように
+        WorldSettings.save();   // Remember the original distance even if the game closes while the fog is off
         WorldSettings.afterShared();
     }
 
-    /** 切り替え(on)と倍率を、いっしょに設定する。immediate: すぐ保存する(スライダーの途中は、false にして、あとでまとめて書く) */
+    /** immediate = false delays saving, for example while a slider moves */
     public static void setFog(boolean on, float scale, boolean immediate) {
         scale = Mth.clamp(scale, FOG_MIN, FOG_MAX);
         lastScale = scale;
@@ -187,7 +183,7 @@ public final class RenderSync {
         else WorldSettings.markDirty();
     }
 
-    /** 毎フレーム呼んでよい。Sodium Extra の設定ファイルは、前回の書き込みから間があいたときに、まとめて書く */
+    /** Can be called every frame. Saves the settings of Sodium Extra if the last save was a while ago */
     public static void flush(boolean force) {
         if (!linkedDirty) return;
         long now = System.currentTimeMillis();
@@ -201,9 +197,9 @@ public final class RenderSync {
         return Math.max(2, Minecraft.getInstance().options.getEffectiveRenderDistance());
     }
 
-    // ================= 連動している Mod =================
+    // ================= Linked mods =================
 
-    /** Sodium Extra の、フォグの距離(atmospheric.distanceChunks)を、リフレクションで読み書きする */
+    /** The fog distance of Sodium Extra (atmospheric.distanceChunks), by reflection */
     private static final class ExtraLink {
         static final int OFF = -1;
         static final int VANILLA = 0;
@@ -219,7 +215,7 @@ public final class RenderSync {
         static boolean available() {
             if (!tried) {
                 tried = true;
-                if (net.kztmc.mc.cinema.compat.LinkedMods.SODIUM_EXTRA) init();
+                if (LinkedMods.SODIUM_EXTRA) init();
             }
             return ok;
         }
@@ -247,7 +243,7 @@ public final class RenderSync {
             Cinema.LOGGER.warn("[Cinema] lost the link with Sodium Extra (fog falls back to Cinema's own setting)", e);
         }
 
-        /** 現在のディメンションの、フォグの距離。読めないときは null */
+        /** For the current dimension. Null if it cannot be read */
         static Integer distance() {
             ClientLevel level = Minecraft.getInstance().level;
             if (level == null) return null;

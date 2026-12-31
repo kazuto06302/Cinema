@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** カメラのプレビューを撮っている間だけ、視点の位置・向き・画角を、定点カメラのものにする。 */
+/** Uses the position, rotation and fov of the placed camera during a capture */
 @Mixin(Camera.class)
 public abstract class CameraViewMixin {
     @Shadow @Final private Quaternionf rotation;
@@ -30,7 +30,7 @@ public abstract class CameraViewMixin {
     private void cinema$pose(float partialTick, CallbackInfo ci) {
         NpcData d = CameraPreview.capturing();
         if (d == null) return;
-        detached = true;   // 視点の持ち主(プレイヤー)の体も、ほかのNPCと同じように映す
+        detached = true;   // Show the player as well
         setPosition(d.x(), d.y(), d.z());
         setRotation(d.yRot(), d.xRot());
         float roll = CameraNpc.roll(d);

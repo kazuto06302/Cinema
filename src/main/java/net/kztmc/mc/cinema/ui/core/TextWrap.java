@@ -5,7 +5,7 @@ import java.util.List;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.minecraft.client.gui.Font;
 
-/** 文の折り返し。英単語は空白で切り、句読点や閉じ括弧は行の先頭に、開き括弧は行の終わりに置かない */
+/** Breaks text into lines. English breaks at spaces, and punctuation and brackets stay on the correct side of a break */
 public final class TextWrap {
     private TextWrap() {}
 

@@ -17,14 +17,12 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.Identifier;
 
 /**
- * ブロックのテクスチャのアニメーション(炎・水・溶岩・ポータルなど)を、指定した再生tick(0〜20)で固定する。
- *
- * 26.3 の TextureAtlas は、アニメーションの「状態」の一覧(animatedTexturesStates)を持ち、毎tick進めて、画面へ送っている。
- * この一覧は不変リストに差し替えられることがあるため、中身を操作せず、フィールドごと差し替える。
- *   固定: 各状態の「いまのコマ」を、指定のtickの位置に書き換え、isDirty を立てる
- *         → 一覧を戻して uploadAnimationFrames() で画面へ送る → 一覧を空にする
- *   解除: 元の一覧を戻す(固定した位置から、続きを進む)
- * 状態ごとの解析(コマの時間・書き込み先)は、1回だけ行って、キャッシュする。
+ * Freezes animated block textures (fire, water, lava, portals) at a tick from 0 to 20.
+ * TextureAtlas advances and uploads a list of states every tick. The list can be immutable, so the field itself is replaced.
+ * Freeze: set the frame of every state and mark it dirty, restore the list, call uploadAnimationFrames() once and empty the list
+ * again.
+ * Release: restore the list, which continues from the frozen frame.
+ * What is found out about each state is cached.
  */
 public final class TextureAnimations {
     private TextureAnimations() {}
@@ -35,14 +33,13 @@ public final class TextureAnimations {
 
     private static final Identifier BLOCK_ATLAS = Identifier.withDefaultNamespace("textures/atlas/blocks.png");
 
-    /** 状態1つの解析結果 */
     private record Cached(List<Integer> times, Object frameOwner, Object subOwner) {}
 
     private static final Map<Object, Cached> CACHE = new IdentityHashMap<>();
     private static Method uploadMethod;
 
-    private static Object atlasKey;                     // 固定したアトラス(リソースの再読み込みで別物になったら、仕切り直す)
-    private static List<Object> original = List.of();   // 固定する前の、状態の一覧
+    private static Object atlasKey;                     // The frozen atlas. Another one after a resource reload means starting over
+    private static List<Object> original = List.of();   // The states before freezing
     private static boolean fixed;
     private static int fixedTick;
 
@@ -59,7 +56,7 @@ public final class TextureAnimations {
         return texture instanceof TextureAtlas atlas ? atlas : null;
     }
 
-    /** 一覧(フィールド)ごと差し替える */
+    /** Replaces the whole field */
     private static void setList(TextureAtlas atlas, List<?> value) {
         try {
             Field f = TextureAtlas.class.getDeclaredField(LIST_FIELD);
@@ -85,14 +82,11 @@ public final class TextureAnimations {
         return false;
     }
 
-    /**
-     * 再生tick(0〜20)で固定する。固定中に呼べば、そのtickへ動かす。
-     * @return 固定できたら true
-     */
+    /** Can be called again to move to another tick. Returns true if it worked */
     public static boolean fix(int tick) {
         TextureAtlas atlas = blockAtlas();
         if (atlas == null) return false;
-        if (atlasKey != atlas) {   // リソースの再読み込みで、アトラスが別物になった
+        if (atlasKey != atlas) {   // A resource reload created another atlas
             atlasKey = atlas;
             original = List.of();
             fixed = false;
@@ -103,14 +97,14 @@ public final class TextureAnimations {
                 Cinema.LOGGER.warn("[Cinema] texture atlas has no '{}' list. Run /cinema atlas and send the log", LIST_FIELD);
                 return false;
             }
-            original = new ArrayList<Object>(liveList);   // 固定中は一覧が空なので、固定する前にだけ読む
+            original = new ArrayList<Object>(liveList);   // The list is empty while frozen, so only read it before
         }
         if (original.isEmpty()) {
             Cinema.LOGGER.warn("[Cinema] no animation states found");
             return false;
         }
 
-        // 各状態を、目標の位置にして、「描き直す」印を付ける
+        // Move every state to its position and mark it to be drawn again
         int done = 0;
         for (Object state : original) {
             Cached c = CACHE.computeIfAbsent(state, TextureAnimations::analyze);
@@ -126,7 +120,7 @@ public final class TextureAnimations {
             return false;
         }
 
-        // 一覧を元に戻して、アップロードを1回だけ走らせ、また空にする
+        // Restore the list, upload once and empty it again
         setList(atlas, new ArrayList<>(original));
         try {
             if (uploadMethod == null) {
@@ -146,7 +140,7 @@ public final class TextureAnimations {
         return true;
     }
 
-    /** 固定を解く。元の一覧を戻す(固定した位置から、続きを進む) */
+    /** The animation continues from the frozen frame */
     public static void release() {
         TextureAtlas atlas = blockAtlas();
         if (atlas != null && atlas == atlasKey && fixed) {
@@ -155,7 +149,7 @@ public final class TextureAnimations {
         fixed = false;
     }
 
-    /** 再生tick の位置 {コマ番号, コマの中の経過} */
+    /** {frame, ticks within the frame} */
     private static int[] positionAt(List<Integer> times, int tick) {
         int total = times.stream().mapToInt(Integer::intValue).sum();
         int t = Math.floorMod(tick, total);
@@ -167,7 +161,7 @@ public final class TextureAnimations {
         return new int[] {0, 0};
     }
 
-    // ================= 状態の探索(解析時に1回だけ) =================
+    // ================= Looking into a state, once per state =================
 
     private static Object findOwner(Object o, List<String> names, int depth, Set<Object> seen) {
         if (o == null || depth > 3 || !seen.add(o)) return null;
@@ -190,7 +184,7 @@ public final class TextureAnimations {
         return false;
     }
 
-    /** 中の部品(動きの情報など)。スプライトやテクスチャ本体は、たどらない */
+    /** Inner objects such as the animation. Skips sprites and textures */
     private static List<Object> children(Object o) {
         List<Object> out = new ArrayList<>();
         for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
@@ -206,14 +200,14 @@ public final class TextureAnimations {
                     Object value = f.get(o);
                     if (value != null) out.add(value);
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // 次のフィールドへ
+                    // Try the next field
                 }
             }
         }
         return out;
     }
 
-    /** 状態の中から、コマの一覧(frames)を探して、コマごとの時間(time)を返す。見つからなければ空 */
+    /** Finds the frames of a state and returns their times. Empty if there are none */
     private static List<Integer> frameTimes(Object state) {
         return findFrames(state, 0, Collections.newSetFromMap(new IdentityHashMap<>()));
     }
@@ -244,7 +238,4 @@ public final class TextureAnimations {
         if (EntityReflect.getObjectQuiet(frame, "time") instanceof Number n) return n.intValue();
         return -1;
     }
-
-    // ================= 診断 =================
-
 }

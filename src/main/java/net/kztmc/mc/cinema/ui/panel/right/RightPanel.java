@@ -1,17 +1,28 @@
 package net.kztmc.mc.cinema.ui.panel.right;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
+import java.util.function.IntSupplier;
 import java.util.function.IntUnaryOperator;
 import java.util.function.UnaryOperator;
 import net.kztmc.mc.cinema.entity.*;
+import net.kztmc.mc.cinema.entity.profile.PlayerProfile;
 import net.kztmc.mc.cinema.npc.*;
 import net.kztmc.mc.cinema.ui.core.*;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
+import net.kztmc.mc.cinema.ui.panel.FileDialogs;
 import net.kztmc.mc.cinema.ui.panel.PartSelection;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.kztmc.mc.cinema.ui.panel.gallery.TrashBin;
 import net.kztmc.mc.cinema.ui.panel.inventory.CinemaCreativeScreen;
 import net.kztmc.mc.cinema.ui.panel.left.ContextMenu;
+import net.kztmc.mc.cinema.ui.panel.left.LeftPanel;
 import net.kztmc.mc.cinema.ui.panel.left.NpcFaces;
 import net.kztmc.mc.cinema.ui.widget.*;
 import net.minecraft.client.Minecraft;
@@ -30,13 +41,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-// 右パネル: 選択中のNPCの編集
-//   最上段: 名前と削除
-//   タブ  : [基本(2) | 調整(1)]
-//   基本  : 位置・サイズ・向き・状態・姿勢・アニメーション・動き・固有オプション・装備・手の動作
-//   調整  : パーツごとのポーズ(準備中)
-// 基本の中身は長いので、ホイールと右端のスクロールバーで、上下にスクロールできる
-// 各セクションは、見出しをクリックで、畳める
+// The right panel for the selected NPC. The main tab has the general settings in sections that can be collapsed, and the parts
+// tab edits single parts. The content scrolls.
 public final class RightPanel{
     private enum RightTab {
         MAIN("cinema.ui.right.basic"), POSE("cinema.ui.right.parts");
@@ -46,7 +52,7 @@ public final class RightPanel{
         }
     }
 
-    // ラベル。heading が true なら、見出し(右に線を引く)。scale は、文字の倍率(1 が標準)
+    // heading: with a line to the right, scale: text size, 1 = normal
     private record Label(String text, int x, int y, int color, boolean heading, float scale) {
         Label(String text, int x, int y, int color) {
             this(text, x, y, color, false, 1f);
@@ -56,23 +62,23 @@ public final class RightPanel{
         }
     }
 
-    // 畳んだセクション(画面を開き直しても保持する)
+    // Kept after closing the screen
     private static final Set<String> collapsed = new HashSet<>();
 
     private static RightTab tab = RightTab.MAIN;
-    private static int scroll;   // 作り直しても保持する
+    private static int scroll;
 
-    private final List<Label> fixedLabels = new ArrayList<>();    // スクロールしない(名前)
-    private final List<Label> scrollLabels = new ArrayList<>();   // スクロールする
-    private final List<int[]> sectionSpans = new ArrayList<>();   // 各セクションの上と下(スクロール前の座標)
-    private final List<int[]> noteBars = new ArrayList<>();       // 小見出し(note)の下の項目の左に引く線 {x, 上, 下}(スクロール前の座標)
-    private int barNoteY;   // 小見出しの y(これより下に置いた部品だけ、行として数える)
-    private int barTop = -1, barX;   // いま組み立て中の小見出しの、線の上と x(なければ -1)
-    private final java.util.Set<Integer> barRows = new java.util.HashSet<>();   // 小見出しの下に置いた部品の行(y)。1行だけなら、線を引かない
-    private boolean indented;        // 小見出しの下の項目を、右へ寄せている最中か(x・w をずらしている)
-    private int indentW;             // そのずらした幅(小見出しの、2文字目くらいから)
+    private final List<Label> fixedLabels = new ArrayList<>();    // Does not scroll (the name)
+    private final List<Label> scrollLabels = new ArrayList<>();
+    private final List<int[]> sectionSpans = new ArrayList<>();   // Top and bottom of each section, unscrolled
+    private final List<int[]> noteBars = new ArrayList<>();       // Lines to the left of the items below a note: {x, top, bottom}, unscrolled
+    private int barNoteY;   // Only widgets below this y count as rows
+    private int barTop = -1, barX;   // The line of the current note, or -1
+    private final Set<Integer> barRows = new HashSet<>();   // The rows below the current note. A single row gets no line
+    private boolean indented;        // Items below a note are indented by shifting x and w
+    private int indentW;             // About one character
     private final ModernNumberField[] scaleFields = new ModernNumberField[3];
-    // ギズモで動かしている間、表示を合わせる欄(出していないものは null)
+    // Fields to update while the gizmo is used, null if they are not shown
     private final ModernNumberField[] bodyPosFields = new ModernNumberField[3];
     private final ModernNumberField[] bodyRotFields = new ModernNumberField[3];
     private final ModernNumberField[] partPosFields = new ModernNumberField[3];
@@ -83,17 +89,15 @@ public final class RightPanel{
     private PanelHost host;
     private UUID id;
     private int x, w, contentTop, contentBottom, maxScroll;
-    private AbstractWidget openPartsButton;   // 「パーツ一覧を開く」(ロック中でも押せる)
-    private int baseX, baseW;          // 見出しとカードの位置(インデントなし)
-    private String currentKey = "";    // 組み立て中のセクション
-    private boolean headerMade;        // そのセクションの、最初の見出しを作ったか
+    private AbstractWidget openPartsButton;   // Also works for locked NPCs
+    private int baseX, baseW;          // Position of headings and cards, not indented
+    private String currentKey = "";    // The section being built
+    private boolean headerMade;        // Whether it already has its heading
 
     private int iconX, iconY, iconSize;
     private static final float NOTE_SCALE = 0.9f;
 
-    private UUID partsNpc;                // 編集中のパーツが、どの NPC のものか(NPC が変わったら、一覧に戻す)
-
-    // ================= 組み立て =================
+    private UUID partsNpc;                // The NPC whose parts are being edited. Another NPC returns to the list
 
     public void build(Layout lay, PanelHost host, NpcData d) {
         this.lay = lay;
@@ -107,13 +111,13 @@ public final class RightPanel{
         indented = false;
         sectionSpans.clear();
         for (ModernNumberField[] fields : List.of(scaleFields, bodyPosFields, bodyRotFields, partPosFields, partRotFields)) {
-            java.util.Arrays.fill(fields, null);
+            Arrays.fill(fields, null);
         }
         if (!d.id().equals(partsNpc)) {
             partsNpc = d.id();
             PartSelection.select(null);
         }
-        // ブロックとカメラには、パーツがない
+        // Blocks and cameras have no parts
         boolean block = !hasParts(d);
         if (block) tab = RightTab.MAIN;
         PartGlow.setActive(tab == RightTab.POSE);
@@ -126,7 +130,7 @@ public final class RightPanel{
         boolean locked = NpcManager.isLocked(d);
         int lockSize = lay.btnH();
 
-        // 最上段: 顔の画像と名前(左)、鍵と削除(右)。名前の上にカーソルを置くと、IDを出す
+        // Name on the left, buttons on the right. The tooltip of the name shows the id
         String name = NpcNames.of(d);
         iconSize = lay.btnH();
         iconX = x;
@@ -138,24 +142,20 @@ public final class RightPanel{
         host.add(new NameTip(nameX, y, Math.max(1, Theme.textWidth(host.font(), shownName)), lay.btnH(), idText));
         UUID npcId = id;
 
-        // いちばん右: 小さくする(ほかのパネルと同じ。右パネルを閉じる)
-        host.add(new net.kztmc.mc.cinema.ui.widget.DockButton(x + w - lockSize, y, lockSize,
-                net.kztmc.mc.cinema.ui.widget.DockButton.MINIMIZE, Tr.get("cinema.dock.minimize"), host::closeRightPanel));
+        host.add(new DockButton(x + w - lockSize, y, lockSize,
+                DockButton.MINIMIZE, Tr.get("cinema.dock.minimize"), host::closeRightPanel));
 
-        // 削除(ロック中は、押せない)
-        net.kztmc.mc.cinema.ui.widget.TrashButton trash = new net.kztmc.mc.cinema.ui.widget.TrashButton(
+        TrashButton trash = new TrashButton(
                 x + w - lockSize * 2 - lay.gap(), y, lockSize, Tr.get("cinema.ui.delete"), () -> host.confirmDelete(npcId));
         trash.active = !locked;
         host.add(trash);
 
-        // 目: 押すと、表示と非表示を切り替える(鍵の左)
-        host.add(new net.kztmc.mc.cinema.ui.widget.HideButton(x + w - lockSize * 4 - lay.gap() * 3, y, lockSize,
+        host.add(new HideButton(x + w - lockSize * 4 - lay.gap() * 3, y, lockSize,
                 () -> NpcManager.isHidden(npcId), () -> {
             NpcManager.setHidden(npcId, !NpcManager.isHidden(npcId));
             host.refresh();
         }));
 
-        // 鍵: 押すと、ロックと解除を切り替える
         host.add(new LockButton(x + w - lockSize * 3 - lay.gap() * 2, y, lockSize,
                 () -> NpcManager.isLocked(npcId), () -> {
             edit(npcId, cur -> cur.withOption(NpcManager.LOCK, NpcManager.isLocked(cur) ? 0 : 1));
@@ -164,7 +164,6 @@ public final class RightPanel{
 
         y += lay.btnH() + Theme.u(5);
 
-        // タブ行(2:1、角丸なし)
         if (!block) {
             int mainW = w * 2 / 3;
             host.add(new TabButton(x, y, mainW, lay.btnH(), Tr.get(RightTab.MAIN.label), () -> selectTab(RightTab.MAIN)).setSelected(tab == RightTab.MAIN));
@@ -175,28 +174,28 @@ public final class RightPanel{
         contentTop = y;
         contentBottom = lay.panelY() + lay.panelH() - lay.pad();
 
-        // スクロールバーの分だけ、中身の幅を狭くする
-        int barW = Theme.u(3);   // 細く
+        // Leave room for the scroll bar
+        int barW = Theme.u(3);
         int fullW = w;
-        int barX = lay.rightX() + lay.panelW() - barW - Theme.u(2);   // パネルの右端に寄せる(余白の中)
-        w = barX - Theme.u(2) - x;   // 中身も、右へ広げる
+        int barX = lay.rightX() + lay.panelW() - barW - Theme.u(2);   // In the margin at the right edge
+        w = barX - Theme.u(2) - x;
         baseX = x;
         baseW = w;
 
-        // スクロールする部分は、ScrollPane が切り取りも入力も受け持つ(左パネルのリストと同じ作り)
+        // ScrollPane handles clipping and input
         pane = new ScrollPane(lay.rightX(), contentTop, lay.panelW(), contentBottom - contentTop);
         pane.setScrollbar(barX, barW);
         pane.setBackground(this::paintScrollBackground);
         pane.setLocked(locked);
         openPartsButton = null;
-        pane.setLockExempt(w -> w instanceof SectionHeader || w == openPartsButton);   // セクションの開閉と、パーツ一覧を開くのは、ロック中でも使える
+        pane.setLockExempt(w -> w instanceof SectionHeader || w == openPartsButton);   // These also work for locked NPCs
         host.add(pane);
 
-        int contentStart = y + Theme.u(4);   // 内容の始まりを、少し下げる
+        int contentStart = y + Theme.u(4);
         int end = tab == RightTab.MAIN ? buildMain(d, contentStart) : buildParts(d, contentStart);
 
         pane.setContentEnd(end);
-        pane.setScroll(scroll);              // 作り直しても、位置を保つ
+        pane.setScroll(scroll);              // Keep the position after a rebuild
         scroll = pane.scroll();
         pane.setOnScroll(v -> scroll = v);
         w = fullW;
@@ -205,11 +204,11 @@ public final class RightPanel{
     private void selectTab(RightTab t) {
         if (tab != t) UiSounds.tab();
         if (t == RightTab.POSE && tab != RightTab.POSE) {
-            // 左は、パーツ一覧にする(いま開いているパネルは、閉じる)。戻るときのために、覚えておく
+            // The left side switches to the parts list. Remember what was open
             CinemaState.mainWasOpen = CinemaState.leftView == CinemaState.LeftView.MAIN;
             CinemaState.leftRequest = CinemaState.LeftView.PARTS;
         } else if (t == RightTab.MAIN && CinemaState.leftView == CinemaState.LeftView.PARTS) {
-            // パーツ一覧を閉じて、開いていたパネルを元に戻す
+            // Closes the parts list and brings back what was open
             CinemaState.leftRequest = CinemaState.mainWasOpen ? CinemaState.LeftView.MAIN : CinemaState.LeftView.NONE;
         }
         tab = t;
@@ -217,36 +216,33 @@ public final class RightPanel{
         host.refresh();
     }
 
-    /** パーツ(ポーズ)を持つNPCか。ブロック・カメラ・パーティクル・画像・モデル・GUIには、ない */
+    /** Blocks, cameras, particles, images, models and GUI panels have none */
     public static boolean hasParts(NpcData d) {
         return !(NpcData.BLOCK.equals(d.kind()) || NpcData.CAMERA.equals(d.kind()) || NpcData.PARTICLE.equals(d.kind())
                 || NpcData.IMAGE.equals(d.kind()) || NpcData.MODEL.equals(d.kind()) || NpcData.GUI.equals(d.kind())
                 || NpcData.CRACK.equals(d.kind()));
     }
 
-    // 左側のパーツのボタンから、パーツのタブを開く
+    // From the parts button on the left
     public void showPartsTab() {
         if (NpcManager.get(id).map(n -> !hasParts(n)).orElse(false)) return;
         if (tab == RightTab.POSE) {
-            CinemaState.leftRequest = CinemaState.LeftView.PARTS;   // タブは、そのまま。左のパネルだけ開く
+            CinemaState.leftRequest = CinemaState.LeftView.PARTS;   // Keep the tab and only open the left panel
             host.refresh();
         } else {
             selectTab(RightTab.POSE);
         }
     }
-    // セクション同士の余白
     private static int sectionGap() {
         return Theme.u(9);
     }
 
-    // セクションの中身の、左へのインデント
+    // Indentation of the section content
     private static int sectionIndent() {
         return Theme.u(4);
     }
 
-    // セクションを組み立てる
-    //   中身は、インデントして組み立てる
-    //   畳んでいるときは、見出し以外を隠して、そのぶん詰める
+    // Builds one section. A collapsed one hides everything except its heading and takes no more room than that
     private int run(String key, IntUnaryOperator section, int y) {
         int itemsBefore = pane.count();
         int labelsBefore = scrollLabels.size();
@@ -257,7 +253,7 @@ public final class RightPanel{
         x = baseX + sectionIndent();
         w = baseW - sectionIndent();
         int next = section.applyAsInt(y);
-        closeBar(next - lay.gap());   // セクションの終わりで、最後の小見出しの線を閉じる
+        closeBar(next - lay.gap());   // The line of the last note ends with the section
         x = baseX;
         w = baseW;
         currentKey = "";
@@ -276,15 +272,15 @@ public final class RightPanel{
     }
 
     private <T extends AbstractWidget> T add(T widget) {
-        if (widget instanceof ModernSlider slider) slider.typable();   // 値を押して、数値を入力できる
-        if (barTop >= 0 && widget.getY() > barNoteY) barRows.add(widget.getY());   // 小見出しの下の、行を数える(同じ行の部品は、1行)
+        if (widget instanceof ModernSlider slider) slider.typable();
+        if (barTop >= 0 && widget.getY() > barNoteY) barRows.add(widget.getY());   // Widgets at the same y are one row
         return pane.add(widget);
     }
 
     private void label(String text, int lx, int ly, int color) {
         boolean heading = color == Theme.TEXT_DIM || color == Theme.SECTION;
         if (heading) {
-            if (indented) lx -= indentW;   // 見出しは、寄せる前の位置に置く
+            if (indented) lx -= indentW;
             closeBar(ly - lay.gap());
         }
         if (heading && !headerMade && !currentKey.isEmpty()) {
@@ -295,40 +291,40 @@ public final class RightPanel{
         scrollLabels.add(new Label(text, lx, ly, heading ? Theme.SECTION : color, heading));
     }
 
-    /** 小見出し。このあとに続く項目(次の小見出し・セクションの終わりまで)の左に、線を引く */
+    /** A note that groups the items below it with a line on their left, up to the next note or the end of the section */
     private void note(String text, int lx, int ly) {
-        if (indented) lx -= indentW;   // 呼び出し側が渡した x は、前の小見出しで寄せたあとの値。寄せる前に戻す
-        closeBar(ly - lay.gap());   // 前の小見出しの線は、ここまで(x・w も戻る)
+        if (indented) lx -= indentW;   // The caller passes the indented x, so undo that
+        closeBar(ly - lay.gap());   // Ends the line of the previous note and resets x and w
         info(text, lx, ly);
         barNoteY = ly;
         barTop = ly + (int) Math.ceil(Theme.textH() * NOTE_SCALE) + Theme.u(1);
-        // 下の項目は、小見出しの2文字目くらいから書く(全角1文字ぶん右へ)。x・w を使う組み立てが、そのまま従う
+        // Indent the items by shifting x and w, which the following code uses
         indentW = Math.round(Theme.textWidth(host.font(), "あ") * NOTE_SCALE);
-        barX = lx + indentW - Theme.u(3);   // 線は、寄せた項目のすぐ左
+        barX = lx + indentW - Theme.u(3);
         x += indentW;
         w -= indentW;
         indented = true;
     }
 
-    /** 注釈(線なし)。説明やファイル名など、あとに続く項目を束ねないもの */
+    /** A note without a line, for text that does not group anything */
     private void info(String text, int lx, int ly) {
         float scale = Theme.fontScale() * NOTE_SCALE;
         String shown = Theme.fit(host.font(), text, Math.max(0, x + w - lx), scale);
         scrollLabels.add(new Label(shown, lx, ly, Theme.TEXT_NOTE, false, NOTE_SCALE));
     }
 
-    /** ここ(y)で、いまの小見出しの項目を終える(線を閉じて、右への寄せも戻す) */
+    /** Ends the current note at y and removes the indentation */
     private void endNote(int y) {
         closeBar(y - lay.gap());
     }
 
-    /** 組み立て中の小見出しの線を、bottom で閉じる(短すぎるものは、引かない) */
+    /** Ends the line of the current note at bottom. Very short lines are not drawn */
     private void closeBar(int bottom) {
-        // 項目(行)が1つだけなら、線は引かない
+        // No line for a single row
         if (barTop >= 0 && barRows.size() >= 2 && bottom > barTop + Theme.u(4)) noteBars.add(new int[] {barX, barTop, bottom});
         barTop = -1;
         barRows.clear();
-        if (indented) {   // 寄せていた項目を、元の位置・幅に戻す
+        if (indented) {
             x -= indentW;
             w += indentW;
             indented = false;
@@ -339,20 +335,19 @@ public final class RightPanel{
         NpcManager.get(id).ifPresent(cur -> NpcManager.replace(fn.apply(cur)));
     }
 
-    // ================= タブ「基本」 =================
     private int buildMain(NpcData d, int y) {
         y = buildMainBody(d, y);
-        // 透明度: プレイヤー・モブは「モディファイア」の中。カメラにはない。それ以外は、専用のセクション
+        // Players and mobs have the opacity in the modifier section, cameras have none, and the rest get a section for it
         boolean modifierKind = !NpcData.CAMERA.equals(d.kind()) && !NpcData.BLOCK.equals(d.kind()) && !NpcData.PARTICLE.equals(d.kind())
                 && !NpcData.IMAGE.equals(d.kind()) && !NpcData.MODEL.equals(d.kind()) && !NpcData.GUI.equals(d.kind())
                 && !NpcData.CRACK.equals(d.kind());
         if (!NpcData.CAMERA.equals(d.kind()) && !NpcData.CRACK.equals(d.kind()) && !modifierKind) y = run("opacity", yy -> sectionOpacity(d, yy), y);
-        // リムライト: 生き物(プレイヤー・モブ)・ブロック・モデル
+        // For players, mobs, blocks and models
         if (modifierKind || NpcData.BLOCK.equals(d.kind()) || NpcData.MODEL.equals(d.kind())) y = run("rim", yy -> sectionRim(d, yy), y);
         return y;
     }
 
-    // ---- リムライト(輪郭に近い面を、白く光らせる) ----
+    // ---- Rim light: brightens surfaces near the outline ----
     private int sectionRim(NpcData d, int y) {
         int sh = lay.sliderH();
         label(Tr.get("cinema.ui.right.rim"), x, y, Theme.SECTION);
@@ -360,10 +355,10 @@ public final class RightPanel{
         boolean on = NpcManager.rimOn(d);
         add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.right.rim.on"), on, v -> {
             edit(id, cur -> cur.withOption(NpcManager.RIM_ON, v ? 1 : 0));
-            host.refresh();   // 使う/使わないで、下の設定の欄を出し入れする
+            host.refresh();
         }));
         y += sh + lay.gap();
-        if (!on) return y;   // 使わないときは、設定を出さない
+        if (!on) return y;
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.strength"), "%", 0, 100, d.option(NpcManager.RIM, 60),
                 v -> edit(id, cur -> cur.withOption(NpcManager.RIM, (int) v))).setDefault(60));
         y += sh + Theme.rowExtra();
@@ -385,9 +380,9 @@ public final class RightPanel{
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.rim.angle"), "°", 0, 359, d.option(NpcManager.RIM_ANGLE, 0),
                 v -> edit(id, cur -> cur.withOption(NpcManager.RIM_ANGLE, (int) v))).setDefault(0));
         y += sh + Theme.rowExtra();
-        // 色の行。見た目は、上のチェックの行と同じ。押すと、パレットが開く
-        java.util.function.IntSupplier current = () -> NpcManager.get(id).map(NpcManager::rimColor).orElse(0xFFFFFF);
-        // パネルをスクロールすると、行の画面上の位置が変わるので、押したときの、いまの位置で開く
+        // A color row that looks like the checkbox above and opens the palette
+        IntSupplier current = () -> NpcManager.get(id).map(NpcManager::rimColor).orElse(0xFFFFFF);
+        // Scrolling moves the row, so use its position at the time of the click
         final ColorRow[] row = new ColorRow[1];
         row[0] = add(new ColorRow(x, y, w, sh, Tr.get("cinema.ui.right.rim.color"), current,
                 () -> ColorPopup.toggle(this, row[0].swatchX(), row[0].swatchY(), row[0].swatchSize(), row[0].swatchSize(),
@@ -396,7 +391,6 @@ public final class RightPanel{
         return y + sh + lay.gap();
     }
 
-    // ---- 透明度 ----
     private int sectionOpacity(NpcData d, int y) {
         int sh = lay.sliderH();
         label(Tr.get("cinema.ui.right.opacity"), x, y, Theme.SECTION);
@@ -407,44 +401,44 @@ public final class RightPanel{
     }
 
     private int buildMainBody(NpcData d, int y) {
-        if (NpcData.CAMERA.equals(d.kind())) {   // カメラ: 位置・向き・画角と、プレビュー
+        if (NpcData.CAMERA.equals(d.kind())) {
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("camera", yy -> sectionCamera(d, yy), y);
             return y;
         }
-        if (NpcData.GUI.equals(d.kind())) {   // GUI画面: 位置・回転と、画像・幅・切り出し
+        if (NpcData.GUI.equals(d.kind())) {
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("gui", yy -> sectionGui(d, yy), y);
             return y;
         }
-        if (NpcData.MODEL.equals(d.kind())) {   // JSONモデル: 位置・回転と、モデルの指定・大きさ
+        if (NpcData.MODEL.equals(d.kind())) {
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("model", yy -> sectionModel(d, yy), y);
             return y;
         }
-        if (NpcData.IMAGE.equals(d.kind())) {   // 画像: 位置・回転と、ファイル・幅
+        if (NpcData.IMAGE.equals(d.kind())) {
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("image", yy -> sectionImage(d, yy), y);
             return y;
         }
-        if (NpcData.PARTICLE.equals(d.kind())) {   // パーティクル: 位置と、種類・数・範囲
+        if (NpcData.PARTICLE.equals(d.kind())) {
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("particle", yy -> sectionParticle(d, yy), y);
             return y;
         }
-        if (NpcData.CRACK.equals(d.kind())) {   // ひび割れ: ブロックの位置と、段階
+        if (NpcData.CRACK.equals(d.kind())) {
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("crack", yy -> sectionCrack(d, yy), y);
             return y;
         }
-        if (NpcData.BLOCK.equals(d.kind())) {   // ブロック: 位置・回転・大きさと、アニメーションだけ
+        if (NpcData.BLOCK.equals(d.kind())) {
             y = run("transform", yy -> sectionTransform(d, yy), y);
             y = run("blockanim", yy -> sectionBlock(d, yy), y);
             return y;
         }
         y = run("transform", yy -> sectionTransform(d, yy), y);
         y = run("modifier", yy -> sectionModifier(d, yy), y);
-        if (NpcData.PLAYER.equals(d.kind())) {   // プレイヤー: モディファイア → 装備 → アニメーション
+        if (NpcData.PLAYER.equals(d.kind())) {
             y = run("equipment", yy -> sectionEquipment(d, yy), y);
             y = run("animation", yy -> sectionAnimation(d, yy), y);
         } else {
@@ -454,7 +448,6 @@ public final class RightPanel{
         return y;
     }
 
-    // ---- トランスフォーム(位置・回転) ----
     private static final String[] AXES = {"X", "Y", "Z"};
     private static final int[] AXIS_COLORS = {0xFFE5534B, 0xFF57AB5A, 0xFF539BF5};
 
@@ -469,27 +462,25 @@ public final class RightPanel{
         label(Tr.get("cinema.ui.right.transform"), x, y, Theme.SECTION);
         y += lh;
 
-        // 位置(X・Y・Z)
+        // Riders follow their vehicle
         boolean rider = NpcRides.isRider(id);
         boolean arranged = NpcFill.isArranged(id);
         boolean locked = rider || arranged;
         boolean crack = NpcData.CRACK.equals(d.kind());
-        boolean particle = NpcData.PARTICLE.equals(d.kind()) || crack;   // ひび割れも、位置だけ
+        boolean particle = NpcData.PARTICLE.equals(d.kind()) || crack;   // Cracks only have a position too
         String positionText = Tr.get(rider ? "cinema.ui.right.transform.position.ride"
                 : arranged ? "cinema.ui.right.transform.position.fill"
                 : "cinema.ui.right.transform.position");
-        if (particle) info(positionText, x, y);   // 位置だけ(回転がない)なら、束ねるものがないので、線も寄せもなし
+        if (particle) info(positionText, x, y);   // Nothing to group if there is only a position
         else note(positionText, x, y);
         y += lay.th() + Theme.u(2);
         double[] position = {d.x(), d.y(), d.z()};
         y = numberRow(y, position, 0.05, crack ? 1.0 : 0.1, this::changePosition, bodyPosFields, null, locked);
         y += lay.gap();
 
-        // 回転(パーティクルには、向きがない)
         if (!particle) y = rotationRows(d, y);
-        endNote(y);   // 位置・回転の線は、ここまで(下のサイズ・ボタンは、小見出しの下ではない)
+        endNote(y);   // The size and buttons below do not belong to the note
 
-        // サイズ(生き物だけ)
         Entity live = NpcManager.entityOf(id);
         boolean camera = NpcData.CAMERA.equals(d.kind());
         boolean living = !camera && !particle && !NpcData.IMAGE.equals(d.kind()) && !NpcData.MODEL.equals(d.kind()) && !NpcData.GUI.equals(d.kind()) && (live == null || live instanceof LivingEntity);
@@ -503,18 +494,18 @@ public final class RightPanel{
         int bw = particle ? w : (w - lay.gap()) / 2;
         add(new ModernButton(x, y, bw, lay.btnH(), Tr.get("cinema.ui.right.movetomyself"),
                 ModernButton.Style.DEFAULT, () -> {
-            NpcManager.moveToPlayer(id);   // カメラは、自分の視点の位置と向きになる
-            host.refresh();   // 位置欄の表示も、新しい値にする
+            NpcManager.moveToPlayer(id);   // A camera takes over the view of the player
+            host.refresh();
         }).setDisabled(locked));
         if (!particle) add(new ModernButton(x + bw + lay.gap(), y, w - bw - lay.gap(), lay.btnH(),
                 Tr.get("cinema.ui.right.facetome"), ModernButton.Style.DEFAULT, () -> {
             NpcManager.faceToPlayer(id);
-            host.refresh();   // 向きの欄も、新しい値にする
+            host.refresh();
         }));
         return y + lay.btnH() + lay.gap();
     }
 
-    // 全体の回転(X: 前後に倒す / Y: 体の向き / Z: 左右に倒す)。モデル全体が回る
+    // Rotates the whole model. X: forward and back, Y: body yaw, Z: sideways
     private int rotationRows(NpcData d, int y) {
         note(Tr.get("cinema.ui.right.transform.rotation"), x, y);
         y += lay.th() + Theme.u(2);
@@ -523,7 +514,7 @@ public final class RightPanel{
         return y + lay.gap();
     }
 
-    // X・Y・Z の3列の数値欄(枠の外の左上に、軸のラベル)。戻り値は、次の y
+    // Three number fields for X, Y and Z with labels above. Returns the next y
     private int numberRow(int y, double[] values, double dragPerPixel, double wheelStep, AxisConsumer onChange) {
         return numberRow(y, values, dragPerPixel, wheelStep, onChange, null, null, false);
     }
@@ -549,9 +540,9 @@ public final class RightPanel{
         return y + labelH + lay.sliderH();
     }
 
-    /** 画像・モデルの指定の欄: 確定したとき(Enter・ほかをクリック)に反映して、「読めません」の表示も新しくする */
+    /** Applies a reference when it is committed, and updates the message for unreadable ones */
     private void commitRef(ModernTextField field) {
-        UUID npcId = id;   // 確定は、別のNPCを選んだあとに来ることがある
+        UUID npcId = id;   // Another NPC may be selected by the time it is committed
         field.setOnCommit(s -> {
             String v = s.strip();
             if (!v.isEmpty()) edit(npcId, cur -> cur.withEntityType(v));
@@ -559,72 +550,71 @@ public final class RightPanel{
         });
     }
 
-    // ---- GUI画面(画像・幅・切り出し) ----
     private int sectionGui(NpcData d, int y) {
         int sh = lay.sliderH();
         label(Tr.get("cinema.ui.right.gui"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
 
-        List<String> textures = net.kztmc.mc.cinema.npc.GuiNpc.textures();
+        List<String> textures = GuiNpc.textures();
         List<String> names = new ArrayList<>();
-        for (String t : textures) names.add(net.kztmc.mc.cinema.npc.GuiNpc.shortName(t));
-        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.gui.screen"), names, net.kztmc.mc.cinema.npc.GuiNpc.indexOfRef(textures, d.entityType()),
+        for (String t : textures) names.add(GuiNpc.shortName(t));
+        add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.gui.screen"), names, GuiNpc.indexOfRef(textures, d.entityType()),
                 i -> {
                     edit(id, cur -> cur.withEntityType(textures.get(i)));
-                    host.refresh();   // 下の入力欄の表示も、変える
+                    host.refresh();
                 }, host::onDropdownOpen));
         y += sh + lay.gap();
 
         ModernTextField ref = new ModernTextField(x, y, w, lay.btnH());
-        ref.setHint(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_TEXTURE);
+        ref.setHint(GuiNpc.DEFAULT_TEXTURE);
         ref.setMaxLength(160);
         ref.setValue(d.entityType());
         commitRef(ref);
         add(ref);
         y += lay.btnH() + lay.gap();
 
-        if (net.kztmc.mc.cinema.npc.GuiNpc.isFailed(d.entityType())) {
+        if (GuiNpc.isFailed(d.entityType())) {
             label(Theme.fit(host.font(), "§c" + Tr.get("cinema.ui.gui.failed"), w), x, y, Theme.TEXT_NOTE);
             y += lay.th() + Theme.u(2);
         }
 
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.image.width"), "", 0.1, net.kztmc.mc.cinema.npc.GuiNpc.MAX_WIDTH / 10.0, 0.1,
-                net.kztmc.mc.cinema.npc.GuiNpc.width(d),
-                v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.WIDTH,
-                        (int) Math.clamp(Math.round(v * 10), net.kztmc.mc.cinema.npc.GuiNpc.MIN_WIDTH,
-                                net.kztmc.mc.cinema.npc.GuiNpc.MAX_WIDTH))))
-                .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_WIDTH / 10.0));
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.image.width"), "", 0.1, GuiNpc.MAX_WIDTH / 10.0, 0.1,
+                GuiNpc.width(d),
+                v -> edit(id, cur -> cur.withOption(GuiNpc.WIDTH,
+                        (int) Math.clamp(Math.round(v * 10), GuiNpc.MIN_WIDTH,
+                                GuiNpc.MAX_WIDTH))))
+                .setDefault(GuiNpc.DEFAULT_WIDTH / 10.0));
         y += sh + lay.gap();
 
-        if (net.kztmc.mc.cinema.npc.HudTextures.is(d.entityType())) {
-            y = sectionHud(d, y);   // ゲーム画面の部品: 画像ぜんぶを使うので、切り出しの大きさはいらない
+        if (HudTextures.is(d.entityType())) {
+            y = sectionHud(d, y);   // The HUD uses its whole image, so it needs no region
         } else {
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.gui.region_w"), "px", 1, 256,
-                    net.kztmc.mc.cinema.npc.GuiNpc.regionW(d),
-                    v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.REGION_W, (int) v)))
-                    .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_W));
+                    GuiNpc.regionW(d),
+                    v -> edit(id, cur -> cur.withOption(GuiNpc.REGION_W, (int) v)))
+                    .setDefault(GuiNpc.DEFAULT_REGION_W));
             y += sh + lay.gap();
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.gui.region_h"), "px", 1, 256,
-                    net.kztmc.mc.cinema.npc.GuiNpc.regionH(d),
-                    v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.REGION_H, (int) v)))
-                    .setDefault(net.kztmc.mc.cinema.npc.GuiNpc.DEFAULT_REGION_H));
+                    GuiNpc.regionH(d),
+                    v -> edit(id, cur -> cur.withOption(GuiNpc.REGION_H, (int) v)))
+                    .setDefault(GuiNpc.DEFAULT_REGION_H));
             y += sh + lay.gap();
         }
 
-        if (net.kztmc.mc.cinema.npc.GuiNpc.fieldRect(d.entityType()) != null) {   // 金床の名前欄など、文字を入れる欄がある画像
+        if (GuiNpc.fieldRect(d.entityType()) != null) {   // Images with a text field, such as the anvil
             ModernTextField field = new ModernTextField(x, y, w, lay.btnH());
             field.setHint(Tr.get("cinema.ui.gui.field_text"));
             field.setMaxLength(50);
-            field.setValue(net.kztmc.mc.cinema.npc.NpcTexts.get(id, net.kztmc.mc.cinema.npc.GuiNpc.FIELD_KEY));
-            field.setOnChange(s -> net.kztmc.mc.cinema.npc.NpcTexts.set(id, net.kztmc.mc.cinema.npc.GuiNpc.FIELD_KEY, s));
+            field.setValue(NpcTexts.get(id, GuiNpc.FIELD_KEY));
+            field.setOnChange(s -> NpcTexts.set(id, GuiNpc.FIELD_KEY, s));
             add(field);
             y += lay.btnH() + lay.gap();
         }
 
-        if (net.kztmc.mc.cinema.npc.GuiNpc.isInventory(d)) {   // インベントリのときだけ: プレイヤーを出すか、誰を出すか
-            boolean show = net.kztmc.mc.cinema.npc.GuiNpc.showPlayer(d);
+        if (GuiNpc.isInventory(d)) {
+            boolean show = GuiNpc.showPlayer(d);
             add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.gui.show_player"), show, on -> {
-                edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.GuiNpc.SHOW_PLAYER, on ? 1 : 0));
+                edit(id, cur -> cur.withOption(GuiNpc.SHOW_PLAYER, on ? 1 : 0));
                 host.refresh();
             }));
             y += sh + lay.gap();
@@ -632,8 +622,8 @@ public final class RightPanel{
                 ModernTextField who = new ModernTextField(x, y, w, lay.btnH());
                 who.setHint(Tr.get("cinema.ui.gui.player_name"));
                 who.setMaxLength(16);
-                who.setValue(net.kztmc.mc.cinema.npc.NpcTexts.get(id, net.kztmc.mc.cinema.npc.GuiNpc.PLAYER_KEY));
-                who.setOnChange(s -> net.kztmc.mc.cinema.npc.NpcTexts.set(id, net.kztmc.mc.cinema.npc.GuiNpc.PLAYER_KEY, s.strip()));
+                who.setValue(NpcTexts.get(id, GuiNpc.PLAYER_KEY));
+                who.setOnChange(s -> NpcTexts.set(id, GuiNpc.PLAYER_KEY, s.strip()));
                 add(who);
                 y += lay.btnH() + lay.gap();
             }
@@ -641,22 +631,21 @@ public final class RightPanel{
         return sectionGuiItems(d, y);
     }
 
-    // ---- GUI画面の上の、アイテム・文字 ----
-    /** ゲーム画面(HUD)の設定。部品ごとに、小さい見出しでまとめる。値を変えるたびに、今の画像の指定から作り直す */
+    /** HUD settings, grouped by part. Every change rebuilds the reference */
     private int sectionHud(NpcData d, int y) {
         int sh = lay.sliderH();
-        net.kztmc.mc.cinema.npc.HudTextures.Hud h = net.kztmc.mc.cinema.npc.HudTextures.parse(d.entityType());
-        // 変えるときは、その時点の指定を読み直す(別の欄で先に変えた値を、古い値で上書きしないため)
-        java.util.function.Consumer<UnaryOperator<net.kztmc.mc.cinema.npc.HudTextures.Hud>> apply = fn -> edit(id, cur -> cur.withEntityType(
-                net.kztmc.mc.cinema.npc.HudTextures.ref(fn.apply(net.kztmc.mc.cinema.npc.HudTextures.parse(cur.entityType())))));
+        HudTextures.Hud h = HudTextures.parse(d.entityType());
+        // Read the current reference for every change, so that values changed in other fields are kept
+        Consumer<UnaryOperator<HudTextures.Hud>> apply = fn -> edit(id, cur -> cur.withEntityType(
+                HudTextures.ref(fn.apply(HudTextures.parse(cur.entityType())))));
         int headH = (int) Math.ceil(Theme.textH() * NOTE_SCALE) + Theme.u(2);
-        for (String part : net.kztmc.mc.cinema.npc.HudTextures.PARTS) {
-            note(Tr.get("cinema.ui.hud." + part), x, y);   // 他の注釈(note)と同じ大きさ
+        for (String part : HudTextures.PARTS) {
+            note(Tr.get("cinema.ui.hud." + part), x, y);
             y += headH;
             boolean on = h.on(part);
             add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.hud.show"), on, v -> {
                 apply.accept(hh -> hh.toggle(part));
-                host.refresh();   // 出す/出さないで、下の値の欄も変える
+                host.refresh();
             }));
             y += sh + lay.gap();
             if (on) {
@@ -664,9 +653,9 @@ public final class RightPanel{
                     case "hotbar" -> y = hudNumber(y, sh, "cinema.ui.hud.sel", h.sel(), 0, 9, 1, 1,
                             v -> apply.accept(hh -> hh.withSel((int) Math.round(v))));
                     case "health" -> {
-                        y = hudNumber(y, sh, "cinema.ui.hud.max", h.hm(), 1, 20, 1, 1,   // 10個ごとに段が重なる
+                        y = hudNumber(y, sh, "cinema.ui.hud.max", h.hm(), 1, 20, 1, 1,   // A new row every 10
                                 v -> apply.accept(hh -> hh.withHm((int) Math.round(v))));
-                        y = hudNumber(y, sh, "cinema.ui.hud.value", h.hp() / 2.0, 0, 20, 0.5, 0.5,   // ハート単位(半ハートまで)
+                        y = hudNumber(y, sh, "cinema.ui.hud.value", h.hp() / 2.0, 0, 20, 0.5, 0.5,   // In hearts, with halves
                                 v -> apply.accept(hh -> hh.withHp((int) Math.round(v * 2))));
                         String[] styles = {"normal", "poison", "wither", "frozen"};
                         List<String> names = new ArrayList<>();
@@ -689,10 +678,10 @@ public final class RightPanel{
                     }
                     case "air" -> y = hudNumber(y, sh, "cinema.ui.hud.value", h.ai(), 0, 10, 1, 1,
                             v -> apply.accept(hh -> hh.withAi((int) Math.round(v))));
-                    default -> {   // xp
+                    default -> {
                         y = hudNumber(y, sh, "cinema.ui.hud.value", h.xp(), 0, 100, 1, 1,
                                 v -> apply.accept(hh -> hh.withXp((int) Math.round(v))));
-                        y = hudNumber(y, sh, "cinema.ui.hud.level", h.lv(), 0, 9999, 1, 1,   // 0 なら、数字は出さない
+                        y = hudNumber(y, sh, "cinema.ui.hud.level", h.lv(), 0, 9999, 1, 1,   // 0 shows no number
                                 v -> apply.accept(hh -> hh.withLv((int) Math.round(v))));
                     }
                 }
@@ -702,12 +691,12 @@ public final class RightPanel{
         return y;
     }
 
-    /** 数値の欄(最小・最大・進む単位つき)。次の y を返す */
+    /** A number field with limits and a step. Returns the next y */
     private int hudNumber(int y, int sh, String labelKey, double value, double min, double max, double step, double wheel,
-            java.util.function.DoubleConsumer onChange) {
+            DoubleConsumer onChange) {
         ModernNumberField field = new ModernNumberField(x, y, w, sh, Tr.get(labelKey), Theme.ACCENT, value, onChange)
                 .range(min, max).step(step).dragSpeed(step * 0.2, wheel);
-        if (step >= 1) field.integer();   // 整数の欄は、小数を出さない
+        if (step >= 1) field.integer();
         add(field);
         return y + sh + lay.gap();
     }
@@ -721,27 +710,26 @@ public final class RightPanel{
         return y + lay.btnH() + lay.gap();
     }
 
-    // ---- JSONモデル(ID・ファイル・大きさ) ----
     private int sectionModel(NpcData d, int y) {
         int sh = lay.sliderH();
         label(Tr.get("cinema.ui.right.jsonmodel"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
 
         ModernTextField ref = new ModernTextField(x, y, w, lay.btnH());
-        ref.setHint(net.kztmc.mc.cinema.npc.ModelNpc.DEFAULT_REF);
+        ref.setHint(ModelNpc.DEFAULT_REF);
         ref.setMaxLength(160);
         ref.setValue(d.entityType());
         commitRef(ref);
         add(ref);
         y += lay.btnH() + lay.gap();
 
-        if (net.kztmc.mc.cinema.npc.ModelNpc.isFailed(d.entityType())) {
+        if (ModelNpc.isFailed(d.entityType())) {
             label(Theme.fit(host.font(), "§c" + Tr.get("cinema.ui.model.failed"), w), x, y, Theme.TEXT_NOTE);
             y += lay.th() + Theme.u(2);
         }
 
         add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.model.file"), ModernButton.Style.DEFAULT, () -> {
-            String file = net.kztmc.mc.cinema.npc.ModelNpc.choose();   // OSの画面で選ぶ。キャンセルなら null
+            String file = ModelNpc.choose();
             if (file != null) edit(id, cur -> cur.withEntityType(file));
             host.refresh();
         }));
@@ -753,7 +741,6 @@ public final class RightPanel{
         return y + sh + lay.gap();
     }
 
-    // ---- 画像(ファイル・幅) ----
     private int sectionImage(NpcData d, int y) {
         int sh = lay.sliderH();
         label(Tr.get("cinema.ui.right.image"), x, y, Theme.SECTION);
@@ -762,81 +749,79 @@ public final class RightPanel{
         info(Theme.fit(host.font(), d.entityType(), w), x, y);
         y += lay.th() + Theme.u(2);
         add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.image.change"), ModernButton.Style.DEFAULT, () -> {
-            String file = net.kztmc.mc.cinema.npc.ImageNpc.choose();   // OSの画面で選ぶ。キャンセルなら null
+            String file = ImageNpc.choose();
             if (file != null) edit(id, cur -> cur.withEntityType(file));
             host.refresh();
         }));
         y += lay.btnH() + lay.gap();
 
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.image.width"), "", 0.1, net.kztmc.mc.cinema.npc.ImageNpc.MAX_WIDTH / 10.0, 0.1,
-                net.kztmc.mc.cinema.npc.ImageNpc.width(d),
-                v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ImageNpc.WIDTH,
-                        (int) Math.clamp(Math.round(v * 10), net.kztmc.mc.cinema.npc.ImageNpc.MIN_WIDTH,
-                                net.kztmc.mc.cinema.npc.ImageNpc.MAX_WIDTH))))
-                .setDefault(net.kztmc.mc.cinema.npc.ImageNpc.DEFAULT_WIDTH / 10.0));
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.image.width"), "", 0.1, ImageNpc.MAX_WIDTH / 10.0, 0.1,
+                ImageNpc.width(d),
+                v -> edit(id, cur -> cur.withOption(ImageNpc.WIDTH,
+                        (int) Math.clamp(Math.round(v * 10), ImageNpc.MIN_WIDTH,
+                                ImageNpc.MAX_WIDTH))))
+                .setDefault(ImageNpc.DEFAULT_WIDTH / 10.0));
         return y + sh + lay.gap();
     }
 
-    // ---- パーティクル(種類・数・範囲) ----
     private int sectionParticle(NpcData d, int y) {
         int sh = lay.sliderH();
         label(Tr.get("cinema.ui.right.particle"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
 
-        List<String> types = net.kztmc.mc.cinema.npc.ParticleNpc.types();
+        List<String> types = ParticleNpc.types();
         List<String> names = new ArrayList<>();
-        for (String type : types) names.add(net.kztmc.mc.cinema.npc.ParticleNpc.shortName(type));
+        for (String type : types) names.add(ParticleNpc.shortName(type));
         int current = Math.max(0, types.indexOf(d.entityType()));
         add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.particle.type"), names, current,
                 i -> {
                     edit(id, cur -> cur.withEntityType(types.get(i)));
-                    host.refresh();   // 色の欄を、出す・隠すため
+                    host.refresh();
                 }, host::onDropdownOpen));
         y += sh + Theme.rowExtra();
 
-        if (net.kztmc.mc.cinema.npc.ParticleNpc.hasColor(d.entityType())) {   // note など、色を決められる種類だけ
-            boolean random = net.kztmc.mc.cinema.npc.ParticleNpc.hueRandom(d);
+        if (ParticleNpc.hasColor(d.entityType())) {   // Only for types with a color, such as note
+            boolean random = ParticleNpc.hueRandom(d);
             add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.particle.hue.random"), random, on -> {
-                edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.HUE_RANDOM, on ? 1 : 0));
+                edit(id, cur -> cur.withOption(ParticleNpc.HUE_RANDOM, on ? 1 : 0));
                 host.refresh();
             }));
             y += sh + Theme.rowExtra();
             if (!random) {
                 add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.particle.hue"), "%", 0, 100,
-                        net.kztmc.mc.cinema.npc.ParticleNpc.hue(d),
-                        v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.HUE, (int) v)))
+                        ParticleNpc.hue(d),
+                        v -> edit(id, cur -> cur.withOption(ParticleNpc.HUE, (int) v)))
                         .setDefault(0));
                 y += sh + Theme.rowExtra();
             }
         }
 
-        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.particle.count"), "", 1, net.kztmc.mc.cinema.npc.ParticleNpc.MAX_COUNT,
-                net.kztmc.mc.cinema.npc.ParticleNpc.count(d),
-                v -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.COUNT, (int) v)))
-                .setDefault(net.kztmc.mc.cinema.npc.ParticleNpc.DEFAULT_COUNT));
+        add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.particle.count"), "", 1, ParticleNpc.MAX_COUNT,
+                ParticleNpc.count(d),
+                v -> edit(id, cur -> cur.withOption(ParticleNpc.COUNT, (int) v)))
+                .setDefault(ParticleNpc.DEFAULT_COUNT));
         y += sh + lay.gap();
 
         note(Tr.get("cinema.ui.particle.range"), x, y);
         y += lay.th() + Theme.u(2);
-        String[] keys = {net.kztmc.mc.cinema.npc.ParticleNpc.SIZE_X, net.kztmc.mc.cinema.npc.ParticleNpc.SIZE_Y,
-                net.kztmc.mc.cinema.npc.ParticleNpc.SIZE_Z};
+        String[] keys = {ParticleNpc.SIZE_X, ParticleNpc.SIZE_Y,
+                ParticleNpc.SIZE_Z};
         double[] size = new double[3];
-        for (int i = 0; i < 3; i++) size[i] = net.kztmc.mc.cinema.npc.ParticleNpc.size(d, keys[i]);
+        for (int i = 0; i < 3; i++) size[i] = ParticleNpc.size(d, keys[i]);
         y = numberRow(y, size, 0.1, 0.5, (axis, v) -> edit(id, cur -> cur.withOption(keys[axis],
-                (int) Math.clamp(Math.round(v * 10), 1, net.kztmc.mc.cinema.npc.ParticleNpc.MAX_SIZE))),
-                null, new double[] {net.kztmc.mc.cinema.npc.ParticleNpc.DEFAULT_SIZE / 10.0,
-                        net.kztmc.mc.cinema.npc.ParticleNpc.DEFAULT_SIZE / 10.0,
-                        net.kztmc.mc.cinema.npc.ParticleNpc.DEFAULT_SIZE / 10.0}, false);
+                (int) Math.clamp(Math.round(v * 10), 1, ParticleNpc.MAX_SIZE))),
+                null, new double[] {ParticleNpc.DEFAULT_SIZE / 10.0,
+                        ParticleNpc.DEFAULT_SIZE / 10.0,
+                        ParticleNpc.DEFAULT_SIZE / 10.0}, false);
         y += lay.gap();
-        endNote(y);   // 範囲の線は、ここまで(下のボタンは、小見出しの下ではない)
+        endNote(y);
 
         add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.particle.reroll"), ModernButton.Style.DEFAULT,
-                () -> edit(id, cur -> cur.withOption(net.kztmc.mc.cinema.npc.ParticleNpc.SEED,
-                        java.util.concurrent.ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)))));
+                () -> edit(id, cur -> cur.withOption(ParticleNpc.SEED,
+                        ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)))));
         return y + lay.btnH() + lay.gap();
     }
 
-    // ---- カメラ(画角と、プレビュー) ----
     private int sectionCamera(NpcData d, int y) {
         int sh = lay.sliderH();
         label(Tr.get("cinema.ui.right.camera"), x, y, Theme.SECTION);
@@ -845,7 +830,7 @@ public final class RightPanel{
                 CameraNpc.fov(d),
                 v -> edit(id, cur -> cur.withOption(CameraNpc.FOV, (int) v))).setDefault(CameraNpc.DEFAULT_FOV));
         y += sh + Theme.rowExtra();
-        // 比率か解像度の、どちらかを「カスタム」にすると、ふたつとも、カスタムになる(ピクセル数を、入力して決める)
+        // Choosing "custom" for the ratio or the resolution makes both custom, and the size is typed in pixels
         List<String> ratios = new ArrayList<>(List.of(CameraNpc.RATIO_NAMES));
         ratios.add(Tr.get("cinema.ui.camera.custom"));
         add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.camera.ratio"), ratios,
@@ -853,7 +838,7 @@ public final class RightPanel{
                     edit(id, cur -> i == CameraNpc.RATIO_NAMES.length ? CameraNpc.toCustom(cur)
                             : CameraNpc.custom(cur) ? CameraNpc.fromCustom(cur, CameraNpc.RATIO, i)
                             : cur.withOption(CameraNpc.RATIO, i));
-                    host.refresh();   // 「カスタム」の入力欄を、出す・隠す
+                    host.refresh();
                 }, host::onDropdownOpen));
         y += sh + Theme.rowExtra();
         List<String> sizes = new ArrayList<>();
@@ -867,7 +852,7 @@ public final class RightPanel{
                     host.refresh();
                 }, host::onDropdownOpen));
         y += sh + Theme.rowExtra();
-        if (CameraNpc.custom(d)) {   // カスタム: 映像の横・縦を、ピクセル数で入力する
+        if (CameraNpc.custom(d)) {
             int[] size = CameraNpc.customSize(d);
             int gap = Theme.u(4);
             int half = (w - gap) / 2;
@@ -880,12 +865,11 @@ public final class RightPanel{
             y += sh + Theme.rowExtra();
         }
         add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.grid"), CameraNpc.grid(d),
-                on -> edit(id, cur -> cur.withOption(CameraNpc.GRID, on ? 1 : 0))));   // このカメラだけ
+                on -> edit(id, cur -> cur.withOption(CameraNpc.GRID, on ? 1 : 0))));
         y += sh + Theme.rowExtra();
-        // 背景ぼかし(このカメラの映像だけ)
         add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.camera.dof"), CameraNpc.dof(d), on -> {
             edit(id, cur -> cur.withOption(CameraNpc.DOF, on ? 1 : 0));
-            host.refresh();   // 使う/使わないで、下の設定の欄を出し入れする
+            host.refresh();
         }));
         y += sh + Theme.rowExtra();
         if (CameraNpc.dof(d)) {
@@ -909,14 +893,13 @@ public final class RightPanel{
     private static final int[] GLOW_PRESETS = {0xFFFFFF, 0xFF5555, 0xFFAA00, 0xFFFF55, 0x55FF55,
             0x55FFFF, 0x5555FF, 0xFF55FF, 0xAAAAAA, 0x000000};
 
-    // ---- 修飾(状態 + エンティティ固有の設定) ----
     private int sectionModifier(NpcData d, int y) {
         Entity live = NpcManager.entityOf(id);
         boolean living = live == null || live instanceof LivingEntity;
         boolean canBaby = live != null && EntityReflect.hasMethodBefore(live, "setBaby", Mob.class);
 
         EntityProfile profile = EntityProfiles.of(d.entityType());
-        // {キー, 名前, 対応しているか("1"/"0")}。対応していないものも、灰色で並べる。発光は、一番うしろ(色の四角が、その右に付く)
+        // {key, name, supported ("1" or "0")}. Unsupported ones are shown in gray. Glow comes last, with its color next to it
         List<String[]> flags = new ArrayList<>();
         flags.add(new String[] {EntityFlags.FIRE, Tr.get("cinema.ui.right.fire"),
                 !profile.isStateHidden(EntityFlags.FIRE) && !EntityFlags.isFireImmune(d.entityType()) ? "1" : "0"});
@@ -926,7 +909,7 @@ public final class RightPanel{
                 !profile.isStateHidden(EntityFlags.GHOST) ? "1" : "0"});
         flags.add(new String[] {EntityFlags.GLOW, Tr.get("cinema.ui.right.glow"),
                 !profile.isStateHidden(EntityFlags.GLOW) ? "1" : "0"});
-        if (flags.stream().noneMatch(f -> "1".equals(f[2]))) flags.clear();   // 1つも対応していなければ、欄ごと出さない
+        if (flags.stream().noneMatch(f -> "1".equals(f[2]))) flags.clear();
         List<EntityOption> specs = profile.options();
         List<NpcPose> poses = NpcData.PLAYER.equals(d.kind())
                 ? NpcPose.PLAYER : profile.poses();
@@ -936,16 +919,16 @@ public final class RightPanel{
         y += lay.th() + Theme.u(3);
 
         if (!flags.isEmpty()) {
-            // 正方形のボタンを並べる(入らなければ、次の行へ)。各行は、パネルの中央にそろえる。オンのときは、枠の色が変わる
+            // Square buttons that wrap to the next row, with each row centered
             int g = Math.max(2, lay.gap());
-            int sw = Theme.u(15);          // 色の四角
-            // 正方形(偶数にして、中身を、ぴったり中央に置く)。画面が小さいときは、全部が1行に入るまで、枠を小さくする
+            int sw = Theme.u(15);
+            // An even size, so icons are centered on whole pixels. On small screens they shrink until all fit in one row
             boolean glowShown = flags.stream().anyMatch(f -> EntityFlags.GLOW.equals(f[0]) && "1".equals(f[2]) && d.option(f[0], 0) == 1);
             int count = flags.size();
             int fit = (w - (count - 1) * g - (glowShown ? g + sw : 0)) / Math.max(1, count);
             int side = Math.max(Theme.u(16), Math.min(Theme.u(40), fit)) & ~1;
 
-            // 1回目: どの行に入るか、各行の幅を調べる
+            // First pass: compute the rows and their widths
             List<Integer> rowWidths = new ArrayList<>();
             int rowW = 0;
             for (String[] flag : flags) {
@@ -959,18 +942,18 @@ public final class RightPanel{
             }
             rowWidths.add(rowW);
 
-            // 2回目: 置く
+            // Second pass: place them
             int row = 0;
             int cx = x + (w - rowWidths.get(0)) / 2;
             int used = 0;
             for (String[] flag : flags) {
                 String key = flag[0];
                 boolean supported = "1".equals(flag[2]);
-                String tip = flag[1].replaceFirst("^\\S+\\s+", "");   // 先頭の絵文字は、ホバーの文字から除く
+                String tip = flag[1].replaceFirst("^\\S+\\s+", "");   // The tooltip leaves out the leading emoji
                 boolean on0 = supported && d.option(key, 0) == 1;
                 boolean glowOn = EntityFlags.GLOW.equals(key) && on0;
                 int need = side + (glowOn ? g + sw : 0);
-                if (used > 0 && used + g + need > w) {   // 1回目と同じ判定で、次の行へ
+                if (used > 0 && used + g + need > w) {   // The same check as in the first pass
                     row++;
                     cx = x + (w - rowWidths.get(row)) / 2;
                     used = 0;
@@ -979,13 +962,13 @@ public final class RightPanel{
                 used += (used > 0 ? g : 0) + need;
                 ToggleIconButton button = new ToggleIconButton(cx, y, side, side, key, tip, on0, on -> {
                     edit(id, cur -> cur.withOption(key, on ? 1 : 0));
-                    if (EntityFlags.GLOW.equals(key)) host.refresh();   // 色の四角を、出す・隠す
+                    if (EntityFlags.GLOW.equals(key)) host.refresh();
                 });
-                button.setSupported(supported);   // active は、ScrollPane に戻されるので、使わない
+                button.setSupported(supported);   // ScrollPane resets active, so it cannot be used here
                 add(button);
                 cx += side + g;
                 if (glowOn) {
-                    // 発光の右: いまの色の四角。押すと、パレットが手前に開く
+                    // The current glow color, which opens the palette
                     int sx = cx, sy = y + (side - sw) / 2;
                     add(new ColorSwatch(sx, sy, sw, sw,
                             () -> NpcManager.get(id).map(n -> n.option(EntityFlags.GLOW_COLOR, EntityFlags.GLOW_COLOR_DEFAULT))
@@ -1000,29 +983,28 @@ public final class RightPanel{
             y += side + g;
         }
 
-        // 透明度(火・子供などのボタンの下)
         int opacityH = lay.sliderH();
         add(new ModernSlider(x, y, w, opacityH, Tr.get("cinema.ui.right.opacity"), "%", 0, 100, d.option(NpcManager.OPACITY, 100),
                 v -> edit(id, cur -> cur.withOption(NpcManager.OPACITY, (int) v))).setDefault(100));
         y += opacityH + Theme.rowExtra();
 
-        // エンティティ固有の設定(色・種類など。プロフィールが宣言したものだけ)
+        // Settings of this entity type, as defined by its profile
         boolean isPlayer = NpcData.PLAYER.equals(d.kind());
         if (isPlayer) {
-            // プレイヤー: 「ネームタグ」と「ケープ」の、2つの note に分ける(「個別設定」は出さない)
+            // Players get separate notes for the name tag and the cape
             y += Theme.u(2);
             note(Tr.get("cinema.ui.player.nametag"), x, y);
             y += lay.th();
-            // 「ネームタグを表示」→(オンのときだけ)名前の入力欄2つ
+            // The two text fields only show while the name tag is on
             for (EntityOption spec : specs) if (isNameTagOption(spec)) y = addOption(d, spec, y);
-            if (d.option(net.kztmc.mc.cinema.entity.profile.PlayerProfile.NAME_TAG, 0) == 1) y = playerNameFields(d, y);
+            if (d.option(PlayerProfile.NAME_TAG, 0) == 1) y = playerNameFields(d, y);
 
             y += Theme.u(2);
             note(Tr.get("cinema.ui.player.cape.section"), x, y);
             y += lay.th();
-            // 「ケープを表示」→(オンのときだけ)ケープの種類→ケープの位置(開き・左右)
+            // The cape settings only show while the cape is on
             for (EntityOption spec : specs) if (isCapeVisibleOption(spec)) y = addOption(d, spec, y);
-            if (d.option(net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE, 1) == 1) {
+            if (d.option(PlayerProfile.CAPE, 1) == 1) {
                 y = playerCapeButton(d, y);
                 for (EntityOption spec : specs) if (!isNameTagOption(spec) && !isCapeVisibleOption(spec)) y = addOption(d, spec, y);
             }
@@ -1037,19 +1019,18 @@ public final class RightPanel{
     }
 
     private static boolean isCapeVisibleOption(EntityOption spec) {
-        return net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE.equals(spec.key());
+        return PlayerProfile.CAPE.equals(spec.key());
     }
 
     private static boolean isNameTagOption(EntityOption spec) {
-        return net.kztmc.mc.cinema.entity.profile.PlayerProfile.NAME_TAG.equals(spec.key());
+        return PlayerProfile.NAME_TAG.equals(spec.key());
     }
 
-    /** エンティティ固有の設定の、1行(チェック・選択・スライダー)。置いた行の下の y を返す */
+    /** Adds one setting of the entity and returns the next y */
     private int addOption(NpcData d, EntityOption spec, int y) {
         int sh = lay.sliderH();
-        boolean capeOn = d.option(net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE, 1) == 1;
+        boolean capeOn = d.option(PlayerProfile.CAPE, 1) == 1;
         {
-            // 「ケープを表示」がオフなら、ケープの詳細(開き・左右)は出さない
             if (!capeOn && ("cape_open".equals(spec.key()) || "cape_side".equals(spec.key()))) return y;
             String optionLabel = Tr.maybe(spec.label());
             List<String> optionNames = spec.names().stream().map(Tr::maybe).toList();
@@ -1057,14 +1038,14 @@ public final class RightPanel{
                 add(new ModernCheckbox(x, y, w, sh, optionLabel, d.option(spec.key(), spec.def()) == 1,
                         on -> {
                             edit(id, cur -> cur.withOption(spec.key(), on ? 1 : 0));
-                            if (net.kztmc.mc.cinema.entity.profile.PlayerProfile.CAPE.equals(spec.key())
-                                    || net.kztmc.mc.cinema.entity.profile.PlayerProfile.NAME_TAG.equals(spec.key())) host.refresh();   // 続きの項目を、出す・隠す
+                            if (PlayerProfile.CAPE.equals(spec.key())
+                                    || PlayerProfile.NAME_TAG.equals(spec.key())) host.refresh();
                         })
-                );//.setDefault(spec.def() == 1));
+                );
             } else if (spec.kind() == EntityOption.Kind.DROPDOWN) {
                 add(new ModernDropdown(x, y, w, sh, optionLabel, optionNames, d.option(spec.key(), spec.def()),
                         i -> edit(id, cur -> cur.withOption(spec.key(), i)), host::onDropdownOpen)
-                );//.setDefault(spec.def()));
+                );
             } else {
                 ModernSlider slider = new ModernSlider(x, y, w, sh, optionLabel, "",
                         spec.min(), spec.max(), d.option(spec.key(), spec.def()),
@@ -1083,11 +1064,10 @@ public final class RightPanel{
         return y;
     }
 
-    // ---- 姿勢・モデル ----
     private int sectionPose(NpcData d, int y) {
         int pgap = Math.max(1, Theme.u(3));
 
-        // 姿勢: モブごとに、意味のあるものだけを出す(選べるものがなければ、欄ごと出さない)
+        // Only the poses that make sense for this mob
         List<NpcPose> poses = NpcData.PLAYER.equals(d.kind())
                 ? NpcPose.PLAYER : EntityProfiles.of(d.entityType()).poses();
         if (poses.size() > 1) {
@@ -1105,7 +1085,6 @@ public final class RightPanel{
             y += lay.btnH() + lay.gap();
         }
 
-        // スキンとモデル(腕の太さ): プレイヤーのみ
         if (NpcData.PLAYER.equals(d.kind())) {
             y += Theme.u(2);
             note(Tr.get("cinema.ui.skin.label"), x, y);
@@ -1123,7 +1102,7 @@ public final class RightPanel{
             });
             add(skinField);
             add(new ModernButton(x + w - randomW, y, randomW, lay.btnH(), Tr.get("cinema.ui.skin.random"),
-                    ModernButton.Style.DEFAULT, () -> net.kztmc.mc.cinema.npc.RandomSkins.find(name -> {
+                    ModernButton.Style.DEFAULT, () -> RandomSkins.find(name -> {
                 if (name == null) tell(Tr.get("cinema.ui.skin.random.fail"));
                 else NpcManager.separately(() -> NpcManager.setSkin(npcId, name));
                 host.refreshWhenIdle();
@@ -1152,13 +1131,12 @@ public final class RightPanel{
         return y;
     }
 
-    // ---- アニメーション(時間・歩行・腕) ----
     private int sectionAnimation(NpcData d, int y) {
         int lh = lay.th() + Theme.u(3);
         int sh = lay.sliderH();
 
         Entity live = NpcManager.entityOf(id);
-        boolean living = live == null || live instanceof LivingEntity;   // エンドクリスタルやボートは、生き物ではない
+        boolean living = live == null || live instanceof LivingEntity;   // End crystals and boats are not living
         boolean isPlayer = NpcData.PLAYER.equals(d.kind());
         boolean showWalk = living && (isPlayer || EntityProfiles.of(d.entityType()).walks());
         boolean showArms = living && (isPlayer || EntityProfiles.of(d.entityType()).isHumanoid());
@@ -1166,14 +1144,12 @@ public final class RightPanel{
         label(Tr.get("cinema.ui.right.animation"), x, y, Theme.SECTION);
         y += lh;
 
-        // 時間
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.animation.frame"), "tick", 0,
                 EntityTweaks.animTickMax(d.entityType()), 0.1, d.animTickOrDefault(),
                 v -> edit(id, cur -> cur.withAnimTick((float) v)))
                 .setDefault(EntityTweaks.defaultAnimTick(d.entityType())));
         y += sh + Theme.rowExtra();
 
-        // 歩行
         if (showWalk) {
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.movement.walk"), "%", -100, 100,
                     d.option(EntityMotion.WALK, 0), v -> edit(id, cur -> cur.withOption(EntityMotion.WALK, (int) v)))
@@ -1181,11 +1157,10 @@ public final class RightPanel{
             y += sh + Theme.rowExtra();
         }
 
-        // 腕(構える・振る)
         if (showArms) {
             add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.right.movement.ready"),
                     d.option(EntityMotion.ARMS, 0) == 1,
-                    on -> edit(id, cur -> cur.withOption(EntityMotion.ARMS, on ? 1 : 0))));//.setDefault(false));
+                    on -> edit(id, cur -> cur.withOption(EntityMotion.ARMS, on ? 1 : 0))));
             y += sh + Theme.rowExtra();
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.movement.swing"), "%", 0, 100, 1,
                     d.option(EntityMotion.SWING, 0),
@@ -1195,38 +1170,37 @@ public final class RightPanel{
         return y + lay.gap();
     }
 
-    // ---- 装備 ----
     private int sectionEquipment(NpcData d, int y) {
         EntityProfile profile = EntityProfiles.of(d.entityType());
-        if (profile.equipmentMode() == EquipmentMode.NONE) return y;   // 装備欄なし(手の動作も出さない)
+        if (profile.equipmentMode() == EquipmentMode.NONE) return y;   // Also without hand motions
 
         int lh = lay.th() + Theme.u(3);
         int sh = lay.sliderH();
 
-        // スロットは、クリックで外す。右クリックで装飾(エンチャント光沢・トリム)。入れるのは、インベントリの画面から
+        // Click a slot to remove the item, right-click it for decorations. Items are equipped in the inventory screen
         label(Theme.fit(host.font(), Tr.get("cinema.ui.right.equipment"), w), x, y, Theme.SECTION);
         y += lh;
 
-        // メインハンドだけの装備欄(落下ブロック・額縁など)
-        if (profile.isMainHandOnly()) return sectionHeldItem(d, y, profile.heldItemLabelOrDefault()) - lay.gap();   // 下の余白は、セクションの間隔だけにする
+        // Falling blocks, item frames and so on
+        if (profile.isMainHandOnly()) return sectionHeldItem(d, y, profile.heldItemLabelOrDefault()) - lay.gap();   // The gap of the section is enough below
 
-        // 動物(馬・豚・狼など): 動物ごとの、1〜2個のスロットだけ。手や防具の欄はない
+        // Horses, pigs, wolves and so on only have one or two slots of their own
         boolean animalGear = profile.hasAnimalGear();
         var animalLayout = profile.equipmentMode() == EquipmentMode.ANIMAL
-                ? net.kztmc.mc.cinema.entity.AnimalSlots.of(d.entityType()) : null;
+                ? AnimalSlots.of(d.entityType()) : null;
         if (animalLayout != null) {
             int agap = Math.max(1, Theme.u(3));
-            int aw = (w - agap * 3) / 4;   // 通常の装備の1マスと同じ大きさ
+            int aw = (w - agap * 3) / 4;   // As large as one normal slot
             int ah = Math.max(Theme.u(26), 26);
             int total = aw * animalLayout.size() + agap * (animalLayout.size() - 1);
             int startX = x + (w - total) / 2;
             for (int i = 0; i < animalLayout.size(); i++) {
                 addSlotButton(d, animalLayout.get(i).key(), startX + i * (aw + agap), y, aw, ah, animalGear);
             }
-            return y + ah;   // 下の余白は、セクションの間隔だけにする
+            return y + ah;
         }
 
-        // 6スロットを、1行に並べる(メイン・オフ・頭・胴・脚・足)
+        // Main hand, off hand, head, chest, legs, feet
         int cgap = Math.max(1, Theme.u(2));
         int cw = (w - cgap * 5) / 6;
         int ch = Math.max(Theme.u(26), 26);
@@ -1237,7 +1211,7 @@ public final class RightPanel{
         }
         y += ch + lay.gap();
 
-        // エリトラの開き具合(胴に着けているときだけ)
+        // Only while elytra are worn
         boolean elytra = EntityMotion.isElytra(EquipmentEdit.stackOf(d, EquipmentSlot.CHEST))
                 && (NpcData.PLAYER.equals(d.kind()) || profile.isHumanoid());
         if (elytra) {
@@ -1246,23 +1220,22 @@ public final class RightPanel{
             y += sh + Theme.rowExtra();
         }
 
-        // 手の動作(使えるアイテムを持っているときだけ)
+        // Only while holding a usable item
         ItemStack mainItem = EquipmentEdit.stackOf(d, EquipmentSlot.MAINHAND);
         ItemStack offItem = EquipmentEdit.stackOf(d, EquipmentSlot.OFFHAND);
         boolean anyMotion = EntityMotion.isSpear(mainItem) || hasUseMotion(mainItem) || hasUseMotion(offItem)
                 || mainItem.is(Items.CROSSBOW) || offItem.is(Items.CROSSBOW);
         if (anyMotion) {
-            // 同じセクションの中の2つ目の見出し(畳める部品にはならない)
+            // A second heading in the same section, which cannot be collapsed
             label(Tr.get("cinema.ui.right.handmovements"), x, y, Theme.SECTION);
             y += lh;
         }
 
         if (EntityMotion.isSpear(mainItem)) {
-            // 槍: 突き(ジャブ)と突進(チャージ)は、別の動作。どちらの進み具合も、同じスライダーで決める
-            add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.spear.attack"), java.util.Arrays.stream(EntityMotion.SPEAR_NAMES).map(Tr::get).toList(),
+            // Jab and charge of a spear are separate motions that share the slider
+            add(new ModernDropdown(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.spear.attack"), Arrays.stream(EntityMotion.SPEAR_NAMES).map(Tr::get).toList(),
                     d.option(EntityMotion.SPEAR, 0),
                     i -> edit(id, cur -> cur.withOption(EntityMotion.SPEAR, i)), host::onDropdownOpen));
-            //.setDefault(0));
             y += sh + Theme.rowExtra();
             add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.handmovements.spear.motion"), "%", 0, 100, d.option(EntityMotion.SPEAR_AMOUNT, 50),
                     v -> edit(id, cur -> cur.withOption(EntityMotion.SPEAR_AMOUNT, (int) v))).setDefault(50));
@@ -1275,7 +1248,7 @@ public final class RightPanel{
             y += sh + Theme.rowExtra();
         }
         if (offItem.is(Items.SHIELD)) {
-            // オフハンドの盾: 構えるかどうか(スライダーではなく、チェック)
+            // A shield in the off hand is either raised or not
             add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.right.handmovement.block"), d.option(EntityMotion.USE_OFF, 0) > 0,
                     on -> edit(id, cur -> cur.withOption(EntityMotion.USE_OFF, on ? 100 : 0))));
             y += sh + Theme.rowExtra();
@@ -1288,13 +1261,13 @@ public final class RightPanel{
         }
         if (mainItem.is(Items.CROSSBOW) || offItem.is(Items.CROSSBOW)) {
             add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.right.handmovement.charged"), d.option(EntityMotion.LOADED, 0) == 1,
-                    on -> edit(id, cur -> cur.withOption(EntityMotion.LOADED, on ? 1 : 0))));//.setDefault(false));
+                    on -> edit(id, cur -> cur.withOption(EntityMotion.LOADED, on ? 1 : 0))));
             y += sh + Theme.rowExtra();
         }
-        return anyMotion || elytra ? y : y - lay.gap();   // 下の余白は、セクションの間隔だけにする
+        return anyMotion || elytra ? y : y - lay.gap();
     }
 
-    // 持ち物がそのまま内容物のエンティティ(落下ブロック・額縁): メインハンドのスロットだけ(中央に置く)
+    // For entities that consist of one item, such as falling blocks and item frames
     private int sectionHeldItem(NpcData d, int y, String heldLabel) {
         return sectionHeldItem(d, y, heldLabel, EquipmentEdit.ghostOf(EquipmentSlot.MAINHAND));
     }
@@ -1302,15 +1275,15 @@ public final class RightPanel{
 
     private int sectionHeldItem(NpcData d, int y, String heldLabel, ItemStack ghost) {
         int cgap = Math.max(1, Theme.u(3));
-        int cw = (w - cgap * 3) / 4;   // 通常の装備の1マスと同じ大きさ
+        int cw = (w - cgap * 3) / 4;
         int ch = Math.max(Theme.u(26), 26);
         ItemStack stack = EquipmentEdit.stackOf(d, EquipmentSlot.MAINHAND);
 
         UUID npcId = d.id();
         ItemButton slot = new ItemButton(x + (w - cw) / 2, y, cw, ch, stack,
                 EquipmentEdit.ghostOf(EquipmentSlot.MAINHAND), b -> {
-            ItemStack current = currentStack(npcId, EquipmentSlot.MAINHAND);   // クリック時点の最新の装備
-            if (Modifiers.shift()) {   // Shift+クリック(左右とも): 外す
+            ItemStack current = currentStack(npcId, EquipmentSlot.MAINHAND);   // The equipment at the time of the click
+            if (Modifiers.shift()) {
                 if (!current.isEmpty()) {
                     EquipmentEdit.set(npcId, EquipmentSlot.MAINHAND, ItemStack.EMPTY);
                     host.refresh();
@@ -1318,7 +1291,7 @@ public final class RightPanel{
                 return;
             }
             if (b == 0) openInventory();
-            else if (current.isEmpty()) UiSounds.deny();   // 右クリック: 装飾(空のときは、できない)
+            else if (current.isEmpty()) UiSounds.deny();
             else Minecraft.getInstance().gui.setScreen(new EquipmentMenuScreen(host.screen(), heldLabel,
                     () -> currentStack(npcId, EquipmentSlot.MAINHAND), s -> EquipmentEdit.set(npcId, EquipmentSlot.MAINHAND, s)));
         });
@@ -1329,7 +1302,6 @@ public final class RightPanel{
 
         return y;
     }
-    // ---- ブロック(スロットと、アニメーション) ----
     private int sectionCrack(NpcData d, int y) {
         label(Tr.get("cinema.ui.right.crack"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
@@ -1344,10 +1316,10 @@ public final class RightPanel{
         label(Tr.get("cinema.ui.right.block"), x, y, Theme.SECTION);
         y += lay.th() + Theme.u(3);
 
-        // スロット: 入れたブロックのアイテムが、表示するブロックになる(空なら、チェスト)
+        // The item in the slot is the displayed block, or a chest if it is empty
         y = sectionHeldItem(d, y, Tr.get("cinema.ui.right.block"), new ItemStack(Items.CHEST));
 
-        // アニメーション(開き具合・揺れ)と、周りを照らすか: そのブロックが持つ項目だけ
+        // Only the settings this block has, such as opening, swinging and light
         List<EntityOption> specs = BlockProps.optionsOf(BlockProps.idOf(d));
         int sh = lay.sliderH();
         add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.right.crack.stage"), "", 0, CrackNpc.MAX_STAGE,
@@ -1368,12 +1340,12 @@ public final class RightPanel{
         return y + lay.gap();
     }
 
-    // 使用モーション(弓・クロスボウ・トライデント・盾・食べ物など)があるアイテムか
+    // Bows, crossbows, tridents, shields, food and so on
     private static boolean hasUseMotion(ItemStack stack) {
         return !stack.isEmpty() && !"NONE".equals(stack.getUseAnimation().name());
     }
 
-    // クリエ画面を、ゲームモード・OP に関係なく開く(サーバーへは何も送らない)
+    // Opens the creative inventory in any game mode and without op. Nothing is sent to the server
     private static void openInventory() {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
@@ -1384,20 +1356,20 @@ public final class RightPanel{
 
     private void addSlotButton(NpcData d, EquipmentSlot slot, int bx, int by, int bw, int bh, boolean animalGear) {
         UUID npcId = d.id();
-        ItemStack stack = EquipmentEdit.stackOf(d, slot);   // 表示用(ツールチップ)。クリックでは、最新を取り直す
+        ItemStack stack = EquipmentEdit.stackOf(d, slot);   // Only for the tooltip. The click reads it again
         String slotName = EquipmentEdit.label(d.entityType(), slot, animalGear);
         ItemButton button = new ItemButton(bx, by, bw, bh, stack, EquipmentEdit.ghostOf(d.entityType(), slot), b -> {
             ItemStack current = currentStack(npcId, slot);
-            if (Modifiers.shift()) {   // Shift+クリック(左右とも): 外す
+            if (Modifiers.shift()) {   // Shift+click with either button removes it
                 if (!current.isEmpty()) {
                     EquipmentEdit.set(npcId, slot, ItemStack.EMPTY);
                     host.refresh();
                 }
                 return;
             }
-            if (b == 0) {   // 左クリック: インベントリを開く
+            if (b == 0) {
                 openInventory();
-            } else if (current.isEmpty()) {   // 右クリック: 装飾(空のときは、できない)
+            } else if (current.isEmpty()) {
                 UiSounds.deny();
             } else {
                 Minecraft.getInstance().gui.setScreen(new EquipmentMenuScreen(host.screen(), slotName,
@@ -1411,21 +1383,20 @@ public final class RightPanel{
         add(button);
     }
 
-    // ---- プレイヤーのネームタグ・ケープの文字と画像(プレイヤーだけ。sectionModifier の、ネームタグ・ケープの note の中に置く) ----
     private int playerNameFields(NpcData d, int y) {
-        // 表示名(空欄: ユーザー名)
+        // Blank = user name
         ModernTextField nameField = new ModernTextField(x, y, w, lay.btnH());
         nameField.setHint(Tr.get("cinema.ui.player.name_hint"));
         nameField.setMaxLength(48);
         nameField.setValue(NpcTexts.get(id, NpcTexts.NAME_TAG));
         nameField.setOnChange(s -> {
             NpcTexts.set(id, NpcTexts.NAME_TAG, s);
-            edit(id, cur -> cur);   // 反映し直す
+            edit(id, cur -> cur);
         });
         add(nameField);
         y += lay.btnH() + lay.gap();
 
-        // BelowName(名前の下に出る文字)
+        // BelowName, the text below the name
         ModernTextField belowField = new ModernTextField(x, y, w, lay.btnH());
         belowField.setHint(Tr.get("cinema.ui.player.below_hint"));
         belowField.setMaxLength(48);
@@ -1441,7 +1412,6 @@ public final class RightPanel{
     }
 
     private int playerCapeButton(NpcData d, int y) {
-        // ケープ: 画像と名前から選ぶ画面を開く
         String capeName = NpcTexts.get(id, NpcTexts.CAPE_FILE);
         add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.player.cape", CapeLibrary.labelOf(capeName)),
                 ModernButton.Style.DEFAULT, () -> Minecraft.getInstance().gui.setScreen(
@@ -1453,14 +1423,12 @@ public final class RightPanel{
         return y;
     }
 
-    // ================= タブ「パーツ」 =================
-
-    // 全体の回転と、選んだパーツの調整(パーツの一覧は、左パネルにある)
+    // Rotation of the whole body and the settings of the selected part. The list of parts is in the left panel
     private int buildParts(NpcData d, int y) {
         Entity live = NpcManager.entityOf(id);
         String selected = PartSelection.selected();
 
-        // 選んでいたパーツが、このモブに無ければ、選択を外す
+        // Deselect a part that this mob does not have
         if (selected != null && !selected.startsWith("@")) {
             List<ModelPartTree.Node> nodes = live == null ? List.of() : ModelPartTree.of(live);
             if (nodes.stream().noneMatch(n -> n.path().equals(selected))) PartSelection.select(null);
@@ -1472,7 +1440,7 @@ public final class RightPanel{
         return y;
     }
 
-    // ポーズのプリセット(プレイヤーだけ)。灰色の体の見本が付いたカードを、3列で
+    // Pose presets for players, as cards in 3 columns
     private int sectionPosePresets(int y) {
         label(Tr.get("cinema.ui.parts.preset"), x, y, Theme.SECTION);
         y += headerH();
@@ -1480,7 +1448,6 @@ public final class RightPanel{
         int cell = (w - lay.gap() * (columns - 1)) / columns;
         int high = cell + lay.th() + Theme.u(4);
 
-        // いまのポーズを、名前を付けて保存する
         int saveW = Math.min(w / 3, Theme.u(56));
         ModernTextField nameField = new ModernTextField(x, y, w - saveW - lay.gap(), lay.btnH());
         nameField.setHint(Tr.get("cinema.ui.parts.preset.name"));
@@ -1492,9 +1459,9 @@ public final class RightPanel{
                 ModernButton.Style.PRIMARY, this::savePose));
         y += lay.btnH() + lay.gap();
         int half = (w - lay.gap()) / 2;
-        boolean dialogs = net.kztmc.mc.cinema.ui.panel.FileDialogs.supported();   // 選ぶ画面が出せないときは、フォルダに置いてもらう
+        boolean dialogs = FileDialogs.supported();   // Without a dialog, the player puts files into the folder
         if (dialogs) add(new ModernButton(x, y, half, lay.btnH(), Tr.get("cinema.ui.parts.preset.import"), ModernButton.Style.DEFAULT, () -> {
-            java.nio.file.Path picked = net.kztmc.mc.cinema.ui.panel.FileDialogs.open(
+            Path picked = FileDialogs.open(
                     Tr.get("cinema.ui.parts.preset.import.dialog"), UserPoses.dir());
             if (picked != null && importPose(picked)) host.refresh();
         }));
@@ -1502,32 +1469,32 @@ public final class RightPanel{
                 Tr.get("cinema.ui.parts.preset.folder"), ModernButton.Style.DEFAULT, RightPanel::openPoseFolder));
         y += lay.btnH() + lay.gap();
 
-        // 自分で保存したポーズを先に、最初から入っているものを後に並べる
+        // Own poses first, then the built-in ones
         List<UserPoses.Saved> own = UserPoses.all();
-        List<PosePresets.Preset> presets = new java.util.ArrayList<>();
+        List<PosePresets.Preset> presets = new ArrayList<>();
         for (UserPoses.Saved s : own) presets.add(s.preset());
         presets.addAll(PosePresets.ALL);
         for (int i = 0; i < presets.size(); i++) {
             PosePresets.Preset preset = presets.get(i);
-            java.nio.file.Path file = i < own.size() ? own.get(i).file() : null;
+            Path file = i < own.size() ? own.get(i).file() : null;
             String name = preset.name() != null ? preset.name() : Tr.get(preset.labelKey());
             int column = i % columns;
             add(new PoseCard(x + column * (cell + lay.gap()), y, cell, high, preset, name, () -> {
                 edit(id, preset::apply);
-                host.refresh();   // 位置・回転の欄に、入れた値を出す
+                host.refresh();
             }).setOnMenu((mx, my) -> openPoseMenu(mx, my, preset, name, file)));
             if (column == columns - 1 || i == presets.size() - 1) y += high + lay.gap();
         }
         return y;
     }
 
-    private static String poseName = "";   // 保存する名前の欄(作り直しても残す)
+    private static String poseName = "";   // Kept across rebuilds
 
     private void savePose() {
         NpcManager.get(id).ifPresent(d -> {
             String name = poseName.strip();
             if (name.isEmpty()) name = Tr.get("cinema.ui.parts.preset.unnamed");
-            java.nio.file.Path file = UserPoses.save(PosePresets.of(d, name));
+            Path file = UserPoses.save(PosePresets.of(d, name));
             tell(file == null ? Tr.get("cinema.ui.parts.preset.export.fail") : Tr.get("cinema.ui.parts.preset.saved", name));
             if (file == null) {
                 UiSounds.deny();
@@ -1539,8 +1506,8 @@ public final class RightPanel{
         });
     }
 
-    /** ポーズのファイルを読み込んで、一覧に加える(ボタンと、ドラッグ&ドロップで使う) */
-    public static boolean importPose(java.nio.file.Path file) {
+    /** Used by the button and by drag and drop */
+    public static boolean importPose(Path file) {
         PosePresets.Preset preset = UserPoses.importFile(file);
         tell(preset == null ? Tr.get("cinema.ui.left.import.fail", String.valueOf(file.getFileName()))
                 : Tr.get("cinema.ui.parts.preset.imported", preset.name()));
@@ -1549,15 +1516,15 @@ public final class RightPanel{
         return preset != null;
     }
 
-    // カードの右クリック: 書き出し(自分のポーズは、削除も)
-    private void openPoseMenu(int mx, int my, PosePresets.Preset preset, String name, java.nio.file.Path file) {
-        List<ContextMenu.Entry> list = new java.util.ArrayList<>();
+    // Right-click on a card: export, and delete for own poses
+    private void openPoseMenu(int mx, int my, PosePresets.Preset preset, String name, Path file) {
+        List<ContextMenu.Entry> list = new ArrayList<>();
         list.add(new ContextMenu.Entry(Tr.get("cinema.ui.group.export"), () -> exportPose(preset, name), false));
         if (file != null) {
             list.add(ContextMenu.Entry.separator());
             list.add(new ContextMenu.Entry(Tr.get("cinema.ui.delete"), () -> host.confirm(
                     Tr.get("cinema.ui.gallery.delete.confirm", name), Tr.get("cinema.ui.delete"),
-                    () -> net.kztmc.mc.cinema.ui.panel.gallery.TrashBin.move(List.of(file), left -> {
+                    () -> TrashBin.move(List.of(file), left -> {
                         if (left.isEmpty()) {
                             UiSounds.success();
                         } else {
@@ -1572,13 +1539,13 @@ public final class RightPanel{
 
     private static void exportPose(PosePresets.Preset preset, String name) {
         PosePresets.Preset named = new PosePresets.Preset(preset.id(), name, preset.offsets(), preset.angles());
-        java.nio.file.Path target;
-        if (net.kztmc.mc.cinema.ui.panel.FileDialogs.supported()) {
-            target = net.kztmc.mc.cinema.ui.panel.FileDialogs.save(Tr.get("cinema.ui.parts.preset.export.dialog"),
-                    java.nio.file.Path.of(System.getProperty("user.home", ".")).resolve(UserPoses.fileName(name) + ".json"));
-            if (target == null) return;   // キャンセル
+        Path target;
+        if (FileDialogs.supported()) {
+            target = FileDialogs.save(Tr.get("cinema.ui.parts.preset.export.dialog"),
+                    Path.of(System.getProperty("user.home", ".")).resolve(UserPoses.fileName(name) + ".json"));
+            if (target == null) return;
             if (!UserPoses.write(named, target)) target = null;
-        } else {   // 保存先を選べないときは、ポーズのフォルダへ
+        } else {   // Without a dialog, save to the pose folder
             target = UserPoses.save(named);
         }
         tell(target == null ? Tr.get("cinema.ui.parts.preset.export.fail")
@@ -1589,11 +1556,11 @@ public final class RightPanel{
 
     private static void openPoseFolder() {
         try {
-            java.nio.file.Files.createDirectories(UserPoses.dir());
-        } catch (java.io.IOException ignored) {
-            // 開けなければ、何も起きない
+            Files.createDirectories(UserPoses.dir());
+        } catch (IOException ignored) {
+            // Nothing happens if it cannot be opened
         }
-        net.kztmc.mc.cinema.ui.panel.left.LeftPanel.openFolder(UserPoses.dir());
+        LeftPanel.openFolder(UserPoses.dir());
     }
 
     private static void tell(String message) {
@@ -1602,7 +1569,7 @@ public final class RightPanel{
         if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(message.startsWith(prefix) ? message : prefix + message));
     }
 
-    // 全体の回転(基本タブと同じ欄)
+    // Same fields as in the main tab
     private int sectionRotation(NpcData d, int y) {
         label(Tr.get("cinema.ui.parts.rotation"), x, y, Theme.SECTION);
         y += headerH();
@@ -1618,7 +1585,7 @@ public final class RightPanel{
         return new double[] {PartEdits.get(d, path, a), PartEdits.get(d, path, b), PartEdits.get(d, path, c)};
     }
 
-    // 選んでいるパーツの調整(表示・位置・回転・大きさ)
+    // Visibility, position, rotation and size of the selected part
     private int sectionPartEditor(NpcData d, int y) {
         String path = PartSelection.selected();
         int sh = lay.sliderH();
@@ -1636,13 +1603,12 @@ public final class RightPanel{
         label(ModelPartTree.label(ModelPartTree.lastName(path)), x, y, Theme.SECTION);
         y += headerH();
 
-        // 表示とリセットを、1行に
         int half = (w - lay.gap()) / 2;
         add(new ModernCheckbox(x, y, half, sh, Tr.get("cinema.ui.parts.visible"),
                 PartEdits.get(d, path, PartEdits.Channel.VISIBLE) >= 0.5,
                 on -> {
                     setChannel(path, PartEdits.Channel.VISIBLE, on ? 1 : 0);
-                    host.refresh();   // 位置・回転・大きさの欄を、灰色にする/戻す
+                    host.refresh();
                 }));
         add(new ModernButton(x + half + lay.gap(), y, w - half - lay.gap(), sh, Tr.get("cinema.ui.parts.reset"),
                 ModernButton.Style.DEFAULT, () -> {
@@ -1652,7 +1618,6 @@ public final class RightPanel{
         y += sh + lay.gap();
 
         boolean visible = PartEdits.get(d, path, PartEdits.Channel.VISIBLE) >= 0.5;
-        // 位置のずれ(ピクセル)
         note(Tr.get("cinema.ui.parts.position"), x, y);
         y += lay.th() + Theme.u(2);
         y = numberRow(y, channelValues(d, path, PartEdits.Channel.PX, PartEdits.Channel.PY, PartEdits.Channel.PZ),
@@ -1660,7 +1625,7 @@ public final class RightPanel{
                 partPosFields, new double[] {0, 0, 0}, !visible);
         y += lay.gap();
 
-        // 回転(足し算。度)
+        // In degrees, added to the pose
         note(Tr.get("cinema.ui.parts.rotation.add"), x, y);
         y += lay.th() + Theme.u(2);
         y = numberRow(y, channelValues(d, path, PartEdits.Channel.RX, PartEdits.Channel.RY, PartEdits.Channel.RZ),
@@ -1668,12 +1633,12 @@ public final class RightPanel{
                 partRotFields, new double[] {0, 0, 0}, !visible);
         y += lay.gap();
 
-        // 大きさ(%): 位置・回転と同じ XYZ。右上のリンクがオンなら、1つ変えると、3軸が割合を保ったまま変わる
+        // In %. While linked, changing one axis keeps the ratio of all three
         int linkSize = lay.th() + Theme.u(6);
         note(Tr.get("cinema.ui.parts.scale"), x, y);
         add(new LinkButton(x + w - linkSize, y, linkSize, linkSize, () -> PartGizmo.scaleLinked, on -> PartGizmo.scaleLinked = on));
-        y += lay.th() + Theme.u(1); // 2 → 1
-        java.util.Arrays.fill(scaleFields, null);
+        y += lay.th() + Theme.u(1);
+        Arrays.fill(scaleFields, null);
         y = numberRow(y, channelValues(d, path, PartEdits.Channel.SX, PartEdits.Channel.SY, PartEdits.Channel.SZ),
                 1.0, 5.0, (axis, v) -> changeScale(path, axis, v, PartGizmo.scaleLinked),
                 scaleFields, new double[] {100, 100, 100}, !visible);
@@ -1682,7 +1647,7 @@ public final class RightPanel{
         return y;
     }
 
-    // 大きさの入力。リンクがオンなら、変えた軸の変化の割合を、ほかの軸にもかける(3軸の割合を保つ)
+    // While linked, the other axes are scaled by the same ratio
     private void changeScale(String path, int axis, double value, boolean linked) {
         NpcData data = NpcManager.get(id).orElse(null);
         if (!linked || data == null) {
@@ -1704,13 +1669,13 @@ public final class RightPanel{
         }
     }
 
-    /** 1軸ぶんを保存して、欄の表示も合わせる(欄の作り直しは、ドラッグを切ってしまうので、しない) */
+    /** Updates the field directly, because a rebuild would interrupt the drag */
     private void putScale(String path, int axis, double value) {
         setChannel(path, PartEdits.Channel.scale(axis), value);
         if (scaleFields[axis] != null) scaleFields[axis].setValueSilently(value);
     }
 
-    // 畳んでいるか(基本タブのセクションだけ)
+    // Only for the main tab
     private static boolean isCollapsed(String key) {
         return collapsed.contains(key);
     }
@@ -1725,9 +1690,7 @@ public final class RightPanel{
         return mx >= lay.rightX() && mx < lay.rightX() + lay.panelW() && my >= lay.panelY() && my < lay.panelY() + lay.panelH();
     }
 
-    // ==描画==
-
-    // クリックで畳める見出し(▼ 開いている / ▶ 畳んでいる)。右に、線を引く。edited なら、黄色
+    // A clickable heading with an arrow and a line. Yellow if edited
     private final class SectionHeader extends AbstractWidget {
         private final String key;
         private final String text;
@@ -1748,7 +1711,7 @@ public final class RightPanel{
             hover += ((hov ? 1f : 0f) - hover) * 0.35f;
             int color = Theme.lerp(edited ? Theme.CHANGED : Theme.SECTION, 0xFFFFFFFF, hover * 0.5f);
 
-            // 背の高い見出しは、文字を縦の中央に置く
+            // Keep the text centered in tall headings
             int top = getY() + (getHeight() - lay.th() - Theme.u(3)) / 2;
             int headH = lay.th();
             int s = Math.max(3, Theme.u(4));
@@ -1778,7 +1741,7 @@ public final class RightPanel{
         protected void updateWidgetNarration(NarrationElementOutput output) {}
     }
 
-    // モブ名の上に、IDを出すための、見えない部品(クリックは、受けない)
+    // An invisible widget over the name that shows the id and ignores clicks
     private static final class NameTip extends AbstractWidget {
         private final String text;
 
@@ -1801,7 +1764,6 @@ public final class RightPanel{
         protected void updateWidgetNarration(NarrationElementOutput output) {}
     }
 
-    // 小さな三角(down が true なら▼、false なら▶)
     private static void triangle(GuiGraphicsExtractor g, int cx, int cy, int s, boolean down, int color) {
         for (int i = 0; i < s; i++) {
             int half = s - i;
@@ -1813,7 +1775,7 @@ public final class RightPanel{
         }
     }
 
-    // パネルの背景と、文字(ウィジェットの前に呼ぶ)
+    // Background and text. Call it before the widgets are drawn
     public void extractBackground(GuiGraphicsExtractor g) {
         Theme.panel(g, lay.rightX(), lay.panelY(), lay.panelW(), lay.panelH());
         NpcManager.get(id).ifPresent(d -> NpcFaces.paint(g, d, iconX, iconY, iconSize));
@@ -1822,12 +1784,12 @@ public final class RightPanel{
         }
     }
 
-    // 最新の装備を取得する(クリックの時点で、データが変わっていても、安全なように)
+    // Reads it again, since it may have changed by the time of the click
     private static ItemStack currentStack(UUID npcId, EquipmentSlot slot) {
         return NpcManager.get(npcId).map(cur -> EquipmentEdit.stackOf(cur, slot)).orElse(ItemStack.EMPTY);
     }
 
-    // ScrollPane の切り取りの中で、部品より先に呼ばれる(スクロールに合わせて動く背景・ラベル)
+    // Called inside the clip of ScrollPane before the widgets, for everything that scrolls along
     private void paintScrollBackground(GuiGraphicsExtractor g, int scroll) {
         int padV = Theme.u(2);
         int padH = Theme.cardPad();
@@ -1837,7 +1799,6 @@ public final class RightPanel{
             Theme.roundRect(g, baseX - padH, top, baseW + padH * 2, bottom - top, Theme.SECTION_CARD);
         }
 
-        // 小見出しの下の項目の左の線(控えめな色)
         int barColor = (Theme.TEXT_NOTE & 0xFFFFFF) | 0x66000000;
         for (int[] bar : noteBars) {
             int top = bar[1] - scroll;
@@ -1870,9 +1831,8 @@ public final class RightPanel{
     }
 
 
-    // ---- ギズモ(中身は RightGizmo。値を書き換える処理だけ、ここに残して、貸す) ----
     private final RightGizmo gizmo = new RightGizmo(new RightGizmo.Host() {
-        // 注意: この匿名クラスの中では、同じ名前のメソッドを呼ぶと、自分自身を呼んでしまう。RightPanel.this を付ける
+        // Inside this anonymous class, a method of the same name would call itself, so use RightPanel.this
         @Override
         public UUID npcId() {return id;}
         @Override
@@ -1903,13 +1863,13 @@ public final class RightPanel{
     });
     public RightGizmo gizmo() {return gizmo;}
 
-    /** 全体の回転の、欄に出す値(度)。カメラの X は、上下の向き(プラスが下) */
+    /** In degrees. For cameras, X is the pitch, with + = down */
     private static double[] rotationValues(NpcData d) {
         double pitch = NpcData.CAMERA.equals(d.kind()) ? d.xRot() : d.option(EntityRotation.X, 0) / 100.0;
         return new double[] {pitch, Mth.wrapDegrees(d.bodyYRot()), d.option(EntityRotation.Z, 0) / 100.0};
     }
 
-    /** ギズモで全体を動かしている間、位置と回転の欄を、いまの値にする */
+    /** Updates the fields while the gizmo moves the whole body */
     private void syncBodyFields() {
         NpcManager.get(id).ifPresent(d -> {
             show(bodyPosFields, new double[] {d.x(), d.y(), d.z()});
@@ -1917,7 +1877,7 @@ public final class RightPanel{
         });
     }
 
-    /** ギズモでパーツを動かしている間、位置と回転の欄を、いまの値にする(大きさは putScale が合わせる) */
+    /** Updates the fields while the gizmo moves a part. putScale updates the size */
     private void syncPartFields(String path) {
         NpcManager.get(id).ifPresent(d -> {
             show(partPosFields, channelValues(d, path, PartEdits.Channel.PX, PartEdits.Channel.PY, PartEdits.Channel.PZ));
@@ -1931,7 +1891,7 @@ public final class RightPanel{
         }
     }
 
-    // 位置の変更(軸: 0=X, 1=Y, 2=Z)。数値入力と、ギズモで共通
+    // axis: 0 = X, 1 = Y, 2 = Z. Shared by the fields and the gizmo
     private void changePosition(int axis, double v) {
         if (NpcRides.isRider(id)) return;
         if (NpcManager.isPositionLocked(id)) return;
@@ -1942,7 +1902,7 @@ public final class RightPanel{
         });
     }
 
-    // 全体の回転の変更(0=X: 前後に倒す / 1=Y: 体の向き / 2=Z: 左右に倒す)。数値入力と、ギズモで共通
+    // 0 = X: forward and back, 1 = Y: body yaw, 2 = Z: sideways. Shared by the fields and the gizmo
     private void changeRotation(int axis, double v) {
         switch (axis) {
             case 0 -> edit(id, cur -> {
@@ -1951,7 +1911,7 @@ public final class RightPanel{
                         cur.headYRot(), cur.bodyYRot());
             });
             case 1 -> edit(id, cur -> {
-                // 体の向きを変えても、頭の左右のずれは、保つ
+                // Keep the head at the same angle to the body
                 float body = (float) v;
                 float offset = Mth.clamp(Mth.wrapDegrees(cur.headYRot() - cur.bodyYRot()), -75f, 75f);
                 float head = body + offset;

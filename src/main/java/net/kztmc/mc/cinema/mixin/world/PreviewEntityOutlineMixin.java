@@ -7,10 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/**
- * カメラのプレビューと書き出しの撮影中も、発光(輪郭)を描く。
- * 撮影では、手に持った物などを出さないためにパノラマ撮影の状態にするが、バニラはその状態だと輪郭を描かないので、ここだけ外す。
- */
+/** Draws glow outlines in camera captures. They use panoramic mode to hide the hand, and vanilla draws no outlines in that mode */
 @Mixin(LevelExtractor.class)
 public abstract class PreviewEntityOutlineMixin {
     @Redirect(method = "shouldShowEntityOutlines", at = @At(value = "INVOKE",

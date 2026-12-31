@@ -13,10 +13,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 飛び道具(ウィンドチャージ・エンダーパール・雪玉・ポーション・ファイアボール・エンダーアイなど)は、
- * 「出てから2tick以内で、近く(3.5ブロック以内)にいる間は、描画しない」という決まりがある(自分の目の前の描画を避けるため)。
- * NPCは tickCount が時刻の指定(既定は0)なので、近づくと、ずっと消えてしまう。
- * NPCのときだけ、この判定の間、tickCount を十分大きな値にして、すぐ戻す。
+ * Vanilla hides projectiles that are younger than 2 ticks and within 3.5 blocks.
+ * The tickCount of an NPC is its animation time, 0 by default, so it would vanish up close. Raise tickCount just for that check.
  */
 @Mixin({EyeOfEnder.class, ThrowableProjectile.class, Fireball.class, WindCharge.class})
 public abstract class ProjectileNearRenderMixin {

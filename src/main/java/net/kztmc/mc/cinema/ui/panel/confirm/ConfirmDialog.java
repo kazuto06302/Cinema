@@ -14,14 +14,11 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 
 /**
- * 確認ダイアログ。画面の中央に、すべての上へ重ねて出す。表示中は、後ろの画面は操作できない。
- *   Enter(またはテンキーのEnter): 実行  /  Esc: キャンセル
- * 描画と入力は、画面(CinemaScreen)が呼び出す。
+ * Confirmation dialog in the center, above everything else. While it is open the screen behind gets no input.
+ * Enter confirms and Esc cancels. CinemaScreen passes drawing and input.
  */
 public final class ConfirmDialog {
-    /** 後ろの画面を暗くする色 */
     private static final int DIM = 0x66000000;
-    /** パネルの背景(後ろが透けないよう、ほぼ不透明) */
 
     private boolean open;
     private Font font;
@@ -47,7 +44,7 @@ public final class ConfirmDialog {
         open(font, lay, screenW, screenH, message, confirmLabel, true, onConfirm);
     }
 
-    /** danger が false なら、実行ボタンを、赤ではなく、テーマ色にする(削除ではない確認用) */
+    /** danger = false gives the button the theme color instead of red */
     public void open(Font font, Layout lay, int screenW, int screenH, String message, String confirmLabel,
                      boolean danger, Runnable onConfirm) {
         this.font = font;
@@ -60,7 +57,6 @@ public final class ConfirmDialog {
         UiSounds.open();
     }
 
-    /** 画面の大きさが変わったとき(ウィンドウのリサイズ): 中央に置き直す */
     public void reposition(Font font, Layout lay, int screenW, int screenH) {
         if (!open) return;
         this.font = font;
@@ -106,14 +102,13 @@ public final class ConfirmDialog {
         cancelButton.extractRenderState(g, mouseX, mouseY, delta);
     }
 
-    /** 表示中は、すべてのクリックを受ける(後ろへ渡さない) */
     public boolean mouseClicked(MouseButtonEvent event) {
         if (!open) return false;
         if (!confirmButton.mouseClicked(event, false)) cancelButton.mouseClicked(event, false);
         return true;
     }
 
-    /** 表示中は、すべてのキーを受ける。SDLのキーコード(shortcutKey): Enter 13 / テンキーEnter 1073741912 / Esc 27 */
+    /** Takes every key while open. SDL key codes: 13 = Enter, 1073741912 = keypad Enter, 27 = Esc */
     public boolean keyPressed(KeyEvent event) {
         if (!open) return false;
         int key = event.shortcutKey();
@@ -126,21 +121,20 @@ public final class ConfirmDialog {
     private static final String CLOSERS = ")）」』】、。，．！？!?,.:：";
 
     /**
-     * 折り返し。
-     *   \n(JSONでは \\n): 改行  /  §c などの色・装飾: 折り返した次の行にも引き継ぐ(§ の2文字は、途中で切らない)
-     *   括弧の途中で行があふれたら、括弧の手前で折り返す(括弧の中を、1行にまとめる)
-     *   閉じ括弧・句読点は、行の先頭に来ないようにする
+     * Breaks text into lines.
+     * \n starts a new line, and formatting codes carry over to the next line without being split.
+     * Text in brackets moves to the next line as a whole if possible, and closing punctuation never starts a line.
      */
     public static List<String> wrap(Font font, String text, int maxWidth) {
         List<String> out = new ArrayList<>();
-        String style = "";   // いまの色・装飾(§ の並び)
+        String style = "";   // The active formatting codes
         for (String para : text.replace("\\n", "\n").split("\n", -1)) {
             if (para.isEmpty()) {
                 out.add("");
                 continue;
             }
             StringBuilder line = new StringBuilder(style);
-            int prefix = style.length();   // 行頭の、引き継いだ § の長さ
+            int prefix = style.length();   // Length of the codes carried over
             int visible = 0, depth = 0, open = -1;
             String openStyle = style;
             int i = 0;
@@ -171,13 +165,13 @@ public final class ConfirmDialog {
 
                 int cut;
                 String cutStyle;
-                if (depth > 0 && open > prefix) {   // 括弧の中であふれた: 括弧の手前で折り返す
+                if (depth > 0 && open > prefix) {
                     cut = open;
                     cutStyle = openStyle;
                 } else {
                     cut = line.length() - 1;
                     cutStyle = before;
-                    // 閉じ括弧・句読点が行頭に来るなら、前の1文字も、いっしょに送る
+                    // If closing punctuation would start the line, move one more character along
                     if (CLOSERS.indexOf(c) >= 0 && visible >= 3 && cut - 1 >= prefix
                             && !(cut >= 2 && line.charAt(cut - 2) == '\u00a7')) {
                         cut--;
@@ -191,7 +185,7 @@ public final class ConfirmDialog {
                 depth = 0;
                 open = -1;
                 openStyle = cutStyle;
-                for (int k = prefix; k < line.length(); k++) {   // 次の行の状態を数え直す
+                for (int k = prefix; k < line.length(); k++) {
                     char d = line.charAt(k);
                     if (d == '\u00a7' && k + 1 < line.length()) {
                         k++;
@@ -214,8 +208,8 @@ public final class ConfirmDialog {
 
     private static String nextStyle(String style, char code) {
         if (code == 'r') return "";
-        if ((code >= '0' && code <= '9') || (code >= 'a' && code <= 'f')) return "\u00a7" + code;   // 色は、前の色と置き換わる
-        if (code >= 'k' && code <= 'o') return style + "\u00a7" + code;                               // 太字・斜体などは、重なる
+        if ((code >= '0' && code <= '9') || (code >= 'a' && code <= 'f')) return "\u00a7" + code;   // A color replaces the previous one
+        if (code >= 'k' && code <= 'o') return style + "\u00a7" + code;                               // Bold, italic and so on add up
         return style;
     }
 }

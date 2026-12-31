@@ -4,9 +4,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/** ラマ・行商人のラマ。毛色(4種)。カーペットは、「胴(防具)」の装備スロットに入れる。 */
 public final class LlamaProfile extends EntityProfile {
     private static final String[] COLORS = {"CREAMY", "WHITE", "BROWN", "GRAY"};
 

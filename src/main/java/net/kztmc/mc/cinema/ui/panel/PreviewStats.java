@@ -1,11 +1,9 @@
 package net.kztmc.mc.cinema.ui.panel;
 
+import java.util.Locale;
 import net.kztmc.mc.cinema.Cinema;
 
-/**
- * カメラのプレビューの重さの記録。閉じているときと開いているときの、1フレームの時間を比べて、debug.log に出す。
- * 5秒ごとに1行、ゲームを起動してから 20 行まで。
- */
+/** Logs the frame time with the preview open and closed to debug.log, every 5 seconds and up to 20 lines per session. */
 final class PreviewStats {
     private PreviewStats() {}
 
@@ -14,16 +12,16 @@ final class PreviewStats {
     private static boolean open;
     private static long start, last;
     private static int frames, captures;
-    private static double closedMs;             // 最後に測った、閉じているときの1フレームの時間
+    private static double closedMs;             // Last frame time measured while closed
     private static long extractNanos, renderNanos, totalNanos;
     private static int width, height;
     private static boolean own;
 
-    /** 毎フレーム(レベルを描いたあと)呼ぶ */
+    /** Called every frame after the level */
     static void frame(boolean previewOpen) {
         if (lines >= 20) return;
         long now = System.nanoTime();
-        // 開け閉めした・止まっていた(読み込みなど)ときは、測り直す
+        // Start over after opening, closing or a pause such as loading
         if (previewOpen != open || last == 0 || now - last > 500_000_000L) reset(previewOpen, now);
         else frames++;
         last = now;
@@ -33,7 +31,7 @@ final class PreviewStats {
             closedMs = ms;
         } else if (captures > 0) {
             lines++;
-            Cinema.LOGGER.debug(String.format(java.util.Locale.ROOT,
+            Cinema.LOGGER.debug(String.format(Locale.ROOT,
                     "[Cinema][Preview] frame %.2f ms (closed %.2f ms), %.1f captures/s at %dx%d%s, cpu per capture: extract %.2f + render %.2f, all %.2f ms",
                     ms, closedMs, captures / ((now - start) / 1.0e9), width, height, own ? " (own shader pipeline)" : "",
                     extractNanos / 1.0e6 / captures, renderNanos / 1.0e6 / captures, totalNanos / 1.0e6 / captures));

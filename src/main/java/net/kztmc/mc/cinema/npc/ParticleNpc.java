@@ -2,6 +2,9 @@ package net.kztmc.mc.cinema.npc;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.kztmc.mc.cinema.mixin.world.SingleQuadParticleAccessor;
+import net.kztmc.mc.cinema.ui.panel.CameraPreview;
+import net.kztmc.mc.cinema.ui.panel.world.CustomSky;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -11,6 +14,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,15 +30,15 @@ import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * パーティクルのNPC。エンティティは作らず、位置を中心にした直方体の範囲の中に、指定した種類のパーティクルを、
- * 指定した数だけ置く。置いたパーティクルは、動かない(tick されず、寿命も進まない)。
- *   entityType : パーティクルの種類(例 "minecraft:end_rod")。引数のいらない種類だけ
- *   options    : count(数)、sx / sy / sz(範囲の大きさ。0.1ブロック単位)、seed(並び方)
- * 並び方は、seed と id から決まる(数を増やしても、すでにあるものは動かない)。
+ * A cloud of still particles in a box around its position, without an entity. They do not tick, so they neither move nor expire.
+ * entityType: particle type without parameters, such as "minecraft:end_rod"
+ * options: count, sx / sy / sz = size in 0.1 blocks, seed
+ * Positions depend on the seed and the id, so raising the count does not move the existing ones.
  */
 public final class ParticleNpc {
     private ParticleNpc() {}
@@ -44,12 +49,12 @@ public final class ParticleNpc {
     public static final String SIZE_Y = "sy";
     public static final String SIZE_Z = "sz";
     public static final String SEED = "seed";
-    public static final String HUE = "hue";                  // 色(0〜100%)。note のように、色を引数で決める種類だけ
-    public static final String HUE_RANDOM = "hue_random";    // 1 なら、1つずつ、色をばらばらにする
+    public static final String HUE = "hue";                  // 0 to 100 %, only for types such as note that take their color as a parameter
+    public static final String HUE_RANDOM = "hue_random";    // 1 = a random color for each
     public static final int DEFAULT_COUNT = 50;
     public static final int MAX_COUNT = 1000;
-    public static final int DEFAULT_SIZE = 40;   // 4.0 ブロック
-    public static final int MAX_SIZE = 320;      // 32.0 ブロック
+    public static final int DEFAULT_SIZE = 40;   // 4.0 blocks
+    public static final int MAX_SIZE = 320;      // 32.0 blocks
 
     private static final int COLOR = 0xAAE8EEF7;
     private static final int SELECTED_COLOR = 0xFFFFD83D;
@@ -57,7 +62,7 @@ public final class ParticleNpc {
     private static final class State {
         final String type;
         final int seed;
-        final int color;   // 色の設定(random は -1)
+        final int color;   // -1 = random
         final List<Particle> list = new ArrayList<>();
         long signature = Long.MIN_VALUE;
 
@@ -69,7 +74,7 @@ public final class ParticleNpc {
     }
 
     private static final Map<UUID, State> LIVE = new HashMap<>();
-    /** 動かさないパーティクル(ParticleGroup の mixin が、これらの tick を止める) */
+    /** Never ticked, see ParticleGroupFreezeMixin */
     private static final Set<Particle> FROZEN = ConcurrentHashMap.newKeySet();
     private static volatile boolean spawning;
     private static List<String> types;
@@ -82,12 +87,11 @@ public final class ParticleNpc {
         return NpcManager.get(id).map(ParticleNpc::is).orElse(false);
     }
 
-    /** mixin から。このパーティクルは、動かさない */
     public static boolean isFrozen(Particle p) {
         return FROZEN.contains(p);
     }
 
-    /** mixin から。自分でパーティクルを足している最中か(「固定中は、新しいパーティクルを出さない」の例外にする) */
+    /** True while adding our own particles, which are exempt from blocking new ones while frozen */
     public static boolean spawning() {
         return spawning;
     }
@@ -96,16 +100,15 @@ public final class ParticleNpc {
         return Math.clamp(d.option(COUNT, DEFAULT_COUNT), 1, MAX_COUNT);
     }
 
-    /** 範囲の大きさ(ブロック) */
     public static double size(NpcData d, String key) {
         return Math.clamp(d.option(key, DEFAULT_SIZE), 1, MAX_SIZE) / 10.0;
     }
 
-    /** 選べる種類(引数のいらないパーティクルだけ)。名前順 */
+    /** Only types without parameters, sorted by name */
     public static synchronized List<String> types() {
         if (types == null) {
             List<String> list = new ArrayList<>();
-            for (Map.Entry<net.minecraft.resources.ResourceKey<ParticleType<?>>, ParticleType<?>> e
+            for (Map.Entry<ResourceKey<ParticleType<?>>, ParticleType<?>> e
                     : BuiltInRegistries.PARTICLE_TYPE.entrySet()) {
                 if (e.getValue() instanceof SimpleParticleType) list.add(e.getKey().identifier().toString());
             }
@@ -115,12 +118,11 @@ public final class ParticleNpc {
         return types;
     }
 
-    /** 表示用の名前(minecraft: は省く) */
     public static String shortName(String type) {
         return type.startsWith("minecraft:") ? type.substring("minecraft:".length()) : type;
     }
 
-    /** 色を引数(速度の X)で決める種類か(note: 0〜1 で、色相が変わる) */
+    /** Types such as note take the hue (0 to 1) as the X speed */
     public static boolean hasColor(String type) {
         return "minecraft:note".equals(type);
     }
@@ -133,13 +135,13 @@ public final class ParticleNpc {
         return d.option(HUE_RANDOM, 0) == 1;
     }
 
-    /** 色の設定を、1つの数にする(ばらばらなら -1) */
+    /** -1 = random */
     private static int colorKey(NpcData d) {
         if (!hasColor(d.entityType())) return 0;
         return hueRandom(d) ? -1 : hue(d);
     }
 
-    /** n 番目のパーティクルに渡す、速度の X(= 色) */
+    /** X speed of the n-th particle, which is its color */
     private static double colorArg(NpcData d, int index) {
         if (!hasColor(d.entityType())) return 0;
         return hueRandom(d) ? unit(d.id(), d.option(SEED, 0), index, 3) + 0.5 : hue(d) / 100.0;
@@ -153,7 +155,7 @@ public final class ParticleNpc {
                 .map(t -> (SimpleParticleType) t).orElse(null);
     }
 
-    /** n 番目のパーティクルの、範囲の中での位置(-0.5〜0.5)。seed と id から決まる */
+    /** Position within the box, from -0.5 to 0.5 */
     private static double unit(UUID id, int seed, int index, int axis) {
         long z = (id.getLeastSignificantBits() ^ ((long) seed * 0x9E3779B97F4A7C15L))
                 + (index * 3L + axis + 1) * 0xBF58476D1CE4E5B9L;
@@ -170,12 +172,12 @@ public final class ParticleNpc {
                 d.z() + unit(d.id(), d.option(SEED, 0), index, 2) * size(d, SIZE_Z));
     }
 
-    /** 定義に合わせて、パーティクルを足す・減らす・動かす。毎tickと、編集のたびに呼ぶ */
+    /** Adds, removes and moves particles to match the definition. Called on every tick and every edit */
     public static void sync(ClientLevel level, NpcData d) {
         Minecraft mc = Minecraft.getInstance();
         ParticleEngine engine = mc.particleEngine;
         if (engine == null) return;
-        if (NpcManager.isHidden(d)) {   // 非表示: 出しているパーティクルを消す
+        if (NpcManager.isHidden(d)) {
             remove(d.id());
             return;
         }
@@ -184,7 +186,7 @@ public final class ParticleNpc {
         int count = count(d);
 
         State s = LIVE.get(d.id());
-        // 種類が変わった・エンジンが片付けられた(寿命切れ・画面切り替え)ときは、作り直す
+        // Start over if the type changed or the engine removed them
         int colorKey = colorKey(d);
         if (s != null && (!s.type.equals(type) || s.seed != seed || s.color != colorKey
                 || (!s.list.isEmpty() && !s.list.get(0).isAlive()))) {
@@ -203,10 +205,11 @@ public final class ParticleNpc {
             while (s.list.size() < count) {
                 Vec3 at = positionOf(d, s.list.size());
                 Particle p = engine.createParticle(opts, at.x, at.y, at.z, colorArg(d, s.list.size()), 0, 0);
-                if (p == null) break;   // この種類は、出せない
+                if (p == null) break;   // This type cannot be created
                 FROZEN.add(p);
-                // 寿命は、そのままにする(MAX にすると、経過÷寿命で大きさが決まる種類が、0 になって見えない。例: note)。
-                // 動かないので、寿命は進まない。経過は 1 にして、生まれた直後の「大きさ 0」を避ける
+                // Leave the lifetime alone, since some types such as note get their size from age / lifetime and would shrink to
+                // nothing.
+                // An age of 1 avoids the size of 0 right after spawning.
                 ((ParticleAccessor) (Object) p).cinema$setAge(Math.min(1, p.getLifetime()));
                 applyAlpha(p, NpcManager.opacity(d));
                 engine.add(p);
@@ -221,8 +224,8 @@ public final class ParticleNpc {
             p.remove();
         }
 
-        // 位置や範囲が変わったら、置き直す(前回の位置も揃えて、補間で滑らないようにする)
-        long sig = java.util.Objects.hash(d.x(), d.y(), d.z(), d.option(SIZE_X, DEFAULT_SIZE),
+        // Also reset the previous position, so they do not slide
+        long sig = Objects.hash(d.x(), d.y(), d.z(), d.option(SIZE_X, DEFAULT_SIZE),
                 d.option(SIZE_Y, DEFAULT_SIZE), d.option(SIZE_Z, DEFAULT_SIZE), s.list.size(), d.option(NpcManager.OPACITY, 100));
         if (sig != s.signature) {
             for (int i = 0; i < s.list.size(); i++) {
@@ -239,23 +242,22 @@ public final class ParticleNpc {
         }
     }
 
-    /** 透明度を、パーティクルに反映する(板のパーティクルだけ。それ以外は、そのまま) */
+    /** Only works for quad particles */
     private static void applyAlpha(Particle p, float alpha) {
-        if (p instanceof net.minecraft.client.particle.SingleQuadParticle) {
-            ((net.kztmc.mc.cinema.mixin.world.SingleQuadParticleAccessor) (Object) p).cinema$setAlpha(alpha);
+        if (p instanceof SingleQuadParticle) {
+            ((SingleQuadParticleAccessor) (Object) p).cinema$setAlpha(alpha);
         }
     }
 
-    // ---- cut(パーティクルのNPCを、1体ずつ切り抜く) ----
+    // ---- cut, which captures particle NPCs one by one ----
 
-    /** cut で、いま撮っているのがパーティクルのNPCなら、その分だけの描画の情報。違えば null */
+    /** The particles of the NPC that cut is capturing, or null if it is another kind */
     public static QuadParticleRenderState cutState() {
-        if (!net.kztmc.mc.cinema.ui.panel.CameraPreview.cuttingNpc()) return null;
-        UUID id = net.kztmc.mc.cinema.ui.panel.CameraPreview.cutNpc();
+        if (!CameraPreview.cuttingNpc()) return null;
+        UUID id = CameraPreview.cutNpc();
         return id != null && LIVE.containsKey(id) ? renderState(id) : null;
     }
 
-    /** このNPCの板のパーティクルを、いまのカメラから見た、描画の情報にする */
     private static QuadParticleRenderState renderState(UUID id) {
         QuadParticleRenderState out = new QuadParticleRenderState();
         State s = LIVE.get(id);
@@ -267,17 +269,17 @@ public final class ParticleNpc {
         return out;
     }
 
-    /** cut の型用に、このNPCのパーティクルを、色と透け具合つきで塗る描画に出す */
+    /** Paints the particles with color and alpha for the cut mask */
     public static void submitLayer(PoseStack ps, SubmitNodeCollector out, NpcData d) {
         QuadParticleRenderState state = renderState(d.id());
-        float sky = net.kztmc.mc.cinema.ui.panel.world.CustomSky.worldBrightness(Minecraft.getInstance());
+        float sky = CustomSky.worldBrightness(Minecraft.getInstance());
         for (SingleQuadParticle.Layer layer : state.layers()) {
             out.submitCustomGeometry(ps, RenderTypes.outline(layer.textureAtlasLocation()),
                     (pose, vc) -> state.buildLayer(layer, new LitVertices(vc, layer.translucent(), sky)));
         }
     }
 
-    /** パーティクルの頂点(位置, UV, 色, 明るさの順)の色に、明るさを掛けて渡す。型の描画は、明るさを受け取らないため */
+    /** Multiplies the light into the vertex color, because the mask pipeline takes no light */
     private static final class LitVertices implements VertexConsumer {
         private final VertexConsumer to;
         private final boolean blend;
@@ -290,7 +292,7 @@ public final class ParticleNpc {
             this.sky = sky;
         }
 
-        private static float curve(float level) {   // バニラの、明るさの段階(0〜1)から、実際の明るさ
+        private static float curve(float level) {   // The vanilla curve from light level (0 to 1) to brightness
             return level / (4f - 3f * level);
         }
 
@@ -319,28 +321,25 @@ public final class ParticleNpc {
         }
     }
 
-    /** ワールドを出入りしたとき(エンジンの中身は、別に片付けられる) */
+    /** On changing worlds. The engine clears its own list */
     public static void reset() {
         LIVE.clear();
         FROZEN.clear();
     }
 
-    /**
-     * ワンドの選択: パーティクル1つずつの大きさ(絵の半分の幅)を、そのまま当たり判定にして、視線との交点のうち、いちばん近いもの。
-     * 範囲の箱ぜんぶではなく、パーティクルに当たったときだけ選べる
-     */
-    public static java.util.Optional<Vec3> hit(NpcData d, Vec3 from, Vec3 to) {
+    /** Tests every particle at its real size instead of the whole box, and returns the closest hit */
+    public static Optional<Vec3> hit(NpcData d, Vec3 from, Vec3 to) {
         State s = LIVE.get(d.id());
-        if (s == null) return java.util.Optional.empty();
+        if (s == null) return Optional.empty();
         Vec3 best = null;
         double bestDist = Double.MAX_VALUE;
         for (int i = 0; i < s.list.size(); i++) {
             Particle p = s.list.get(i);
-            double half = p instanceof net.minecraft.client.particle.SingleQuadParticle q ? q.getQuadSize(0f) : 0.1;
-            half = Math.max(half, 0.03);   // 0 だと、当たらない
+            double half = p instanceof SingleQuadParticle q ? q.getQuadSize(0f) : 0.1;
+            half = Math.max(half, 0.03);   // With 0 nothing could be hit
             Vec3 at = positionOf(d, i);
             AABB box = new AABB(at.x - half, at.y - half, at.z - half, at.x + half, at.y + half, at.z + half);
-            java.util.Optional<Vec3> h = box.clip(from, to);
+            Optional<Vec3> h = box.clip(from, to);
             if (h.isEmpty()) continue;
             double dist = from.distanceToSqr(h.get());
             if (dist < bestDist) {
@@ -348,10 +347,10 @@ public final class ParticleNpc {
                 best = h.get();
             }
         }
-        return java.util.Optional.ofNullable(best);
+        return Optional.ofNullable(best);
     }
 
-    /** ギズモの位置に使う範囲(ワンドの選択は、hit を使う) */
+    /** Used for the axes. Picking uses hit */
     static AABB bounds(NpcData d) {
         double hx = Math.max(size(d, SIZE_X) / 2.0, 0.25);
         double hy = Math.max(size(d, SIZE_Y) / 2.0, 0.25);
@@ -359,7 +358,7 @@ public final class ParticleNpc {
         return new AABB(d.x() - hx, d.y() - hy, d.z() - hz, d.x() + hx, d.y() + hy, d.z() + hz);
     }
 
-    /** 毎フレーム、Gizmos の収集中に呼ぶ。範囲の枠を線で出す。HUDを隠している(F1)間は、出さない */
+    /** Draws the box. Not shown while the HUD is hidden */
     public static void emitGizmos() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.gui.hud.isHidden()) return;

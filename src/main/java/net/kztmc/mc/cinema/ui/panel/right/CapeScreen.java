@@ -16,10 +16,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** ケープを、画像と名前のカードから選ぶ画面。検索もできる。選ぶと、すぐ閉じて、元の画面へ戻る。 */
+/** Choose a cape from cards with images. Closes after choosing. */
 public class CapeScreen extends Screen {
     private static final int COLS = 5;
-    /** 先頭の「なし」。言語を変えたときに追従するよう、毎回作る */
+    /** Created every time, so it follows the language */
     private static CapeLibrary.Item none() {
         return new CapeLibrary.Item("", Tr.get("cinema.ui.cape.none_skin"), Tr.get("cinema.ui.cape.none_skin") + " none");
     }
@@ -59,7 +59,7 @@ public class CapeScreen extends Screen {
     private List<CapeLibrary.Item> filtered() {
         String q = search.trim().toLowerCase(Locale.ROOT);
         List<CapeLibrary.Item> out = new ArrayList<>();
-        out.add(none());   // 先頭は、常に「なし」
+        out.add(none());
         for (CapeLibrary.Item item : CapeLibrary.items()) {
             if (q.isEmpty() || item.searchKey().contains(q)) out.add(item);
         }
@@ -108,7 +108,7 @@ public class CapeScreen extends Screen {
         addRenderableWidget(new ModernButton(x, closeY, w, btnH, Tr.get("cinema.ui.cape.close"), ModernButton.Style.DEFAULT, this::onClose));
     }
 
-    /** カードの絵: ケープの背中側の面。画像が無いものは「?」 */
+    /** The back of the cape, or "?" without an image */
     private void paint(GuiGraphicsExtractor g, CapeLibrary.Item item, int x, int y, int size) {
         if (item.id().isEmpty()) {
             Theme.textCentered(g, font, Tr.get("cinema.ui.cape.none"), x + size / 2, y + (size - Theme.textH()) / 2, Theme.TEXT_DIM);
@@ -126,7 +126,7 @@ public class CapeScreen extends Screen {
             int y1 = y + Math.round((ty + 1) * size / 16f);
             for (int tx = 0; tx < 10; tx++) {
                 int argb = cape.preview()[ty * 10 + tx];
-                if ((argb >>> 24) == 0) continue;   // 透明な画素は、描かない
+                if ((argb >>> 24) == 0) continue;
                 Theme.fill(g, left + Math.round(tx * w / 10f), y0, left + Math.round((tx + 1) * w / 10f), y1, argb | 0xFF000000);
             }
         }

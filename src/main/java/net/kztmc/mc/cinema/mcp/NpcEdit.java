@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import net.kztmc.mc.cinema.entity.AnimalSlots;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityProfiles;
 import net.kztmc.mc.cinema.entity.EntityRotation;
@@ -25,21 +24,20 @@ import net.kztmc.mc.cinema.npc.NpcGroups;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.npc.NpcPose;
 import net.kztmc.mc.cinema.npc.NpcTexts;
-import net.kztmc.mc.cinema.ui.panel.right.EquipmentEdit;
 import net.minecraft.commands.arguments.item.ItemParser;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
-/** AI からの指示を、NPC の定義に反映する。おかしな値があれば、Problem を投げて、何も変えない */
+/** Applies requested changes to an NPC. Throws Problem for a bad value and then changes nothing */
 final class NpcEdit {
     private NpcEdit() {}
 
     private static final double WORLD = 30_000_000;
     private static final int MAX_TEXT = 256;
 
-    /** 定義の中に入るもの。書き込みはしない(戻り値を、呼んだ側が NpcManager へ渡す) */
+    /** Only returns the new data. The caller passes it to NpcManager */
     static NpcData apply(NpcData d, JsonObject a) {
         d = place(d, a);
         boolean camera = NpcData.CAMERA.equals(d.kind());
@@ -86,12 +84,11 @@ final class NpcEdit {
         return d;
     }
 
-    /** 位置と向き */
     static NpcData place(NpcData d, JsonObject a) {
         double x = a.has("x") ? McpTools.number(a, "x", -WORLD, WORLD) : d.x();
         double y = a.has("y") ? McpTools.number(a, "y", -10_000, 10_000) : d.y();
         double z = a.has("z") ? McpTools.number(a, "z", -WORLD, WORLD) : d.z();
-        if (NpcData.CRACK.equals(d.kind())) {   // ブロックの位置に付く
+        if (NpcData.CRACK.equals(d.kind())) {   // Cracks sit on a block
             x = Math.floor(x);
             y = Math.floor(y);
             z = Math.floor(z);
@@ -119,14 +116,14 @@ final class NpcEdit {
             NpcData d = McpTools.find(McpTools.string(t, "id"));
             double up = NpcData.CAMERA.equals(d.kind()) || NpcData.PARTICLE.equals(d.kind()) ? 0
                     : NpcData.BLOCK.equals(d.kind()) || NpcData.CRACK.equals(d.kind()) ? 0.5 : eyeHeight(d);
-            double side = NpcData.CRACK.equals(d.kind()) ? 0.5 : 0;   // 角の座標なので、ブロックの中心へ
+            double side = NpcData.CRACK.equals(d.kind()) ? 0.5 : 0;   // The value is a corner, so move to the center of the block
             return new double[] {d.x() + side, d.y() + up, d.z() + side};
         }
         return new double[] {McpTools.number(t, "x", -WORLD, WORLD), McpTools.number(t, "y", -10_000, 10_000),
                 McpTools.number(t, "z", -WORLD, WORLD)};
     }
 
-    /** 目の高さ。まだ出ていないNPCは、プレイヤーの高さで見積もる */
+    /** Estimated from the player for NPCs that have not spawned yet */
     private static double eyeHeight(NpcData d) {
         Entity e = NpcManager.entityOf(d.id());
         return e != null ? e.getEyeHeight() : 1.62;
@@ -215,9 +212,7 @@ final class NpcEdit {
         return Integer.parseInt(s.substring(1), 16);
     }
 
-    // ---- 定義の外にあるもの(名前・グループ) ----
-
-    /** 書き込む前の確認 */
+    /** Checks before anything is written */
     static void checkRest(NpcData d, JsonObject a) {
         if (a.has("name")) {
             only(NpcData.PLAYER.equals(d.kind()) || NpcData.CAMERA.equals(d.kind()), "name", "players and cameras");
@@ -239,8 +234,6 @@ final class NpcEdit {
         if (s != null && s.length() > MAX_TEXT) throw new Problem("The name is too long");
         return s;
     }
-
-    // ---- 小さな部品 ----
 
     private static void only(boolean ok, String key, String what) {
         if (!ok) throw new Problem(key + " is only for " + what);

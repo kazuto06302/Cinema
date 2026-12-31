@@ -14,18 +14,17 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * おすすめのMod(LinkedMods.Recommended)が入っていないときの警告。足りないMod を1つずつカードにして、入れるとどうなるかと、ページを開くボタンを並べる。
- * NPCのいるワールド・サーバーに入ったときか、1体目のNPCを出したときに出す。
- * 1回入るごとに1回まで。「今後表示しない」を押すか、設定でオフにすると、出さない。
+ * Warns about missing recommended mods (LinkedMods.Recommended), with one card per mod.
+ * Shown when entering a world with NPCs or adding the first one, at most once per visit, unless it was turned off.
  */
 public class MissingModsScreen extends Screen {
-    private static final int DELAY = 20;   // 頼まれてから出すまでの tick 数(入った直後・置いた直後の操作を、さえぎらない)
+    private static final int DELAY = 20;   // Ticks to wait, so it does not interrupt the player right away
 
-    /** 警告を出すか(設定画面で変える。UiSettings に保存される) */
+    /** Saved in UiSettings */
     public static boolean enabled = true;
 
-    private static int wait;          // 出すまでの残り(0 = 頼まれていない)
-    private static boolean shown;     // このワールドで、もう出した
+    private static int wait;          // Ticks left, 0 = not requested
+    private static boolean shown;     // Already shown in this world
 
     private final Screen parent;
     private final List<LinkedMods.Recommended> missing = LinkedMods.missing();
@@ -35,24 +34,23 @@ public class MissingModsScreen extends Screen {
 
     private record Card(String name, List<String> lines, int y, int h) {}
 
-    /** ワールド・サーバーに入ったとき */
     public static void joined(boolean hasNpc) {
         shown = false;
         wait = 0;
         if (hasNpc) request();
     }
 
-    /** 出すように頼む(足りないMod がなければ、何もしない) */
+    /** Does nothing if no mod is missing */
     public static void request() {
         if (enabled && !shown && wait == 0 && !LinkedMods.missing().isEmpty()) wait = DELAY;
     }
 
-    /** 毎tick呼ぶ。ほかの画面や撮影の邪魔をしない所で出す */
+    /** Shows it once no other screen or capture is in the way */
     public static void tick(Minecraft mc) {
         if (wait == 0 || mc.level == null || mc.player == null || mc.gui.overlay() != null || ScreenshotBatch.running()) return;
         Screen now = mc.gui.screen();
         if (now != null && !(now instanceof CinemaScreen)) return;
-        if (!enabled) {   // 待っている間に、設定でオフにした
+        if (!enabled) {
             wait = 0;
             return;
         }
@@ -77,7 +75,7 @@ public class MissingModsScreen extends Screen {
         int w = panelW - pad * 2;
         intro = ConfirmDialog.wrap(font, Tr.get("cinema.ui.missing.body"), w);
 
-        // カード: 左に名前と説明、右にページを開くボタン
+        // Name and description on the left, button on the right
         int openW = Theme.textWidth(font, Tr.get("cinema.ui.missing.open")) + Theme.u(16);
         int textW = w - cardPad * 3 - openW;
         int cardGap = Math.max(2, Theme.u(6));
@@ -88,7 +86,7 @@ public class MissingModsScreen extends Screen {
             texts.add(text);
             cardsH += cardHeight(text, btnH) + cardGap;
         }
-        int introH = lineH + Theme.u(4) + lineH * intro.size() + Theme.u(6);   // 題と、その下の文
+        int introH = lineH + Theme.u(4) + lineH * intro.size() + Theme.u(6);
         panelH = pad * 2 + introH + cardsH + Theme.u(6) + btnH;
         panelX = (width - panelW) / 2;
         panelY = Math.max(2, (height - panelH) / 2);
@@ -102,7 +100,7 @@ public class MissingModsScreen extends Screen {
             int h = cardHeight(texts.get(i), btnH);
             cards.add(new Card(m.label, texts.get(i), y, h));
             addRenderableWidget(new ModernButton(x + w - cardPad - openW, y + (h - btnH) / 2, openW, btnH, Tr.get("cinema.ui.missing.open"),
-                    ModernButton.Style.DEFAULT, () -> IdleBrand.open("https://modrinth.com/mod/" + m.id)).setSilent(true));   // 音は open が鳴らす
+                    ModernButton.Style.DEFAULT, () -> IdleBrand.open("https://modrinth.com/mod/" + m.id)).setSilent(true));   // open plays the sound
             y += h + cardGap;
         }
         y += Theme.u(6);
@@ -149,7 +147,7 @@ public class MissingModsScreen extends Screen {
         }
         int x = panelX + pad + cardPad;
         for (Card c : cards) {
-            y = c.y() + (c.h() - lineH * (c.lines().size() + 1)) / 2 + (lineH - Theme.textH()) / 2;   // 上下のまん中
+            y = c.y() + (c.h() - lineH * (c.lines().size() + 1)) / 2 + (lineH - Theme.textH()) / 2;
             Theme.text(g, font, c.name(), x, y, Theme.ACCENT);
             for (String line : c.lines()) {
                 y += lineH;

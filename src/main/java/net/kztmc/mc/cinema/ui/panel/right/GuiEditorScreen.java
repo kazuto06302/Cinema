@@ -6,14 +6,18 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import net.kztmc.mc.cinema.npc.GuiNpc;
+import net.kztmc.mc.cinema.npc.HudTextures;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcManager;
+import net.kztmc.mc.cinema.npc.NpcTexts;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.kztmc.mc.cinema.ui.widget.ModernTextField;
+import net.kztmc.mc.cinema.ui.widget.Tooltips;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -27,37 +31,33 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * GUI画面NPCの、アイテム・文字の編集画面。バニラのインベントリのように、アイテムを持って、スロットに置く。
- *   左: アイテムの一覧(検索つき)。クリックで持つ。
- *   右: GUIの画像。スロットは画像から自動で見つける。クリックで置く・取る(持ったままなら、続けて置ける)。
- *   右クリック: 置いたアイテムを消す(何もなければ、持っているアイテムを手放す)。
- *   ホイール: 持っているアイテムの個数。
- *   「+文字」: 次にクリックした位置に、文字を置く。文字は、ドラッグで動かせる。
- * 変更は、すぐ保存される。
+ * Editor for the items and texts of a GUI panel. Works like the vanilla inventory: pick an item from the list on the left and put
+ * it into a slot on the right.
+ * Slots are found in the image. Right-click removes an item, the wheel changes the count, and texts can be dragged. Changes are
+ * saved at once.
  */
 public class GuiEditorScreen extends Screen {
     private final Screen parent;
     private final UUID npcId;
 
-    private String heldId;          // 持っているアイテム(なければ null)
+    private String heldId;          // The item on the cursor, or null
     private int heldCount = 1;
-    private boolean lifted;         // ボタンを押して持ち上げた直後(離したときに、置く)
-    private boolean moved;          // 持ち上げてから、動かしたか
-    private long pressTime;         // 持ち上げた時刻(素早いクリックを、ドラッグと間違えないため)
+    private boolean lifted;         // Just picked up with the button still down, so it is placed on release
+    private boolean moved;          // Moved since it was picked up
+    private long pressTime;         // To tell quick clicks from drags
     private double pressX, pressY;
-    private int dragIndex = -1;     // ドラッグ中の文字
+    private int dragIndex = -1;     // The dragged text
     private double dragDx, dragDy;
 
-    // 画面の配置
     private int palX, palY, palW, palH, cell, cols;
     private int viewX, viewY, viewW, viewH;
-    private int txtX, txtW, listY, listH, rowH;   // 文字の一覧(アイテム一覧の右)
+    private int txtX, txtW, listY, listH, rowH;   // The list of texts, to the right of the items
     private int textScroll;
-    private int posLabelY = -1;   // 「おすすめの位置」の見出し(文字を選んでいるとき)
-    private float k;                // 画像の1ピクセルの、画面での大きさ
-    private int x0, y0;             // 画像の左上(画面)
+    private int posLabelY = -1;   // Heading of the suggested positions while a text is selected
+    private float k;                // Size of one image pixel on the screen
+    private int x0, y0;             // Top left of the image on the screen
     private int rw, rh;
-    private int paletteScroll;      // 一覧の、先頭の行
+    private int paletteScroll;      // First row of the list
 
     private ModernTextField search;
     private String query = "";
@@ -139,8 +139,6 @@ public class GuiEditorScreen extends Screen {
         return e.item() ? null : e;
     }
 
-    // ---- 配置 ----
-
     @Override
     protected void init() {
         int m = Math.max(3, Theme.u(6));
@@ -164,7 +162,7 @@ public class GuiEditorScreen extends Screen {
         cell = Math.max(18, Theme.u(18));
         cols = Math.max(1, palW / cell);
 
-        // 文字の一覧(アイテム一覧の右): 上に「+文字」、真ん中に一覧、下に選んだ文字の編集
+        // The list of texts: add button, list, and the fields of the selected one
         txtX = palX + palW + m;
         txtW = palW;
         rowH = Math.max(font.lineHeight + 4, Theme.u(14));
@@ -179,18 +177,17 @@ public class GuiEditorScreen extends Screen {
         NpcData d = data();
         rw = d == null ? 176 : GuiNpc.regionW(d);
         rh = d == null ? 166 : GuiNpc.regionH(d);
-        k = Math.max(0.5f, Math.min((float) (viewW - 4) / rw, (float) (viewH - 4) / rh) * 0.75f);   // 余白を多めに、小さめに出す
+        k = Math.max(0.5f, Math.min((float) (viewW - 4) / rw, (float) (viewH - 4) / rh) * 0.75f);   // Small, with a wide margin
         x0 = viewX + (int) ((viewW - rw * k) / 2);
         y0 = viewY + (int) ((viewH - rh * k) / 2);
 
-        // 下の帯: 閉じる
         int by = height - btnH - m;
         int closeW = Theme.u(56);
         addRenderableWidget(new ModernButton(width - m - closeW, by, closeW, btnH, Tr.get("cinema.ui.settings.close"),
                 ModernButton.Style.PRIMARY, this::onClose));
 
         posLabelY = -1;
-        int pb = palY + palH;   // 一覧の下端
+        int pb = palY + palH;
         listY = palY;
         GuiNpc.Entry text = selectedText();
         if (text == null) {
@@ -230,7 +227,7 @@ public class GuiEditorScreen extends Screen {
                     }
                 }));
 
-        // おすすめの位置: 左上(タイトル)、持ち物のラベル、上の中央
+        // Suggested positions: title, inventory label, top center
         posLabelY = ey + step * 2;
         String[] kinds = {"title", "inventory", "crafting", "center"};
         String[] labels = {Tr.get("cinema.ui.gui.pos.title"), Tr.get("cinema.ui.gui.pos.inventory"), Tr.get("cinema.ui.gui.pos.crafting"),
@@ -244,10 +241,10 @@ public class GuiEditorScreen extends Screen {
         }
     }
 
-    /** 文字を、先に置く。おすすめの位置(左上のタイトル)に出して、選んだ状態にする。あとから、動かしたり、位置を選び直したりできる */
+    /** Adds a text at the title position and selects it, to be moved afterwards */
     private void addText() {
         List<GuiNpc.Entry> list = entries();
-        // すでに左上に文字があれば、少し下にずらして、重ならないようにする
+        // Move it down if there is already a text
         int y = 6;
         for (GuiNpc.Entry e : list) {
             if (!e.item() && e.x() == 8 && e.y() == y) y += 12;
@@ -259,26 +256,24 @@ public class GuiEditorScreen extends Screen {
         rebuildWidgets();
     }
 
-    /** 選んでいる文字を、おすすめの位置へ動かす */
+    /** Moves the selected text to a suggested position */
     private void moveSelectedTo(String kind) {
         int w = font.width(selectedText() == null ? "" : selectedText().text());
         switch (kind) {
-            case "title" -> updateSelected(e -> e.at(8, 6));                      // 左上(バニラのタイトルの位置)
-            case "inventory" -> updateSelected(e -> e.at(8, rh - 94));            // 「持ち物」のラベルの位置(バニラと同じ)
-            case "crafting" -> updateSelected(e -> e.at(97, 8));                  // インベントリの「クラフト」の文字の位置
-            default -> updateSelected(e -> e.at((rw - w) / 2, 6));                // 上の中央
+            case "title" -> updateSelected(e -> e.at(8, 6));
+            case "inventory" -> updateSelected(e -> e.at(8, rh - 94));            // Like the vanilla inventory label
+            case "crafting" -> updateSelected(e -> e.at(97, 8));                  // Like the crafting label in the inventory
+            default -> updateSelected(e -> e.at((rw - w) / 2, 6));
         }
     }
 
-    private void updateSelected(java.util.function.UnaryOperator<GuiNpc.Entry> fn) {
+    private void updateSelected(UnaryOperator<GuiNpc.Entry> fn) {
         int sel = GuiNpc.selected(npcId);
         List<GuiNpc.Entry> list = entries();
         if (sel < 0 || sel >= list.size()) return;
         list.set(sel, fn.apply(list.get(sel)));
         save(list);
     }
-
-    // ---- 描画 ----
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
@@ -288,7 +283,7 @@ public class GuiEditorScreen extends Screen {
         Theme.panel(g, viewX, viewY, viewW, viewH);
     }
 
-    /** 置いてある文字の一覧。クリックで選ぶ(選ぶと、下で編集できる) */
+    /** Clicking a text selects it for editing below */
     private void renderTextList(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         List<GuiNpc.Entry> list = GuiNpc.entries(npcId);
         int sel = GuiNpc.selected(npcId);
@@ -316,7 +311,7 @@ public class GuiEditorScreen extends Screen {
             Theme.text(g, font, Theme.fit(font, label, txtW - 16), txtX + 13, ry + (rowH - font.lineHeight) / 2 + 1, i == sel ? 0xFFFFFFFF : Theme.TEXT);
         }
         g.disableScissor();
-        if (selectedText() == null) {   // 何も選んでいないとき: 編集のしかたを案内する
+        if (selectedText() == null) {
             Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.gui.text_pick"), txtW - 4), txtX + 2, listY + listH + 4, Theme.TEXT_DIM);
         } else if (posLabelY >= 0) {
             Theme.text(g, font, Tr.get("cinema.ui.gui.pos.title_label"), txtX + 2, posLabelY, Theme.TEXT_DIM);
@@ -334,7 +329,6 @@ public class GuiEditorScreen extends Screen {
         if (d == null) return;
         ItemStack tooltip = ItemStack.EMPTY;
 
-        // 一覧
         int rows = Math.max(1, palH / cell);
         int maxScroll = Math.max(0, (shown.size() + cols - 1) / cols - rows);
         paletteScroll = Math.clamp(paletteScroll, 0, maxScroll);
@@ -356,7 +350,6 @@ public class GuiEditorScreen extends Screen {
 
         renderTextList(g, mouseX, mouseY);
 
-        // GUIの画像と、置いたもの
         String ref = d.entityType();
         Identifier tex = GuiNpc.textureId(ref);
         int[] size = GuiNpc.textureSize(ref);
@@ -372,20 +365,20 @@ public class GuiEditorScreen extends Screen {
 
             double gx = (mouseX - x0) / k;
             double gy = (mouseY - y0) / k;
-            if (net.kztmc.mc.cinema.npc.HudTextures.is(ref)) {   // 出していない部品は、薄い枠で位置を示す(右クリックで出せる)
-                var hud = net.kztmc.mc.cinema.npc.HudTextures.parse(ref);
-                for (String part : net.kztmc.mc.cinema.npc.HudTextures.PARTS) {
+            if (HudTextures.is(ref)) {   // Hidden parts get a thin frame. Right-click shows them
+                var hud = HudTextures.parse(ref);
+                for (String part : HudTextures.PARTS) {
                     if (hud.on(part)) continue;
-                    int[] r = net.kztmc.mc.cinema.npc.HudTextures.rect(hud, part);
+                    int[] r = HudTextures.rect(hud, part);
                     Theme.outline(g, r[0], r[1], r[2], r[3], 0x80FFFFFF);
                 }
             }
-            if (net.kztmc.mc.cinema.npc.HudTextures.is(ref)) {   // 経験値のレベル
-                var hud = net.kztmc.mc.cinema.npc.HudTextures.parse(ref);
+            if (HudTextures.is(ref)) {
+                var hud = HudTextures.parse(ref);
                 if (hud.on("xp") && hud.lv() > 0) {
                     String lvText = Integer.toString(hud.lv());
                     int lx = 92 - font.width(lvText) / 2;
-                    int ly = net.kztmc.mc.cinema.npc.HudTextures.HOTBAR_Y - 13;
+                    int ly = HudTextures.HOTBAR_Y - 13;
                     g.text(font, lvText, lx + 1, ly, 0xFF000000, false);
                     g.text(font, lvText, lx - 1, ly, 0xFF000000, false);
                     g.text(font, lvText, lx, ly + 1, 0xFF000000, false);
@@ -393,12 +386,12 @@ public class GuiEditorScreen extends Screen {
                     g.text(font, lvText, lx, ly, 0xFF80FF20, false);
                 }
             }
-            int[] fr = GuiNpc.fieldRect(ref);   // 赤く塗られた入力欄を、スプライトで隠す
+            int[] fr = GuiNpc.fieldRect(ref);   // Cover the red field with the sprite
             Identifier sprite = GuiNpc.textureId(GuiNpc.SPRITE_FIELD);
             int[] ss = GuiNpc.textureSize(GuiNpc.SPRITE_FIELD);
             if (fr != null && sprite != null && ss != null) {
                 g.blit(RenderPipelines.GUI_TEXTURED, sprite, fr[0], fr[1], 0f, 0f, fr[2], fr[3], fr[2], fr[3], ss[0], ss[1]);
-                String ft = net.kztmc.mc.cinema.npc.NpcTexts.get(npcId, GuiNpc.FIELD_KEY);
+                String ft = NpcTexts.get(npcId, GuiNpc.FIELD_KEY);
                 if (!ft.isEmpty()) g.text(font, ft, fr[0] + 4, fr[1] + (fr[3] - 8) / 2, 0xFFFFFFFF, true);
             }
             int[] slot = slotAt(ref, gx, gy);
@@ -422,14 +415,13 @@ public class GuiEditorScreen extends Screen {
             pose.popMatrix();
             g.disableScissor();
 
-            // 持っていないときに、置いたアイテムの上にいたら、名前を出す
+            // Name of the item below the cursor, if nothing is held
             if (heldId == null) {
                 int hit = entryAt(list, gx, gy);
                 if (hit >= 0 && list.get(hit).item()) tooltip = GuiNpc.stackOf(list.get(hit));
             }
         }
 
-        // 持っているアイテム(カーソルについてくる)
         ItemStack held = heldStack();
         if (!held.isEmpty()) {
             g.item(held, mouseX - 8, mouseY - 8);
@@ -438,16 +430,15 @@ public class GuiEditorScreen extends Screen {
             g.setTooltipForNextFrame(font, tooltip, mouseX, mouseY);
         }
 
-        // 案内
         String hint = Tr.get("cinema.ui.gui.hint");
         NpcData hudData = data();
-        if (hudData != null && net.kztmc.mc.cinema.npc.HudTextures.is(hudData.entityType())) hint += "   " + Tr.get("cinema.ui.gui.hint.hud");
-        int lineH = Math.max(Theme.textH(), net.kztmc.mc.cinema.ui.widget.Tooltips.iconSize()) + Theme.u(3);
-        int hintW = net.kztmc.mc.cinema.ui.widget.Tooltips.lineWidth(font, hint) + Theme.u(8);
+        if (hudData != null && HudTextures.is(hudData.entityType())) hint += "   " + Tr.get("cinema.ui.gui.hint.hud");
+        int lineH = Math.max(Theme.textH(), Tooltips.iconSize()) + Theme.u(3);
+        int hintW = Tooltips.lineWidth(font, hint) + Theme.u(8);
         int hintX = viewX + 3;
         int hintY = viewY + viewH - lineH - 3;
         Theme.fill(g, hintX, hintY, hintX + hintW, hintY + lineH, 0x99000000);
-        net.kztmc.mc.cinema.ui.widget.Tooltips.drawLine(g, font, hint, hintX + Theme.u(4), hintY, lineH);
+        Tooltips.drawLine(g, font, hint, hintX + Theme.u(4), hintY, lineH);
     }
 
     private static String allIdOf(Item item) {
@@ -462,7 +453,7 @@ public class GuiEditorScreen extends Screen {
         }
     }
 
-    // ---- 当たり判定(画像の座標) ----
+    // ---- Hit tests in image coordinates ----
 
     private int[] slotAt(String ref, double gx, double gy) {
         for (int[] s : GuiNpc.slots(ref, rw, rh)) {
@@ -489,22 +480,20 @@ public class GuiEditorScreen extends Screen {
         return mx >= palX && mx < palX + palW && my >= palY && my < palY + palH;
     }
 
-    // ---- 入力 ----
-
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (super.mouseClicked(event, doubleClick)) return true;
         double mx = event.x();
         double my = event.y();
-        // このプロジェクトでは、右クリックはボタン番号 2・3(左は 0・1)。必ず Theme の判定を使う
+        // Right-click is button 2 or 3 here, and left is 0 or 1, so always use the checks in Theme
         NpcData d = data();
         if (d == null) return false;
-        if (Theme.isRightClick(event.button())) {   // HUD: 右クリックで、部品を出す/出さない
-            if (net.kztmc.mc.cinema.npc.HudTextures.is(d.entityType()) && inView(mx, my)) {
-                String part = net.kztmc.mc.cinema.npc.HudTextures.partAt(d.entityType(), (mx - x0) / k, (my - y0) / k);
+        if (Theme.isRightClick(event.button())) {   // HUD: right-click shows or hides a part
+            if (HudTextures.is(d.entityType()) && inView(mx, my)) {
+                String part = HudTextures.partAt(d.entityType(), (mx - x0) / k, (my - y0) / k);
                 if (part != null) {
-                    var hud = net.kztmc.mc.cinema.npc.HudTextures.parse(d.entityType());
-                    NpcManager.replace(d.withEntityType(net.kztmc.mc.cinema.npc.HudTextures.ref(hud.toggle(part))));
+                    var hud = HudTextures.parse(d.entityType());
+                    NpcManager.replace(d.withEntityType(HudTextures.ref(hud.toggle(part))));
                     UiSounds.click();
                     return true;
                 }
@@ -513,7 +502,7 @@ public class GuiEditorScreen extends Screen {
         }
         if (!Theme.isClick(event.button())) return false;
 
-        if (mx >= txtX && mx < txtX + txtW && my >= listY && my < listY + listH) {   // 文字の一覧: 選ぶ
+        if (mx >= txtX && mx < txtX + txtW && my >= listY && my < listY + listH) {
             int n = textScroll + (int) ((my - listY) / rowH);
             List<GuiNpc.Entry> all = GuiNpc.entries(npcId);
             int c = 0;
@@ -529,7 +518,7 @@ public class GuiEditorScreen extends Screen {
             return true;
         }
         if (inPalette(mx, my)) {
-            if (heldId != null) {   // 何か持っているときに、一覧をクリック: ドロップ(捨てる)
+            if (heldId != null) {   // Clicking the list while holding an item drops it
                 heldId = null;
                 UiSounds.click();
                 return true;
@@ -554,11 +543,11 @@ public class GuiEditorScreen extends Screen {
         List<GuiNpc.Entry> list = entries();
         int hit = entryAt(list, gx, gy);
 
-        if (hit >= 0 && event.hasShiftDown()) {   // Shiftクリック: 消す
+        if (hit >= 0 && event.hasShiftDown()) {
             if (hit >= 0) {
                 list.remove(hit);
                 save(list);
-                UiSounds.unequip();   // モブの装備を外すときと同じ音
+                UiSounds.unequip();   // The same sound as for removing equipment
                 rebuildWidgets();
             } else {
                 heldId = null;
@@ -568,13 +557,13 @@ public class GuiEditorScreen extends Screen {
 
         if (hit >= 0) {
             GuiNpc.Entry e = list.get(hit);
-            if (!e.item()) {   // 文字: 選んで、ドラッグで動かせる
+            if (!e.item()) {   // A text: select it and drag it
                 GuiNpc.select(npcId, hit);
                 dragIndex = hit;
                 dragDx = gx - e.x();
                 dragDy = gy - e.y();
                 rebuildWidgets();
-            } else if (heldId != null) {   // 持っているものと、置いてあるものを入れ替える(マイクラと同じ)
+            } else if (heldId != null) {   // Swap it with the held item, like vanilla
                 String oldId = e.id();
                 int oldCount = e.count();
                 list.set(hit, e.withId(heldId).withCount(heldCount));
@@ -582,12 +571,12 @@ public class GuiEditorScreen extends Screen {
                 heldId = oldId;
                 heldCount = oldCount;
                 UiSounds.click();
-            } else {   // 手に取る
+            } else {
                 heldId = e.id();
                 heldCount = e.count();
                 list.remove(hit);
                 save(list);
-                beginLift(mx, my);   // 持ち上げ: ドラッグして離した位置に置ける
+                beginLift(mx, my);
                 UiSounds.click();
                 rebuildWidgets();
             }
@@ -596,14 +585,14 @@ public class GuiEditorScreen extends Screen {
 
         if (heldId == null) return true;
         placeHeld(list, d, gx, gy);
-        heldId = null;   // 置いたら、手は空になる(複製はしない)
+        heldId = null;   // The hand is empty afterwards
         UiSounds.click();
         return true;
     }
 
     private long lastScrollSound;
 
-    /** ホイールで個数を変えたときの音(回しつづけても、うるさくならないように、間隔をあける) */
+    /** Limited in rate, so fast scrolling is not noisy */
     private void scrollSound() {
         long now = System.currentTimeMillis();
         if (now - lastScrollSound < 60) return;
@@ -619,7 +608,7 @@ public class GuiEditorScreen extends Screen {
         pressY = my;
     }
 
-    /** 持っているアイテムを、その位置に置く(スロットの上なら、スロットに合わせる) */
+    /** Places the held item there, or into the slot at that position */
     private void placeHeld(List<GuiNpc.Entry> list, NpcData d, double gx, double gy) {
         int[] slot = slotAt(d.entityType(), gx, gy);
         int px = slot != null ? slot[0] : (int) Math.round(gx - 8);
@@ -652,8 +641,8 @@ public class GuiEditorScreen extends Screen {
         dragIndex = -1;
         if (lifted) {
             lifted = false;
-            boolean longPress = System.currentTimeMillis() - pressTime >= 250;   // 短いクリックの途中で少し動いても、ドラッグ扱いにしない
-            if (moved && longPress && heldId != null) {   // ドラッグして離した: その位置に置く(画像の外なら、捨てる)
+            boolean longPress = System.currentTimeMillis() - pressTime >= 250;   // Small movements during a quick click are not a drag
+            if (moved && longPress && heldId != null) {   // Place it where the drag ended, or drop it if that is outside of the image
                 NpcData d = data();
                 double gx = (event.x() - x0) / k;
                 double gy = (event.y() - y0) / k;
@@ -681,7 +670,7 @@ public class GuiEditorScreen extends Screen {
         }
         if (inView(mx, my)) {
             int step = (int) Math.signum(scrollY);
-            // 置いてあるアイテムの上なら、そのアイテムの個数(持ち上げなくても変えられる)
+            // The count of a placed item can be changed without picking it up
             double gx = (mx - x0) / k;
             double gy = (my - y0) / k;
             List<GuiNpc.Entry> list = entries();
@@ -705,12 +694,12 @@ public class GuiEditorScreen extends Screen {
                 return true;
             }
             NpcData hd = data();
-            if (hd != null && net.kztmc.mc.cinema.npc.HudTextures.is(hd.entityType())) {   // HUD: ホイールで、部品の値を変える
-                String part = net.kztmc.mc.cinema.npc.HudTextures.partAt(hd.entityType(), gx, gy);
+            if (hd != null && HudTextures.is(hd.entityType())) {   // HUD: the wheel changes the value of a part
+                String part = HudTextures.partAt(hd.entityType(), gx, gy);
                 if (part != null) {
-                    var hud = net.kztmc.mc.cinema.npc.HudTextures.parse(hd.entityType());
-                    String next = net.kztmc.mc.cinema.npc.HudTextures.ref(hud.step(part, step));
-                    if (!next.equals(net.kztmc.mc.cinema.npc.HudTextures.ref(hud))) {
+                    var hud = HudTextures.parse(hd.entityType());
+                    String next = HudTextures.ref(hud.step(part, step));
+                    if (!next.equals(HudTextures.ref(hud))) {
                         NpcManager.replace(hd.withEntityType(next));
                         scrollSound();
                     }

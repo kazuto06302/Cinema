@@ -12,7 +12,7 @@ layout(location = 0) in vec2 texCoord;
 
 layout(location = 0) out vec4 fragColor;
 
-// ぼかす範囲(ピクセル)
+// In pixels
 const int RADIUS = 2;
 
 void main(){
@@ -32,7 +32,7 @@ void main(){
         }
     }
 
-    // 色は、輪郭のある画素の色の平均(=元の色のまま)。ぼけるのはアルファだけ
+    // The color is the average of outline pixels, so it stays the same. Only the alpha is blurred
     vec3 rgb = colorWeight > 0.0001 ? colorSum / colorWeight : vec3(0.0);
     fragColor = vec4(rgb, alphaSum / float(count));
 }

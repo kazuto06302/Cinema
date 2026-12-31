@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Sodium の地形のまとまり(RenderRegion)に、カメラのプレビュー専用の、一覧と描画命令の控えを足す(PreviewTerrain)。
- * 控えには、形のデータの置き場所が書いてあるので、置き場所が変わる処理のたびに、プレビュー用も空にする。
+ * Adds the preview's own render list and batches to RenderRegion (PreviewTerrain).
+ * Batches contain buffer locations, so they are cleared whenever the geometry moves.
  */
 @Pseudo
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion", remap = false)
@@ -40,7 +40,7 @@ public abstract class PreviewSodiumRegionMixin implements PreviewTerrain.Region 
         cir.setReturnValue(batch);
     }
 
-    // プレビューの一覧が変わったときは、プレビュー用だけを空にする(本来の画面の控えは、そのまま使える)
+    // The lists of the preview changed, so clear only its own batches. The main ones stay valid
     @Inject(method = "clearAllCachedBatches", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void cinema$clearOwn(CallbackInfo ci) {
         if (!PreviewTerrain.ownBatches()) return;

@@ -6,14 +6,11 @@ import net.minecraft.core.Holder;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 
-/**
- * 画面の効果音。音は、ここにまとめて定義して、部品からは、名前(click / tab / toggle ...)で呼ぶ。
- * 音を変えたいときは、ここだけを直す。pitch(高さ)で、意味を分ける。
- */
+/** UI sounds, defined here by name. Different pitches carry different meanings. */
 public final class UiSounds {
     private UiSounds() {}
 
-    /** false にすると、画面の効果音を、すべて止める(設定画面で変える。UiSettings に保存される) */
+    /** Saved in UiSettings */
     public static boolean enabled = true;
 
     private static final float VANILLA_UI_VOLUME = 0.25f;
@@ -21,7 +18,7 @@ public final class UiSounds {
 
     private static long lastDragSoundTime;
 
-    // ---- 基本の再生(SoundEvent と Holder のどちらでも渡せる) ----
+    // ---- Playing. Works with both SoundEvent and Holder ----
 
     public static void play(SoundEvent sound, float pitch, float volume) {
         if (!enabled) return;
@@ -32,8 +29,6 @@ public final class UiSounds {
         if (!enabled) return;
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound.value(), pitch, volume * MASTER_VOLUME * VANILLA_UI_VOLUME));
     }
-
-    // ---- 名前つきの音 ----
 
     public static void click() {
         play(SoundEvents.UI_BUTTON_CLICK, 1.0f, 1.0f);
@@ -46,12 +41,10 @@ public final class UiSounds {
         play(SoundEvents.UI_BUTTON_CLICK, 2f, 0.4f);
     }
 
-    /** 元に戻した(低めの音) */
     public static void undo() {
         play(SoundEvents.UI_BUTTON_CLICK, 0.7f, 1.0f);
     }
 
-    /** やり直した(高めの音) */
     public static void redo() {
         play(SoundEvents.UI_BUTTON_CLICK, 1.4f, 1.0f);
     }

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** 光るブロックのNPCがある位置を、光源として扱う。サーバー側(別スレッド)の計算は変えない。 */
+/** Treats the positions of glowing block NPCs as light sources. The server, on another thread, is not affected */
 @Mixin(BlockLightEngine.class)
 public abstract class BlockLightEngineMixin {
     @Inject(method = "getEmission", at = @At("RETURN"), cancellable = true)

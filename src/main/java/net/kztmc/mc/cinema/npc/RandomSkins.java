@@ -33,25 +33,25 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.server.players.NameAndId;
 
 /**
- * ランダムなスキン: 数字だけのMCID(100〜10000)を引いて、そのプレイヤーのスキンを使う。
- * 名前は10件まとめて調べて、いる人だけを候補に残す(いない数字は、その場で捨てて引き直しになる)。
- * 候補のスキンは、何人分か同時に調べて、スキンを設定していない人と、標準スキン(スティーブなど)の人を外す。
+ * Finds random skins by looking up numeric names from 100 to 10000.
+ * Names are looked up 10 at a time. The skins of existing players are then checked in parallel, skipping players without a skin
+ * or with a default one.
  */
 public final class RandomSkins {
     private RandomSkins() {}
 
-    private static final int MIN = 100;   // 3文字より短い名前は、いまは作れない
+    private static final int MIN = 100;   // Names shorter than 3 characters cannot be created any more
     private static final int MAX = 10_000;
     private static final URI LOOKUP = URI.create("https://api.minecraftservices.com/minecraft/profile/lookup/bulk/byname");
-    private static final int LOOKUP_SIZE = 10;         // 1回に調べられる名前の上限
-    private static final long LOOKUP_INTERVAL = 250;   // 名前を調べる間隔(ミリ秒)
-    private static final int PARALLEL = 4;             // スキンを同時に調べる人数
-    /** 続けてこの回数、通信に失敗したら、待っているものも全部やめる */
+    private static final int LOOKUP_SIZE = 10;         // The most names one request can have
+    private static final long LOOKUP_INTERVAL = 250;   // Between lookups, in ms
+    private static final int PARALLEL = 4;             // Skins checked at the same time
+    /** Give up on everything after this many failures in a row */
     private static final int MAX_FAILS = 5;
-    /** 同じ人でこの回数失敗したら、その人をあきらめる(スキンの画像が消えている人などを、ずっと調べ直さないように) */
+    /** Give up on a player after this many failures, for example if the skin image no longer exists */
     private static final int MAX_TRIES = 3;
 
-    /** 探している1人分。いらなくなったら cancel する */
+    /** One request. Cancel it when it is no longer needed */
     public static final class Search {
         private final Consumer<String> done;
         private volatile boolean cancelled;
@@ -65,20 +65,20 @@ public final class RandomSkins {
         }
     }
 
-    /** 右下に出す進み具合。waiting: 回数制限などで待っている / ended: 終わった直後 / failed: 見つけられずに、やめた */
+    /** waiting: held back by a rate limit or similar, ended: just finished, failed: gave up */
     public record Progress(int done, int total, String last, boolean waiting, boolean ended, boolean failed) {}
 
-    private static final long LINGER_MS = 1500;   // 終わってからも、少しの間は出しておく
+    private static final long LINGER_MS = 1500;   // Stay visible for a moment after finishing
     private static volatile Progress shown;
     private static volatile long endedAt;
 
-    /** 進み具合。探していなければ null(どのスレッドからでもよい) */
+    /** Null if nothing is being searched. Can be called from any thread */
     public static Progress progress() {
         Progress p = shown;
         return p == null || p.ended() && System.currentTimeMillis() - endedAt > LINGER_MS ? null : p;
     }
 
-    /** tries: スキンを調べて、失敗した回数 */
+    /** tries: failed checks so far */
     private record Candidate(String name, UUID id, int tries) {}
 
     private enum Result { OK, NO_SKIN, FAILED }
@@ -89,16 +89,16 @@ public final class RandomSkins {
     private static final ExecutorService WORKERS =
             Executors.newFixedThreadPool(PARALLEL, r -> daemon(r, "Cinema-RandomSkins-Worker"));
 
-    // ここから下は、EXECUTOR のスレッドだけで触る
-    private static final Deque<Search> QUEUE = new ArrayDeque<>();        // 待っている人
-    private static final Deque<Candidate> STOCK = new ArrayDeque<>();     // いると分かった名前(スキンはまだ調べていない)
-    private static final Deque<String> READY = new ArrayDeque<>();        // 使えると分かって、余っている名前
-    private static final Set<Integer> TRIED = new HashSet<>();            // 一度引いた数字
+    // Everything below is only touched on the EXECUTOR thread
+    private static final Deque<Search> QUEUE = new ArrayDeque<>();
+    private static final Deque<Candidate> STOCK = new ArrayDeque<>();     // Names that exist, with their skins not checked yet
+    private static final Deque<String> READY = new ArrayDeque<>();        // Checked names that are left over
+    private static final Set<Integer> TRIED = new HashSet<>();            // Numbers already drawn
     private static boolean scheduled;
-    private static int active;         // いま、スキンを調べている人数
-    private static int fails;          // 続けて通信に失敗した回数
-    private static long waitUntil;     // この時刻までは、通信しない(System.nanoTime)
-    // 進み具合。待っている人がいなくなったら、次に頼まれたときに数え直す
+    private static int active;
+    private static int fails;
+    private static long waitUntil;     // No requests before this System.nanoTime
+    // Counting starts over once nobody is waiting
     private static int allCount;
     private static int doneCount;
     private static String last = "";
@@ -110,7 +110,7 @@ public final class RandomSkins {
         return t;
     }
 
-    /** 1人探す。見つかったら、描画スレッドで done に名前を渡す。通信できなければ null */
+    /** Calls done on the render thread, with null if it failed */
     public static Search find(Consumer<String> done) {
         Search search = new Search(done);
         EXECUTOR.execute(() -> {
@@ -149,7 +149,6 @@ public final class RandomSkins {
         shown = allCount <= 0 ? null : new Progress(doneCount, allCount, last, waiting, ended, gaveUp);
     }
 
-    /** 待っている人の分だけ、名前とスキンを調べ始める */
     private static void advance() {
 
         while (active < PARALLEL && QUEUE.size() > active) {
@@ -159,7 +158,7 @@ public final class RandomSkins {
                     lookup();
                     continue;
                 }
-            } else if (wait <= 0 || fails == 0) {   // 名前を調べる間隔を待つ間も、候補があればスキンを調べる
+            } else if (wait <= 0 || fails == 0) {   // Check known names even while waiting for the next lookup
                 Candidate c = STOCK.poll();
                 active++;
                 WORKERS.execute(() -> {
@@ -179,7 +178,7 @@ public final class RandomSkins {
         }
     }
 
-    /** 数字を10個引いて、いる人だけを候補に足す */
+    /** Looks up 10 numbers and keeps the names that exist */
     private static void lookup() {
         if (TRIED.size() > (MAX - MIN) / 2) TRIED.clear();
         List<String> names = new ArrayList<>();
@@ -204,7 +203,7 @@ public final class RandomSkins {
                 found.add(new Candidate(o.get("name").getAsString(),
                         new UUID(Long.parseUnsignedLong(id.substring(0, 16), 16), Long.parseUnsignedLong(id.substring(16), 16)), 0));
             }
-            Collections.shuffle(found);   // 返ってくる順に、かたよりがあるかもしれないので混ぜる
+            Collections.shuffle(found);   // The order of the reply could be biased
             STOCK.addAll(found);
             fails = 0;
             waitUntil = System.nanoTime() + LOOKUP_INTERVAL * 1_000_000;
@@ -215,14 +214,14 @@ public final class RandomSkins {
         }
     }
 
-    /** その人のスキンを調べる(WORKERS のスレッド)。調べた結果はゲームも覚えるので、表示のときは通信しない */
+    /** Runs on a WORKERS thread. The game caches the profile, so showing it later needs no request */
     private static Result check(Candidate c) {
         try {
             var services = Minecraft.getInstance().services();
             services.nameToIdCache().add(new NameAndId(c.id(), c.name()));
             var resolver = services.profileResolver();
             Optional<GameProfile> profile = resolver.fetchById(c.id());
-            if (profile.isEmpty()) {   // 失敗も覚えられてしまうので、忘れさせる
+            if (profile.isEmpty()) {   // Failures are cached too, so remove them
                 if ((Object) resolver instanceof ProfileResolverCacheAccessor cache) cache.cinema$byId().invalidate(c.id());
                 return Result.FAILED;
             }
@@ -237,9 +236,9 @@ public final class RandomSkins {
     private static void checked(Candidate c, Result result) {
         active--;
         if (result == Result.FAILED) {
-            // 混んでいるだけかもしれないので、あとでもう一度
+            // Maybe just busy, so try again later
             if (c.tries() + 1 < MAX_TRIES) STOCK.addLast(new Candidate(c.name(), c.id(), c.tries() + 1));
-            // 同時に調べていた分がまとめて失敗しても、1回と数える
+            // Checks that failed at the same time count as one failure
             if (fails == 0 || System.nanoTime() >= waitUntil) failed("could not read the skin of " + c.name());
         } else {
             if (System.nanoTime() >= waitUntil) fails = 0;
@@ -248,14 +247,14 @@ public final class RandomSkins {
         step();
     }
 
-    /** 通信の失敗(回数制限など): 1秒・2秒・4秒…と、間を空ける。続いたら、待っているものをあきらめる */
+    /** Waits 1, 2, 4... seconds, and gives up after too many in a row */
     private static void failed(String reason) {
         fails++;
         waitUntil = System.nanoTime() + (1000L << Math.min(fails - 1, 4)) * 1_000_000;
         if (fails < MAX_FAILS) return;
         Cinema.LOGGER.warn("[Cinema] could not find a random skin: {}", reason);
         fails = 0;
-        waitUntil = System.nanoTime() + 2_000_000_000L;   // 次に頼まれたときは、長く待たせない
+        waitUntil = System.nanoTime() + 2_000_000_000L;   // Do not wait long the next time
         gaveUp = true;
         List<Search> waiting = List.copyOf(QUEUE);
         QUEUE.clear();

@@ -12,7 +12,7 @@ layout(location = 0) in vec2 texCoord;
 
 layout(location = 0) out vec4 fragColor;
 
-// 輪郭を探す距離(ピクセル)。バニラは 1.0
+// Distance of the outline search in pixels, 1.0 in vanilla
 const float WIDTH = 2.0;
 
 void main(){

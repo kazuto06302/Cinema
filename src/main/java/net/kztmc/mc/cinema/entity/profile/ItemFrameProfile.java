@@ -7,12 +7,8 @@ import net.kztmc.mc.cinema.ui.panel.right.EquipmentEdit;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/**
- * 額縁・光る額縁。メインハンドに入れたアイテムが、中身になる。中身の回転は、8段階。
- * 上向き・下向き(頭の上下)にもできる。
- */
+/** The item in the main hand becomes the content */
 public final class ItemFrameProfile extends HangingProfile {
     private static final String ROTATION = "rotation";
 
@@ -24,7 +20,7 @@ public final class ItemFrameProfile extends HangingProfile {
 
     @Override
     protected double[] sizeOf(Entity e) {
-        return new double[] {0.75, 0.75};   // 額縁の大きさ(12ドット)
+        return new double[] {0.75, 0.75};   // 12 pixels
     }
 
     @Override
@@ -34,11 +30,11 @@ public final class ItemFrameProfile extends HangingProfile {
 
     @Override
     public void applyData(Entity e, NpcData d) {
-        // 1. 中身と回転を、先に入れる(これらが、位置と当たり判定を、吸着し直すので)。変わっていないときは、入れ直さない
+        // Set the content and the rotation first, only when they changed, because they snap the position
         ItemStack main = EquipmentEdit.stackOf(d, EquipmentSlot.MAINHAND);
         ItemStack wanted = main.isEmpty() ? ItemStack.EMPTY : main.copyWithCount(1);
         if (!(EntityReflect.call(e, "getItem") instanceof ItemStack current) || !ItemStack.matches(current, wanted)) {
-            EntityReflect.invokeFirst(e, List.of("setItem"), wanted, false);   // false: 音や更新の通知を出さない
+            EntityReflect.invokeFirst(e, List.of("setItem"), wanted, false);   // false: no sound or update
         }
 
         int rotation = d.option(ROTATION, 0);
@@ -48,7 +44,6 @@ public final class ItemFrameProfile extends HangingProfile {
             }
         }
 
-        // 2. 位置は、最後に、吸着させずに置く
         placeFreely(e, d);
     }
 }

@@ -9,7 +9,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** いまの色で塗った四角。押すと、onPress が呼ばれる(パレットの開閉に使う) */
+/** A square in the current color. Clicking calls onPress. */
 public class ColorSwatch extends AbstractWidget {
     private final IntSupplier rgb;
     private final Runnable onPress;

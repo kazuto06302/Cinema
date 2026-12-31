@@ -8,9 +8,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * バイオームの見た目の上書きで、エンド・ネザーのバイオームを選んだとき、空の種類(skybox)を、それに合わせる。
- * エンドは、エンドの空(暗い空の箱)。ネザーは、空なし。
- * require = 0: 取得のメソッドが、ほかのModに差し替えられていても、起動できなくならないように。
+ * Switches the sky type for End and Nether biomes. The Nether has no sky.
+ * require = 0: the game must still start if another mod replaced the method.
  */
 @Mixin(DimensionType.class)
 public abstract class BiomeOverrideDimensionMixin {

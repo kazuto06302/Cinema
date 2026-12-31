@@ -13,7 +13,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Items;
 
-/** 呼び出し元(NpcManager など)から見た窓口。実際の設定は entity/ パッケージの各 EntityProfile にある。 */
+/** Entry point for NpcManager and others. The settings themselves are in the profiles of the entity package. */
 public final class EntityTweaks {
     private EntityTweaks() {}
     private static boolean tridentLogged;
@@ -26,7 +26,7 @@ public final class EntityTweaks {
         return EntityProfiles.of(entityTypeId).animTickMax();
     }
 
-    /** 生成直後に1回呼ぶ(アイコン用・NPC用の両方)。設定は無いものとして、初期値で反映する */
+    /** Called once after creation, for both icons and NPCs, with default options */
     public static void prepare(Entity e) {
         EntityProfile profile = EntityProfiles.of(e);
         profile.prepare(e);
@@ -38,9 +38,9 @@ public final class EntityTweaks {
     }
 
     /**
-     * アニメーション時刻(小数)と、NPCごとの設定を反映する。NPCはティックされないので、ここで直接書き込む。
-     * 描画側の時刻は「tickCount + 補間値」なので、tickCount = floor(time)、補間値 = 小数部分にする。
-     * 順序: アニメーション(時刻から状態を書く) → Pose(その上に部位の調整を重ねる)
+     * Written directly, since NPCs are not ticked.
+     * Rendering uses tickCount + partialTick, so tickCount = floor(time) and the partial tick is the rest.
+     * The pose goes on top of the animation.
      */
     public static void applyAnim(Entity e, float time, Map<String, Integer> options) {
         float t = Math.max(0f, time);
@@ -54,12 +54,11 @@ public final class EntityTweaks {
         profile.applyPose(e, t);
     }
 
-    /** 描画状態ができた直後に呼ぶ(mixin とアイコン描画から)。時刻は tickCount + 補間値 */
+    /** Called right after the render state is created, by a mixin and by icon drawing */
     public static void adjustRenderState(Entity e, Object state, float partialTick) {
         EntityProfiles.of(e).adjustRenderState(e, state, e.tickCount + partialTick, SceneFreeze.optionsOf(e));
     }
 
-    /** 当たり判定を無効にするNPCか(ボート・イカダ・プレイヤー)。mixin から呼ばれる */
     public static boolean hasNoHitbox(Entity e) {
         return SceneFreeze.isFrozenNpc(e) && (e instanceof NpcPlayer || EntityProfiles.of(e).hasNoHitbox());
     }

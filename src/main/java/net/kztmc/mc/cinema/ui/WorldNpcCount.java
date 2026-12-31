@@ -16,18 +16,18 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/** ワールド選択・サーバー一覧の、それぞれの名前の右に、置いてあるNPCの数を出す(カメラは数えない。0なら出さない) */
+/** Shows the number of NPCs next to the names in the world and server lists. Cameras do not count, and 0 is not shown */
 public final class WorldNpcCount {
     private WorldNpcCount() {}
 
-    private static final long CHECK_MS = 2000;   // 保存ファイルが変わっていないかを確かめる間隔
+    private static final long CHECK_MS = 2000;   // How often to check whether the file changed
 
-    /** modified: 数えたときの、ファイルの更新日時(ファイルがなければ -1) */
+    /** modified: file time when it was counted, -1 without a file */
     private record Entry(int count, long modified, long checkedAt) {}
 
     private static final Map<Path, Entry> CACHE = new HashMap<>();
 
-    /** x: 名前の左端 / right: ここより右には出さない / y: 名前の行の上端 */
+    /** x: left edge of the name, right: limit of the text, y: top of the name */
     public static void draw(GuiGraphicsExtractor g, String key, String name, int x, int right, int y) {
         int count = count(NpcStorage.fileOf(key));
         if (count <= 0) return;
@@ -36,7 +36,7 @@ public final class WorldNpcCount {
         int w = font.width(text);
         int nameRight = x + font.width(name);
         int tx = Math.min(nameRight + 4, right - w);
-        if (tx < nameRight + 4) g.fill(tx - 3, y - 1, tx + w + 2, y + 9, 0xE0000000);   // 長い名前に重なるときは、下地を敷く
+        if (tx < nameRight + 4) g.fill(tx - 3, y - 1, tx + w + 2, y + 9, 0xE0000000);   // Add a background if it would overlap a long name
         g.text(font, text, tx, y, Theme.ACCENT);
     }
 
@@ -52,7 +52,7 @@ public final class WorldNpcCount {
                 count = old != null && old.modified() == modified ? old.count() : read(file);
             }
         } catch (IOException | RuntimeException e) {
-            count = 0;   // 読めないときは、出さない(読めないことの記録は、ワールドに入ったときに残る)
+            count = 0;   // Unreadable: show nothing. The error is logged when the world is entered
         }
         CACHE.put(file, new Entry(count, modified, now));
         return count;

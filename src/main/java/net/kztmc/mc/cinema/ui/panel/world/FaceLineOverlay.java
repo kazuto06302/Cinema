@@ -16,6 +16,8 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.function.Consumer;
@@ -29,9 +31,9 @@ import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
 /**
- * 面の上の線(FaceLines)に沿って、影(黒)か光(明るさ)を重ねる。FaceOverlay の描画のあとに、同じ画面に重ねる。
- * 画素の面の向きと位置を、シェーダー(face_line.fsh)で出して、線のある面の上で、線からの距離に応じて濃さを決める。
- * 線を引くときの、カーソルの下の面の向きと位置の読み取り(PICK)も、このシェーダーでする。
+ * Draws the shadow or light of FaceLines after FaceOverlay.
+ * face_line.fsh finds the direction and position of each pixel's face and sets the strength by the distance to the line.
+ * The same shader reads the face below the cursor (PICK).
  */
 public final class FaceLineOverlay {
     private FaceLineOverlay() {}
@@ -53,12 +55,12 @@ public final class FaceLineOverlay {
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES);
     }
 
-    // 影: 黒をアルファ合成
+    // Shadow: blends black by alpha
     private static final RenderPipeline DARK = RenderPipelines.register(base("face_line_dark")
             .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, 7))
             .build());
 
-    // 光: 画面の色に (1 + 上げ幅) をかける(FaceOverlay の明るくする描画と同じ)
+    // Light: multiplies the color with 1 + amount, as in FaceOverlay
     private static final RenderPipeline BRIGHT = RenderPipelines.register(base("face_line_bright")
             .withShaderDefine("BRIGHT")
             .withColorTargetState(new ColorTargetState(
@@ -66,13 +68,13 @@ public final class FaceLineOverlay {
                     GpuFormat.RGBA8_UNORM, 7))
             .build());
 
-    // 目印: 線を引くモード中の、点の位置の丸
+    // Circles at the points while drawing lines
     private static final RenderPipeline MARKER = RenderPipelines.register(base("face_line_marker")
             .withShaderDefine("MARKER")
             .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, 7))
             .build());
 
-    // 読み取り: 向きと位置を、float のビットのまま、6 画素に書く
+    // Writes direction and position into 6 pixels as raw float bits
     private static final RenderPipeline PICK = RenderPipelines.register(base("face_line_pick")
             .withShaderDefine("PICK")
             .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_ALL))
@@ -82,12 +84,12 @@ public final class FaceLineOverlay {
     private static TextureTarget pickTarget;
     private static boolean failed;
 
-    // 頼まれた読み取り(次の描画で、まとめてする)
+    // The requested pixel, read on the next draw
     private static float pendingU, pendingV;
     private static Consumer<double[]> pendingCb;
     private static long pendingAt;
 
-    /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
+    /** Loads the class, which registers the pipelines */
     public static void init() {}
 
     public static boolean hasPending() {
@@ -95,8 +97,9 @@ public final class FaceLineOverlay {
     }
 
     /**
-     * 画素 (u, v)(0..1、下が 0)の面の向きと位置の読み取りを頼む。次の描画のあと、cb に、
-     * {向き x, y, z(ワールド、長さ1)、位置 x, y, z(ワールド)} を渡す。向きが信頼できないときは null。頼めなければ false。
+     * Asks for the face at (u, v), from 0 to 1 with 0 at the bottom. After the next draw, cb gets {direction x, y, z, position x,
+     * y, z} in the world, or null if the direction is unreliable.
+     * Returns false if another request is pending.
      */
     public static boolean requestPick(float u, float v, Consumer<double[]> cb) {
         if (failed) return false;
@@ -107,26 +110,26 @@ public final class FaceLineOverlay {
         return true;
     }
 
-    /** 線を重ねる(線がなく、読み取りの頼みもなければ、何もしない) */
+    /** Does nothing without lines or a request */
     static void draw(RenderTarget target, Matrix4f inverseProjection, Matrix4f toWorld, boolean remap, float skyDepth,
                      float mode, boolean exact, Vec3 camera) {
         boolean pick = hasPending();
-        if (pendingCb != null && !pick) pendingCb = null;   // 古い頼みは、捨てる
-        // 線の影・光は本物の線だけ。目印は、そのあとに、引きかけの線(1点目だけ)も足す
+        if (pendingCb != null && !pick) pendingCb = null;   // Drop outdated requests
+        // Only finished lines have an effect. The markers also show the unfinished one
         final int effects = Math.min(FaceLines.MAX, FaceLines.all().size());
-        java.util.List<FaceLines.Line> lines = new java.util.ArrayList<>(FaceLines.all());
+        List<FaceLines.Line> lines = new ArrayList<>(FaceLines.all());
         FaceLines.Line open = FaceLines.pending;
         if (open != null && lines.size() < FaceLines.MAX) lines.add(open);
-        final boolean onScreen = FaceLines.drawMode && CameraPreview.capturing() == null;   // 目印は、プレビュー・撮影には出さない
+        final boolean onScreen = FaceLines.drawMode && CameraPreview.capturing() == null;   // No markers in previews and shots
         final int markers = onScreen ? lines.size() : 0;
-        final boolean choosing = onScreen && open != null && lines.contains(open);   // 2点目を選んでいる
+        final boolean choosing = onScreen && open != null && lines.contains(open);   // The second point is being chosen
         if (failed || ((effects == 0 && markers == 0) && !pick)) return;
         try {
             if (ubo == null) {
                 ubo = new MappableRingBuffer(() -> "Cinema face lines",
                         GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, UBO_SIZE);
             }
-            int n = Math.min(FaceLines.MAX, lines.size());   // UBO に入れる線の数(本物 + 引きかけ)
+            int n = Math.min(FaceLines.MAX, lines.size());   // Lines in the UBO, including the unfinished one
             try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
                 Std140Builder b = Std140Builder.intoBuffer(view.data())
                         .putMat4f(inverseProjection)
@@ -135,29 +138,29 @@ public final class FaceLineOverlay {
                         .putMat4f(new Matrix4f(toWorld).invert())
                         .putVec4(remap ? 1f : 0f, skyDepth, mode, (float) effects)
                         .putVec4(pick ? pendingU : 0f, pick ? pendingV : 0f, (float) markers, choosing ? 1f : 0f);
-                for (int i = 0; i < FaceLines.MAX; i++) {   // 面の向きと、-u 側の縁
+                for (int i = 0; i < FaceLines.MAX; i++) {   // Direction of the face, and the edge at -u
                     FaceLines.Line l = i < n ? lines.get(i) : null;
                     b.putVec4(l == null ? 0f : l.nx, l == null ? 0f : l.ny, l == null ? 0f : l.nz, l == null ? 0f : l.e0);
                 }
-                for (int i = 0; i < FaceLines.MAX; i++) {   // 面の上の横方向と、+u 側の縁
+                for (int i = 0; i < FaceLines.MAX; i++) {   // Horizontal axis of the face, and the edge at +u
                     FaceLines.Line l = i < n ? lines.get(i) : null;
                     b.putVec4(l == null ? 0f : l.ux, l == null ? 0f : l.uy, l == null ? 0f : l.uz, l == null ? 0f : l.e1);
                 }
-                for (int i = 0; i < FaceLines.MAX; i++) {   // 基準点(カメラからの相対)と、-v 側の縁
+                for (int i = 0; i < FaceLines.MAX; i++) {   // Origin relative to the camera, and the edge at -v
                     FaceLines.Line l = i < n ? lines.get(i) : null;
                     b.putVec4(l == null ? 0f : (float) (l.ox - camera.x), l == null ? 0f : (float) (l.oy - camera.y),
                             l == null ? 0f : (float) (l.oz - camera.z), l == null ? 0f : l.f0);
                 }
-                for (int i = 0; i < FaceLines.MAX; i++) {   // +v 側の縁・ぼかし・影の濃さ・光の上げ幅
+                for (int i = 0; i < FaceLines.MAX; i++) {   // Edge at +v, blur, shadow and light
                     FaceLines.Line l = i < n ? lines.get(i) : null;
                     b.putVec4(l == null ? 0f : l.f1, l == null ? 0f : l.blur, l == null ? 0f : l.dark(), l == null ? 0f : l.gain());
                 }
-                for (int i = 0; i < FaceLines.MAX; i++) {   // 1点目
+                for (int i = 0; i < FaceLines.MAX; i++) {   // First point
                     FaceLines.Line l = i < n ? lines.get(i) : null;
                     b.putVec4(l == null ? 0f : (float) (l.ax - camera.x), l == null ? 0f : (float) (l.ay - camera.y),
                             l == null ? 0f : (float) (l.az - camera.z), 0f);
                 }
-                for (int i = 0; i < FaceLines.MAX; i++) {   // 2点目(引きかけの線は、カーソルの下の候補)
+                for (int i = 0; i < FaceLines.MAX; i++) {   // Second point, or the candidate below the cursor
                     FaceLines.Line l = i < n ? lines.get(i) : null;
                     double[] q = l == null ? null : (l == open ? FaceLines.preview : new double[] {l.bx, l.by, l.bz});
                     b.putVec4(q == null ? 0f : (float) (q[0] - camera.x), q == null ? 0f : (float) (q[1] - camera.y),
@@ -165,7 +168,7 @@ public final class FaceLineOverlay {
                 }
             }
             if (effects > 0) {
-                drawPass(target, BRIGHT, exact);   // 光(影より先)。1点目の後ろは明暗が反転するので、影だけの線でも描く
+                drawPass(target, BRIGHT, exact);   // Light before shadow. Behind the first point both are swapped, so shadow lines need this pass too
                 drawPass(target, DARK, exact);
             }
             if (markers > 0) drawPass(target, MARKER, exact);
@@ -176,7 +179,7 @@ public final class FaceLineOverlay {
             }
             ubo.rotate();
         } catch (RuntimeException e) {
-            failed = true;   // 毎フレーム出続けないように、止める
+            failed = true;   // Do not log it on every frame
             Cinema.LOGGER.error("[Cinema] the face line overlay failed and was turned off", e);
             Consumer<double[]> cb = pendingCb;
             pendingCb = null;
@@ -204,7 +207,7 @@ public final class FaceLineOverlay {
         }
     }
 
-    // 向きと位置を 6 画素に書いて、読み出す
+    // Writes direction and position into 6 pixels and reads them back
     private static void readPick(RenderTarget target, boolean exact, Consumer<double[]> cb, Vec3 camera) {
         if (pickTarget == null) pickTarget = new TextureTarget("Cinema face line pick", PICK_FLOATS, 1, GpuFormat.RGBA8_UNORM, null);
         final TextureTarget t = pickTarget;

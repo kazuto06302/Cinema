@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** 天気を「雨・雷雨」に上書きしている間は、雨の音を鳴らさない */
+/** No rain sound while the weather is overridden */
 @Mixin(ClientLevel.class)
 public abstract class ClientLevelRainSoundMixin {
     @Inject(method = "playLocalSound(DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FFZ)V",

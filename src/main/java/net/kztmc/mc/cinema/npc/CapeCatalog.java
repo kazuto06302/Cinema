@@ -13,7 +13,7 @@ import java.util.Optional;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 
-/** ケープの一覧表(capes.csv)。config/cinema/capes.csv があれば、それを優先する */
+/** config/cinema/capes.csv wins over the built-in list */
 public final class CapeCatalog {
     private CapeCatalog() {}
 
@@ -46,7 +46,7 @@ public final class CapeCatalog {
             while ((line = reader.readLine()) != null) {
                 if (line.startsWith("\uFEFF")) line = line.substring(1);
                 if (line.isBlank() || line.startsWith("#")) continue;
-                if (header) {   // 見出しの行
+                if (header) {
                     header = false;
                     continue;
                 }
@@ -71,14 +71,12 @@ public final class CapeCatalog {
     private static String parseField(String value) {
         String result = value.trim();
 
-        // CSVの外側のダブルクォーテーションを除去
         if (result.length() >= 2
                 && result.startsWith("\"")
                 && result.endsWith("\"")) {
             result = result.substring(1, result.length() - 1);
         }
 
-        // CSV内のエスケープされたダブルクォーテーションを復元
         return result.replace("\"\"", "\"");
     }
 }

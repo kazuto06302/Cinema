@@ -2,7 +2,7 @@ package net.kztmc.mc.cinema.entity;
 
 import net.kztmc.mc.cinema.entity.profile.*;
 
-/** 挙動(アニメーション・固有オプションを持つクラス)の登録。フラグ(○×)は、entities.csv に書く */
+/** Registers the classes with behavior such as animations and options. Flags belong in entities.csv */
 final class ProfileCatalog {
     private ProfileCatalog() {}
 
@@ -90,11 +90,11 @@ final class ProfileCatalog {
         reg(new VillagerProfile());
     }
 
-    /** 数値の調整(devモードで合わせた値)。フラグではないので、表ではなくコードに置く */
+    /** Values tuned by eye, not flags, so they are in code instead of the table */
     private static void tuning() {
-        // クリーキング: 歩行はキーフレーム。周期2秒・係数7.0・振れ幅0.6は、仮の値
+        // Keyframe walk. These are approximate values
         EntityProfiles.ensure("minecraft:creaking").walkKeyframe(2.0f, 7.0f, 0.6f);
-        // ウォーデン: 歩行は、min(0.5, 3×強さ) で制限される。歩行スライダー100%を、その上限(強さ 1/6)に合わせる
+        // The model limits its walk to min(0.5, 3 * speed), so 100 % on the slider maps to that limit
         EntityProfiles.ensure("minecraft:warden").walkSpeedMax(1f / 6f);
     }
 

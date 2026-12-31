@@ -4,14 +4,21 @@ import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.ui.panel.CameraPreview;
+import net.kztmc.mc.cinema.ui.panel.world.GlassLayer;
 import net.kztmc.mc.cinema.ui.panel.world.NormalBuffer;
+import net.kztmc.mc.cinema.ui.panel.world.RenderToggles;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.oit.OitStage;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.resources.model.sprite.AtlasManager;
+import net.minecraft.data.AtlasIds;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,8 +29,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * バニラのフレームグラフを実行し終えた直後(PreparedFrame も、地形の描画の情報も、まだ生きている所)で、
- * 地形とエンティティ(executeSolid)を、もう一度、法線用の描画先に描く。面の選択を使っているときだけ。
+ * Draws the terrain and entities again right after the vanilla frame graph, while PreparedFrame and the terrain data are still
+ * valid.
+ * Used for the face normals (NormalBuffer) and for translucent things over the sky (GlassLayer).
  */
 @Mixin(LevelRenderer.class)
 public abstract class NormalPassMixin {
@@ -32,8 +40,8 @@ public abstract class NormalPassMixin {
     @Shadow
     protected abstract void executeSolid(ChunkSectionsToRender chunks, FeatureRenderDispatcher.PreparedFrame prepared, RenderPass pass);
 
-    @Shadow @Final private net.minecraft.client.resources.model.sprite.AtlasManager atlasManager;
-    @Shadow private com.mojang.renderpearl.api.textures.GpuSampler chunkLayerSampler;
+    @Shadow @Final private AtlasManager atlasManager;
+    @Shadow private GpuSampler chunkLayerSampler;
 
     @Unique private static boolean cinema$logged;
     @Unique private static int cinema$previewLogs;
@@ -47,8 +55,8 @@ public abstract class NormalPassMixin {
         cinema$prepared = prepared;
     }
 
-    // フレームを実行した直後(カメラの行列も、Iris の描画の情報も残っている間)に描く。
-    // Iris が仕上げたあとでは、Iris の情報が無くて、executeSolid が落ちる
+    // Runs right after the frame, while the camera matrix and the Iris state are still set. executeSolid crashes once Iris has
+    // finished
     @Inject(method = "render", at = @At(value = "INVOKE",
             target = "Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;execute(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder$Inspector;)V",
             shift = At.Shift.AFTER))
@@ -61,43 +69,43 @@ public abstract class NormalPassMixin {
         cinema$prepared = null;
     }
 
-    /** ガラスや薄くした NPC 越しの空を扱うとき: 半透明の物だけを、別に描く(GlassLayer) */
     @Unique
     private void cinema$drawGlass() {
         ChunkSectionsToRender chunks = cinema$chunks;
         FeatureRenderDispatcher.PreparedFrame prepared = cinema$prepared;
         if (chunks == null || prepared == null) return;
-        net.kztmc.mc.cinema.ui.panel.world.GlassLayer.draw(
-                // 「透明度の改善」では、半透明の物が別の段で、別の描き方で描かれるので、描かない(撮影では、オフにしてある)
+        GlassLayer.draw(
+                // Improved transparency draws translucent things in separate passes, so it is not supported here. Captures turn
+                // it off
                 gameRenderer.useImprovedTransparency() ? null : gameRenderer.mainRenderTarget(), pass -> {
-            if (cinema$blocksOn()) cinema$terrain(chunks, net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup.OPAQUE, pass);
+            if (cinema$blocksOn()) cinema$terrain(chunks, ChunkSectionLayerGroup.OPAQUE, pass);
             prepared.executeSolid(pass);
         }, pass -> {
-            // 画面と同じ順。executeClassicTransparency は呼ばない(天気や雲も描かれ、Iris の処理も動いてしまう)
-            prepared.executeTranslucent(pass);   // スキン・薄くした NPC など
-            if (cinema$blocksOn()) cinema$terrain(chunks, net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup.TRANSLUCENT, pass);
+            // In the same order as on screen. executeClassicTransparency would also draw weather and clouds and trigger Iris
+            prepared.executeTranslucent(pass);   // Skins, faded NPCs and so on
+            if (cinema$blocksOn()) cinema$terrain(chunks, ChunkSectionLayerGroup.TRANSLUCENT, pass);
             prepared.executeTranslucentAfterTerrain(pass);
-            prepared.executeAlwaysOnTop(pass);   // 編集用の線など
+            prepared.executeAlwaysOnTop(pass);   // Editor lines and so on
         });
     }
 
     @Unique
     private static boolean cinema$blocksOn() {
-        return net.kztmc.mc.cinema.ui.panel.world.RenderToggles.isOn(net.kztmc.mc.cinema.ui.panel.world.RenderToggles.Item.BLOCKS);
+        return RenderToggles.isOn(RenderToggles.Item.BLOCKS);
     }
 
     @Unique
-    private void cinema$terrain(ChunkSectionsToRender chunks, net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup group, RenderPass pass) {
+    private void cinema$terrain(ChunkSectionsToRender chunks, ChunkSectionLayerGroup group, RenderPass pass) {
         chunks.renderGroup(group, pass, chunkLayerSampler,
-                atlasManager.getAtlasOrThrow(net.minecraft.data.AtlasIds.BLOCKS).getTextureView(), false);
+                atlasManager.getAtlasOrThrow(AtlasIds.BLOCKS).getTextureView(), false);
     }
 
     @Unique
     private void cinema$drawNormals() {
         ChunkSectionsToRender chunks = cinema$chunks;
         FeatureRenderDispatcher.PreparedFrame prepared = cinema$prepared;
-        RenderPass pass = NormalBuffer.begin(gameRenderer.mainRenderTarget());   // 描かないときは、null
-        if (net.kztmc.mc.cinema.ui.panel.CameraPreview.capturing() != null && cinema$previewLogs++ < 4) {
+        RenderPass pass = NormalBuffer.begin(gameRenderer.mainRenderTarget());   // Null if the normals are not needed
+        if (CameraPreview.capturing() != null && cinema$previewLogs++ < 4) {
             Cinema.LOGGER.info("[Cinema][Preview] normal pass for the camera preview: started {}, chunks {}, prepared {}",
                     pass != null, chunks != null, prepared != null);
         }
@@ -106,9 +114,9 @@ public abstract class NormalPassMixin {
         try {
             if (chunks != null && prepared != null) {
                 executeSolid(chunks, prepared, pass);
-                // 半透明のエンティティ(スキンなど)。通常の透明度なら、半透明の段階で描かれる。
-                // 「透明度の改善」(OIT)を使っているときは、別の段階で描かれる。OIT の最初の段(DEPTH_BOUNDS)は、アルファだけを書く
-                // 軽いパイプラインで、同じ形(ポリゴン)を描くので、それを法線用に差し替えて使う
+                // Translucent entities such as skins.
+                // With improved transparency (OIT) they are drawn in another stage. Its first pass, DEPTH_BOUNDS, is a cheap one
+                // with the same geometry, so its pipelines are swapped for the normals.
                 boolean improved = gameRenderer.useImprovedTransparency();
                 if (!improved) {
                     prepared.executeTranslucent(pass);
@@ -117,7 +125,7 @@ public abstract class NormalPassMixin {
                     try {
                         prepared.executeOit(OitStage.DEPTH_BOUNDS, pass);
                     } catch (RuntimeException e) {
-                        NormalBuffer.failOit(e);   // 半透明だけ止める(不透明の分は、そのまま使う)
+                        NormalBuffer.failOit(e);   // Only the translucent part is turned off
                     }
                 }
                 if (!cinema$logged) {

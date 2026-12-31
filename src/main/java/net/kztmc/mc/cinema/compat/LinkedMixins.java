@@ -6,7 +6,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
-/** Sodium・Iris の中身に差し込む Mixin は、そのMod が入っているときだけ使う(cinema.mixins.json の plugin) */
+/** Applies the Sodium and Iris mixins only when those mods are loaded (the plugin in cinema.mixins.json) */
 public final class LinkedMixins implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {

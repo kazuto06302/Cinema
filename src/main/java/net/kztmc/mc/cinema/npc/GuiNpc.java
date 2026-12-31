@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.HashMap;
@@ -16,6 +17,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.entity.EntityRotation;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -38,11 +40,12 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * バニラのGUI画面(の背景画像)を、ワールドの板に貼るNPC。
- *   entityType : GUIの画像。「minecraft:gui/container/inventory」のように、textures/ と .png を除いた形
- *   options    : width(板の幅。0.1ブロック単位)、region_w / region_h(画像の左上から切り出す大きさ。px)
- * バニラのコンテナ画面は、256x256 の画像の左上 176x166 が背景なので、切り出しの初期値は 176x166。
- * スロットの中身や進行バーは出ない(背景だけ)。位置は板の中心、向きは体の向き(bodyYRot)と rotx / rotz。
+ * A vanilla GUI background on a panel in the world.
+ * entityType: the image without textures/ and .png, such as "minecraft:gui/container/inventory"
+ * options: width in 0.1 blocks, region_w / region_h = size cut out from the top left in pixels
+ * Container backgrounds are the top left 176x166 of a 256x256 image, which is the default. Only the background is drawn, no items
+ * or progress.
+ * The position is the center of the panel.
  */
 public final class GuiNpc {
     private GuiNpc() {}
@@ -50,7 +53,7 @@ public final class GuiNpc {
     public static final String WIDTH = "width";
     public static final String REGION_W = "region_w";
     public static final String REGION_H = "region_h";
-    public static final int DEFAULT_WIDTH = 30;   // 3.0 ブロック
+    public static final int DEFAULT_WIDTH = 30;   // 3.0 blocks
     public static final int MIN_WIDTH = 1;
     public static final int MAX_WIDTH = 640;
     public static final int DEFAULT_REGION_W = 176;
@@ -59,13 +62,13 @@ public final class GuiNpc {
 
     private static final int FULL_BRIGHT = 0xF000F0;
 
-    // ---- 文字入力欄(金床の名前欄): 画像では、真っ赤(255,0,0)に塗られていて、本物は別のスプライトを重ねている ----
+    // ---- Text field of the anvil: solid red (255, 0, 0) in the image, covered by another sprite in the game ----
 
     public static final String SPRITE_FIELD = "minecraft:gui/sprites/container/anvil/text_field";
-    public static final String FIELD_KEY = "guifield";   // 入力欄に出す文字
+    public static final String FIELD_KEY = "guifield";   // Text in the field
     private static final Map<String, int[]> FIELDS = new HashMap<>();
 
-    /** 画像の、真っ赤な長方形(x, y, 幅, 高さ)。なければ null */
+    /** The solid red rectangle (x, y, width, height), or null */
     public static synchronized int[] fieldRect(String ref) {
         if (FIELDS.containsKey(ref)) return FIELDS.get(ref);
         int[] rect = null;
@@ -76,7 +79,7 @@ public final class GuiNpc {
                 int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = -1, maxY = -1, count = 0;
                 for (int y = 0; y < image.getHeight(); y++) {
                     for (int x = 0; x < image.getWidth(); x++) {
-                        if (image.getPixel(x, y) != 0xFFFF0000) continue;   // getPixel は ARGB。不透明な、真っ赤
+                        if (image.getPixel(x, y) != 0xFFFF0000) continue;   // getPixel returns ARGB. This is opaque red
                         count++;
                         minX = Math.min(minX, x);
                         minY = Math.min(minY, y);
@@ -96,7 +99,7 @@ public final class GuiNpc {
         return rect;
     }
 
-    /** HUDの経験値のレベル(緑の数字。バニラと同じく、黒でふちどる)。経験値バーの上、画像の中央 */
+    /** The experience level with a black outline, centered above the bar as in vanilla */
     private static void drawHudLevel(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh, int tint, boolean mask) {
         if (!HudTextures.is(d.entityType())) return;
         HudTextures.Hud h = HudTextures.parse(d.entityType());
@@ -107,7 +110,7 @@ public final class GuiNpc {
         float x = 92f - font.width(text) / 2f;
         float y = HudTextures.HOTBAR_Y - 13f;
         int[][] around = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        if (mask) {   // 型: ふちどりも含めて塗る
+        if (mask) {   // The mask includes the outline
             for (int[] o : around) maskText(ps, out, text, hw, hh, s, x + o[0], y + o[1], false, 0xFF000000);
             maskText(ps, out, text, hw, hh, s, x, y, false, 0xFF80FF20);
             return;
@@ -128,7 +131,7 @@ public final class GuiNpc {
         }
     }
 
-    /** 赤い所を、入力欄のスプライトで隠して、文字を出す */
+    /** Covers the red area with the text field sprite and draws the text */
     private static void drawField(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh, int tint, boolean mask) {
         int[] f = fieldRect(d.entityType());
         Identifier sprite = textureId(SPRITE_FIELD);
@@ -166,15 +169,14 @@ public final class GuiNpc {
         }
     }
 
-    // ---- インベントリのプレイヤー(バニラの、左のキャラの位置) ----
+    // ---- The player in the inventory ----
 
     public static final String SHOW_PLAYER = "showplayer";
-    public static final String PLAYER_KEY = "guiplayer";   // 表示するプレイヤー名(空なら、自分)
+    public static final String PLAYER_KEY = "guiplayer";   // Player name, empty = yourself
     private static final Map<UUID, NpcPlayer> PLAYERS = new HashMap<>();
     private static final Map<UUID, String> PLAYER_NAMES = new HashMap<>();
     private static int nextPlayerId = -1_000_000;
 
-    /** インベントリの画像か(プレイヤーを出せるのは、このときだけ) */
     public static boolean isInventory(NpcData d) {
         Identifier id = textureId(d.entityType());
         return id != null && id.getPath().equals("textures/gui/container/inventory.png");
@@ -189,16 +191,19 @@ public final class GuiNpc {
         if (name.isEmpty()) name = mc.getUser().getName();
         NpcPlayer p = PLAYERS.get(d.id());
         if (p == null || !name.equals(PLAYER_NAMES.get(d.id())) || p.level() != mc.level) {
-            UUID uuid = UUID.nameUUIDFromBytes(("cinema-gui:" + d.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            UUID uuid = UUID.nameUUIDFromBytes(("cinema-gui:" + d.id()).getBytes(StandardCharsets.UTF_8));
             p = new NpcPlayer(mc.level, new GameProfile(uuid, name), SkinResolver.forName(name));
-            p.setId(nextPlayerId--);   // ワールドには入れないので、重ならない負のIDを自分で振る(IDがないと、描画の準備で落ちる)
+            p.setId(nextPlayerId--);   // It is never added to the world, but drawing needs an id, so use a unique negative one
             PLAYERS.put(d.id(), p);
             PLAYER_NAMES.put(d.id(), name);
         }
         return p;
     }
 
-    /** 置いたアイテムの位置から、装備を決める(インベントリのスロット: 防具 x=8 / オフハンド(77,62) / メインハンドはホットバーの1つ目(8,142)) */
+    /**
+     * Takes the equipment from the placed items: armor at x = 8, the off hand at (77, 62), the main hand in the first hotbar slot
+     * (8, 142)
+     */
     private static void equip(NpcPlayer p, List<Entry> list) {
         for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
                 EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
@@ -219,7 +224,7 @@ public final class GuiNpc {
         }
     }
 
-    /** バニラのインベントリの、キャラの位置(足元は x=51, y=72、大きさは 1ブロック=30px)に、まっすぐ前を向けて出す */
+    /** Same place as in vanilla (feet at x = 51, y = 72, one block = 30 px), facing straight ahead */
     private static void drawPlayer(PoseStack ps, SubmitNodeCollector out, LevelRenderState levelState, NpcData d, float hw, float hh, int tint) {
         if (!showPlayer(d)) return;
         Minecraft mc = Minecraft.getInstance();
@@ -229,7 +234,7 @@ public final class GuiNpc {
             float scale = 30f * s;
             NpcPlayer p = playerFor(d, mc);
             equip(p, entries(d.id()));
-            // 位置は原点に固定する。マントは「前回の位置との差」で揺れるので、位置がずれていると、はためいて浮いてしまう
+            // Stay at the origin. The cape follows the change in position, so any offset would make it flap
             p.setPos(0.0, 0.0, 0.0);
             p.xo = p.xOld = 0.0;
             p.yo = p.yOld = 0.0;
@@ -251,8 +256,8 @@ public final class GuiNpc {
             st.lightCoords = FULL_BRIGHT;
             ps.pushPose();
             try {
-                ps.translate(hw - 51f * s, hh - 72f * s, -0.03f);   // 板のすぐ手前(カメラ側)。浮いて見えないように、奥行きをつぶして貼りつける
-                ps.rotate(new Quaternionf().rotateY((float) Math.PI));      // 板の向き(前=-Z)に合わせて、手前を向かせる
+                ps.translate(hw - 51f * s, hh - 72f * s, -0.03f);   // Just in front of the panel, flattened so it does not look like it floats
+                ps.rotate(new Quaternionf().rotateY((float) Math.PI));      // Face the viewer, since the panel faces -Z
                 ps.scale(scale, scale, scale * 0.08f);
                 Float opacity = tint >>> 24 < 255 ? (tint >>> 24) / 255f : null;
                 mc.getEntityRenderDispatcher().submit(st, levelState.cameraRenderState, 0.0, 0.0, 0.0, ps,
@@ -280,7 +285,7 @@ public final class GuiNpc {
         return NpcData.GUI.equals(d.kind());
     }
 
-    /** ワールドを出入りしたとき・リソースを読み直したとき */
+    /** On changing worlds or reloading resources */
     public static void reset() {
         SIZES.clear();
         SLOTS.clear();
@@ -288,12 +293,12 @@ public final class GuiNpc {
     }
 
     public static String shortName(String ref) {
-        if (HudTextures.is(ref)) return net.kztmc.mc.cinema.ui.core.Tr.get("cinema.ui.hud.all");
+        if (HudTextures.is(ref)) return Tr.get("cinema.ui.hud.all");
         int slash = ref.lastIndexOf('/');
         return slash >= 0 ? ref.substring(slash + 1) : ref;
     }
 
-    /** バニラ・リソースパックにある、コンテナのGUI画像の一覧(「名前空間:gui/container/…」) */
+    /** Container images from vanilla and resource packs, as "namespace:gui/container/..." */
     public static synchronized List<String> textures() {
         if (listed != null) return listed;
         TreeSet<String> out = new TreeSet<>();
@@ -309,12 +314,12 @@ public final class GuiNpc {
             Cinema.LOGGER.warn("[Cinema] could not list the GUI textures", ex);
         }
         List<String> all = new ArrayList<>(out);
-        all.add(HudTextures.preset());   // ゲーム画面(HUD): ホットバー・体力・満腹度など
+        all.add(HudTextures.preset());   // The HUD: hotbar, health, food and so on
         listed = List.copyOf(all);
         return listed;
     }
 
-    /** 一覧の中の位置。ゲーム画面の部品は、設定が違っても、同じ部品の位置を返す */
+    /** The HUD matches whatever its settings are */
     public static int indexOfRef(List<String> list, String ref) {
         if (HudTextures.is(ref)) {
             for (int i = 0; i < list.size(); i++) {
@@ -325,7 +330,7 @@ public final class GuiNpc {
     }
 
     public static Identifier textureId(String ref) {
-        if (HudTextures.is(ref)) return HudTextures.idOf(ref);   // ゲーム画面の部品は、まとめて作った画像
+        if (HudTextures.is(ref)) return HudTextures.idOf(ref);   // The HUD is a generated image
         Identifier id = Identifier.tryParse(ref);
         return id == null ? null : id.withPath("textures/" + id.getPath() + ".png");
     }
@@ -335,7 +340,7 @@ public final class GuiNpc {
     }
 
     public static int regionW(NpcData d) {
-        if (HudTextures.is(d.entityType())) {   // ゲーム画面の部品は、画像ぜんぶ
+        if (HudTextures.is(d.entityType())) {   // The HUD uses its whole image
             int[] size = HudTextures.sizeOf(d.entityType());
             if (size != null) return size[0];
         }
@@ -350,10 +355,9 @@ public final class GuiNpc {
         return Math.clamp(d.option(REGION_H, DEFAULT_REGION_H), 1, 1024);
     }
 
-    /** 画像の大きさ。読めなければ null */
     private static Size sizeOf(String ref) {
         if (SIZES.containsKey(ref)) return SIZES.get(ref);
-        if (HudTextures.is(ref)) {   // 作った画像は、作り直されることがあるので、覚えない
+        if (HudTextures.is(ref)) {   // Generated images can change, so do not remember them
             int[] hs = HudTextures.sizeOf(ref);
             return hs == null ? null : new Size(hs[0], hs[1]);
         }
@@ -374,7 +378,6 @@ public final class GuiNpc {
         return size;
     }
 
-    /** 画像の大きさ(横, 縦)。読めなければ null */
     public static int[] textureSize(String ref) {
         Size s = sizeOf(ref);
         return s == null ? null : new int[] {s.width(), s.height()};
@@ -383,8 +386,8 @@ public final class GuiNpc {
     private static final Map<String, List<int[]>> SLOTS = new HashMap<>();
 
     /**
-     * 画像の中の、バニラ風のスロット(18x18の枠: 左上が濃い灰色、右下が白、中が灰色)を探して、
-     * アイテムを置く位置(枠の1ピクセル内側の左上)の一覧を返す。切り出しの範囲の中だけを見る。
+     * Finds vanilla-style slots (dark top left, white bottom right, gray inside) within the region.
+     * Returns where the item goes, one pixel inside the frame.
      */
     public static synchronized List<int[]> slots(String ref, int rw, int rh) {
         if (HudTextures.is(ref)) return HudTextures.hotbarSlots(ref);
@@ -396,7 +399,7 @@ public final class GuiNpc {
         Optional<Resource> r = id == null ? Optional.empty() : Minecraft.getInstance().getResourceManager().getResource(id);
         if (r.isPresent()) {
             try (InputStream in = r.get().open(); NativeImage image = NativeImage.read(in)) {
-                // 18x18 の普通のスロットと、26x26 の大きな枠(作業台・かまどの完成品スロット)
+                // Normal 18x18 slots and the large 26x26 result slots of crafting tables and furnaces
                 for (int n : new int[] {18, 26}) {
                     int off = (n - 16) / 2;
                     int maxX = Math.min(rw, image.getWidth()) - n;
@@ -425,7 +428,7 @@ public final class GuiNpc {
     }
 
 
-    /** 色(ABGR)が、不透明で、R・G・B のどれも v に近い */
+    /** Whether an ABGR color is opaque and close to the gray value v */
     private static boolean near(int abgr, int v) {
         if ((abgr >>> 24) < 200) return false;
         return Math.abs((abgr & 255) - v) <= 6 && Math.abs(((abgr >> 8) & 255) - v) <= 6 && Math.abs(((abgr >> 16) & 255) - v) <= 6;
@@ -486,8 +489,8 @@ public final class GuiNpc {
             float hh = (float) halfHeight(d);
             float u1 = Math.min(1f, (float) regionW(d) / size.width());
             float v1 = Math.min(1f, (float) regionH(d) / size.height());
-            int tint = NpcManager.whiteAlpha(d);   // 描くのは後なので、値を渡しておく
-            if (tint >>> 24 < 4) continue;   // ほぼ透明: 何も描かない(文字は、アルファが小さすぎると、不透明に戻ってしまう)
+            int tint = NpcManager.whiteAlpha(d);   // It is drawn later, so pass the value
+            if (tint >>> 24 < 4) continue;   // Almost transparent. Text with a very low alpha would turn opaque again
             ps.pushPose();
             try {
                 ps.translate(d.x() - cam.x(), d.y() - cam.y(), d.z() - cam.z());
@@ -508,7 +511,7 @@ public final class GuiNpc {
         }
     }
 
-    /** cut の型用に、このGUI画面の形(画像の透明でない画素と、上に置いたアイテム・文字)を、color で塗る描画に出す */
+    /** Paints the shape of this panel, including items and text, for the cut mask */
     public static void submitMask(PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out, NpcData d, int color) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !is(d) || !d.dimension().equals(mc.level.dimension().identifier().toString())) return;
@@ -535,7 +538,7 @@ public final class GuiNpc {
 
     private static final Identifier ASCII = Identifier.withDefaultNamespace("textures/font/ascii.png");
 
-    /** 型用に、文字の形を塗る。輪郭の描画には文字を出せないので、フォントの画像から直接貼る(英数字・記号だけ。画像は16×16文字) */
+    /** Outlines cannot contain text, so the glyphs are taken straight from the font image (16x16 characters, ASCII only) */
     private static void maskText(PoseStack ps, SubmitNodeCollector out, String text, float hw, float hh, float s,
                                  float x, float y, boolean shadow, int color) {
         Font font = Minecraft.getInstance().font;
@@ -549,7 +552,7 @@ public final class GuiNpc {
                     float u0 = (c % 16) / 16f, v0 = (c / 16) / 16f;
                     float u1 = u0 + w / 128f, v1 = v0 + 8f / 128f;
                     for (int k = shadow ? 1 : 0; k >= 0; k--) {
-                        int ink = k == 0 ? color : 0xFF000000 | (color & 0xFCFCFC) >> 2;   // 影は、文字の色の4分の1
+                        int ink = k == 0 ? color : 0xFF000000 | (color & 0xFCFCFC) >> 2;   // The shadow has a quarter of the text color
                         float xl = hw - (at + k) * s, xr = hw - (at + k + w) * s;
                         float yt = hh - (y + k) * s, yb = hh - (y + k + 8) * s;
                         vertex(pose, vc, xl, yt, u0, v0, ink);
@@ -563,13 +566,19 @@ public final class GuiNpc {
         });
     }
 
-    // ---- アイテム・文字(板の上に重ねる) ----
-
     /**
-     * 板の上のアイテム(i)と文字(t)。NPCごとの文字の設定(NpcTexts)に、1行ずつ保存する。
-     *   i|x|y|アイテムID|個数
-     *   t|x|y|色(RRGGBB)|文字
-     * x・y は、切り出した画像の左上からのピクセル(スロットの左上)。
+     * Items (i) and texts (t) on the panel, one per line in NpcTexts.
+     * i
+     * x
+     * y
+     * item id
+     * count
+     * t
+     * x
+     * y
+     * color (RRGGBB)
+     * text
+     * x and y are pixels from the top left of the region.
      */
     public static final String OVERLAY_KEY = "guioverlay";
     public static final String DEFAULT_TEXT_COLOR = "404040";
@@ -611,7 +620,7 @@ public final class GuiNpc {
                     out.add(new Entry(false, x, y, "", 1, p[3], p[4]));
                 }
             } catch (NumberFormatException ignored) {
-                // 読めない行は、飛ばす
+                // Skip lines that cannot be read
             }
         }
         if (PARSED.size() > 100) PARSED.clear();
@@ -629,7 +638,7 @@ public final class GuiNpc {
     public static int selected(UUID id) {
         int n = entries(id).size();
         int v = SELECTED.getOrDefault(id, 0);
-        return n == 0 || v < 0 ? -1 : Math.min(v, n - 1);   // -1 は、何も選んでいない
+        return n == 0 || v < 0 ? -1 : Math.min(v, n - 1);   // -1 = nothing selected
     }
 
     public static void select(UUID id, int index) {
@@ -656,12 +665,12 @@ public final class GuiNpc {
         }
     }
 
-    /** 板の左上を原点にした、ピクセルの位置で重ねる。板のすぐ手前(カメラ側)に出す */
+    /** Placed in pixels from the top left, just in front of the panel */
     private static void drawOverlay(PoseStack ps, SubmitNodeCollector out, NpcData d, float hw, float hh, int tint, boolean mask) {
         List<Entry> list = entries(d.id());
         if (list.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
-        float s = (float) (width(d) / regionW(d));   // 1ピクセルの、ワールドでの大きさ
+        float s = (float) (width(d) / regionW(d));   // Size of one pixel in the world
         float opacity = (tint >>> 24) / 255f;
         for (Entry e : list) {
             if (mask && !e.item()) {
@@ -675,11 +684,11 @@ public final class GuiNpc {
                     if (stack.isEmpty()) continue;
                     ps.translate(hw - (e.x() + 8) * s, hh - (e.y() + 8) * s, -0.01f);
                     ps.rotate(new Quaternionf().rotateY((float) Math.PI));
-                    ps.scale(16 * s, 16 * s, 16 * s * 0.01f);   // 厚みをつぶして、立体ではなく、アイコンのように平らに出す
+                    ps.scale(16 * s, 16 * s, 16 * s * 0.01f);   // Flattened, so the item looks like an icon
                     ItemStackRenderState state = new ItemStackRenderState();
                     mc.getItemModelResolver().updateForTopItem(state, stack, ItemDisplayContext.GUI, mc.level, null, 0);
                     state.submit(ps, !mask && opacity < 1f ? FadedCollector.of(out, opacity) : out, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, mask ? tint : 0);
-                    if (e.count() > 1) {   // 個数は、スロットの右下
+                    if (e.count() > 1) {
                         String n = Integer.toString(e.count());
                         ps.popPose();
                         ps.pushPose();
@@ -711,7 +720,7 @@ public final class GuiNpc {
         }
     }
 
-    // 前(-Z)から見て、左上・左下・右下・右上。左が +X
+    // Top left, bottom left, bottom right, top right, seen from the front (-Z). Left is +X
     private static void quad(PoseStack.Pose pose, VertexConsumer vc, float hw, float hh, float u1, float v1, int tint) {
         vertex(pose, vc, hw, hh, 0f, 0f, tint);
         vertex(pose, vc, hw, -hh, 0f, v1, tint);
@@ -719,7 +728,7 @@ public final class GuiNpc {
         vertex(pose, vc, -hw, hh, u1, 0f, tint);
     }
 
-    /** 色のアルファに、板の不透明度を掛ける */
+    /** Multiplies the alpha with the opacity of the panel */
     private static int fade(int argb, int tint) {
         return (Math.round((argb >>> 24) * ((tint >>> 24) / 255f)) << 24) | (argb & 0xFFFFFF);
     }

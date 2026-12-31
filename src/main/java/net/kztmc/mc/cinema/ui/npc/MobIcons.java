@@ -28,38 +28,38 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import org.joml.Quaternionf;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
-/** モブ/エンティティのアイコン描画。全身を描く → 描けないものは色つきタイル+頭文字。 */
+/** Draws mob icons: the whole entity, or a colored tile with its first letter if that is not possible. */
 public final class MobIcons {
     private MobIcons() {}
 
-    /** false にすると全部タイル表示(エンティティ描画で問題が出たときの退避用) */
+    /** false shows only tiles, in case drawing entities causes problems */
     public static final boolean RENDER_ENTITIES = true;
 
-    /** 切り取り範囲をアイコンの外側にどれだけ広げるか(アイコンサイズに対する割合) */
+    /** How far the clip area extends beyond the icon, relative to its size */
     private static final float CLIP_MARGIN = 1f / 6f;
 
-    /** 縦回転の符号。見下ろす/見上げるが逆に見えたら反転する */
+    /** Flip it if looking up and down are swapped */
     private static final float PITCH_SIGN = -1f;
-    /** Z回転(roll)の符号。傾く向きが逆に見えたら -1f にする */
+    /** Flip it if it tilts the wrong way */
     private static final float ROLL_SIGN = 1f;
-    /** 高さの符号。+で下に動いたら -1f と +1f を入れ替える */
+    /** Flip it if + moves down */
     private static final float HEIGHT_SIGN = -1f;
 
     private static final String PLAYER_PREFIX = "player:";
 
-    /** プレイヤーのカード用のID("player:名前")。paint にそのまま渡せる */
+    /** "player:<name>", which paint accepts as well */
     public static String playerId(String name) {
         return PLAYER_PREFIX + name;
     }
 
-    /** プレイヤー(スキン)のカードを描く */
     public static void paintPlayer(GuiGraphicsExtractor g, Font font, String name, int x, int y, int size) {
         paint(g, font, playerId(name), name.isBlank() ? "NPC" : name, x, y, size);
     }
 
-    /** IDを個別に指定するスタイル(最優先)。足りないモブはここに追加する */
+    /** Styles for single ids. They win over SUFFIX_STYLES */
     private static final Map<String, IconStyle> STYLES = Map.ofEntries(
             Map.entry("minecraft:acacia_boat", IconStyle.of(0.75f, 45f, 25f)),
             Map.entry("minecraft:acacia_chest_boat", IconStyle.of(0.75f, 45f, 25f)),
@@ -180,12 +180,11 @@ public final class MobIcons {
             Map.entry("minecraft:zombie_nautilus", IconStyle.of(0.70f, 20f, 0f))
     );
 
-    /** IDの末尾で指定するスタイル。STYLES に無いときだけ、上から順に判定する */
+    /** Styles by the end of the id, checked from the top */
     private static final List<Map.Entry<String, IconStyle>> SUFFIX_STYLES = List.of();
 
-    /** 実際に使われるスタイル(個別指定 → 末尾指定 → 標準) */
     public static IconStyle styleOf(String id) {
-        IconStyle fromProfile = EntityProfiles.of(id).iconStyle();   // 追加: entity/ の設定が最優先
+        IconStyle fromProfile = EntityProfiles.of(id).iconStyle();
         if (fromProfile != null) return fromProfile;
         IconStyle s = STYLES.get(id);
         if (s != null) return s;
@@ -195,10 +194,8 @@ public final class MobIcons {
         return IconStyle.DEFAULT;
     }
 
-    // ---- 調整パネル用 ----
-
-    /** STYLES にそのまま貼れる1行 */
-    /** STYLES にそのまま貼れる1行 */
+    /** A line to paste into STYLES */
+    /** A line to paste into STYLES */
     public static String styleLine(String id) {
         IconStyle s = styleOf(id);
         if (s.roll() == 0f && s.height() == 0f) {
@@ -209,24 +206,18 @@ public final class MobIcons {
                 id, s.fit(), s.yaw(), s.pitch(), s.roll(), s.height());
     }
 
-    /**
-     * 描画しない(タイル表示にする)エンティティ。
-     * 何も映らない・描画に必要な情報が無くて落ちる可能性があるもの。
-     * 落ちるモブが見つかったら、ここにIDを足す。
-     */
-
     private static final Map<String, Optional<Entity>> CACHE = new HashMap<>();
     private static final Set<String> FAILED = new HashSet<>();
     private static Level cachedLevel;
 
-    /** アイコン用エンティティのID。NPC(0x40000000〜)やサーバー側のIDと重ならない帯を使う */
+    /** A range that clashes neither with NPCs (from 0x40000000) nor with server ids */
     private static int nextIconId = 0x50000000;
 
-    /** 表示用のエンティティ。レベルには追加せず、描画専用に1体だけ作って使い回す */
+    /** One entity per type, only for drawing and never added to the level */
     private static Entity entityOf(String id) {
         Level level = Minecraft.getInstance().level;
         if (level == null) return null;
-        if (level != cachedLevel) { // ワールドが変わったら作り直す
+        if (level != cachedLevel) {
             CACHE.clear();
             FAILED.clear();
             cachedLevel = level;
@@ -260,7 +251,6 @@ public final class MobIcons {
         }
     }
 
-    /** x, y から size 四方にアイコンを描く */
     public static void paint(GuiGraphicsExtractor g, Font font, String entityId, String name,
                              int x, int y, int size) {
         if (RENDER_ENTITIES && !EntityProfiles.of(entityId).isNoRender() && !FAILED.contains(entityId)) {
@@ -268,7 +258,7 @@ public final class MobIcons {
             if (e != null && drawEntity(g, e, entityId, x, y, size)) return;
         }
 
-        // 描けないもの: IDから色を決めたタイルに頭文字
+        // Not drawable: a tile with a color based on the id
         float hue = (Math.abs(entityId.hashCode()) % 360) / 360f;
         int color = 0xFF000000 | Mth.hsvToRgb(hue, 0.45f, 0.55f);
         Theme.roundRect(g, x, y, size, size, color);
@@ -293,16 +283,16 @@ public final class MobIcons {
         }
     }
 
-    /** インベントリ画面でプレイヤーを描く処理と同じ手順を、あらゆるエンティティ向けに書いたもの */
+    /** The same steps as drawing the player in the inventory, but for any entity */
     private static void drawEntity(GuiGraphicsExtractor g, Entity e, float scale, IconStyle style, int size,
                                    int x0, int y0, int x1, int y1) {
         float rollRad = ROLL_SIGN * (float) Math.toRadians(style.roll());
 
-        // 縦回転(カメラの傾き)と、Z回転(画面内の傾き)
+        // Tilt of the camera, and roll on the screen
         Quaternionf rotX = new Quaternionf().rotateX(PITCH_SIGN * (float) Math.toRadians(style.pitch()));
         Quaternionf rotation = new Quaternionf().rotateZ((float) Math.PI + rollRad).mul(rotX);
 
-        // 向きを一時的に書き換えて描画状態を作り、終わったら元に戻す
+        // Turn it only while the render state is created
         LivingEntity living = e instanceof LivingEntity l ? l : null;
         float oYRot = e.getYRot(), oXRot = e.getXRot(), oYRotO = e.yRotO, oXRotO = e.xRotO;
         float oBody = 0, oBodyO = 0, oHead = 0, oHeadO = 0;
@@ -313,7 +303,7 @@ public final class MobIcons {
             oHeadO = living.yHeadRotO;
         }
 
-        // 横回転: 180°で正面。体と頭を同じ向きにそろえる
+        // 180 = facing the viewer. Body and head point the same way
         float facing = 180f + style.yaw();
         e.setYRot(facing);
         e.setXRot(0f);
@@ -330,17 +320,17 @@ public final class MobIcons {
             float entityScale = living != null ? living.getScale() : 1f;
             float paramScale = scale / entityScale;
 
-            // 従来の位置(roll=0, height=0 のときはこれと同じ)
+            // The vanilla position, used as it is when roll and height are 0
             Vector3f translation = new Vector3f(0f, e.getBbHeight() / 2f + 0.0625f * entityScale, 0f);
-            // Z回転は画面の中心を軸に回すので、位置のずらしも同じ角度だけ回す
+            // Roll turns around the center of the screen, so rotate the offset too
             new Quaternionf().rotateZ(rollRad).transform(translation);
-            // 高さ: アイコン枠に対する割合を、ブロック単位に直して足す
+            // height is relative to the icon, so convert it to blocks
             translation.y += HEIGHT_SIGN * (style.height() / 100f * size) / paramScale;
 
             EntityRenderState state = createState(e);
-            // g.entity は、描画の位置のずらし(pose)を見ないので、ここで反映する(スライド中も、アイコンが一緒に動く)
-            org.joml.Vector2f p0 = g.pose().transformPosition(x0, y0, new org.joml.Vector2f());
-            org.joml.Vector2f p1 = g.pose().transformPosition(x1, y1, new org.joml.Vector2f());
+            // g.entity ignores the pose, so apply it here. Otherwise icons would not move with a sliding panel
+            Vector2f p0 = g.pose().transformPosition(x0, y0, new Vector2f());
+            Vector2f p1 = g.pose().transformPosition(x1, y1, new Vector2f());
             g.entity(state, paramScale, translation, rotation, rotX, Math.round(p0.x), Math.round(p0.y), Math.round(p1.x), Math.round(p1.y));
         } finally {
             e.setYRot(oYRot);

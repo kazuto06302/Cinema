@@ -4,23 +4,22 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.components.AbstractWidget;
 
-/** Tab / Shift+Tab で、次・前の入力欄へ移るための共通部分。対象は、文字の欄・数値の欄・数値を入力できるスライダー */
+/** Shared code for moving between inputs with Tab and Shift+Tab: text fields, number fields and sliders that accept typing */
 public final class InputCycle {
     private InputCycle() {}
 
-    /** 入力できる部品か */
     static boolean isInput(AbstractWidget w) {
         if (w instanceof ModernTextField) return true;
         if (w instanceof ModernNumberField f) return !f.isDisabled();
         return w instanceof ModernSlider s && s.canType();
     }
 
-    /** いま入力している部品か。focused は、文字の届け先になっている欄 */
+    /** focused: the field that gets the typed text */
     static boolean isCurrent(AbstractWidget w, AbstractWidget focused) {
         return w == focused || w instanceof ModernSlider s && s.editingField() != null;
     }
 
-    /** 入力を始める(中身は全選択)。文字の届け先になる欄を返す */
+    /** Starts typing with everything selected. Returns the field that gets the text */
     static AbstractWidget begin(AbstractWidget w) {
         if (w instanceof ModernTextField t) {
             t.setFocused(true);
@@ -33,7 +32,7 @@ public final class InputCycle {
         return field;
     }
 
-    /** 画面に直接置いた部品の中で、次の欄。current は、いま入力している部品(スライダーの欄なら、スライダー) */
+    /** The next input among widgets placed directly on a screen. For the field of a slider, the current one is the slider */
     public static AbstractWidget next(List<AbstractWidget> widgets, AbstractWidget focused, boolean back) {
         List<AbstractWidget> inputs = new ArrayList<>();
         int current = -1;
@@ -48,10 +47,10 @@ public final class InputCycle {
 
     static int step(int current, int size, boolean back) {
         if (current < 0) return back ? size - 1 : 0;
-        return Math.floorMod(current + (back ? -1 : 1), size);   // 端まで行ったら、反対の端へ
+        return Math.floorMod(current + (back ? -1 : 1), size);
     }
 
-    /** next で見つけた欄の入力を始める */
+    /** Starts typing in the input found by next */
     public static AbstractWidget start(AbstractWidget w) {
         return begin(w);
     }

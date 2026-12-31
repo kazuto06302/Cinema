@@ -1,8 +1,8 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// ブロックの描画(落下ブロックなど、core/block)は、頂点に向き(Normal)がない。
-// 位置は、カメラの回転がかかる前の、ワールドと同じ軸なので、フラグメントで位置の微分の外積から、面の本当の向きを出す。
+// Blocks such as falling ones (core/block) have no normals.
+// Positions use the world axes, before the camera rotation, so the fragment shader derives the direction from them.
 
 #include <minecraft:dynamictransforms.glsl>
 #include <minecraft:projection.glsl>

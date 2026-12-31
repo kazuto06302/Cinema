@@ -4,9 +4,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import net.kztmc.mc.cinema.Cinema;
@@ -14,6 +14,7 @@ import net.kztmc.mc.cinema.entity.EntityFlags;
 import net.kztmc.mc.cinema.entity.EntityOption;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.kztmc.mc.cinema.entity.EntityRotation;
+import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -50,8 +51,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * ブロックエンティティ(チェスト・シュルカーボックス・鐘など)のNPC。ワールドには置かず、偽の BlockEntity を作って、
- * 毎フレーム、描画だけ行う。位置はブロックの底面の中心。向き・傾き・大きさは、描画のときの変換で行う。
+ * Block NPCs. No block is placed. A detached BlockEntity is drawn every frame, with rotation and scale applied while drawing.
+ * The position is the center of the bottom face.
  */
 public final class BlockProps {
     private BlockProps() {}
@@ -62,7 +63,7 @@ public final class BlockProps {
         final String blockId;
         final Block block;
         final BlockState state;
-        final BlockEntity be;   // 持たないブロックは null(ブロックの形で描く)
+        final BlockEntity be;   // Null for blocks without one, which are drawn as plain blocks
         final BlockPos pos;
         final ClientLevel level;
         final Kind kind;
@@ -81,7 +82,7 @@ public final class BlockProps {
         }
     }
 
-    private static final String LIGHT_KEY = "light";   // 周りを照らすか(1 = オン)
+    private static final String LIGHT_KEY = "light";   // 1 = lights up its surroundings
     private static final Map<UUID, Prop> PROPS = new HashMap<>();
     private static final Map<String, List<EntityOption>> OPTIONS = new HashMap<>();
     private static BlockEntityRenderDispatcher dispatcher;
@@ -89,8 +90,6 @@ public final class BlockProps {
     private static boolean warnedDispatcher;
     private static boolean warnedExtract;
     private static boolean warnedRender;
-
-    // ================= カタログ =================
 
     public static Block blockOf(String id) {
         Identifier key = Identifier.tryParse(id);
@@ -102,7 +101,7 @@ public final class BlockProps {
         return b == null ? id : b.getName().getString();
     }
 
-    /** このNPCが表すブロックのID。メインハンドのスロットに入れたブロックのアイテムが優先。空なら、保存の種類(初期はチェスト) */
+    /** The block item in the main hand wins over the stored type */
     public static String idOf(NpcData d) {
         ItemStack held = d.equipment().get(EquipmentSlot.MAINHAND.getName());
         if (held != null && held.getItem() instanceof BlockItem bi) {
@@ -111,7 +110,6 @@ public final class BlockProps {
         return d.entityType();
     }
 
-    /** アイコン(アイテムの絵)を、x, y から size 四方に描く */
     public static void paintIcon(GuiGraphicsExtractor g, String id, int x, int y, int size) {
         Block b = blockOf(id);
         if (b == null) return;
@@ -126,11 +124,9 @@ public final class BlockProps {
         pose.popMatrix();
     }
 
-    // ================= 出し入れ =================
-
-    /** 毎tickと、編集のたびに呼ぶ(何度呼んでも同じ結果になる) */
+    /** Called every tick and on every edit. Calling it again changes nothing */
     static void sync(ClientLevel level, NpcData raw) {
-        NpcData def = NpcFill.arrange(raw);   // Fill の2体目以降は、スロットの位置
+        NpcData def = NpcFill.arrange(raw);   // Position in the Fill slots
         BlockPos pos = BlockPos.containing(def.x(), def.y(), def.z());
         String blockId = idOf(def);
         Prop p = PROPS.get(def.id());
@@ -153,7 +149,6 @@ public final class BlockProps {
         updateLight(p);
     }
 
-    /** 光るブロックで「周りを照らす」がオンなら、ブロックの中心を光源にする */
     private static void updateLight(Prop p) {
         NpcData d = p.def;
         double scale = Math.max(0.01, d.option(EntityFlags.SCALE, 100) / 100.0);
@@ -161,7 +156,7 @@ public final class BlockProps {
         BlockLights.set(d.id(), p.level, BlockPos.containing(d.x(), d.y() + 0.5 * scale, d.z()), emission);
     }
 
-    /** ブロックエンティティを持たないブロックは、null */
+    /** Null if the block has none */
     private static BlockEntity createBlockEntity(ClientLevel level, Block block, BlockPos pos) {
         if (!(block instanceof EntityBlock entityBlock)) return null;
         BlockEntity be = entityBlock.newBlockEntity(pos, block.defaultBlockState());
@@ -180,7 +175,7 @@ public final class BlockProps {
         BlockLights.reset();
     }
 
-    /** 当たり判定の代わりの範囲(選択の軸の位置と、ワンドの判定に使う) */
+    /** Used in place of a hitbox, for the axes and for picking */
     public static AABB bounds(UUID id) {
         Prop p = PROPS.get(id);
         if (p == null) return null;
@@ -189,16 +184,13 @@ public final class BlockProps {
         return new AABB(d.x() - 0.5 * s, d.y(), d.z() - 0.5 * s, d.x() + 0.5 * s, d.y() + s, d.z() + 0.5 * s);
     }
 
-    // ================= 設定項目とアニメーション =================
-
     private static Kind kindOf(BlockEntity be) {
-        if (EntityReflect.getObjectQuiet(be, "chestLidController") != null) return Kind.LID;   // チェスト系(銅も含む)
+        if (EntityReflect.getObjectQuiet(be, "chestLidController") != null) return Kind.LID;   // Chests, including copper ones
         if (be instanceof ShulkerBoxBlockEntity) return Kind.SHULKER;
         if (be instanceof BellBlockEntity) return Kind.BELL;
         return Kind.NONE;
     }
 
-    /** ブロックごとの、アニメーションの設定項目(右パネルに出る) */
     public static List<EntityOption> optionsOf(String blockId) {
         List<EntityOption> cached = OPTIONS.get(blockId);
         if (cached != null) return cached;
@@ -214,14 +206,14 @@ public final class BlockProps {
                 default -> { }
             }
         }
-        if (block.defaultBlockState().getLightEmission() > 0) {   // 光るブロックだけ
+        if (block.defaultBlockState().getLightEmission() > 0) {
             out.add(new EntityOption(LIGHT_KEY, "cinema.block.light", 0, 1, 1, List.of(), EntityOption.Kind.CHECKBOX));
         }
         OPTIONS.put(blockId, out);
         return out;
     }
 
-    /** 開き具合などを、偽の BlockEntity に書く(ティックされないので、毎フレーム、直接) */
+    /** Written directly every frame, since it is not ticked */
     private static void animate(Prop p, Map<String, Integer> o) {
         if (p.be == null) return;
         switch (p.kind) {
@@ -242,29 +234,27 @@ public final class BlockProps {
                 int n = o.getOrDefault("swing", 0);
                 EntityReflect.setInt(p.be, "ticks", n);
                 EntityReflect.setBoolean(p.be, "shaking", n > 0);
-                EntityReflect.setObject(p.be, "clickDirection", Direction.NORTH);   // null だと、描画で落ちる
+                EntityReflect.setObject(p.be, "clickDirection", Direction.NORTH);   // Rendering crashes if it is null
             }
             default -> { }
         }
     }
 
-    // ================= 描画 =================
-
-    /** レベルの描画の、エンティティを出し終えたあとに呼ぶ(カメラからの相対座標で出す) */
+    /** Called after entities are submitted, relative to the camera */
     public static void submit(LevelRenderer renderer, PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out) {
         if (PROPS.isEmpty()) return;
         BlockEntityRenderDispatcher disp = dispatcherOf(renderer);
         if (disp == null) return;
         for (Prop p : PROPS.values()) {
-            if (NpcManager.isHidden(p.def)) continue;   // 非表示
-            if (NpcFill.isHiddenBlock(p.def.id())) continue;   // Fill の基準・削除した位置は、描かない
+            if (NpcManager.isHidden(p.def)) continue;
+            if (NpcFill.isHiddenBlock(p.def.id())) continue;   // Hidden by Fill
             draw(disp, p, ps, levelState, out, 0);
             float opacity = NpcManager.opacity(p.def);
             drawShadow(p, ps, levelState, opacity < 1f ? FadedCollector.of(out, opacity) : out);
         }
     }
 
-    /** 選択中のブロックを、輪郭の専用の描画に出す(エンティティの輪郭と同じ経路。color は ARGB) */
+    /** Uses the same path as entity outlines. The color is ARGB */
     public static void submitOutline(LevelRenderer renderer, PoseStack ps, LevelRenderState levelState,
                                      SubmitNodeCollector storage, UUID id, int color) {
         Prop p = PROPS.get(id);
@@ -274,9 +264,8 @@ public final class BlockProps {
         draw(disp, p, ps, levelState, SubmitWrapper.outlined(storage, color), color);
     }
 
-    /** 画面を開いていて、選んでいるNPCがブロックなら、その id。なければ null */
     public static UUID selectedBlock() {
-        if (!(Minecraft.getInstance().gui.screen() instanceof net.kztmc.mc.cinema.ui.CinemaScreen)) return null;
+        if (!(Minecraft.getInstance().gui.screen() instanceof CinemaScreen)) return null;
         UUID id = NpcManager.selectedId();
         return id != null && PROPS.containsKey(id) ? id : null;
     }
@@ -311,7 +300,7 @@ public final class BlockProps {
 
                 float opacity = NpcManager.opacity(d);
                 SubmitNodeCollector to = outline == 0 && opacity < 1f ? FadedCollector.of(out, opacity) : out;
-                // ひび割れ(本体の描画だけ。輪郭や塗りの描画には、出さない)
+                // Not in outlines or masks
                 int crack = outline == 0 ? Math.min(CrackNpc.MAX_STAGE, d.option(CrackNpc.STAGE, 0)) : 0;
                 if (p.state.getRenderShape() == RenderShape.MODEL || extracted == null) {
                     submitPlain(to, ps, p, scale, new Quaternionf(yaw).mul(tilt), outline);
@@ -341,7 +330,7 @@ public final class BlockProps {
                         m.setAccessible(true);
                         extractMethod = m;
                         Cinema.LOGGER.info("[Cinema] tryExtractRenderState params: {}",
-                                java.util.Arrays.toString(m.getParameterTypes()));
+                                Arrays.toString(m.getParameterTypes()));
                         break;
                     }
                 }
@@ -376,7 +365,6 @@ public final class BlockProps {
         }
     }
 
-    // --- 描画状態の取り出し(直接呼ぶ) ---
     private static BlockEntityRenderState extract(BlockEntityRenderDispatcher disp, BlockEntity be, float partial) {
         return disp.tryExtractRenderState(be, partial, null, false);
     }
@@ -391,7 +379,7 @@ public final class BlockProps {
                     dispatcher = (BlockEntityRenderDispatcher) f.get(renderer);
                     return dispatcher;
                 } catch (ReflectiveOperationException ignored) {
-                    // 次のフィールドへ
+                    // Try the next field
                 }
             }
         }
@@ -402,14 +390,14 @@ public final class BlockProps {
         return null;
     }
 
-    // --- ブロックの形を描く(バニラの落下ブロックと同じ経路。明るさ・面の陰影・バイオームの色が付く) ---
+    // ---- Plain blocks, drawn like falling blocks, with light, shading and biome tint ----
     private static void submitPlain(SubmitNodeCollector out, PoseStack ps, Prop p, float scale,
                                     Quaternionf rotation, int outline) {
         NpcData d = p.def;
-        // 明るさを取る位置は、ブロックの上の端(床に埋まった位置だと、真っ暗になる)
+        // Sampled at the top edge, since a position inside the floor would be pitch black
         BlockPos lightPos = BlockPos.containing(d.x(), d.y() + 0.98 * scale, d.z());
 
-        MovingBlockRenderState moving = new MovingBlockRenderState();   // 描くのは後なので、ブロックごとに作る
+        MovingBlockRenderState moving = new MovingBlockRenderState();   // It is drawn later, so every block needs its own
         moving.randomSeedPos = p.pos;
         moving.blockPos = lightPos;
         moving.blockState = p.state;
@@ -419,7 +407,7 @@ public final class BlockProps {
         out.submitMovingBlock(ps, moving, outline);
     }
 
-    /** ブロックの形に沿った、ひび割れ(バニラの、掘っている途中と同じ描き方) */
+    /** Drawn like the vanilla breaking animation */
     private static void submitCrack(SubmitNodeCollector out, PoseStack ps, Prop p, int stage) {
         BlockStateModel model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(p.state);
         List<BlockStateModelPart> parts = new ArrayList<>();
@@ -433,7 +421,7 @@ public final class BlockProps {
         }
     }
 
-    /** 面の陰影は、ブロック側の面の向きで決まるので、回転後のワールドの向きに合わせて作り直す */
+    /** Shading depends on the block's own faces, so rebuild it for the rotated directions */
     private static CardinalLighting rotated(CardinalLighting world, Quaternionf rotation) {
         return new CardinalLighting(
                 shadeOf(world, rotation, Direction.DOWN), shadeOf(world, rotation, Direction.UP),
@@ -448,7 +436,7 @@ public final class BlockProps {
                 + n.z * n.z * (n.z > 0 ? world.south() : world.north());
     }
 
-    // --- 足元の丸影(バニラのエンティティの影と同じ計算。ビデオ設定の「影」に従う) ---
+    // ---- Round shadow, computed as for vanilla entities and following the video setting ----
     private static void drawShadow(Prop p, PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out) {
         if (!Minecraft.getInstance().options.entityShadows().get()) return;
         NpcData d = p.def;

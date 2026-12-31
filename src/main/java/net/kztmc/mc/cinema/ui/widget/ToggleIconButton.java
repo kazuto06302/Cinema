@@ -20,9 +20,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 
 /**
- * 正方形のオン・オフボタン。上に画像(16x16)、下に短い名前を描く。
- * オンのときは、枠と画像の色を変えて、わかりやすくする。対応していないとき(active = false)は、灰色にして押せなくする。
- * 画像: assets/cinema/textures/gui/state/<name>.png(白で描いた絵。色は、ここで掛ける)。無いときは「?」を出す。
+ * A square on/off button with a 16x16 image above a short name. Tinted while on, gray and disabled if it is not supported.
+ * Image: assets/cinema/textures/gui/state/<name>.png, white and tinted here. "?" if it is missing.
  */
 public class ToggleIconButton extends AbstractWidget {
     private static final float LABEL_SCALE = 0.65f;
@@ -34,11 +33,11 @@ public class ToggleIconButton extends AbstractWidget {
     private float hover;
     private long checkedAt;
     private boolean popInit;
-    private long popAt;   // 押した時刻(ミリ秒)。ぽんと大きくなる動きの始まり
+    private long popAt;   // Start of the pop animation, in ms
     private static final long POP_MS = 260;
     private static final float POP_SCALE = 0.14f;
     private boolean present;
-    private int shiftX2, shiftY2;   // 絵の描かれた範囲を中央に置くための、ずらし(画像のピクセルの半分単位)
+    private int shiftX2, shiftY2;   // Shift in half image pixels to center the visible part
 
     public ToggleIconButton(int x, int y, int w, int h, String iconName, String label, boolean checked,
                             Consumer<Boolean> onChange) {
@@ -52,12 +51,12 @@ public class ToggleIconButton extends AbstractWidget {
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         Font font = Minecraft.getInstance().font;
-        // 押した直後は、中心から、少し大きくなって、元に戻る(オンにしたときは、大きめに跳ねる)
+        // Grows briefly from the center when pressed, more when turned on
         String memKey = AnimMemory.key(this, label);
         if (!popInit) {
             popInit = true;
             AnimMemory.State prev = AnimMemory.recall(memKey);
-            if (prev != null) popAt = prev.at;   // 作り直されても、動きの途中から続ける
+            if (prev != null) popAt = prev.at;   // Continue the running animation after a rebuild
         }
         AnimMemory.State mem = AnimMemory.state(memKey);
         mem.at = popAt;
@@ -79,13 +78,12 @@ public class ToggleIconButton extends AbstractWidget {
         boolean hov = usable() && mx >= getX() && mx < getX() + getWidth() && my >= getY() && my < getY() + getHeight();
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
 
-        // 面: オンのときは、アクセント色をうっすら混ぜる
         int face = Theme.lerp(Theme.SURFACE, Theme.SURFACE_HOVER, hover);
         if (!usable()) face = Theme.lerp(Theme.SURFACE, Theme.PANEL, 0.5f);
         else if (checked) face = Theme.lerp(face, Theme.ACCENT, 0.22f);
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), face);
 
-        // 枠: オンは、アクセント色で太く(2px)。オフは、ふつうの枠。対応していないときは、沈める
+        // A thick accent frame while on, a faint one if it is not supported
         int frame = !usable() ? Theme.lerp(Theme.BORDER, Theme.SURFACE, 0.5f)
                 : checked ? Theme.ACCENT : Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover);
         Theme.outline(g, getX(), getY(), getWidth(), getHeight(), frame);
@@ -95,7 +93,7 @@ public class ToggleIconButton extends AbstractWidget {
                 : checked ? Theme.TEXT_TITLE : Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover);
 
         long now = System.currentTimeMillis();
-        if (now - checkedAt > 1000) {   // リソースパックの入れ替えにも、すぐ追従する
+        if (now - checkedAt > 1000) {   // Notices resource pack changes quickly
             checkedAt = now;
             var resource = Minecraft.getInstance().getResourceManager().getResource(image);
             present = resource.isPresent();
@@ -104,7 +102,7 @@ public class ToggleIconButton extends AbstractWidget {
             if (present) measure(resource.get());
         }
 
-        // 縦の並び: 画像(少し小さめ)・すき間・名前。全体を、四角の中央に置く
+        // Image, gap and name are centered together
         int textH = Math.round(Theme.textH() * LABEL_SCALE);
         int gap = Math.max(2, Theme.u(3));
         int room = getHeight() - textH - gap - Theme.u(6);
@@ -118,7 +116,7 @@ public class ToggleIconButton extends AbstractWidget {
             int oy = Math.round(shiftY2 * size / 32f);
             g.blit(RenderPipelines.GUI_TEXTURED, image, cx - size / 2 + ox, top + oy,
                     0f, 0f, size, size, 16, 16, 16, 16, Theme.faded(color));
-        } else {   // 画像が見つからないときは、「?」を出す
+        } else {
             Theme.textCentered(g, font, "?", cx, top + (size - Theme.textH()) / 2, color);
         }
         String shown = Theme.fit(font, label, getWidth() - Theme.u(4), LABEL_SCALE);
@@ -126,7 +124,7 @@ public class ToggleIconButton extends AbstractWidget {
         if (popping) g.pose().popMatrix();
     }
 
-    // 透明でない部分の外枠を調べて、その中心が、画像の中心(8, 8)に来るようにする量を求める(半ピクセル単位)
+    // Finds the visible part of the image and how far to shift it to the center (8, 8), in half pixels
     private void measure(Resource resource) {
         try (InputStream in = resource.open()) {
             BufferedImage img = ImageIO.read(in);
@@ -134,7 +132,7 @@ public class ToggleIconButton extends AbstractWidget {
             int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = -1, maxY = -1;
             for (int py = 0; py < img.getHeight(); py++) {
                 for (int px = 0; px < img.getWidth(); px++) {
-                    if ((img.getRGB(px, py) >>> 24) < 24) continue;   // ほぼ透明な点は、無視する
+                    if ((img.getRGB(px, py) >>> 24) < 24) continue;   // Ignore nearly transparent pixels
                     minX = Math.min(minX, px);
                     minY = Math.min(minY, py);
                     maxX = Math.max(maxX, px);
@@ -145,7 +143,7 @@ public class ToggleIconButton extends AbstractWidget {
             shiftX2 = img.getWidth() - (minX + maxX + 1);
             shiftY2 = img.getHeight() - (minY + maxY + 1);
         } catch (IOException | RuntimeException ignored) {
-            // 読めなければ、ずらさない
+            // Unreadable: do not shift it
         }
     }
 
@@ -154,7 +152,7 @@ public class ToggleIconButton extends AbstractWidget {
         if (!usable() || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
         checked = !checked;
         popAt = System.currentTimeMillis();
-        AnimMemory.state(AnimMemory.key(this, label)).at = popAt;   // 画面が作り直されても、続けて見せる
+        AnimMemory.state(AnimMemory.key(this, label)).at = popAt;   // Continue after a rebuild
         UiSounds.click();
         onChange.accept(checked);
         return true;
@@ -165,7 +163,7 @@ public class ToggleIconButton extends AbstractWidget {
 
     private boolean unsupported;
 
-    /** 対応していない(灰色で、押せない)。active は、ScrollPane が、表示のたびに true に戻すので、別に持つ */
+    /** Kept separately from active, which ScrollPane sets back to true */
     public ToggleIconButton setSupported(boolean supported) {
         this.unsupported = !supported;
         return this;

@@ -12,11 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Sodium を入れているとき、カメラのプレビューの撮影中は、Sodium の「地形の計算のやり直し・チャンクの作り直しの受付・
- * 半透明の並べ直し・視点が動いた合図」を止める。撮影用の視点で、毎フレームこれらが走ると、本来の画面の地形がちらつく。
- * 見える区画の一覧だけは、撮影用に作る(PreviewTerrain。使えないときは、Sodium に作らせる。どちらも、SodiumIsolation が
- * 前後で、本来の状態に戻す)。
- * Sodium が無い・名前が違うときは、何もしない。
+ * Stops Sodium from recomputing, rebuilding and resorting for the camera view, which would make the main screen flicker.
+ * Only the render lists are built for the capture, by PreviewTerrain or by Sodium. SodiumIsolation restores the state.
  */
 @Pseudo
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager", remap = false)
@@ -38,7 +35,7 @@ public abstract class PreviewSodiumManagerMixin {
         if (CameraPreview.capturing() != null) PreviewTerrain.builtByOldWay(this);
     }
 
-    // 地形の見え方が変わった合図(見える区画を、計算し直すかを決める)
+    // The terrain changed, so visibility may have to be computed again
     @Inject(method = "markGraphDirty", at = @At("HEAD"), require = 0, remap = false)
     private void cinema$graphChanged(CallbackInfo ci) {
         PreviewTerrain.terrainChanged();

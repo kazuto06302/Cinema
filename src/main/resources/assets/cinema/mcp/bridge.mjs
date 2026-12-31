@@ -1,5 +1,5 @@
-// Cinema と、AIのデスクトップアプリをつなぐ中継(Node.js 18 以上)。Cinema が書き出すので、直しても元に戻る。
-// 道具の一覧はここで答え、実行だけをゲームへ渡す。だから、ゲームより先にAIのアプリを起動しても、つながる。
+// Connects AI desktop apps to Cinema (Node.js 18 or later). Cinema writes this file, so changes to it are lost.
+// Lists the tools itself and only passes calls to the game, so the AI app can be started before the game.
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -12,7 +12,7 @@ const failed = (id, text) => send({ id, result: { content: [{ type: "text", text
 async function call(message) {
   let response;
   try {
-    // ポートと合言葉は、毎回読む(設定で変わっても、起動し直さなくてよい)
+    // Read the port and token every time, so changing them needs no restart
     const { port, token } = JSON.parse(readFileSync(new URL("mcp.json", import.meta.url), "utf8"));
     response = await fetch(`http://127.0.0.1:${port}/mcp`, {
       method: "POST",
@@ -36,7 +36,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     return;
   }
   const { id, method, params } = message ?? {};
-  if (id === undefined || method === undefined) return;   // お知らせ・返事には、答えない
+  if (id === undefined || method === undefined) return;   // Notifications and replies get no answer
   switch (method) {
     case "initialize":
       send({ id, result: {

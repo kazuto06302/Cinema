@@ -1,18 +1,23 @@
 package net.kztmc.mc.cinema.ui.panel;
 
+import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import net.kztmc.mc.cinema.Cinema;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 
 /**
- * OSの「保存」「開く」の画面(json用)。
- * まず LWJGL の tinyfd を使う(リフレクション: 無い環境でもビルド・起動できる。26.3 には入っていない)。だめなら、OSのコマンドの画面を使う。
- * Windows: PowerShell / macOS: osascript / Linux: zenity か kdialog(どちらもなければ、画面は出せない)。
- * 画面を開いている間は、ゲームが止まる。キャンセルなら null。
+ * File dialogs of the OS.
+ * Tries LWJGL tinyfd first, by reflection because 26.3 does not include it, and then a command of the OS: PowerShell, osascript,
+ * zenity or kdialog.
+ * The game waits while a dialog is open. Returns null if canceled.
  */
 public final class FileDialogs {
     private FileDialogs() {}
@@ -40,12 +45,11 @@ public final class FileDialogs {
         return tinyfdPresent;
     }
 
-    /** 画面を出せる環境か */
     public static boolean supported() {
         return tinyfd() || windows() || mac() || onPath("zenity") || onPath("kdialog");
     }
 
-    /** 「名前を付けて保存」。defaultFile は、最初に出す場所とファイル名 */
+    /** defaultFile: the suggested folder and name */
     public static Path save(String title, Path defaultFile) {
         String result;
         try {
@@ -56,12 +60,12 @@ public final class FileDialogs {
         return finish(result, true);
     }
 
-    /** 「開く」。dir は、最初に出すフォルダ */
+    /** dir: the folder to start in */
     public static Path open(String title, Path dir) {
         return open(title, dir, JSON_FILTER);
     }
 
-    /** 「開く」(画像: png・jpg)。dir は、最初に出すフォルダ */
+    /** For png and jpg. dir: the folder to start in */
     public static Path openImage(String title, Path dir) {
         return open(title, dir, IMAGE_FILTER);
     }
@@ -74,7 +78,7 @@ public final class FileDialogs {
     private static Path open(String title, Path dir, Filter filter) {
         String result;
         try {
-            result = tinyfd(false, title, dir.toAbsolutePath() + java.io.File.separator, filter);
+            result = tinyfd(false, title, dir.toAbsolutePath() + File.separator, filter);
         } catch (Throwable ex) {
             result = system(false, title, dir, filter);
         }
@@ -103,20 +107,20 @@ public final class FileDialogs {
                 return (String) c.getMethod("tinyfd_openFileDialog",
                         CharSequence.class, CharSequence.class, PointerBuffer.class, CharSequence.class, boolean.class)
                         .invoke(null, title, def, filters, filter.label(), false);
-            } catch (java.lang.reflect.InvocationTargetException ex) {
+            } catch (InvocationTargetException ex) {
                 throw ex.getCause() == null ? ex : ex.getCause();
             }
         }
     }
 
-    /** OSのコマンドで、画面を出す。path は、保存なら初めのファイル、開くなら初めのフォルダ */
+    /** path: the suggested file when saving, or the folder when opening */
     private static String system(boolean save, String title, Path path, Filter filter) {
         if (windows()) return powershell(save, title, path, filter);
         Path abs = path.toAbsolutePath();
         Path dir = save ? abs.getParent() : abs;
         String name = save ? String.valueOf(abs.getFileName()) : "";
         try {
-            if (dir != null) java.nio.file.Files.createDirectories(dir);   // 初めの場所がないと、エラーになる
+            if (dir != null) Files.createDirectories(dir);   // A missing folder would cause an error
         } catch (IOException ex) {
             Cinema.LOGGER.warn("[Cinema] could not create {}", dir, ex);
         }
@@ -131,10 +135,10 @@ public final class FileDialogs {
                 : "choose file with prompt (item 1 of argv) default location (POSIX file (item 2 of argv)) of type " + types;
         String script = String.join("\n",
                 "on run argv",
-                "activate",   // ゲームの後ろに隠れないように
+                "activate",   // Not behind the game
                 "try",
                 "set f to " + choose,
-                "on error number -128",   // キャンセル
+                "on error number -128",   // Canceled
                 "return \"\"",
                 "end try",
                 "return POSIX path of f",
@@ -150,9 +154,9 @@ public final class FileDialogs {
             return read("kdialog", "--title", title, save ? "--getsavefilename" : "--getopenfilename",
                     path.toString(), patterns + "|" + filter.label());
         }
-        java.util.List<String> command = new java.util.ArrayList<>(java.util.List.of("zenity", "--file-selection",
+        List<String> command = new ArrayList<>(List.of("zenity", "--file-selection",
                 "--title=" + title,
-                "--filename=" + path + (save ? "" : java.io.File.separator),
+                "--filename=" + path + (save ? "" : File.separator),
                 "--file-filter=" + filter.label() + " | " + patterns));
         if (save) {
             command.add("--save");
@@ -161,7 +165,7 @@ public final class FileDialogs {
         return read(command.toArray(String[]::new));
     }
 
-    /** コマンドを実行して、出力(選んだファイル)を返す。キャンセル・失敗なら null */
+    /** Returns the output, which is the chosen file, or null if canceled or failed */
     private static String read(String... command) {
         try {
             Process p = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
@@ -179,8 +183,8 @@ public final class FileDialogs {
     private static boolean onPath(String name) {
         String path = System.getenv("PATH");
         if (path == null) return false;
-        for (String dir : path.split(java.io.File.pathSeparator)) {
-            if (!dir.isEmpty() && new java.io.File(dir, name).canExecute()) return true;
+        for (String dir : path.split(File.pathSeparator)) {
+            if (!dir.isEmpty() && new File(dir, name).canExecute()) return true;
         }
         return false;
     }

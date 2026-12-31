@@ -10,9 +10,8 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.world.entity.Entity;
 
 /**
- * 非公開・名前が不確かなフィールドやメソッドへの書き込み。
- * 失敗はログを1回だけ出して、以降は何もしない。フィールドが見つからないときは、
- * 同じ型のフィールドの一覧もログに出す(正しい名前を探す手がかりにする)。
+ * Access to private members, or ones whose names may change between versions.
+ * A failure is logged once with the fields of the same type, which helps to find the new name, and skipped from then on.
  */
 public final class EntityReflect {
     private EntityReflect() {}
@@ -34,7 +33,7 @@ public final class EntityReflect {
         return set(target, name, float.class, f -> f.setFloat(target, value));
     }
 
-    /** 名前の候補を順に試して、最初に見つかったフィールドに書き込む。全部見つからなければ、ログに候補の一覧を出す */
+    /** Uses the first name that exists */
     public static boolean trySetFloat(Object target, float value, String... names) {
         String groupKey = target.getClass().getName() + "#" + String.join("|", names);
         if (FAILED.contains(groupKey)) return false;
@@ -44,7 +43,7 @@ public final class EntityReflect {
                 field(target.getClass(), name, key).setFloat(target, value);
                 return true;
             } catch (NoSuchFieldException ignored) {
-                // 次の候補へ
+                // Try the next name
             } catch (ReflectiveOperationException | RuntimeException ex) {
                 FAILED.add(groupKey);
                 Cinema.LOGGER.warn("Could not set field '{}' on {}", name, target.getClass().getName(), ex);
@@ -75,7 +74,6 @@ public final class EntityReflect {
         }
     }
 
-    /** 公開メソッドの呼び出し(クラスを直接参照せずに済ませる)。失敗したらログを1回出して、以降は何もしない */
     public static void invoke(Object target, String name, Class<?>[] types, Object... args) {
         String key = target.getClass().getName() + "#" + name + "()";
         if (FAILED.contains(key)) return;
@@ -88,7 +86,7 @@ public final class EntityReflect {
         }
     }
 
-    /** 親クラスもたどってフィールドを探す(エルダーガーディアンは Guardian を継承している等) */
+    /** Also looks in superclasses */
     private static Field field(Class<?> start, String name, String key) throws NoSuchFieldException {
         Field cached = FIELDS.get(key);
         if (cached != null) return cached;
@@ -107,7 +105,7 @@ public final class EntityReflect {
         }
     }
 
-    /** 診断用: 指定した型の、static でないフィールドの一覧("宣言クラス.名前") */
+    /** For diagnostics: "DeclaringClass.name" */
     private static List<String> candidates(Class<?> start, Class<?> type) {
         List<String> out = new ArrayList<>();
         for (Class<?> c = start; c != null && c != Object.class; c = c.getSuperclass()) {
@@ -156,7 +154,7 @@ public final class EntityReflect {
             try {
                 f.setFloat(target, value);
             } catch (IllegalAccessException | RuntimeException ignored) {
-                // 次回以降も同じ失敗になるので、ここでは何もしない
+                // Would fail every time, so ignore it
             }
         }
         return !fields.isEmpty();
@@ -169,7 +167,7 @@ public final class EntityReflect {
         return false;
     }
 
-    /** 診断用: キーワードのどれかを名前に含む、あらゆる型のフィールドの一覧("宣言クラス.名前(型)") */
+    /** For diagnostics: "DeclaringClass.name(type)" of any type */
     private static List<String> related(Class<?> start, List<String> keywords) {
         List<String> out = new ArrayList<>();
         for (Class<?> c = start; c != null && c != Object.class; c = c.getSuperclass()) {
@@ -203,7 +201,6 @@ public final class EntityReflect {
         return set(target, name, boolean.class, f -> f.setBoolean(target, value));
     }
 
-    /** オブジェクト型のフィールドへの書き込み(null も可) */
     public static boolean setObject(Object target, String name, Object value) {
         return set(target, name, Object.class, f -> f.set(target, value));
     }
@@ -216,7 +213,6 @@ public final class EntityReflect {
         if (FAILED.add(key)) Cinema.LOGGER.warn(message, args);
     }
 
-    /** int フィールドの値。見つからなければ fallback(ログは出さない) */
     public static int getIntQuiet(Object target, String name, int fallback) {
         try {
             return field(target.getClass(), name, target.getClass().getName() + "#" + name).getInt(target);
@@ -225,7 +221,7 @@ public final class EntityReflect {
         }
     }
 
-    /** long フィールドへの書き込み。版によって型や名前が違うので、見つからなくてもログは出さない */
+    /** The type and the name differ between versions, so a missing field is not logged */
     public static boolean setLongQuiet(Object target, String name, long value) {
         try {
             field(target.getClass(), name, target.getClass().getName() + "#" + name).setLong(target, value);
@@ -235,14 +231,13 @@ public final class EntityReflect {
         }
     }
 
-    /** 名前の候補を順に試して、最初に見つかった boolean フィールドに書き込む。全部無ければ警告を1回出す */
     public static boolean setBooleanFirst(Object target, boolean value, String... names) {
         for (String name : names) {
             try {
                 field(target.getClass(), name, target.getClass().getName() + "#" + name).setBoolean(target, value);
                 return true;
             } catch (NoSuchFieldException ignored) {
-                // 次の候補へ
+                // Try the next name
             } catch (ReflectiveOperationException | RuntimeException ex) {
                 warnOnce(target.getClass().getName() + "#bool:" + name, "[Cinema] could not write '{}'", name, ex);
                 return false;
@@ -253,7 +248,7 @@ public final class EntityReflect {
         return false;
     }
 
-    /** 名前の候補を順に試して、最初に見つかったメソッドを呼ぶ(非公開でもよい)。全部無ければ、候補の一覧つきで警告を1回出す */
+    /** Calls the first method that exists, even a private one */
     public static boolean invokeFirst(Object target, List<String> names, Object... args) {
         for (String name : names) {
             Boolean r = tryInvoke(target, name, args);
@@ -265,7 +260,7 @@ public final class EntityReflect {
         return false;
     }
 
-    /** 引数が enum のメソッドを、定数名で呼ぶ(enum のクラスを直接参照しなくて済む) */
+    /** Avoids a direct reference to the enum class */
     public static boolean invokeWithEnumArg(Object target, String name, String constantName) {
         for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
@@ -289,8 +284,7 @@ public final class EntityReflect {
         return false;
     }
 
-    /** 見つかって呼べたら TRUE、見つかったが失敗したら FALSE、見つからなければ null */
-    /** 見つかって呼べたら TRUE、見つかったが失敗したら FALSE、見つからなければ null */
+    /** TRUE if called, FALSE if it failed, null if there is no such method */
     private static Boolean tryInvoke(Object target, String name, Object[] args) {
         for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
@@ -311,7 +305,7 @@ public final class EntityReflect {
         return null;
     }
 
-    /** 引数を、メソッドの引数の型に合わせる。数値は、int / long / float / double の間で変換する。合わなければ null */
+    /** Converts the arguments to the parameter types, including between int, long, float and double. Null if they do not fit */
     private static Object[] coerce(Class<?>[] types, Object[] args) {
         Object[] out = new Object[args.length];
         for (int i = 0; i < types.length; i++) {
@@ -336,7 +330,6 @@ public final class EntityReflect {
         return out;
     }
 
-    /** 警告を出さずに、見つかったメソッドを呼ぶ。呼べたら true */
     public static boolean invokeQuiet(Object target, List<String> names, Object... args) {
         for (String name : names) {
             Boolean r = tryInvoke(target, name, args);
@@ -369,7 +362,6 @@ public final class EntityReflect {
         return out;
     }
 
-    /** 引数がすべて enum のメソッドを、定数名で呼ぶ(馬の setVariantAndMarkings など) */
     public static boolean invokeWithEnumArgs(Object target, String name, String... constantNames) {
         for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
@@ -404,8 +396,8 @@ public final class EntityReflect {
     }
 
     /**
-     * エンティティの同期データ(EntityDataAccessor。帯電クリーパーなど)に、値を書き込む。
-     * @param accessorField データの識別子を持つ static フィールドの名前(例: DATA_IS_POWERED)
+     * Writes synced data such as the charged state of a creeper.
+     * accessorField: name of the static field holding the EntityDataAccessor, such as DATA_IS_POWERED
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static boolean setSyncedData(Entity e, String accessorField, Object value) {
@@ -417,7 +409,7 @@ public final class EntityReflect {
                 try {
                     f = c.getDeclaredField(accessorField);
                 } catch (NoSuchFieldException ignored) {
-                    // 親クラスも探す
+                    // Look in the superclass
                 }
             }
             if (f == null) throw new NoSuchFieldException(accessorField);
@@ -431,7 +423,10 @@ public final class EntityReflect {
         }
     }
 
-    /** target のクラスから stop(含まない)までの間に、その名前のメソッドを宣言しているクラスがあるか。Mob の空の setBaby と区別する */
+    /**
+     * Whether a class between the target and stop (exclusive) declares the method. Tells real overrides from the empty setBaby of
+     * Mob
+     */
     public static boolean hasMethodBefore(Object target, String name, Class<?> stop) {
         for (Class<?> c = target.getClass(); c != null && c != stop && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
@@ -441,7 +436,6 @@ public final class EntityReflect {
         return false;
     }
 
-    /** float フィールドの値。見つからなければ fallback(ログは出さない) */
     public static float getFloatQuiet(Object target, String name, float fallback) {
         try {
             return field(target.getClass(), name, target.getClass().getName() + "#" + name).getFloat(target);
@@ -450,7 +444,6 @@ public final class EntityReflect {
         }
     }
 
-    /** メソッドを呼んで、戻り値を返す(見つからない・失敗したときは null)。ログは出さない */
     public static Object call(Object target, String name, Object... args) {
         for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
@@ -468,7 +461,6 @@ public final class EntityReflect {
         return null;
     }
 
-    /** オブジェクトのフィールドの値。見つからなければ null(警告は出さない) */
     public static Object getObjectQuiet(Object target, String name) {
         try {
             return field(target.getClass(), name, target.getClass().getName() + "#" + name).get(target);
@@ -477,7 +469,6 @@ public final class EntityReflect {
         }
     }
 
-    /** double フィールドへの書き込み(マントの位置の記録など) */
     public static boolean setDouble(Object target, String name, double value) {
         try {
             field(target.getClass(), name, target.getClass().getName() + "#" + name).setDouble(target, value);
@@ -489,7 +480,6 @@ public final class EntityReflect {
         }
     }
 
-    /** int フィールドへの書き込み。見つからなければ false(警告は出さない) */
     public static boolean setIntQuiet(Object target, String name, int value) {
         try {
             field(target.getClass(), name, target.getClass().getName() + "#" + name).setInt(target, value);

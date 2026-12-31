@@ -12,10 +12,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/**
- * スプラッシュポーション・残留ポーション(投げられたポーションのエンティティ)。
- * メインハンドに入れたポーションのアイテムが、そのまま中身(色・見た目)になる。空なら、素のポーション。
- */
+/** The potion in the main hand becomes the content */
 public final class PotionProfile extends EntityProfile {
     public PotionProfile() {
         super("minecraft:splash_potion", "minecraft:lingering_potion");

@@ -7,7 +7,7 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.world.entity.player.Player;
 
-/** 標準のインベントリ画面に、NPCの装備パネルを重ねたもの。閉じると、Cinemaの画面に戻る。 */
+/** The normal inventory with the equipment panel on top. Closing it returns to the editor. */
 public class CinemaInventoryScreen extends InventoryScreen {
     private final InventoryOverlay overlay = new InventoryOverlay(this, () -> this.getMenu().getCarried());
 

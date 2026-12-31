@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** カメラのプレビューの撮影中は、Iris に、プレビュー専用の処理一式を使わせる(IrisPreview)。Iris が無いときは、何もしない。 */
+/** Uses the preview's own Iris pipeline during a camera capture (IrisPreview) */
 @Pseudo
 @Mixin(targets = "net.irisshaders.iris.pipeline.PipelineManager", remap = false)
 public abstract class IrisPipelineMixin {

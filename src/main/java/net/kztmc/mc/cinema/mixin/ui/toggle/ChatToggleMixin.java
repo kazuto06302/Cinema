@@ -15,7 +15,7 @@ public abstract class ChatToggleMixin {
             at = @At("HEAD"), cancellable = true)
     private void cinema$hide(GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY,
                              ChatComponent.DisplayMode mode, boolean cursor, CallbackInfo ci) {
-        // チャット欄を開いているとき(入力中)は、消さない
+        // Keep the chat visible while typing
         if (mode.foreground) return;
         if (!RenderToggles.isOn(RenderToggles.Item.CHAT)) ci.cancel();
     }

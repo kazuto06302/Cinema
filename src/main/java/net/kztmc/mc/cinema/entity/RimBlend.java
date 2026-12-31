@@ -18,8 +18,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /**
- * リムライトをメインの画面に重ねる。NPCの深度(リムライトを塗ったときの深度)と、メインの画面の深度を比べて、
- * NPCの手前に別の物があって隠れている所には、重ねない(壁の向こうのNPCの縁が、透けて光らない)。
+ * Blends the rim light onto the main target.
+ * Compares the depth of the NPC with the scene, so the rim does not shine through walls.
  */
 public final class RimBlend {
     private RimBlend() {}
@@ -43,20 +43,20 @@ public final class RimBlend {
         return b.build();
     }
 
-    // 手前ほど深度が大きい(バニラの深度)ときと、小さいときと
+    // REVERSE: closer is larger, as in vanilla. FORWARD: closer is smaller
     private static final RenderPipeline REVERSE = RenderPipelines.register(base("rim_blend_reverse", false).withShaderDefine("REVERSE").build());
     private static final RenderPipeline FORWARD = RenderPipelines.register(base("rim_blend_forward", false).build());
-    // 縁に色をつけるとき(色を塗った描画先も読む)
+    // With a colored rim, which also reads the color target
     private static final RenderPipeline REVERSE_COLOR = RenderPipelines.register(base("rim_blend_reverse_color", true).withShaderDefine("REVERSE").withShaderDefine("COLOR").build());
     private static final RenderPipeline FORWARD_COLOR = RenderPipelines.register(base("rim_blend_forward_color", true).withShaderDefine("COLOR").build());
 
     private static boolean failed;
     private static boolean logged;
 
-    /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
+    /** Registers the pipelines by loading the class at startup */
     public static void init() {}
 
-    /** rim(縁を出したリムライト。深度つき)を main に重ねる。深度が使えないときは、従来どおり、そのまま重ねる */
+    /** rim: the rim light with its depth. Without usable depth it is blended without a depth test */
     public static void draw(RenderTarget rim, RenderTarget npcDepth, RenderTarget sceneDepth, RenderTarget color, RenderTarget main) {
         if (!logged) {
             logged = true;
@@ -85,7 +85,7 @@ public final class RimBlend {
             }
             pass.draw(3, 1, 0, 0);
         } catch (RuntimeException e) {
-            failed = true;   // 毎フレーム出続けないように、止めて、従来の重ね方に戻す
+            failed = true;   // Do not log it every frame, just fall back to blending without depth
             Cinema.LOGGER.error("[Cinema] the rim light depth blend failed and was turned off", e);
             rim.blitAndBlendToTexture(main.getColorTextureView(), main.getDepthTextureView());
         }

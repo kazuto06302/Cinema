@@ -1,7 +1,7 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// cut の地形だけの撮影: 色調整をかけ終えた型の色に、アルファを掛ける(NPCの型と、同じ形にする)。
+// For the terrain image of cut: multiplies the graded color with alpha, like the NPC masks.
 
 uniform sampler2D SourceSampler;
 

@@ -20,8 +20,8 @@ import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.npc.NpcStorage;
 
 /**
- * 自分で保存したポーズ。config/cinema/poses/ に、1つずつ json で置く(そのまま、ほかの人に渡せる)。
- * 入るのは、頭・胴・腕・脚の位置と回転だけ。
+ * Poses saved by the player, one json per pose in config/cinema/poses/, so they can be shared.
+ * Only the position and rotation of the head, body, arms and legs are stored.
  */
 public final class UserPoses {
     private UserPoses() {}
@@ -32,18 +32,16 @@ public final class UserPoses {
     private static final int MAX_NAME = 40;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    /** 保存してあるポーズと、そのファイル */
     public record Saved(Path file, PosePresets.Preset preset) {}
 
     private record Cached(long modified, PosePresets.Preset preset) {}
 
-    private static final Map<Path, Cached> CACHE = new HashMap<>();   // 変わっていないファイルは、読み直さない
+    private static final Map<Path, Cached> CACHE = new HashMap<>();   // Files that did not change are not read again
 
     public static Path dir() {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema").resolve("poses");
     }
 
-    /** 保存してあるポーズ(名前の順)。読めないファイルは、飛ばす */
     public static List<Saved> all() {
         Path dir = dir();
         List<Saved> out = new ArrayList<>();
@@ -73,13 +71,12 @@ public final class UserPoses {
         return out;
     }
 
-    /** 新しいファイルとして保存する。保存したファイルを返す。失敗したら null */
+    /** Saves to a new file and returns it, or null on failure */
     public static Path save(PosePresets.Preset preset) {
         Path file = freeFile(preset.name());
         return write(preset, file) ? file : null;
     }
 
-    /** 選んだ場所へ書き出す。書けたら true */
     public static boolean write(PosePresets.Preset preset, Path file) {
         JsonObject root = new JsonObject();
         root.addProperty("format", FORMAT);
@@ -103,13 +100,13 @@ public final class UserPoses {
         }
     }
 
-    /** ほかの場所のファイルを読んで、保存してあるポーズに加える。読めなければ null */
+    /** Adds a pose file from elsewhere to the saved poses. Null if it cannot be read */
     public static PosePresets.Preset importFile(Path file) {
         PosePresets.Preset preset = read(file, true);
         return preset != null && save(preset) != null ? preset : null;
     }
 
-    /** ポーズのファイルか(グループのファイルと見分ける) */
+    /** Tells a pose file from a group file */
     public static boolean isPose(Path file) {
         return read(file, false) != null;
     }
@@ -139,7 +136,7 @@ public final class UserPoses {
         }
     }
 
-    // 3つの数。なければ 0。変な値(数でない・大きすぎる)は、範囲に収める
+    // Three numbers, 0 where missing, and limited to the range
     private static float[] values(JsonObject part, String key, float limit) {
         float[] out = new float[3];
         JsonElement e = part == null ? null : part.get(key);
@@ -158,13 +155,12 @@ public final class UserPoses {
         return a;
     }
 
-    /** ファイル名に使えない文字を除いた名前 */
     public static String fileName(String name) {
         String base = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").strip().replaceAll("\\.+$", "");
         return base.isEmpty() ? "pose" : base;
     }
 
-    // まだ無い名前にする(同じ名前なら _2, _3 ...)
+    // Appends _2, _3 and so on if the name is taken
     private static Path freeFile(String name) {
         String base = fileName(name);
         Path file = dir().resolve(base + ".json");

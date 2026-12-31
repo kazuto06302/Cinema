@@ -9,12 +9,11 @@ import net.minecraft.world.entity.Entity;
 import java.util.List;
 
 /**
- * エンダードラゴン。
- *  - 当たり判定の部位は、バニラが毎tick置き直しているので、NPC(ティックされない)では自分で配置する。
- *  - 翼の羽ばたきは flapTime で決まる。静止しているとき、バニラは1tickで0.2ずつ進める。
+ * Vanilla repositions the hitbox parts on every tick, which NPCs do not get, so place them here
+ * The wings follow flapTime
  */
 public final class EnderDragonProfile extends EntityProfile {
-    /** 羽ばたきの位相が1tickで進む量(バニラの、静止しているとき) */
+    /** Per tick while hovering in vanilla */
     private static final float FLAP_PER_TICK = 0.2f;
 
     public EnderDragonProfile() {
@@ -31,7 +30,7 @@ public final class EnderDragonProfile extends EntityProfile {
         EntityReflect.setFloat(e, "flapTime", FLAP_PER_TICK * (n + 1));
     }
 
-    /** バニラの aiStep の、水平に静止しているときの部位の配置。順序は head, neck, body, tail1〜3, wing1, wing2 */
+    /** Same layout as aiStep in vanilla while hovering level */
     @Override
     public void applyTransform(Entity e) {
         fillFlightHistory(e);
@@ -45,23 +44,23 @@ public final class EnderDragonProfile extends EntityProfile {
         place(e, parts[0], s * 6.5f, 0.0, -c * 6.5f);   // head
         place(e, parts[1], s * 5.5f, 0.0, -c * 5.5f);   // neck
         place(e, parts[2], s * 0.5f, 0.0, -c * 0.5f);   // body
-        for (int k = 0; k < 3; k++) {                   // tail1〜3
+        for (int k = 0; k < 3; k++) {                   // tail
             float d = 1.5f + (k + 1) * 2.0f;
             place(e, parts[3 + k], -s * d, 1.5, c * d);
         }
-        place(e, parts[6], c * 4.5f, 2.0, s * 4.5f);    // wing1
-        place(e, parts[7], -c * 4.5f, 2.0, -s * 4.5f);  // wing2
+        place(e, parts[6], c * 4.5f, 2.0, s * 4.5f);    // wing 1
+        place(e, parts[7], -c * 4.5f, 2.0, -s * 4.5f);  // wing 2
     }
 
     private static void place(Entity dragon, Entity part, double dx, double dy, double dz) {
         part.setPos(dragon.getX() + dx, dragon.getY() + dy, dragon.getZ() + dz);
-        part.setOldPosAndRot();   // 前回位置も揃える(当たり判定の描画は、前回位置と補間される)
+        part.setOldPosAndRot();   // Hitboxes are drawn interpolated from the previous position
     }
 
     private static void fillFlightHistory(Entity e) {
         Object history = EntityReflect.getObject(e, "flightHistory");
         if (history == null) return;
-        for (int i = 0; i < 64; i++) {   // 履歴の長さは64
+        for (int i = 0; i < 64; i++) {   // Length of the history
             EntityReflect.invokeFirst(history, List.of("record"), e.getY(), e.getYRot());
         }
     }

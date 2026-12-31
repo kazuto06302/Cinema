@@ -6,12 +6,8 @@ import net.kztmc.mc.cinema.entity.EntityMotion;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/**
- * ウーパールーパー。姿勢は、BinaryAnimator(0〜1の切り替え。ticks / ticksOld が進み具合)の組み合わせで決まる。
- * ティックされないので、目標の値を直接書き込む。色は enum の定数名で指定する。
- */
+/** The pose is a mix of BinaryAnimators, which are not ticked for NPCs, so their values are written directly */
 public final class AxolotlProfile extends EntityProfile {
     private static final float CYCLE_TICKS = 40f;
     private static final String[] COLORS = {"LUCY", "WILD", "GOLD", "CYAN", "BLUE"};
@@ -47,7 +43,7 @@ public final class AxolotlProfile extends EntityProfile {
     public void adjustRenderState(Entity e, Object state, float time, Map<String, Integer> options) {
         float walk = options.getOrDefault(EntityMotion.WALK, 0) / 100f;
         if (walk != 0f) {
-            // 足・尾・えらの動きは ageInTicks で決まるので、歩行スライダーの値で置き換える
+            // The legs, tail and gills follow ageInTicks, so replace it with the walk slider
             EntityReflect.setFloat(state, "ageInTicks", Math.abs(walk) * CYCLE_TICKS);
         }
     }

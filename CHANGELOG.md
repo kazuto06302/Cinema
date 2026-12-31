@@ -1283,3 +1283,7 @@
 - [=] remove the spaces inside the parentheses of the NPC count
 - [+] recommend Sodium Extra as well
 - [=] make the warning about missing mods easier to read
+
+## 25-20
+- [=] clean up the code comments and write them in English
+- [=] use imports instead of fully qualified class names

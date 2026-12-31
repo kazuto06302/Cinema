@@ -6,8 +6,8 @@ import net.kztmc.mc.cinema.ui.CinemaScreen;
 
 
 /**
- *   /cinema gui                編集画面を開く
- *   /cinema wand               ワンドをもらう
+ * /cinema gui: opens the editor
+ * /cinema wand: gives the wand
  */
 public final class CinemaCommands {
     private CinemaCommands() {}

@@ -1,13 +1,13 @@
 package net.kztmc.mc.cinema.ui.core;
 
 /**
- * マウスを押したまま動かして操作するウィジェット。
- * この環境では、左ボタンの番号が、標準のドラッグの処理(ボタン0のみ)に合わないことがあるので、
- * 画面(CinemaScreen)が、押したウィジェットを覚えて、ドラッグを、ここへ直接届ける。
+ * A widget that is operated by dragging.
+ * The vanilla drag handling only accepts button 0, which can differ from the left button here, so CinemaScreen passes drags
+ * straight to the pressed widget.
  */
 public interface Draggable {
     void dragBy(double dx, double dy);
 
-    /** マウスを離した。ほとんど動いていなければ、クリックとして扱う */
+    /** Counts as a click if the mouse hardly moved */
     void dragEnd(double mouseX, double mouseY);
 }

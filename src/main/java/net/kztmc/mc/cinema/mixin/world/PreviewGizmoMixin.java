@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * カメラのプレビューと書き出しの撮影中は、マイクラの Gizmos(F3+B の当たり判定、F3+G のチャンクの境目などのデバッグ表示)を描かない。
- * 溜まったぶんは取り出して捨てる(残すと、次の本画面で二重に描かれる)。
+ * Hides debug gizmos such as F3+B and F3+G in camera captures. They are taken out and dropped, or the main screen would draw them
+ * twice
  */
 @Mixin(LevelRenderer.class)
 public abstract class PreviewGizmoMixin {

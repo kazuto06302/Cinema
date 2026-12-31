@@ -4,15 +4,10 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/**
- * クリーパー。爆発前の膨らみは swell(0〜30)で決まる。点火中は1tickごとに1増える。
- * 描画側は swell / (maxSwell - 2) を膨らみ具合にして、大きくなりながら白く点滅する。
- * 帯電(雷に打たれた状態。青く光る膜が出る)は、チェックボックスで切り替える。
- */
+/** The swelling before an explosion is swell (0 to 30), up by 1 per tick once ignited. Rendering uses swell / (maxSwell - 2) */
 public final class CreeperProfile extends EntityProfile {
-    /** バニラの maxSwell。これに達すると爆発する */
+    /** maxSwell in vanilla, where it explodes */
     private static final int MAX_SWELL = 30;
 
     public CreeperProfile() {

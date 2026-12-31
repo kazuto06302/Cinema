@@ -16,25 +16,25 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.util.Mth;
 
 /**
- * 画面下中央の帯。元に戻す・やり直す・枠線の表示・ギズモの操作モード(移動・回転・拡大)。
- * 戻せる(やり直せる)操作があれば、何も選んでいないときも出す。操作モードは、ギズモが使えるときだけ。
- * 下からスライドして出て、下へスライドして閉じる
+ * The bar at the bottom center: undo, redo, outlines and the gizmo mode.
+ * Also shown without a selection if there is something to undo. The mode button only appears when the gizmo can be used. Slides
+ * in and out from below.
  */
 public final class GizmoModeBar {
     private static final long SLIDE_MS = 80;
 
     private final List<AbstractWidget> buttons = new ArrayList<>();
 
-    private boolean target;         // 出したい状態
-    private boolean shown;          // 描く必要があるか(閉じる動きの間も true)
-    private boolean lastWithMode;   // 操作モードのボタンを出すか(閉じる動きの間も、同じ形で描く)
-    private boolean lastWithScale;  // 閉じる動きの間も、同じ形で描く
-    private float anim;             // 0 = 隠れている、1 = 出ている(直線)
+    private boolean target;         // Whether it should be shown
+    private boolean shown;          // Whether it has to be drawn, also while sliding out
+    private boolean lastWithMode;   // Whether it has the mode button. Kept while sliding out
+    private boolean lastWithScale;  // Kept while sliding out
+    private float anim;             // 0 = hidden, 1 = shown, linear
     private long last;
     private ModernButton undo, redo;
     private int x, y, w, h, slide, dy;
 
-    /** 作り直すたびに呼ぶ。状態(anim)は、作り直しても保つ */
+    /** Called on every rebuild. anim is kept */
     public void build(Layout lay, PanelHost host, boolean withMode, boolean withScale) {
         boolean show = withMode || hasHistory();
         buttons.clear();
@@ -50,10 +50,10 @@ public final class GizmoModeBar {
         }
         shown = true;
 
-        // 拡大が出ない所では、拡大のまま残らないように、移動へ戻す
+        // Leave scale mode if scaling is not available
         if (target && lastWithMode && !lastWithScale && PartGizmo.mode == PartGizmo.Mode.SCALE) PartGizmo.mode = PartGizmo.Mode.MOVE;
 
-        // ← 元に戻す / → やり直す / 目: 選択の発光・枠線・ギズモ / 操作モード(押すたびに切り替え)
+        // Undo, redo, outlines, and the mode button, which cycles through the modes
         int pad = lay.pad();
         int gap = lay.gap();
         int bh = lay.btnH();
@@ -63,7 +63,7 @@ public final class GizmoModeBar {
         h = pad * 2 + bh;
         x = (host.screen().width - w) / 2;
         y = host.screen().height - lay.m() - h;
-        slide = h + lay.m();   // 画面の外へ出るまでの距離
+        slide = h + lay.m();
 
         int bx = x + pad;
         undo = historyButton(host, bx, y + pad, bh, "←", "cinema.ui.gizmobar.undo", true);
@@ -92,7 +92,7 @@ public final class GizmoModeBar {
 
     private ModernButton historyButton(PanelHost host, int bx, int by, int size, String arrow, String tooltip, boolean back) {
         ModernButton button = host.add(new ModernButton(bx, by, size, size, arrow, ModernButton.Style.DEFAULT, () -> {
-            host.screen().setFocused(null);   // 入力中の欄は、先に確定する(戻したあとに、上書きしないように)
+            host.screen().setFocused(null);   // Commit the current input first, or it would overwrite the restored value
             if (back ? NpcManager.undo() : NpcManager.redo()) {
                 if (back) UiSounds.undo();
                 else UiSounds.redo();
@@ -109,19 +109,19 @@ public final class GizmoModeBar {
         return NpcManager.canUndo() || NpcManager.canRedo();
     }
 
-    /** 出ていないのに、戻せる操作ができたか(出すには、画面の作り直しが要る) */
+    /** Something can be undone but the bar is hidden, so the screen has to be rebuilt */
     public boolean stale() {
         return !target && hasHistory();
     }
 
-    /** いますぐ閉じる動きを始める(右パネルを閉じるときなど)。戻せる操作があるときは、出したままにする */
+    /** Starts sliding out at once, unless something can be undone */
     public void hide() {
         if (!target || hasHistory()) return;
         target = false;
         last = System.currentTimeMillis();
     }
 
-    /** 毎フレーム、描画の前に呼ぶ。動きを進めて、ボタンの位置と、押せるかを合わせる */
+    /** Called every frame before drawing. Moves the buttons and updates whether they are active */
     public void tick() {
         if (!shown) return;
         long now = System.currentTimeMillis();
@@ -130,7 +130,7 @@ public final class GizmoModeBar {
         anim = Mth.clamp(anim + (target ? step : -step), 0f, 1f);
 
         float inv = 1f - anim;
-        float eased = 1f - inv * inv * inv;   // ゆっくり止まる動き
+        float eased = 1f - inv * inv * inv;
         dy = Math.round((1f - eased) * slide);
 
         if (!target && anim <= 0f) shown = false;
@@ -142,7 +142,7 @@ public final class GizmoModeBar {
         for (AbstractWidget b : buttons) {
             b.setY(y + pad + dy);
             b.visible = shown;
-            b.active = target && anim >= 1f;   // 動いている間は、押せない
+            b.active = target && anim >= 1f;   // Disabled while moving
         }
     }
 

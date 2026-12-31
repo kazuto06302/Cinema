@@ -1,27 +1,23 @@
 package net.kztmc.mc.cinema.ui.panel.world;
 
-/**
- * 面の選択(段階1): カーソルの下の面と、同じ向きの面を、画面全体で光らせる。
- * 保存はしない(起動のたびに、切れた状態から始める)。光らせるのは FaceOverlay。
- */
+/** Highlights all faces with the same direction as the one below the cursor. Not saved, so it is off after a restart. */
 public final class FaceSelect {
     private FaceSelect() {}
 
-    /** 面の選択のモード(切っている間は、何もしない) */
     public static boolean active;
 
     /**
-     * 同じ向きかどうかを、もう一度、地形とエンティティを描いて(NormalBuffer)、ポリゴンの本当の向きで判定する。
-     * 深度や NMS の色より、正確。常にオン。選択中・ルールがあるときは、描画が少し重くなる。シェーダーパックを使っているときは、使えない(深度に戻る)。
+     * Draws the terrain and entities again (NormalBuffer) to get the true direction of the polygons. Costs some performance while
+     * selecting or if there are rules.
      */
-    public static final boolean exact = true;   // 常にオン(切り替えは、なくした)
+    public static final boolean exact = true;   // Always on
 
-    /** 同じ向きと見なす角度(度)。1° に固定 */
+    /** In degrees */
     public static final float tolerance = 1f;
 
-    /** 境目をぼかす幅(度)。許容角度の外側に、この幅で薄くなっていく */
+    /** Width of the soft edge outside of the tolerance, in degrees */
     public static final float SOFT = 4f;
 
-    /** 東西・南北・上下の軸に、これより近いとき(度)は、軸にぴったり揃える(シェーダーの 8.0 と同じ) */
+    /** Directions this close to an axis snap to it, in degrees. Same as 8.0 in the shader */
     public static final float SNAP = 8f;
 }

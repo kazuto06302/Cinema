@@ -8,7 +8,7 @@ import net.minecraft.server.players.ProfileResolver;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** プロフィールの記憶。失敗(空)も10分以上覚えているので、やり直す前に、失敗の分だけ消すために使う(SkinResolver)。 */
+/** Failed lookups are cached for more than 10 minutes, so SkinResolver removes them before a retry */
 @Mixin(ProfileResolver.Cached.class)
 public interface ProfileResolverCacheAccessor {
     @Accessor("profileCacheByName")

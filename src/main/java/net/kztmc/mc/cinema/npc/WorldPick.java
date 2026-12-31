@@ -7,16 +7,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** 画面に写っているNPCを、クリックで選ぶ(視線にいちばん近いもの。壁の向こうでも選べる) */
+/** Selects NPCs by clicking on them in the world, even through walls */
 public final class WorldPick {
     private WorldPick() {}
 
     private static final double RANGE = 128.0;
 
-    /**
-     * from から dir の向きにあるNPCを選ぶ。Fill の複製に当たったら、そのグループを選んで、その複製を選んだ状態にする。
-     * 選択が変わったら true(何もない所・選択中のものは false)
-     */
+    /** A clone selects its group and then the clone. Returns true if the selection changed */
     public static boolean select(Vec3 from, Vec3 dir) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;
@@ -30,7 +27,7 @@ public final class WorldPick {
             Entity e = NpcManager.entityOf(d.id());
             if (e != null && NpcFill.isNotDrawn(e)) continue;
             if (NpcFill.isHiddenBlock(d.id())) continue;
-            // カメラの目印は、近くでは描かない
+            // Cameras are not drawn up close
             if (CameraNpc.isCamera(d) && from.distanceTo(new Vec3(d.x(), d.y(), d.z())) < CameraNpc.HIDE_DISTANCE) continue;
             AABB box = NpcManager.boundsOf(d.id());
             if (box == null) continue;

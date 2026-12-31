@@ -3,7 +3,7 @@ package net.kztmc.mc.cinema.ui.core;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 
-/** 翻訳。キーが "cinema." で始まるものは翻訳し、そうでないものは、そのまま返す(少しずつ移行できる) */
+/** Translates keys starting with "cinema." and returns anything else as it is */
 public final class Tr {
     private Tr() {}
 

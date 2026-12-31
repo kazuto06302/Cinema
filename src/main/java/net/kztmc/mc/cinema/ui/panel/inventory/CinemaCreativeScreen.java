@@ -14,9 +14,8 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * クリエイティブ画面に、NPCの装備パネルを重ねたもの。
- * ゲームモード・OP に関係なく開く。実際の持ち物は変えず、サーバーへも何も送らない。
- * アイテム一覧とホットバーから、NPC装備用のコピーだけを取得できる。
+ * The creative inventory with the equipment panel on top, in any game mode and without op.
+ * Never changes the real inventory or sends anything to the server. Items can only be copied for NPCs.
  */
 public class CinemaCreativeScreen extends CreativeModeInventoryScreen {
     private final InventoryOverlay overlay = new InventoryOverlay(this, () -> this.getMenu().getCarried());
@@ -39,22 +38,17 @@ public class CinemaCreativeScreen extends CreativeModeInventoryScreen {
     }
 
     /**
-     * Cinema独自のクリエイティブ画面では、プレイヤーインベントリを変更しない。
-     *
-     * - QUICK_MOVE: アイテムの種類・場所に関係なく禁止
-     * - ホットバー: PICKUP / CLONE は元のスタックを残してカーソルへコピー
-     * - アイテム一覧: Minecraft本来の取得・複製処理を使用
-     * - それ以外のプレイヤーインベントリ操作: 禁止
+     * Leaves the player inventory alone: shift-click does nothing, clicks in the hotbar copy to the cursor, the item list works
+     * as usual, and everything else is blocked.
      */
     @Override
     protected void slotClicked(Slot slot, int slotId, int mouseButton, ContainerInput type) {
         if (slot == null || this.minecraft.player == null) return;
-        // シフトクリックは、アイテム一覧・ホットバー・ゴミ箱を含めてすべて禁止
+        // No shift-click anywhere
         if (type == ContainerInput.QUICK_MOVE) return;
         Inventory playerInventory = this.minecraft.player.getInventory();
 
         if (slot.container == playerInventory) {
-            // プレイヤーインベントリのスロット
             if (slot.index >= 0 && slot.index < 9 && (type == ContainerInput.PICKUP || type == ContainerInput.CLONE)) {
                 ItemStack source = slot.getItem();
                 if (!source.isEmpty()) {
@@ -65,12 +59,12 @@ public class CinemaCreativeScreen extends CreativeModeInventoryScreen {
             }
             return;
         }
-        // アイテム一覧からの取得・複製だけ許可
+        // From the item list, only taking and cloning
         if (type != ContainerInput.PICKUP && type != ContainerInput.CLONE) return;
         super.slotClicked(slot, slotId, mouseButton, type);
     }
 
-    /** 数字キーによるホットバーへの入れ替えを止める */
+    /** No swapping into the hotbar with the number keys */
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (this.minecraft != null) {
@@ -83,7 +77,7 @@ public class CinemaCreativeScreen extends CreativeModeInventoryScreen {
 
     @Override
     public void onClose() {
-        this.getMenu().setCarried(ItemStack.EMPTY);   // 持っているアイテムは、捨てずに消す(クライアント側だけ)
+        this.getMenu().setCarried(ItemStack.EMPTY);   // Remove the held item instead of dropping it, on the client only
         UiSounds.inventoryClose();
         super.onClose();
         CinemaScreen.requestOpen();

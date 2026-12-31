@@ -10,7 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** 利用データを送ることのお知らせ。最初の起動で、タイトル画面の上に1回だけ出す。ここで、すぐに切れる */
+/** Tells the player about usage data, once on the first title screen. It can be turned off right here */
 public class StatsNoticeScreen extends Screen {
     private final Screen parent;
     private boolean answered;
@@ -40,7 +40,7 @@ public class StatsNoticeScreen extends Screen {
         addRenderableWidget(new ModernButton(x, y, w, btnH, Tr.get("cinema.ui.brand.terms"), ModernButton.Style.GHOST,
                 () -> Minecraft.getInstance().gui.setScreen(new TermsScreen(this))));
         y += btnH + gap;
-        int half = (w - gap) / 2;   // 2つのボタンは、同じ大きさ・同じ見た目にする(片方へ誘導しない)
+        int half = (w - gap) / 2;   // Both buttons look the same, to not push either choice
         addRenderableWidget(new ModernButton(x, y, half, btnH, Tr.get("cinema.ui.stats.off"), ModernButton.Style.DEFAULT,
                 () -> answer(false)));
         addRenderableWidget(new ModernButton(x + half + gap, y, w - half - gap, btnH, Tr.get("cinema.ui.stats.on"),
@@ -55,7 +55,7 @@ public class StatsNoticeScreen extends Screen {
         Minecraft.getInstance().gui.setScreen(parent);
     }
 
-    /** Esc で閉じたとき: 最初の設定(オン)のまま */
+    /** Closed with Esc: keep the default, which is on */
     @Override
     public void onClose() {
         answer(true);

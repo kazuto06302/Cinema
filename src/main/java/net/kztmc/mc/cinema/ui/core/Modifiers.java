@@ -6,8 +6,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 
 /**
- * 修飾キー(Shift/Ctrl)の状態。マウスホイールやドラッグには、キーの情報が付かないので、ここで取る。
- * バージョンによって、メソッドの置き場所が違うので、Screen と Minecraft から、名前で探す(無ければ、押されていない扱い)。
+ * State of Shift and Ctrl, which wheel and drag events do not carry.
+ * The methods are in Screen or Minecraft depending on the version, so they are looked up by name. If missing, the keys count as
+ * not pressed.
  */
 public final class Modifiers {
     private Modifiers() {}
@@ -19,7 +20,7 @@ public final class Modifiers {
         try {
             return Screen.class.getMethod(name);
         } catch (NoSuchMethodException ignored) {
-            // 次へ
+            // Try the next one
         }
         try {
             return Minecraft.class.getMethod(name);
@@ -46,7 +47,7 @@ public final class Modifiers {
         return call(CTRL);
     }
 
-    /** 刻みの倍率: なし 1、Shift 10、Ctrl 100 */
+    /** Step factor: 1, 10 with Shift, 100 with Ctrl */
     public static double factor() {
         return ctrl() ? 100.0 : shift() ? 10.0 : 1.0;
     }

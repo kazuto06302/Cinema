@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** 止めている間、NPCだけを「ティックしないエンティティ」として扱う。 */
+/** Treats NPCs as entities that do not tick while frozen */
 @Mixin(TickRateManager.class)
 public abstract class TickRateManagerMixin {
     @Inject(method = "isEntityFrozen", at = @At("HEAD"), cancellable = true)

@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.ui.panel;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
@@ -14,7 +15,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 
-/** 右パネルがないときの、右側の題字: 説明・ロゴ・バージョン・Discord / Modrinth / 利用規約のボタン・閉じる。連動するModが入っていれば、その名前も出す */
+/** The brand shown on the right while no panel is open: description, logo, version, buttons and linked mods */
 public final class IdleBrand {
     private IdleBrand() {}
 
@@ -31,7 +32,7 @@ public final class IdleBrand {
             "cinema.ui.brand.discord.feature",
             "cinema.ui.brand.discord.question",
     };
-    /** 連動するMod(Sodium・Sodium Extra・Iris)のうち、読み込まれているもの。なければ空 */
+    /** Linked mods that are installed, empty if none */
     private static final String LOADED = loaded("sodium", "Sodium", "sodium-extra", "Sodium Extra", "iris", "Iris");
 
     private static String loaded(String... idsAndNames) {
@@ -42,21 +43,21 @@ public final class IdleBrand {
         return String.join(" / ", names);
     }
 
-    /** 1つの文を出している時間と、次へ滑る時間(ミリ秒) */
+    /** How long one message stays, and how long it slides, in ms */
     private static final long HOLD_MS = 2200;
     private static final long SLIDE_MS = 350;
 
-    // マウスを重ねた具合(0..1)。色を、なめらかに切り替える
+    // Hover from 0 to 1, for smooth colors
     private static float discordHover;
     private static float modrinthHover;
     private static float termsHover;
     private static float closeHover;
 
-    /** ×で閉じたら、右上の「Cinema」を押すまで出さない(右側のぼかしも出さない)。ゲームを終えると戻る */
+    /** Hidden together with the blur until "Cinema" at the top right is clicked. Not saved */
     private static boolean closed;
     private static long lastFrame;
 
-    // 最後に描いた、押せる所(x, y, 幅, 高さ)
+    // Clickable areas of the last draw (x, y, width, height)
     private static int[] discordRect;
     private static int[] modrinthRect;
     private static int[] termsRect;
@@ -72,7 +73,7 @@ public final class IdleBrand {
         return closed;
     }
 
-    /** cx は帯の中央、max は中身の幅の上限。hoverable が false なら、マウスを重ねた表示をしない */
+    /** cx: center, max: the widest the content can be, hoverable: whether to show hover effects */
     public static void draw(GuiGraphicsExtractor g, Font font, int cx, float max, int screenH, float amount,
                             int mouseX, int mouseY, boolean hoverable) {
         long now = System.currentTimeMillis();
@@ -97,7 +98,7 @@ public final class IdleBrand {
         int msgW = (int) Math.ceil(longest * msgScale);
         int msgH = Math.round(8 * msgScale);
         int contentW = fixed - Math.round(font.width(">") * base) + Math.round(font.width(">") * msgScale) + msgW;
-        int buttonW = Math.max(contentW, Math.round(Math.min(max, Theme.u(400))));   // ボタンは、中身より広げる
+        int buttonW = Math.max(contentW, Math.round(Math.min(max, Theme.u(400))));   // Wider than the content
         int border = 1;
         int depth = Math.max(1, Theme.u(3));
         int buttonH = Math.max(icon, msgH) + pad + border * 2;
@@ -108,7 +109,7 @@ public final class IdleBrand {
         int wide = Theme.u(24);
         String mods = LOADED.isEmpty() ? "" : Tr.get("cinema.ui.brand.loaded", LOADED);
         float modsScale = Math.min(base, max / Math.max(1, font.width(mods)));
-        int modsH = mods.isEmpty() ? 0 : Theme.u(6) + Math.round(8 * modsScale);   // バージョンの下の行
+        int modsH = mods.isEmpty() ? 0 : Theme.u(6) + Math.round(8 * modsScale);
         int total = subH + gap + logoH + gap + smallH + modsH + wide + (buttonH + depth) * 2 + gap;
         int y = (screenH - total) / 2;
 
@@ -124,13 +125,12 @@ public final class IdleBrand {
         }
         y += modsH + wide;
 
-        // Discord のボタン: アイコン > 流れる文
         int bx = cx - buttonW / 2;
         discordRect = new int[] {bx, y, buttonW, buttonH};
         boolean over = hoverable && inside(discordRect, mouseX, mouseY);
         discordHover += ((over ? 1f : 0f) - discordHover) * ease;
-        // 立体感: 下に影 → 細い白い枠 → 中の色 → 上の縁を明るく、下の縁を暗く。
-        // 枠を GUI の1ドットより細くするため、画面の実ピクセルで描く
+        // 3D look: shadow, thin white frame, fill, lighter top and darker bottom.
+        // Uses real pixels, so the frame can be thinner than one GUI pixel
         int ps = Math.max(1, Math.round((float) Minecraft.getInstance().getWindow().getGuiScale()));
         int line = Math.max(1, ps / 2);
         int radius = ps * 3;
@@ -144,20 +144,20 @@ public final class IdleBrand {
         g.fill(ix + radius, iy, ix + iw - radius, iy + ps, alpha(0x66FFFFFF, amount));
         g.fill(ix + radius, iy + ih - depth * ps, ix + iw - radius, iy + ih, alpha(0x40000000, amount));
         g.pose().popMatrix();
-        int x = bx + (buttonW - contentW) / 2 + pad;   // 中身は、ボタンの中央に
+        int x = bx + (buttonW - contentW) / 2 + pad;
         svg(g, "discord", x, y + (buttonH - icon) / 2, icon, alpha(0xFFFFFFFF, amount));
         x += icon + pad;
         int textY = y + (buttonH - msgH) / 2;
         Theme.text(g, font, ">", x, textY, alpha(0xFFFFFFFF, amount), msgScale);
         x += Math.round(font.width(">") * msgScale) + pad;
-        // 文は、ボタンの枠や下の影にかからないように、文字の行のまわりだけに出す
+        // Clip the text before it reaches the frame and shadow
         int clipTop = Math.max(y + border, textY - pad / 2);
         int clipBottom = Math.min(y + buttonH - depth, textY + msgH + pad / 2);
         drawTicker(g, font, messages, x, clipTop, msgW, clipBottom - clipTop, textY, msgScale,
                 alpha(0xFFFFFFFF, amount));
         y += buttonH + depth + gap;
 
-        // Modrinth と利用規約: Discord のボタンと同じ幅の中に、横に並べる
+        // Modrinth and terms, side by side in the width of the Discord button
         int half = (buttonW - gap) / 2;
         modrinthRect = new int[] {bx, y, half, buttonH};
         termsRect = new int[] {bx + buttonW - half, y, half, buttonH};
@@ -166,7 +166,6 @@ public final class IdleBrand {
         textButton(g, font, modrinthRect, "modrinth", "Modrinth", mix(MODRINTH_COLOR, MODRINTH_HOVER, modrinthHover), base, depth, amount);
         textButton(g, font, termsRect, null, Tr.get("cinema.ui.brand.terms"), mix(TERMS_COLOR, TERMS_HOVER, termsHover), base, depth, amount);
 
-        // 閉じるボタン(画面の右上)
         int size = Theme.u(24);
         int margin = Theme.u(16);
         closeRect = new int[] {g.guiWidth() - margin - size, margin, size, size};
@@ -182,7 +181,7 @@ public final class IdleBrand {
         }
     }
 
-    /** 閉じている間に右上に出す、もう一度開くボタン。閉じる×と同じ場所で、押すと開く */
+    /** Shown at the place of the close button while closed */
     public static void drawReopen(GuiGraphicsExtractor g, Font font, float amount, int mouseX, int mouseY,
                                   boolean hoverable) {
         discordRect = modrinthRect = termsRect = null;
@@ -205,7 +204,7 @@ public final class IdleBrand {
         }
     }
 
-    /** 文字のボタン(iconName があれば、その SVG を左に並べる)。立体感は、Discord のボタンと同じ(影・細い白い枠・上下の縁) */
+    /** Same look as the Discord button. iconName: an SVG to the left of the text, or null */
     private static void textButton(GuiGraphicsExtractor g, Font font, int[] r, String iconName, String label, int color,
                                    float scale, int depth, float amount) {
         int ps = Math.max(1, Math.round((float) Minecraft.getInstance().getWindow().getGuiScale()));
@@ -230,7 +229,7 @@ public final class IdleBrand {
                 alpha(0xFFFFFFFF, amount), s);
     }
 
-    /** SVG のアイコンを描く。ぼやけないように、画面の実ピクセルに合わせる */
+    /** Aligned to real pixels to stay sharp */
     private static void svg(GuiGraphicsExtractor g, String name, int x, int y, int size, int color) {
         int ps = Math.max(1, Math.round((float) Minecraft.getInstance().getWindow().getGuiScale()));
         g.pose().pushMatrix();
@@ -239,7 +238,7 @@ public final class IdleBrand {
         g.pose().popMatrix();
     }
 
-    /** 角の丸い四角(実ピクセル用)。1行ずつ、円に合わせて端を削る */
+    /** Rounded rectangle in real pixels, drawn row by row */
     private static void rounded(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
         for (int i = 0; i < r; i++) {
             double d = r - i - 0.5;
@@ -250,7 +249,7 @@ public final class IdleBrand {
         g.fill(x, y + r, x + w, y + h - r, color);
     }
 
-    /** 文を、下から上へ滑らせて、順に出し続ける(ボタンの外は切り取る) */
+    /** Shows the messages in turn, sliding from bottom to top and clipped */
     private static void drawTicker(GuiGraphicsExtractor g, Font font, String[] messages, int x, int y, int w, int h, int textY,
                                    float scale, int color) {
         long step = HOLD_MS + SLIDE_MS;
@@ -260,13 +259,13 @@ public final class IdleBrand {
         float e = t * t * (3f - 2f * t);
         float move = h;
         g.enableScissor(x, y, x + w, y + h);
-        // 出ていく文は薄くしながら上へ、次の文は濃くしながら下から
+        // The old one fades out upward, the new one fades in from below
         ticker(g, font, messages[index], x, textY, -move * e, scale, alpha(color, 1f - e));
         ticker(g, font, messages[(index + 1) % messages.length], x, textY, move * (1f - e), scale, alpha(color, e));
         g.disableScissor();
     }
 
-    /** 文を1つ描く。ずれは小数のまま動かして、滑らかにする */
+    /** dy keeps its fraction for smooth motion */
     private static void ticker(GuiGraphicsExtractor g, Font font, String s, int x, int y, float dy, float scale, int color) {
         if (color >>> 24 < 4) return;
         g.pose().pushMatrix();
@@ -284,13 +283,12 @@ public final class IdleBrand {
         return out;
     }
 
-    /** 押せる所の上か */
     public static boolean contains(double mx, double my) {
         return inside(discordRect, mx, my)
                 || inside(modrinthRect, mx, my) || inside(termsRect, mx, my) || inside(closeRect, mx, my);
     }
 
-    /** 押した所のリンクを開く。押せる所でなければ false */
+    /** Opens the clicked link. Returns false if there is none */
     public static boolean click(double mx, double my) {
         if (inside(discordRect, mx, my)) open(CinemaLinks.DISCORD);
         else if (inside(modrinthRect, mx, my)) open(CinemaLinks.MODRINTH);
@@ -315,7 +313,6 @@ public final class IdleBrand {
         return Math.round((color >>> 24) * Math.clamp(amount, 0f, 1f)) << 24 | (color & 0xFFFFFF);
     }
 
-    /** ブラウザでリンクを開く */
     static void open(String url) {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return;
         UiSounds.click();
@@ -326,7 +323,7 @@ public final class IdleBrand {
                 default -> new String[] {"xdg-open", url};
             };
             new ProcessBuilder(cmd).start();
-        } catch (java.io.IOException ex) {
+        } catch (IOException ex) {
             Cinema.LOGGER.warn("[Cinema] could not open {}", url, ex);
         }
     }

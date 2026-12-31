@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** 元に戻すの区切り: ボタンを押すたび・ホイールを回し始めるたびに、新しい操作にする */
+/** Every click, and every start of scrolling, begins a new undo step */
 @Mixin(MouseHandler.class)
 public abstract class UndoMouseMixin {
     @Unique
@@ -18,13 +18,13 @@ public abstract class UndoMouseMixin {
     @Inject(method = "onButton", at = @At("HEAD"))
     private void cinema$press(long window, MouseButtonInfo button, int action, CallbackInfo ci) {
         cinema$scrolledAt = 0;
-        NpcManager.mouseButton(button.button(), action == 1);   // 1 = 押した
+        NpcManager.mouseButton(button.button(), action == 1);   // 1 = pressed
     }
 
     @Inject(method = "onScroll", at = @At("HEAD"))
     private void cinema$scroll(long window, double x, double y, CallbackInfo ci) {
         long now = System.currentTimeMillis();
-        if (now - cinema$scrolledAt > 500) NpcManager.beginOperation();   // 続けて回しているあいだは、ひとつ
+        if (now - cinema$scrolledAt > 500) NpcManager.beginOperation();   // Continuous scrolling is one step
         cinema$scrolledAt = now;
     }
 }

@@ -5,14 +5,11 @@ import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
 
-/**
- * 中立モブ(オオカミ・ハチなど)の「怒っている」状態。
- * バージョンによって、怒りの管理が「残り時間」か「終了時刻(ゲーム時刻)」で違うので、両方を試す。
- */
+/** Anger of neutral mobs. Some versions store the remaining time and others the end time, so try both */
 public final class NeutralMobs {
     private NeutralMobs() {}
 
-    /** NPCの間は怒りが続くように、十分に長い時間 */
+    /** Long enough to never run out */
     private static final long LONG_TICKS = 1_000_000L;
 
     private static boolean warned;

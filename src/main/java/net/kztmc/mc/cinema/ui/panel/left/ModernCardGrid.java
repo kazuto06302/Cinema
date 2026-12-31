@@ -19,10 +19,10 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
-/** カード型のグリッドリスト。各カードは「画像+名前」。縦スクロール対応。 */
+/** A scrolling grid of cards with an image and a name. */
 public class ModernCardGrid<T> extends AbstractWidget {
     private final ScrollFade fade = new ScrollFade();
-    /** カードの画像を描く。x, y から size 四方に描くこと */
+    /** Draws into the square of size at x, y */
     public interface IconPainter<T> {
         void paint(GuiGraphicsExtractor g, T item, int x, int y, int size);
     }
@@ -38,27 +38,27 @@ public class ModernCardGrid<T> extends AbstractWidget {
 
     private Predicate<T> highlight = t -> false;
 
-    /** 条件に合うカードを枠で強調する(調整中のモブの表示用) */
+    /** Frames the matching cards, for example the mob being adjusted */
     public void setHighlight(Predicate<T> highlight) {
         this.highlight = highlight;
     }
 
-    // ---- お気に入り(カードの右上の星) ----
+    // ---- Favorites, a star at the top right of a card ----
     private Predicate<T> favorite;
     private Consumer<T> onFavorite;
 
-    /** カードの右上に、お気に入りの印を出す。印を押すと toggle が呼ばれる(選択は呼ばれない) */
+    /** Clicking the star calls toggle instead of selecting the card */
     public ModernCardGrid<T> setFavorite(Predicate<T> isFavorite, Consumer<T> toggle) {
         this.favorite = isFavorite;
         this.onFavorite = toggle;
         return this;
     }
 
-    // ---- Shift+クリックでの削除 ----
+    // ---- Removing with Shift+click ----
     private Consumer<T> onRemove;
     private String removeTip = "";
 
-    /** Shift+クリックで remove を呼ぶ(選択は呼ばれない)。tip は、カードに乗せたときの説明 */
+    /** Shift+click calls remove instead of selecting the card. tip: the tooltip */
     public ModernCardGrid<T> setRemove(Consumer<T> remove, String tip) {
         this.onRemove = remove;
         this.removeTip = tip;
@@ -88,8 +88,6 @@ public class ModernCardGrid<T> extends AbstractWidget {
         this.onSelect = onSelect;
     }
 
-    // ---- 寸法(文字サイズに連動) ----
-
     private int gap() {
         return Math.max(1, Theme.u(4));
     }
@@ -104,7 +102,7 @@ public class ModernCardGrid<T> extends AbstractWidget {
 
     private float labelScale = 1.0f;
 
-    /** カードの名前の文字の大きさ(UI標準を1.0とした倍率) */
+    /** 1.0 = normal UI size */
     public ModernCardGrid<T> setLabelScale(float s) {
         this.labelScale = s;
         return this;
@@ -134,8 +132,6 @@ public class ModernCardGrid<T> extends AbstractWidget {
         return Math.max(0, contentH() - getHeight());
     }
 
-    // ---- API ----
-
     public void setItems(List<T> items) {
         this.items = items;
         this.scroll = Mth.clamp(scroll, 0, maxScroll());
@@ -148,8 +144,6 @@ public class ModernCardGrid<T> extends AbstractWidget {
     public void setScroll(double scroll) {
         this.scroll = Mth.clamp(scroll, 0, maxScroll());
     }
-
-    // ---- 描画 ----
 
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
@@ -171,7 +165,7 @@ public class ModernCardGrid<T> extends AbstractWidget {
             int row = i / cols;
             int cx = x + gap + col * (cw + gap);
             int cy = y + gap + row * (ch + gap) - (int) scroll;
-            if (cy + ch < y || cy > y + h) continue;   // 画面外のカードは描かない(エンティティ生成も走らない)
+            if (cy + ch < y || cy > y + h) continue;   // Skip hidden cards, so their entities are not created
 
             T item = items.get(i);
             boolean hov = inside && mx >= cx && mx < cx + cw && my >= cy && my < cy + ch;
@@ -206,8 +200,6 @@ public class ModernCardGrid<T> extends AbstractWidget {
         }
     }
 
-    // ---- 入力 ----
-
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
@@ -229,7 +221,7 @@ public class ModernCardGrid<T> extends AbstractWidget {
             if (favorite != null) {
                 int ss = starSize(cw);
                 double inX = relX - col * (cw + gap), inY = relY - row * (ch + gap);
-                // 押しやすいように、印の周りも少し含める
+                // Include some space around the star, so it is easier to hit
                 if (inX >= cw - ss - starMargin() - 1 && inY <= starMargin() + ss + 1) {
                     if(!favorite.test(items.get(index))){
                         UiSounds.star();

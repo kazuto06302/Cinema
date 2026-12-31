@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.kztmc.mc.cinema.Stats;
 import net.kztmc.mc.cinema.compat.IrisPreview;
+import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.mcp.Mcp;
 import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.core.Tr;
@@ -30,15 +31,15 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
- * 設定画面(独立した画面)。「テーマ」「カメラ」「その他」に分けて並べる。
- * 色の四角を押すと、パレットが、小画面として手前に重なって開く。変更は、その場で反映して、閉じるときに保存する。
+ * The settings screen with the sections theme, camera and other.
+ * The palette opens as a popup. Changes apply at once and are saved on closing.
  */
 public class SettingsScreen extends Screen {
     private static final int[] PRESETS = {0x5B9DFF, 0x3CC8E6, 0x4CC38A, 0xA3D95B, 0xF2C94C,
             0xFF8A4C, 0xF0596B, 0xF277B8, 0x9B7BFF, 0x8D95A8};
 
     private final Screen parent;
-    private ColorPicker picker;       // 部品としては登録せず、小画面の中で描く
+    private ColorPicker picker;       // Not registered as a widget, because it is drawn inside the popup
     private ModernTextField hexBox;
     private boolean popupOpen;
 
@@ -75,7 +76,7 @@ public class SettingsScreen extends Screen {
         Minecraft.getInstance().gui.setScreen(parent);
     }
 
-    /** どの閉じ方でも、画面が外れるときに保存する */
+    /** Save however the screen was closed */
     @Override
     public void removed() {
         UiSettings.save();
@@ -99,17 +100,18 @@ public class SettingsScreen extends Screen {
         int headH = th + Theme.u(5);
         int sectionGap = Theme.u(12);
 
-        boolean iris = net.kztmc.mc.cinema.compat.ShaderControl.available();   // なければ、シェーダー用の2行は出さない
+        boolean iris = ShaderControl.available();   // Without Iris, leave out the two rows for shaders
         int lineCount = iris ? 12 : 10;
         int gapCount = lineCount - 2;
 
-        // 高さ = 余白 + 題 + 見出し3つ + 行(lineCount) + スライダー + ボタン + 分類の中の隙間(gapCount) + 分類の下の隙間3つ
+        // Height = padding + title + 3 headings + rows (lineCount) + slider + buttons + gaps inside sections (gapCount) + 3 gaps
+        // between sections
         panelW = Math.min(width - Theme.u(20), Theme.u(280));
         int others = titleH + headH * 3 + sliderH + btnH + pad * 2;
-        boxH = Math.max(th + 2, Math.min(boxH, (height - 4 - others - 12) / lineCount));   // 低い画面でも収まるように、行も低くする
+        boxH = Math.max(th + 2, Math.min(boxH, (height - 4 - others - 12) / lineCount));
         int rows = others + boxH * lineCount;
         int room = height - Theme.u(10) - rows;
-        if (gap * gapCount + sectionGap * 3 > room) {   // 画面が低いときは、隙間を詰める
+        if (gap * gapCount + sectionGap * 3 > room) {
             gap = Math.max(1, Math.min(gap, room / 18));
             sectionGap = Math.max(1, Math.min(sectionGap, room / 18 * 3));
         }
@@ -124,10 +126,9 @@ public class SettingsScreen extends Screen {
         titleY = y;
         y += titleH;
 
-        // ---- テーマ ----
         y = heading("cinema.ui.settings.section.theme", y, headH);
 
-        // テーマカラー: 左に名前、右に、色の四角(押すと、パレットが開く)と HEX
+        // Name on the left, color square (opens the palette) and HEX on the right
         int swatchY = y;
         int half = (w - gap) / 2;
         int swatchX = x + half + gap;
@@ -143,24 +144,20 @@ public class SettingsScreen extends Screen {
         addRenderableWidget(hexBox);
         y += boxH + gap;
 
-        // 角丸のオン/オフ
         addRenderableWidget(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.rounded"), Theme.rounded, on -> Theme.rounded = on));
         y += boxH + gap;
 
-        // アニメーション(タブ・トグル・ドロップダウンの動き)のオン/オフ
         addRenderableWidget(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.animations"), Theme.animations, on -> Theme.animations = on));
         y += boxH + gap;
 
-        // 画面の効果音のオン/オフ
         addRenderableWidget(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.sounds"), UiSounds.enabled, on -> UiSounds.enabled = on));
         y += boxH + gap;
 
-        // 行間(縦の隙間)。閉じたときに、画面を作り直すので、そのとき反映される
+        // Takes effect when the screen is rebuilt after closing
         addRenderableWidget(new ModernSlider(x, y, w, sliderH, Tr.get("cinema.ui.settings.rowspacing"), "%",
                 Theme.ROW_SPACING_MIN, Theme.ROW_SPACING_MAX, 5, Theme.rowSpacing, v -> Theme.rowSpacing = (int) v).setDefault(100));
         y += sliderH + sectionGap;
 
-        // ---- カメラ ----
         y = heading("cinema.ui.settings.section.camera", y, headH);
 
         List<String> rates = CameraPreview.RATES.stream()
@@ -182,24 +179,21 @@ public class SettingsScreen extends Screen {
         }
         y += sectionGap;
 
-        // ---- その他 ----
         y = heading("cinema.ui.settings.section.other", y, headH);
 
         addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.bugfix"), CinemaState.bugfix,
                 on -> CinemaState.bugfix = on), "cinema.ui.settings.bugfix.tip");
         y += boxH + gap;
 
-        // おすすめのMod がないときの警告
         addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.modwarning"), MissingModsScreen.enabled,
                 on -> MissingModsScreen.enabled = on), "cinema.ui.settings.modwarning.tip");
         y += boxH + gap;
 
-        // 利用データの送信(最初はオン)
         addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.stats"), Stats.enabled(), Stats::setEnabled),
                 "cinema.ui.settings.stats.tip");
         y += boxH + gap;
 
-        // AI連携(MCP。最初はオフ)と、導入方法の画面を開くボタン(横並び)。接続方法のコピーは、その画面で
+        // AI access (MCP), off by default, with a button for the guide
         int guideW = Math.min(w / 2, Theme.u(110));
         addWithTip(new ModernCheckbox(x, y, w - guideW - gap, boxH, Tr.get("cinema.ui.settings.mcp"), Mcp.enabled(), on -> {
             Mcp.setEnabled(on);
@@ -213,7 +207,6 @@ public class SettingsScreen extends Screen {
                 busy ? "cinema.ui.settings.mcp.busy.tip" : "cinema.ui.settings.mcp.guide.tip");
         y += boxH + gap;
 
-        // 入力欄と送信ボタン(横並び)
         int sendW = Math.min(w / 3, Theme.u(56));
         commandBox = new ModernTextField(x, y, w - sendW - gap, boxH);
         commandBox.setMaxLength(64);
@@ -222,7 +215,6 @@ public class SettingsScreen extends Screen {
                 ModernButton.Style.DEFAULT, this::sendCommand));
         y += boxH + sectionGap;
 
-        // ボタン
         addRenderableWidget(new ModernButton(x, y, half, btnH, Tr.get("cinema.ui.settings.reset"), ModernButton.Style.DEFAULT, () -> {
             Theme.setThemeColor(Theme.DEFAULT_THEME);
             rebuildWidgets();
@@ -230,7 +222,7 @@ public class SettingsScreen extends Screen {
         addRenderableWidget(new ModernButton(x + half + gap, y, w - half - gap, btnH, Tr.get("cinema.ui.settings.close"),
                 ModernButton.Style.PRIMARY, this::onClose));
 
-        // パレットの小画面: 色の四角の下。入らなければ、四角の上
+        // The palette is below the color square, or above it if there is not enough room
         int popPad = Math.max(3, Theme.u(6));
         int pickerW = Math.min(w, Theme.u(170));
         int pickerH = Theme.u(80) + gap + Theme.u(14);
@@ -255,7 +247,7 @@ public class SettingsScreen extends Screen {
         }
     }
 
-    // 分類の見出し。下に続く行の y を返す
+    // Heading of a section. Returns the y of the next row
     private int heading(String key, int y, int height) {
         headings.add(new Heading(Tr.get(key), y));
         return y + height;
@@ -266,7 +258,7 @@ public class SettingsScreen extends Screen {
         tips.add(new Tip(widget, Tr.get(key)));
     }
 
-    /** HEXの入力: 6桁そろったら、反映する */
+    /** Applied once there are 6 digits */
     private void onHex(String text) {
         String s = text.startsWith("#") ? text.substring(1) : text;
         if (s.length() != 6) return;
@@ -275,7 +267,7 @@ public class SettingsScreen extends Screen {
             Theme.setThemeColor(rgb);
             picker.setRgb(rgb);
         } catch (NumberFormatException ignored) {
-            // 数字として読めなければ、そのまま
+            // Not a number, so keep the color
         }
     }
 
@@ -283,13 +275,13 @@ public class SettingsScreen extends Screen {
         return mx >= popX && mx < popX + popW && my >= popY && my < popY + popH;
     }
 
-    // ---- 入力: パレットが開いている間は、小画面が先に受ける ----
+    // ---- Input. While the palette is open, it comes first ----
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (rateBox != null && rateBox.isOpen()) {
             if (rateBox.popupClicked(event)) return true;
-            if (!rateBox.isMouseOver(event.x(), event.y())) {   // 外を押したら、閉じるだけ(本体を押したときは、本体が閉じる)
+            if (!rateBox.isMouseOver(event.x(), event.y())) {   // Clicking outside only closes it. The box itself handles clicks on it
                 rateBox.close();
                 return true;
             }
@@ -297,10 +289,10 @@ public class SettingsScreen extends Screen {
         if (popupOpen) {
             if (inPopup(event.x(), event.y())) {
                 picker.mouseClicked(event, doubleClick);
-                return true;   // 小画面の中は、ほかへ渡さない
+                return true;   // Clicks inside the popup stay there
             }
-            popupOpen = false;   // 外を押したら、閉じる
-            // 色の四角を押したときは、閉じるだけにする(開き直さない)
+            popupOpen = false;
+            // Clicking the color square only closes it and does not open it again
             if (event.x() >= panelX && event.x() < panelX + panelW && event.y() < popY + popH
                     && isOverSwatch(event.x(), event.y())) {
                 return true;
@@ -316,7 +308,7 @@ public class SettingsScreen extends Screen {
         return false;
     }
 
-    /** ドラッグは、パレットへ直接届ける(ボタン番号に関係なく動く) */
+    /** Pass drags straight to the palette, whatever the button number is */
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (picker != null && picker.dragging()) {
@@ -335,7 +327,7 @@ public class SettingsScreen extends Screen {
         return super.mouseReleased(event);
     }
 
-    /** Esc: パレットや選択肢が開いていれば、それだけ閉じる(画面は閉じない) */
+    /** Esc closes only the palette or the choices if they are open */
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (rateBox != null && rateBox.isOpen() && event.shortcutKey() == 27) {
@@ -349,8 +341,6 @@ public class SettingsScreen extends Screen {
         return super.keyPressed(event);
     }
 
-    // ---- 描画 ----
-
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         super.extractBackground(g, mouseX, mouseY, delta);
@@ -359,7 +349,7 @@ public class SettingsScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        // 小画面が開いている間は、下の部品に、ホバーの表示を出さない
+        // No hover below the popup
         boolean covered = popupOpen || rateBox != null && rateBox.isOpen();
         int mx = covered ? -1 : mouseX;
         int my = covered ? -1 : mouseY;
@@ -367,7 +357,6 @@ public class SettingsScreen extends Screen {
 
         Theme.text(g, font, Tr.get("cinema.ui.settings.title"), panelX + pad, titleY, Theme.ACCENT);
         Theme.text(g, font, Tr.get("cinema.ui.settings.theme"), panelX + pad + Theme.u(7), colorLabelY, Theme.TEXT_LABEL);
-        // 分類の見出し: 名前と、右端までの細い線
         for (Heading h : headings) {
             Theme.text(g, font, h.text(), panelX + pad, h.y(), Theme.SECTION);
             int lineX = panelX + pad + Theme.textWidth(font, h.text()) + Theme.u(6);
@@ -384,7 +373,7 @@ public class SettingsScreen extends Screen {
         }
 
         if (popupOpen) {
-            g.nextStratum();   // ほかの部品より、手前に描く
+            g.nextStratum();   // Above the other widgets
             Theme.roundRect(g, popX - 1, popY - 1, popW + 2, popH + 2, Theme.ACCENT);
             Theme.roundRect(g, popX, popY, popW, popH, Theme.POPUP);
             picker.extractRenderState(g, mouseX, mouseY, delta);

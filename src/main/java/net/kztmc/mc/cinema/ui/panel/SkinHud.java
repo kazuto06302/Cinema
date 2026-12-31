@@ -11,7 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 
-/** スキンの取得の進み具合を、右下に出す(ランダムの抽選 / 保存してある名前のスキンの読み込み)。画面を閉じても見える */
+/** Progress of random and saved skins at the bottom right, also while the editor is closed */
 public final class SkinHud {
     private SkinHud() {}
 
@@ -43,7 +43,7 @@ public final class SkinHud {
         int margin = ProgressHud.margin();
         int right = g.guiWidth() - margin;
         int bottom = g.guiHeight() - margin;
-        // 右のパネルが開いている間は、隠れないように、パネルの左に出す
+        // To the left of the right panel while it is open
         if (Minecraft.getInstance().gui.screen() instanceof CinemaScreen screen) right = Math.min(right, screen.freeRight() - margin);
         if (right == g.guiWidth() - margin && ScreenshotBatch.running()) bottom -= ProgressHud.height() + margin / 2;
         ProgressHud.draw(g, right, bottom, title, line, note, warn ? Theme.CHANGED : Theme.TEXT_DIM, done, total);

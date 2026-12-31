@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.panel.left;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import net.kztmc.mc.cinema.entity.ModelPartTree;
 import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.npc.NpcData;
@@ -18,7 +19,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 
-// 左パネル(パーツ一覧): 選択中のNPCのモデルのパーツを、全部並べる。クリックで選ぶ(右パネルで調整する)
+// The parts list on the left with all parts of the selected NPC's model. The right panel edits the selected one.
 public final class PartsPanel {
     private record Entry(String path, String label, int depth) {}
 
@@ -28,7 +29,6 @@ public final class PartsPanel {
     private double scroll;
     private int titleX, titleY;
 
-    // 作り直す前に、リストのスクロール位置を保存する
     public void saveScroll() {
         if (list != null) scroll = list.getScroll();
     }
@@ -47,7 +47,7 @@ public final class PartsPanel {
         titleY = y;
         y += lay.th() + Theme.u(5);
 
-        // 一覧(モデルのパーツの木 + 持っているアイテム)
+        // The part tree and the held items
         List<Entry> entries = new ArrayList<>();
         Entity live = NpcManager.entityOf(d.id());
         if (live != null) {
@@ -63,14 +63,14 @@ public final class PartsPanel {
 
         int btnH = lay.btnH();
         list = new ModernList<>(x, y, w, bottom - y - btnH - lay.gap(), Tr.get("cinema.ui.parts.empty"),
-                e -> "  ".repeat(e.depth()) + e.label(),                              // 木の深さのぶん、右へ
-                e -> PartEdits.isEdited(d, e.path()) ? "●" : "",                       // 編集済みの印
+                e -> "  ".repeat(e.depth()) + e.label(),
+                e -> PartEdits.isEdited(d, e.path()) ? "●" : "",
                 e -> e.path().equals(PartSelection.selected()),
                 e -> {
                     PartSelection.select(e.path());
                     host.refresh();
                 });
-        list.setColor(e -> PartEdits.isEdited(d, e.path()) ? Theme.CHANGED : null);   // 編集済みは、黄色
+        list.setColor(e -> PartEdits.isEdited(d, e.path()) ? Theme.CHANGED : null);
         list.setItems(entries);
         list.setScroll(scroll);
         host.add(list);
@@ -83,27 +83,27 @@ public final class PartsPanel {
         }));
     }
 
-    /** 持っているアイテムは、持っている腕の下(入れ子)に並べる。腕のないモデルは、末尾に */
+    /** Held items go below the arm that holds them, or to the end if the model has no such arm */
     private static void addItem(List<Entry> entries, String item, String arm) {
         for (int i = 0; i < entries.size(); i++) {
             Entry e = entries.get(i);
             if (!ModelPartTree.lastName(e.path()).equals(arm)) continue;
             int end = i + 1;
-            while (end < entries.size() && entries.get(end).depth() > e.depth()) end++;   // 腕の子(袖など)の後ろ
+            while (end < entries.size() && entries.get(end).depth() > e.depth()) end++;   // After the children of the arm, such as sleeves
             entries.add(end, new Entry(item, ModelPartTree.label(item), e.depth() + 1));
             return;
         }
         entries.add(new Entry(item, ModelPartTree.label(item), 0));
     }
 
-    // パネルの背景と、見出し(ウィジェットの前に呼ぶ)
+    // Call it before the widgets are drawn
     public void extractBackground(GuiGraphicsExtractor g) {
         Theme.panel(g, lay.leftX(), lay.panelY(), lay.leftW(), lay.panelH());
         Theme.text(g, host.font(), Tr.get("cinema.ui.parts.list"), titleX, titleY, Theme.ACCENT);
     }
 
-    // ボタンの中から、NPC の ID を読むための入れ物
+    // Lets the buttons read the current NPC id
     private static final class UUIDHolder {
-        static java.util.UUID id;
+        static UUID id;
     }
 }

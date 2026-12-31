@@ -6,44 +6,44 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
 /**
- * Sodium を入れているとき、カメラのプレビュー専用に、「描く地形の一覧」と「描画命令の控え」を持つ。
- * <ul>
- * <li>本来の画面のものと分けるので、撮影のたびに、互いの一覧と控えを消し合わない。</li>
- * <li>定点カメラから本当に見える区画だけを描く(壁の裏・地下の洞窟は描かない)。見える区画の計算は、Sodium の
- *     計算用のスレッドに頼み、カメラも地形も変わらない間は、結果を使い回す。</li>
- * </ul>
- * Sodium の内部に触れるので、リフレクションで行う。1つでも見つからない・失敗したときは、今までの方式
- * (SodiumIsolation。向きに入る区画を、全部描く)に戻る。書き出し用の撮影も、今までの方式のまま。
+ * Gives the camera preview its own Sodium render lists and draw batches.
+ * They are separate from the main ones, so the two do not invalidate each other on every capture.
+ * Only sections visible from the camera are drawn. Visibility is computed on Sodium's own thread and reused while nothing
+ * changes.
+ * Uses reflection on Sodium internals. If anything is missing, SodiumIsolation draws every section in the frustum instead, as it
+ * does for screenshots.
  */
 public final class PreviewTerrain {
     private PreviewTerrain() {}
 
-    /** Sodium の RenderRegion(8×4×8 区画のまとまり)に足す、プレビュー用の一覧と控え(PreviewSodiumRegionMixin) */
+    /** Added to Sodium's RenderRegion by PreviewSodiumRegionMixin */
     public interface Region {
-        /** プレビュー用の描画命令の控えを、空にする(形のデータの置き場所が変わったとき) */
+        /** Clears the preview batches, called when the geometry was moved */
         void cinema$clearPreview();
     }
 
     private static final String CHUNK = "net.caffeinemc.mods.sodium.client.render.chunk.";
-    private static final long REFRESH_NANOS = 250_000_000L;   // 地形が変わり続けている間、見える区画を計算し直す間隔
+    private static final long REFRESH_NANOS = 250_000_000L;   // How often visibility is recomputed while the terrain keeps changing
 
     private static boolean failed;
     private static boolean resolved;
-    private static boolean listHook, batchHook, finalHook;   // Mixin が効いているか(今までの方式の撮影中に、呼ばれるかで確かめる)
+    private static boolean listHook, batchHook, finalHook;   // Set once the mixins are seen to run
 
-    private static boolean active;      // プレビューの撮影中で、専用の一覧を使っている
-    private static boolean building;    // 専用の一覧を作っている最中
+    private static boolean active;      // Capturing a preview with our own lists
+    private static boolean building;
 
-    // Sodium の部品
     private static Constructor<?> newTask, newCollector, newList;
     private static Method submit, result, treeLocal, treeRegular, treeWide, validFor, traverse, createLists;
     private static Method searchDistance, renderDistance, outOfGraph, chunkCoord, visibleCount;
@@ -51,19 +51,17 @@ public final class PreviewTerrain {
     private static Field culler, executor, level, regions, renderLists, renderTree;
     private static int batchCapacity;
 
-    // 計算済みの、見える区画
-    private static Object owner;                 // 計算したときの RenderSectionManager(ワールドや設定が変わると、別物になる)
-    private static Object local, regular, wide;  // その視点ちょうど / 同じ区画の中 / 隣の区画まで、で使えるもの
+    private static Object owner;                 // The RenderSectionManager the results belong to. It changes with the world or the settings
+    private static Object local, regular, wide;  // Valid for this exact view, within the same section, and up to the next section
     private static final View localView = new View();
     private static final View lastView = new View();
-    private static int changes;                  // 地形の見え方が変わった回数
+    private static int changes;
     private static int computedChanges;
     private static long computedAt;
-    private static int listFrame;                // 一覧の番号(作るたびに進める)
+    private static int listFrame;
     private static int loggedBefore = -1;
     private static boolean logged;
 
-    /** 視点(位置・向き・画角)。同じかどうかを比べる */
     private static final class View {
         private boolean set;
         private double x, y, z;
@@ -87,9 +85,6 @@ public final class PreviewTerrain {
         }
     }
 
-    // ---- 撮影の前後(SodiumIsolation から) ----
-
-    /** これから撮るプレビューで、専用の一覧を使えるか。使えるなら、使い始める */
     static boolean start(boolean shot) {
         active = !shot && !failed && resolved && listHook && batchHook && finalHook;
         return active;
@@ -100,7 +95,6 @@ public final class PreviewTerrain {
         building = false;
     }
 
-    /** ワールドを出た・プレビューを閉じたとき。計算した結果を手放す */
     public static void forget() {
         if (owner == null) return;
         owner = null;
@@ -109,19 +103,13 @@ public final class PreviewTerrain {
         lastView.set = false;
     }
 
-    // ---- Mixin から ----
-
-    /** 地形の見え方が変わった(区画の増減・作り直し) */
     public static void terrainChanged() {
         changes++;
     }
 
-    /**
-     * 撮影中に、Sodium が「見える区画の一覧」を作る所。専用の一覧を作れたら true(Sodium の処理は飛ばす)。
-     * false なら、今までの方式で作らせる。
-     */
+    /** Called where Sodium builds its render lists. Returns true if our own list was built and Sodium should skip it. */
     public static boolean buildLists(Object manager, Camera camera, Object viewport, Object fog) {
-        if (inShadowPass()) return false;   // Iris の影の描画は、Iris の一覧を使う
+        if (inShadowPass()) return false;   // The Iris shadow pass uses the Iris lists
         finalHook = true;
         if (!resolved && !failed) resolve(manager.getClass());
         if (!active) return false;
@@ -131,11 +119,11 @@ public final class PreviewTerrain {
             fail(e);
         }
         stop();
-        SodiumIsolation.fallBack();   // この回は、今までの方式で描く
+        SodiumIsolation.fallBack();
         return false;
     }
 
-    /** 今までの方式で作り終えたあと。比べるために、描く区画の数を1回だけ控える */
+    /** Remembers the section count once, for the log */
     public static void builtByOldWay(Object manager) {
         if (loggedBefore >= 0 || failed || !resolved || inShadowPass()) return;
         try {
@@ -145,15 +133,13 @@ public final class PreviewTerrain {
         }
     }
 
-    /** RenderRegion#getRenderList: 専用の一覧を作っている最中は、専用のものを使う */
     public static boolean ownList() {
-        if (!listHook) listHook = net.kztmc.mc.cinema.ui.panel.CameraPreview.capturing() != null;
+        if (!listHook) listHook = CameraPreview.capturing() != null;
         return building;
     }
 
-    /** RenderRegion の描画命令の控え: 専用のものを使うか(Iris の影の描画では使わない) */
     public static boolean ownBatches() {
-        if (!batchHook) batchHook = net.kztmc.mc.cinema.ui.panel.CameraPreview.capturing() != null;
+        if (!batchHook) batchHook = CameraPreview.capturing() != null;
         return active && !inShadowPass();
     }
 
@@ -193,10 +179,8 @@ public final class PreviewTerrain {
         }
     }
 
-    // ---- 見える区画の計算 ----
-
     private static boolean build(Object manager, Camera camera, Object viewport, Object fog) throws ReflectiveOperationException {
-        if ((boolean) outOfGraph.invoke(manager, chunkCoord.invoke(viewport))) return false;   // カメラのある区画が、読み込まれていない
+        if ((boolean) outOfGraph.invoke(manager, chunkCoord.invoke(viewport))) return false;   // The section of the camera is not loaded
         if (owner != manager) {
             forget();
             owner = manager;
@@ -204,13 +188,13 @@ public final class PreviewTerrain {
         float near = (float) searchDistance.invoke(manager, fog);
         float full = (float) renderDistance.invoke(manager);
         Matrix4f cull = SodiumIsolation.cullMatrix();
-        boolean still = lastView.same(camera, cull);   // 前の撮影から、動いていない
+        boolean still = lastView.same(camera, cull);
         lastView.copy(camera, cull);
 
         long now = System.nanoTime();
         Object tree = pick(camera, cull, viewport, near, full);
         boolean waited = now - computedAt >= REFRESH_NANOS;
-        // 動かしている間は、広めの結果(同じ区画の中なら使える)で描き、止まったら、その視点ちょうどで計算する
+        // While moving, use a wider result. Once it stops, compute for the exact view
         if (tree == null || waited && (computedChanges != changes || still && tree != local)) {
             compute(manager, viewport, near, full);
             localView.copy(camera, cull);
@@ -227,7 +211,7 @@ public final class PreviewTerrain {
         } finally {
             building = false;
         }
-        renderLists.set(manager, lists);   // 撮影のあとで、SodiumIsolation が元に戻す
+        renderLists.set(manager, lists);   // SodiumIsolation restores it after the capture
         renderTree.set(manager, tree);
         if (!logged && still) {
             logged = true;
@@ -243,8 +227,8 @@ public final class PreviewTerrain {
         return null;
     }
 
-    // Sodium の計算用のスレッドは1本で、本来の画面の計算と順番に行われる(同時に走ると、区画の印を壊し合う)。
-    // 待っている間は、描画スレッドが止まっているので、区画の表が途中で変わることもない
+    // Sodium has a single cull thread, so this runs after the main computation and never alongside it.
+    // The render thread waits here, so the section table cannot change meanwhile.
     private static void compute(Object manager, Object viewport, float near, float full) throws ReflectiveOperationException {
         boolean occlusion = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.smartCull;
         int seen = changes;
@@ -257,8 +241,6 @@ public final class PreviewTerrain {
         computedChanges = seen;
         computedAt = System.nanoTime();
     }
-
-    // ---- 準備 ----
 
     private static boolean inShadowPass() {
         if (shadowActive == null) return false;
@@ -290,10 +272,10 @@ public final class PreviewTerrain {
             renderLists = field(manager, "renderLists");
             renderTree = field(manager, "renderTree");
             newTask = task.getConstructor(viewport, float.class, float.class, int.class, culler.getType(), boolean.class,
-                    net.minecraft.world.level.Level.class);
+                    Level.class);
             newCollector = collector.getConstructor(regionManager, int.class);
             newList = list.getConstructor(region);
-            submit = task.getMethod("submitTo", java.util.concurrent.ExecutorService.class);
+            submit = task.getMethod("submitTo", ExecutorService.class);
             result = task.getMethod("getResult");
             treeLocal = open(cullResult.getMethod("getCullTreeLocal"));
             treeRegular = open(cullResult.getMethod("getCullTreeRegular"));
@@ -314,7 +296,7 @@ public final class PreviewTerrain {
             deleteBatch = open(batch.getMethod("delete"));
             batchCapacity = facing.getField("COUNT").getInt(null) * region.getField("REGION_SIZE").getInt(null) + 1;
 
-            // 控えを古いまま使うと、地形の絵が壊れる。控えを消す合図の所が、1つでも無ければ、使わない
+            // Stale batches would corrupt the terrain, so give up if any of the invalidation hooks is missing
             if (!Region.class.isAssignableFrom(region)) throw new NoSuchMethodException("RenderRegion mixin");
             need(region, "getRenderList", "getCachedBatch", "clearAllCachedBatches", "clearCachedBatchFor", "delete", "update",
                     "removeSection", "onGeometryBufferChange", "onIndexBufferChange", "onGeometrySegmentChange", "onIndexSegmentChange");

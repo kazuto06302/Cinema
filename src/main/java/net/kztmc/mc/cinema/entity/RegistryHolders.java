@@ -10,10 +10,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 
-/**
- * データで決まる種類(カエルの色など)の Holder を、名前から取り出す。
- * 今後、ネコ・オオカミ・ニワトリ・ウシ・ブタなどの色(これも同じ仕組み)を足すときにも使える。
- */
+/** Gets data-driven variants, such as frog colors, by name */
 public final class RegistryHolders {
     private RegistryHolders() {}
 

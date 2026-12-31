@@ -11,7 +11,7 @@ import net.kztmc.mc.cinema.compat.IrisPreview;
 import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.panel.gallery.GalleryScreen;
 
-/** 設定(テーマ・カメラ・その他)を、config/cinema/ui_settings.json に保存する */
+/** Saves the UI settings in config/cinema/ui_settings.json */
 public final class UiSettings {
     private UiSettings() {}
 
@@ -24,13 +24,13 @@ public final class UiSettings {
         boolean rounded = true;
         boolean animations = true;
         int galleryThumbSize = 100;
-        int rowSpacingV2 = 100;   // 標準の基準を変えたので、前の rowSpacing(旧)は引き継がない
-        int previewFps;                  // 0 = 自動
+        int rowSpacingV2 = 100;   // V2 because the meaning of 100 changed, so the old rowSpacing is not used
+        int previewFps;                  // 0 = automatic
         boolean previewShaders = true;
         boolean previewThinShadows;
         boolean sounds = true;
         boolean bugfix = true;
-        boolean modWarning = true;   // Sodium・Iris がないときの警告
+        boolean modWarning = true;   // Warn about missing mods
     }
 
     public static void load() {

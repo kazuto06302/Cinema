@@ -19,11 +19,12 @@ import net.kztmc.mc.cinema.ui.panel.world.ColorGrade;
 import net.kztmc.mc.cinema.ui.panel.world.GlassLayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
+import org.joml.Vector4f;
 
 /**
- * cut の地形だけの撮影で、空の所を透明にするための型(地形のある画素のアルファが 1、空は 0)。
- * 空は深度を書かないので、レベルを描き終えた所の深度から作る。
- * 後ろが空のガラスなどは、画面の色には空が混ざっているので、ガラスだけの色と透け具合(GlassLayer)を入れる。
+ * The mask for the terrain image of cut: alpha 1 where there is terrain, 0 for the sky.
+ * Made from the depth right after the level, since the sky writes none.
+ * Glass and so on in front of the sky has the sky mixed into its color, so it is replaced with the glass-only image (GlassLayer).
  */
 public final class TerrainMask {
     private TerrainMask() {}
@@ -44,16 +45,16 @@ public final class TerrainMask {
                 .build());
     }
 
-    private static TextureTarget raw;    // 色に、アルファを掛ける前
+    private static TextureTarget raw;    // Before the color is multiplied with alpha
     private static TextureTarget mask;
-    private static TextureTarget empty;  // ガラスだけの画像がないときの、代わり(透明な1画素)
+    private static TextureTarget empty;  // One transparent pixel, used if there is no glass image
     private static boolean captured;
     private static boolean ready;
 
-    /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
+    /** Loads the class, which registers the pipelines */
     public static void init() {}
 
-    /** レベルを描き終えた所(深度が残っているうち)で呼ぶ。地形だけの撮影中でなければ、何もしない */
+    /** Call it after the level while the depth still exists. Only does something for the terrain image */
     public static void capture(RenderTarget main) {
         if (!CameraPreview.cuttingTerrain()) return;
         captured = false;
@@ -64,7 +65,7 @@ public final class TerrainMask {
             boolean glass = GlassLayer.available(main);
             if (!glass && empty == null) {
                 empty = new TextureTarget("Cinema empty", 1, 1, GpuFormat.RGBA8_UNORM, null);
-                RenderSystem.getDevice().createCommandEncoder().clearColorTexture(empty.getColorTexture(), new org.joml.Vector4f(0f));
+                RenderSystem.getDevice().createCommandEncoder().clearColorTexture(empty.getColorTexture(), new Vector4f(0f));
             }
             GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
             try (RenderPass pass = open(raw)) {
@@ -82,7 +83,7 @@ public final class TerrainMask {
         }
     }
 
-    /** 画面の色調整のあとに呼ぶ。ガラスの色にも同じ色調整をかけて、型を仕上げる */
+    /** Call it after the color grading, so the glass gets the same grading */
     public static void finish() {
         if (!captured || !CameraPreview.cuttingTerrain()) return;
         captured = false;
@@ -102,7 +103,7 @@ public final class TerrainMask {
         }
     }
 
-    // 深度は使わないが、色調整(ColorGrade)が、深度つきの描画先を前提にしている
+    // The depth is unused, but ColorGrade needs a target that has one
     private static TextureTarget sized(TextureTarget t, String name, RenderTarget like) {
         if (t == null) return new TextureTarget(name, like.width, like.height, GpuFormat.RGBA8_UNORM, like.getDepthTexture().getFormat());
         if (t.width != like.width || t.height != like.height) t.resize(like.width, like.height);
@@ -118,7 +119,6 @@ public final class TerrainMask {
         Cinema.LOGGER.error("[Cinema] could not make the terrain mask", e);
     }
 
-    /** 描画先を手放す(次に使うとき、作り直す) */
     static void release() {
         if (raw != null) raw.destroyBuffers();
         if (mask != null) mask.destroyBuffers();
@@ -126,7 +126,7 @@ public final class TerrainMask {
         captured = ready = false;
     }
 
-    /** いまの撮影の型(色はアルファを掛けた値)。作れなかったときは null */
+    /** Colors are multiplied with alpha. Null if it failed */
     public static RenderTarget target() {
         return ready ? mask : null;
     }

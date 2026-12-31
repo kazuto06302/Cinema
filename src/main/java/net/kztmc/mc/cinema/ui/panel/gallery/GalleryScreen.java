@@ -6,9 +6,11 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -16,6 +18,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,6 +45,7 @@ import net.kztmc.mc.cinema.ui.widget.ModernTextField;
 import net.kztmc.mc.cinema.ui.widget.Tooltips;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -51,24 +55,22 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 
 /**
- * 書き出した画像の一覧(画面全体)。screenshots/cinema/ の画像を、撮った時間ごとに、新しい順に並べる。
- * 名前・日時で絞り込める。画像を押すと、大きく表示する(左右キーで前後、Esc で戻る)。
- * 画像の下に、カメラの番号・cut の中身と、シェーダーの名前を出す(ファイル名から読む)。
- * Ctrl+クリックか「選択」ボタンで複数を選んで、まとめてコピー・削除できる。撮影ごとの見出しから、その回を全部選べる。
- * 画像は、見えている分だけを、裏で読み込み、表示する大きさ(画面の画素数)まで縮めてから使う(ざらつきを抑える)。
+ * The gallery of exported images in screenshots/cinema/, grouped by capture with the newest first.
+ * Info such as the camera, the cut and the shader comes from the file names.
+ * Only visible images are loaded, in the background, and shrunk to their exact size on the screen.
  */
 public class GalleryScreen extends Screen {
     private static final DateTimeFormatter FOLDER = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss");
     private static final DateTimeFormatter SHOWN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     public static final int SIZE_MIN = 50, SIZE_MAX = 200;
-    public static int thumbSize = 100;            // 一覧に並べる画像の大きさ(%)。UiSettings で保存する
-    private static final int KEEP = 96;           // 持っておく一覧用の画像の数
-    private static final int LOADS = 2;           // 同時に読み込む数
+    public static int thumbSize = 100;            // Size of the images in the list in %. Saved in UiSettings
+    private static final int KEEP = 96;           // How many list images to keep
+    private static final int LOADS = 2;           // How many to load at the same time
 
-    // ScreenshotBatch が付ける名前: camera番号_シェーダー(_terrain / _sky / _full / _npc番号_名前).png
+    // File names given by ScreenshotBatch
     private static final Pattern NAME = Pattern.compile("camera(\\d+)_(.+?)(?:_(terrain|sky|full|npc\\d+_.+))?\\.png");
 
-    /** title・sub: 画像の下に出す2行 / clear: 背景が透明な画像(NPC だけ・地形だけの cut) */
+    /** title, sub: the two lines below the image. clear: has a transparent background */
     private record Shot(Path file, String name, String when, String title, String sub, boolean clear) {
         static Shot of(Path file, String when) {
             String name = file.getFileName().toString();
@@ -83,7 +85,7 @@ public class GalleryScreen extends Screen {
         }
     }
     private record Session(LocalDateTime time, String label, List<Shot> shots) {}
-    /** 一覧の1行: 見出し(header != null。from から count 枚が、その回の画像)か、画像の並び(from から count 枚) */
+    /** Either a heading (header != null) or a row of images. Both cover count images starting at from */
     private record Row(int y, int h, String header, int from, int count) {}
 
     private static final class Picture {
@@ -91,34 +93,34 @@ public class GalleryScreen extends Screen {
         int w, h;
         boolean loading, failed;
         long used;
-        int boxW, boxH;   // 読み込んだときの、表示する枠の画素数
+        int boxW, boxH;   // Pixel size of the frame when it was loaded
     }
 
     private final Screen parent;
     private final List<Session> sessions = new ArrayList<>();
-    private final List<Shot> shown = new ArrayList<>();   // 絞り込んだ画像(表示順)
+    private final List<Shot> shown = new ArrayList<>();   // The filtered images in display order
     private final List<Row> rows = new ArrayList<>();
     private final Map<Path, Picture> thumbs = new HashMap<>();
     private final Map<Path, Picture> fulls = new HashMap<>();
     private ModernTextField search;
     private ModernButton close;
-    private ModernButton viewClose;   // 大きな表示の右上の×
-    private ModernButton viewCopy, viewFolder, viewDelete;   // 大きな表示の、画像の操作
+    private ModernButton viewClose;
+    private ModernButton viewCopy, viewFolder, viewDelete;
     private ModernSlider size;
-    private ModernButton folder;   // screenshots フォルダを開く
-    private final ContextMenu menu = new ContextMenu();   // 画像の右クリックメニュー
+    private ModernButton folder;
+    private final ContextMenu menu = new ContextMenu();
     private final ConfirmDialog confirm = new ConfirmDialog();
-    private final Set<Path> selected = new LinkedHashSet<>();   // 選んでいる画像(いま出ているものだけ)
-    private boolean selectMode;   // 「選択」ボタン: 押すだけで選択を切り替える
+    private final Set<Path> selected = new LinkedHashSet<>();   // Only contains visible images
+    private boolean selectMode;   // While on, a plain click selects
     private ModernButton select, copySelected, deleteSelected, clearSelected;
     private Layout lay;
-    private String status = "";    // コピー・削除の結果(少しの間だけ出す)
+    private String status = "";    // Result of copying or deleting, shown for a moment
     private long statusUntil;
     private String query = "";
     private int barH, bodyX, bodyY, bodyW, bodyH, cellW, cellH, imageH, gap, contentH;
     private double scroll;
     private boolean draggingBar;
-    private int viewing = -1;   // 大きく表示している画像(shown の番号)。-1 = 一覧
+    private int viewing = -1;   // Index in shown for the large view, -1 = list
     private int loading;
     private long frame;
     private boolean gone;
@@ -137,7 +139,7 @@ public class GalleryScreen extends Screen {
 
     @Override
     public boolean isPauseScreen() {
-        return parent != null && parent.isPauseScreen();   // ESC メニューから開いたときは、一時停止のまま
+        return parent != null && parent.isPauseScreen();   // Stay paused if it was opened from the pause menu
     }
 
     @Override
@@ -147,7 +149,7 @@ public class GalleryScreen extends Screen {
             menu.close();
             return;
         }
-        if (viewing >= 0) {   // 大きな表示中は、Esc などで画面ごと閉じず、一覧へ戻る
+        if (viewing >= 0) {   // Go back to the list first
             view(-1);
             return;
         }
@@ -156,7 +158,7 @@ public class GalleryScreen extends Screen {
 
     @Override
     public void removed() {
-        UiSettings.save();   // 画像の大きさを保存
+        UiSettings.save();
         gone = true;
         for (Picture p : thumbs.values()) free(p);
         for (Picture p : fulls.values()) free(p);
@@ -169,7 +171,6 @@ public class GalleryScreen extends Screen {
         p.texture = null;
     }
 
-    // ---- 画像を探す ----
     private void scan() {
         sessions.clear();
         Path root = Minecraft.getInstance().gameDirectory.toPath().resolve("screenshots").resolve("cinema");
@@ -191,26 +192,25 @@ public class GalleryScreen extends Screen {
         for (Session s : sessions) s.shots().sort(Comparator.comparing(Shot::name));
     }
 
-    // 撮った時間: フォルダの名前(撮影を始めた日時)。読めなければ、ファイルの更新日時
+    // From the folder name, which is when the capture started, or else from the file time
     private static LocalDateTime timeOf(Path root, Path file) {
         Path dir = file.getParent();
         if (!dir.equals(root)) {
             try {
                 return LocalDateTime.parse(dir.getFileName().toString(), FOLDER);
             } catch (DateTimeParseException ignored) {
-                // 名前を変えたフォルダ
+                // The folder was renamed
             }
         }
         long millis = 0;
         try {
             millis = Files.getLastModifiedTime(file).toMillis();
         } catch (IOException ignored) {
-            // 読めなければ、いちばん古い扱い
+            // Unreadable: treat it as the oldest
         }
         return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault()).withNano(0);
     }
 
-    // ---- 並べる ----
     @Override
     protected void init() {
         int pad = pad();
@@ -220,7 +220,6 @@ public class GalleryScreen extends Screen {
         menu.close();
         confirm.reposition(font, lay, width, height);
 
-        // 上: 題と枚数(左)、大きさ・検索・選択・フォルダ・閉じる(右)
         int right = width - pad;
         int closeW = buttonW("cinema.ui.settings.close");
         close = addRenderableWidget(new ModernButton(right - closeW, small, closeW, barH,
@@ -240,7 +239,7 @@ public class GalleryScreen extends Screen {
         select.setSelected(selectMode);
         right -= selectW + small;
         int sizeW = Theme.u(96);
-        int room = right - pad - Theme.u(120) - sizeW - small;   // 題と枚数の分を残す
+        int room = right - pad - Theme.u(120) - sizeW - small;
         int searchW = Math.clamp(room, Theme.u(60), Theme.u(200));
         search = new ModernTextField(right - searchW, small, searchW, barH);
         search.setMaxLength(60);
@@ -260,7 +259,7 @@ public class GalleryScreen extends Screen {
                 }));
         size.setDefault(100);
 
-        // 選んでいる間だけ、下に出すボタン
+        // Shown at the bottom only while something is selected
         int actionY = height - small - barH;
         right = width - pad;
         int clearW = buttonW("cinema.ui.gallery.deselect");
@@ -278,7 +277,6 @@ public class GalleryScreen extends Screen {
         copySelected = addRenderableWidget(new ModernButton(right - copyW, actionY, copyW, barH,
                 Tr.get("cinema.ui.gallery.copy"), ModernButton.Style.PRIMARY, this::copySelected));
 
-        // 大きな表示: コピー・フォルダ・削除・×
         right = width - pad;
         viewClose = addRenderableWidget(new ModernButton(right - barH, small, barH, barH,
                 "×", ModernButton.Style.GHOST, () -> view(-1)));
@@ -305,12 +303,10 @@ public class GalleryScreen extends Screen {
         return Math.max(6, Theme.u(12));
     }
 
-    /** 文字に合わせた、ボタンの幅 */
     private int buttonW(String key) {
         return Math.max(Theme.u(48), Theme.textWidth(font, Tr.get(key)) + Theme.u(18));
     }
 
-    /** 上と下の帯の高さ */
     private int stripH() {
         return barH + Math.max(2, Theme.u(6)) * 2;
     }
@@ -348,8 +344,8 @@ public class GalleryScreen extends Screen {
             y += gap;
         }
         contentH = y;
-        // 絞り込みで見えなくなった画像は、選択から外す(見えないまま削除しないように)
-        Set<Path> visible = new java.util.HashSet<>();
+        // Deselect images that the filter hides, so they cannot be deleted by accident
+        Set<Path> visible = new HashSet<>();
         for (Shot shot : shown) visible.add(shot.file());
         selected.retainAll(visible);
         bodyH = height - bodyY - (selected.isEmpty() ? Theme.u(6) : stripH());
@@ -357,7 +353,7 @@ public class GalleryScreen extends Screen {
         scroll = Math.clamp(scroll, 0, maxScroll());
     }
 
-    /** 画像の下の、名前の高さ(小さく並べるときは、1行だけ) */
+    /** Only one line for small images */
     private int captionH() {
         return captionLines() * (Theme.textH() + Theme.u(3)) + Theme.u(6);
     }
@@ -366,10 +362,10 @@ public class GalleryScreen extends Screen {
         return cellW < Theme.u(100) ? 1 : 2;
     }
 
-    /** 見出しの日時: 今日・昨日は、その言葉で。ほかは、月日と曜日(去年より前は、年も) */
+    /** Today and yesterday in words, others with the date and weekday, plus the year if it is an earlier one */
     private static String dateLabel(LocalDateTime time) {
-        java.time.LocalDate today = java.time.LocalDate.now();
-        java.time.LocalDate day = time.toLocalDate();
+        LocalDate today = LocalDate.now();
+        LocalDate day = time.toLocalDate();
         String clock = time.format(DateTimeFormatter.ofPattern("HH:mm"));
         if (day.equals(today)) return Tr.get("cinema.ui.gallery.today") + "  " + clock;
         if (day.equals(today.minusDays(1))) return Tr.get("cinema.ui.gallery.yesterday") + "  " + clock;
@@ -394,13 +390,13 @@ public class GalleryScreen extends Screen {
         viewClose.visible = viewCopy.visible = viewFolder.visible = viewDelete.visible = !list;
     }
 
-    // ---- 読み込み ----
-    // w, h は表示する枠(GUI の大きさ)。その画素数まで縮めて読み込む。大きさが変わったら読み直す(それまでは前の画像)
+    // w, h: size of the frame in GUI units. The image is shrunk to its real pixels and loaded again if that changes, with the old
+    // one shown meanwhile
     private Picture picture(Map<Path, Picture> cache, Path file, int w, int h) {
         Picture p = cache.computeIfAbsent(file, k -> new Picture());
         p.used = frame;
         double scale = Minecraft.getInstance().getWindow().getGuiScale();
-        int boxW = ((int) Math.ceil(w * scale) + 15) / 16 * 16;   // 16 刻み(少しの変化では読み直さない)
+        int boxW = ((int) Math.ceil(w * scale) + 15) / 16 * 16;   // In steps of 16, so small changes do not reload it
         int boxH = ((int) Math.ceil(h * scale) + 15) / 16 * 16;
         boolean stale = p.texture == null || p.boxW != boxW || p.boxH != boxH;
         if (stale && !p.loading && !p.failed && loading < LOADS) {
@@ -412,7 +408,7 @@ public class GalleryScreen extends Screen {
                 mc.execute(() -> {
                     loading--;
                     p.loading = false;
-                    if (gone || cache.get(file) != p) {   // もう要らない
+                    if (gone || cache.get(file) != p) {   // No longer needed
                         if (image != null) image.close();
                     } else if (image == null) {
                         p.failed = true;
@@ -430,7 +426,7 @@ public class GalleryScreen extends Screen {
         return p;
     }
 
-    // 画像を読んで、枠 (boxW, boxH) より大きければ、比率を保って収まる大きさまで縮める
+    // Shrinks the image to fit the box if it is larger, keeping the ratio
     private static NativeImage read(Path file, int boxW, int boxH) {
         try (InputStream in = Files.newInputStream(file)) {
             NativeImage image = NativeImage.read(in);
@@ -448,7 +444,7 @@ public class GalleryScreen extends Screen {
         }
     }
 
-    // 使っていない画像を手放す(直前のフレームで描いたものは、残す)
+    // Frees unused images, except those drawn in the last frame
     private void trim(Map<Path, Picture> cache, int keep) {
         Iterator<Picture> it = cache.values().iterator();
         while (cache.size() > keep && it.hasNext()) {
@@ -459,7 +455,6 @@ public class GalleryScreen extends Screen {
         }
     }
 
-    // 画像を、枠 (x, y, w, h) の中に、比率を保って描く。描いた範囲を返す
     private void drawPicture(GuiGraphicsExtractor g, Picture p, int x, int y, int w, int h, boolean checker) {
         if (p.texture == null) {
             Theme.textCentered(g, font, p.failed ? "?" : "...", x + w / 2, y + (h - Theme.textH()) / 2, Theme.TEXT_DIM);
@@ -470,7 +465,7 @@ public class GalleryScreen extends Screen {
         int dh = Math.max(1, (int) (p.h * k));
         int dx = x + (w - dw) / 2;
         int dy = y + (h - dh) / 2;
-        if (checker) {   // 透明な所(cut の画像)が分かるように、市松模様を敷く
+        if (checker) {   // A checkerboard shows transparent areas
             int cell = Math.max(6, Theme.u(10));
             for (int cy = 0; cy < dh; cy += cell) {
                 for (int cx = 0; cx < dw; cx += cell) {
@@ -484,20 +479,18 @@ public class GalleryScreen extends Screen {
                 dx, dy, dx + dw, dy + dh, 0f, 1f, 0f, 1f, -1);
     }
 
-    // ---- 描画 ----
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         super.extractBackground(g, mouseX, mouseY, delta);
         Theme.fill(g, 0, 0, width, height, 0xF0101014);
         strip(g, 0, true);
         if (viewing < 0 && !selected.isEmpty()) strip(g, height - stripH(), false);
-        // 文字だけだとボタンに見えないので、下地を敷く
-        for (var b : new net.minecraft.client.gui.components.AbstractWidget[] {close, folder, select, size, clearSelected, viewFolder, viewClose}) {
+        // Text alone does not look like a button, so add a background
+        for (var b : new AbstractWidget[] {close, folder, select, size, clearSelected, viewFolder, viewClose}) {
             if (b != null && b.visible) Theme.roundRect(g, b.getX(), b.getY(), b.getWidth(), b.getHeight(), Theme.SECTION_CARD);
         }
     }
 
-    /** 上・下の帯 */
     private void strip(GuiGraphicsExtractor g, int y, boolean top) {
         Theme.fill(g, 0, y, width, y + stripH(), Theme.PANEL);
         int line = top ? y + stripH() - 1 : y;
@@ -510,7 +503,7 @@ public class GalleryScreen extends Screen {
         trim(thumbs, KEEP);
         trim(fulls, 3);
         boolean modal = confirm.isOpen() || menu.isOpen();
-        int mx = modal ? -1 : mouseX;   // メニューや確認の下は、ホバーを出さない
+        int mx = modal ? -1 : mouseX;   // No hover below a menu or dialog
         int my = modal ? -1 : mouseY;
         super.extractRenderState(g, mx, my, delta);
         if (viewing >= 0 && viewing < shown.size()) {
@@ -548,7 +541,7 @@ public class GalleryScreen extends Screen {
         int hover = indexAt(mx, my);
         for (Row row : rows) {
             int y = bodyY + row.y() - off;
-            if (y + row.h() < bodyY || y > bodyY + bodyH) continue;   // 見えていない行は、描かない(読み込まない)
+            if (y + row.h() < bodyY || y > bodyY + bodyH) continue;   // Skip hidden rows, so their images are not loaded
             if (row.header() != null) {
                 drawHeader(g, row, y, mx, my);
                 continue;
@@ -559,7 +552,7 @@ public class GalleryScreen extends Screen {
                 int x = bodyX + i * (cellW + gap);
                 boolean on = selected.contains(shot.file());
                 Theme.roundRect(g, x, y, cellW, cellH, index == hover ? 0x38FFFFFF : 0x18FFFFFF);
-                Theme.fill(g, x + 2, y + 2, x + cellW - 2, y + imageH, 0xFF08090B);   // 比率の違う画像の余白
+                Theme.fill(g, x + 2, y + 2, x + cellW - 2, y + imageH, 0xFF08090B);   // Background for images with another ratio
                 drawPicture(g, picture(thumbs, shot.file(), cellW - 4, imageH - 2), x + 2, y + 2, cellW - 4, imageH - 2, shot.clear());
                 int tx = x + Theme.u(5);
                 int tw = cellW - Theme.u(10);
@@ -582,7 +575,7 @@ public class GalleryScreen extends Screen {
         }
     }
 
-    /** 撮影ごとの見出し: 日時・枚数・線と、右に「この回を選択」 */
+    /** Date, count and a line, with a link on the right that selects the whole capture */
     private void drawHeader(GuiGraphicsExtractor g, Row row, int y, int mx, int my) {
         int ty = y + row.h() - Theme.textH() - Theme.u(6);
         Theme.text(g, font, row.header(), bodyX, ty, Theme.TEXT_TITLE);
@@ -625,7 +618,6 @@ public class GalleryScreen extends Screen {
         Theme.fill(g, x + w - t, y + t, x + w, y + h - t, color);
     }
 
-    // 選択の印: 左上のチェック欄
     private void drawMark(GuiGraphicsExtractor g, int x, int y, boolean on) {
         int size = Theme.textH() + Theme.u(6);
         int bx = x + Theme.u(6);
@@ -635,7 +627,6 @@ public class GalleryScreen extends Screen {
         else frame(g, bx, by, size, size, 1, 0xC0FFFFFF);
     }
 
-    /** コピー・削除の結果: 下の中央に、少しの間だけ */
     private void drawStatus(GuiGraphicsExtractor g) {
         if (System.currentTimeMillis() >= statusUntil) return;
         int w = Theme.textWidth(font, status) + Theme.u(24);
@@ -646,7 +637,7 @@ public class GalleryScreen extends Screen {
         Theme.textCentered(g, font, status, width / 2, y + (h - Theme.textH()) / 2, Theme.TEXT_TITLE);
     }
 
-    // ---- 大きな表示 ----
+    // ---- Large view ----
     private int filmH() {
         return Math.max(Theme.u(44), 24);
     }
@@ -655,7 +646,7 @@ public class GalleryScreen extends Screen {
         return filmH() * 16 / 9;
     }
 
-    /** 下に並べる画像の、左端の番号と枚数 { from, count, x } */
+    /** {first index, count, x} of the strip at the bottom */
     private int[] film() {
         int step = filmW() + Theme.u(4);
         int count = Math.min(shown.size(), Math.max(1, (width - pad() * 2 + Theme.u(4)) / step));
@@ -667,7 +658,7 @@ public class GalleryScreen extends Screen {
         return height - Theme.u(8) - filmH();
     }
 
-    /** 下に並べた画像の、押した番号。なければ -1 */
+    /** Index of the clicked image in the strip, or -1 */
     private int filmAt(double mx, double my) {
         if (my < filmY() || my >= filmY() + filmH()) return -1;
         int[] f = film();
@@ -679,7 +670,6 @@ public class GalleryScreen extends Screen {
     private void drawViewer(GuiGraphicsExtractor g, int mx, int my) {
         Shot shot = shown.get(viewing);
         int pad = pad();
-        // 上の帯の左: 何の画像か・何枚目か
         int room = viewCopy.getX() - pad * 2;
         int ty = viewClose.getY() + (barH - Theme.textH() * 2 - Theme.u(3)) / 2;
         String place = (viewing + 1) + " / " + shown.size();
@@ -693,13 +683,13 @@ public class GalleryScreen extends Screen {
         int side = arrowW() + Theme.u(8);
         int h = filmY() - Theme.u(8) - top;
         Picture full = picture(fulls, shot.file(), width - side * 2, h);
-        // 読み込みが終わるまでは、一覧用の画像を出しておく
+        // Show the list image until the large one has loaded
         Picture small = thumbs.get(shot.file());
         if (full.texture == null && small != null) small.used = frame;
         Picture use = full.texture == null && small != null && small.texture != null ? small : full;
         drawPicture(g, use, side, top, width - side * 2, h, true);
 
-        if (shown.size() > 1) {   // 左右の矢印(画像の左半分・右半分を押しても、同じ)
+        if (shown.size() > 1) {   // Clicking the left or right half works the same
             boolean over = my >= top && my < filmY() - Theme.u(4);
             drawArrow(g, 0, top, h, true, over && mx >= 0 && mx < width / 2);
             drawArrow(g, width - arrowW(), top, h, false, over && mx >= width / 2);
@@ -711,7 +701,7 @@ public class GalleryScreen extends Screen {
             int index = f[0] + i;
             int x = f[2] + i * (filmW() + Theme.u(4));
             Theme.fill(g, x, filmY(), x + filmW(), filmY() + filmH(), 0xFF08090B);
-            Picture p = picture(thumbs, shown.get(index).file(), cellW - 4, imageH - 2);   // 一覧と同じ大きさで読む(読み直さないため)
+            Picture p = picture(thumbs, shown.get(index).file(), cellW - 4, imageH - 2);   // Same size as in the list, so it is not loaded again
             drawPicture(g, p, x, filmY(), filmW(), filmH(), false);
             if (index == viewing) frame(g, x, filmY(), filmW(), filmH(), Math.max(1, Theme.u(2)), Theme.ACCENT);
             else if (index != hover) Theme.fill(g, x, filmY(), x + filmW(), filmY() + filmH(), 0x80000000);
@@ -729,7 +719,7 @@ public class GalleryScreen extends Screen {
         int cx = x + w / 2 - n / 2;
         int cy = y + h / 2;
         int t = Math.max(1, Theme.u(2));
-        for (int i = 0; i < n; i++) {   // 「<」「>」の形
+        for (int i = 0; i < n; i++) {
             int px = cx + (left ? i : n - 1 - i);
             int color = hover ? Theme.TEXT_TITLE : Theme.TEXT_DIM;
             Theme.fill(g, px, cy - i - t / 2, px + t, cy - i + t - t / 2, color);
@@ -737,7 +727,6 @@ public class GalleryScreen extends Screen {
         }
     }
 
-    // スクロールバーのつまみ { x, y, w, h }
     private int[] thumbRect() {
         int w = Math.max(3, Theme.u(5));
         int h = Math.max(Theme.u(20), (int) ((long) bodyH * bodyH / Math.max(1, contentH)));
@@ -756,12 +745,11 @@ public class GalleryScreen extends Screen {
         return -1;
     }
 
-    // ---- 操作 ----
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (confirm.isOpen()) return confirm.mouseClicked(event);
         if (menu.isOpen() && menu.mouseClicked(event)) return true;
-        if (viewing >= 0) {   // 大きな表示: ×か右クリックで戻る。左クリックは、左半分で前、右半分で次。下の画像は、その画像へ
+        if (viewing >= 0) {   // Close or right-click goes back. The left half shows the previous image, the right half the next one
             for (ModernButton b : List.of(viewClose, viewCopy, viewFolder, viewDelete)) {
                 if (b.mouseClicked(event, doubleClick)) return true;
             }
@@ -788,7 +776,7 @@ public class GalleryScreen extends Screen {
                 scrollToBar(event.y());
                 return true;
             }
-            for (Row row : rows) {   // 見出しの「この回を選択」
+            for (Row row : rows) {
                 if (row.header() == null || !overHeaderButton(row, event.x(), event.y())) continue;
                 UiSounds.click();
                 setFocused(null);
@@ -804,7 +792,7 @@ public class GalleryScreen extends Screen {
             int index = indexAt(event.x(), event.y());
             if (index >= 0) {
                 UiSounds.click();
-                setFocused(null);   // 検索欄から外す(Ctrl+A・Delete を一覧で使えるように)
+                setFocused(null);   // Leave the search field, so that Ctrl+A and Delete work on the list
                 if (selectMode || event.hasControlDownWithQuirk()) {
                     Path file = shown.get(index).file();
                     if (!selected.remove(file)) selected.add(file);
@@ -818,10 +806,9 @@ public class GalleryScreen extends Screen {
         return super.mouseClicked(event, doubleClick);
     }
 
-    // ---- 右クリックメニュー ----
     private void openMenu(Shot shot, int mx, int my) {
         UiSounds.tab();
-        if (selected.size() > 1 && selected.contains(shot.file())) {   // 選んでいる画像の上: まとめて操作
+        if (selected.size() > 1 && selected.contains(shot.file())) {
             menu.open(font, lay, width, height, mx, my, List.of(
                     new ContextMenu.Entry(Tr.get("cinema.ui.gallery.open_folder"),
                             () -> LeftPanel.openFolder(shot.file().getParent()), false),
@@ -869,10 +856,10 @@ public class GalleryScreen extends Screen {
 
     private void selectionChanged() {
         select.setSelected(selectMode);
-        layout();   // 下のボタンの分、一覧の高さが変わる
+        layout();   // The buttons at the bottom change the height of the list
     }
 
-    // 選んでいる画像(表示順)
+    // In display order
     private List<Shot> selectedShots() {
         return shown.stream().filter(s -> selected.contains(s.file())).toList();
     }
@@ -892,17 +879,17 @@ public class GalleryScreen extends Screen {
                 Tr.get("cinema.ui.delete"), () -> delete(targets));
     }
 
-    // ごみ箱へ移す。移せたものだけを、一覧から外す
+    // Moves them to the trash and removes only those that were moved from the list
     private void delete(List<Shot> targets) {
         showStatus(Tr.get("cinema.ui.gallery.deleting"));
         TrashBin.move(targets.stream().map(Shot::file).toList(), left -> {
             removeEmptyFolders(targets);
-            if (gone) return;   // もう画面を閉じた
+            if (gone) return;   // The screen was closed meanwhile
             for (Shot shot : targets) {
                 if (!left.contains(shot.file())) forget(shot);
             }
             sessions.removeIf(s -> s.shots().isEmpty());
-            layout();   // スクロール位置は保つ
+            layout();   // Keeps the scroll position
             if (viewing >= shown.size()) view(-1);
             if (left.isEmpty()) {
                 showStatus(Tr.get("cinema.ui.gallery.deleted", targets.size()));
@@ -914,7 +901,7 @@ public class GalleryScreen extends Screen {
         });
     }
 
-    // 画像がなくなった撮影のフォルダを消す。ほかのファイル(PSD・failures.txt など)が残っていれば、消さない
+    // Deletes capture folders without images, unless other files such as a PSD or failures.txt remain
     private static void removeEmptyFolders(List<Shot> targets) {
         Path root = Minecraft.getInstance().gameDirectory.toPath().resolve("screenshots").resolve("cinema");
         Set<Path> folders = new LinkedHashSet<>();
@@ -922,9 +909,9 @@ public class GalleryScreen extends Screen {
         folders.remove(root);
         for (Path folder : folders) {
             try {
-                Files.deleteIfExists(folder);   // 空のときだけ消える
-            } catch (java.nio.file.DirectoryNotEmptyException ignored) {
-                // まだ中身がある
+                Files.deleteIfExists(folder);   // Only works if it is empty
+            } catch (DirectoryNotEmptyException ignored) {
+                // Not empty
             } catch (IOException | RuntimeException ex) {
                 Cinema.LOGGER.warn("[Cinema] could not remove the folder {}", folder, ex);
             }
@@ -997,7 +984,7 @@ public class GalleryScreen extends Screen {
             else if (event.input() == InputConstants.KEY_DELETE) confirmDelete(shown.get(viewing));
             return true;
         }
-        if (event.isEscape() && (selectMode || !selected.isEmpty())) {   // まず選択をやめる
+        if (event.isEscape() && (selectMode || !selected.isEmpty())) {   // Leave the selection first
             selectMode = false;
             selected.clear();
             selectionChanged();

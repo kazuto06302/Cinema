@@ -1,7 +1,7 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// 面の向き(ワールド)を「向き * 0.5 + 0.5」の色で出す。向きは、位置の微分の外積(面の本当の向き)。
+// Outputs the direction of the face (world) as direction * 0.5 + 0.5, from the derivatives of the position.
 
 uniform sampler2D Sampler0;
 
@@ -22,7 +22,7 @@ void main() {
     }
     n = normalize(n);
     if (dot(n, worldPos) > 0.0) {
-        n = -n;   // カメラの側を向ける
+        n = -n;   // Toward the camera
     }
     fragColor = vec4(n * 0.5 + 0.5, 1.0);
 }

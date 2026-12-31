@@ -26,24 +26,21 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.level.storage.LevelResource;
 
-/** config/cinema/<world-key>.json にNPC定義を保存/読込する。 */
 public final class NpcStorage {
     private static final int SCHEMA_VERSION = 1;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private NpcStorage() {}
 
-    /** 保存ファイルの名前に使う、ワールドの名前。使えない文字を置き換えたときは、別のワールドと重ならないように、元の名前のハッシュを付ける */
+    /** Part of the file name. If characters were replaced, a hash of the original is appended, so that worlds cannot clash */
     public static String worldKey(Minecraft mc) {
         return safeKey(rawKey(mc));
     }
 
-    /** シングルのワールドの、セーブフォルダ名から */
     public static String worldKeyOf(String levelId) {
         return safeKey("sp_" + levelId);
     }
 
-    /** サーバーのアドレスから */
     public static String serverKeyOf(String address) {
         return safeKey("mp_" + address);
     }
@@ -55,7 +52,7 @@ public final class NpcStorage {
         return safe + "_" + hash;
     }
 
-    /** シングル: セーブフォルダ名 / マルチ: サーバーアドレス */
+    /** The save folder in singleplayer, the address in multiplayer */
     private static String rawKey(Minecraft mc) {
         String raw;
         if (mc.getSingleplayerServer() != null) {
@@ -69,7 +66,6 @@ public final class NpcStorage {
         return raw;
     }
 
-    /** NPCを保存しているファイル(まだなければ、保存される場所) */
     public static Path fileOf(String key) {
         return file(key);
     }
@@ -82,19 +78,17 @@ public final class NpcStorage {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema");
     }
 
-    // ---- 読めなかったファイルの保護 ----
-
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
-    /** 読めず、退避もできなかったファイル。上書きすると中身が失われるので、保存しない */
+    /** Files that could be neither read nor backed up. They are never overwritten */
     private static final Set<Path> PROTECTED = new HashSet<>();
 
-    /** 読めなかった(一部だけのときも)ファイルを、「元の名前.broken-日時」へコピーして残す。このあとの保存で、中身が失われないように */
+    /** Copies a file that could not be read completely to "<name>.broken-<time>", so that saving later loses nothing */
     public static void keepBroken(Path path) {
         String prefix = path.getFileName() + ".broken-";
         try {
             try (Stream<Path> files = Files.list(path.getParent())) {
                 for (Path p : files.filter(f -> f.getFileName().toString().startsWith(prefix)).toList()) {
-                    if (Files.mismatch(p, path) == -1L) return;   // 同じ中身を、もう残してある
+                    if (Files.mismatch(p, path) == -1L) return;   // The same content was already kept
                 }
             }
             Path copy = path.resolveSibling(prefix + LocalDateTime.now().format(STAMP));
@@ -106,7 +100,7 @@ public final class NpcStorage {
         }
     }
 
-    /** 書き込みの途中で落ちても壊れないように、別の名前で書いてから、置き換える */
+    /** Writes to another file first, so a crash cannot leave half a file */
     public static void write(Path path, String text) throws IOException {
         Files.createDirectories(path.getParent());
         Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
@@ -114,12 +108,11 @@ public final class NpcStorage {
         Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING);
     }
 
-    /** 上書きしてはいけないファイルか */
     public static boolean isProtected(Path path) {
         return PROTECTED.contains(path);
     }
 
-    /** 読み込みを始めるときに呼ぶ(前回の保護を解く) */
+    /** Call it when loading starts */
     public static void unprotect(Path path) {
         PROTECTED.remove(path);
     }
@@ -134,7 +127,7 @@ public final class NpcStorage {
             JsonObject root = GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), JsonObject.class);
             RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
             for (JsonElement e : root.getAsJsonArray("npcs")) {
-                // 1体壊れていても他は読み込む
+                // One broken NPC does not stop the others
                 NpcData.CODEC.parse(ops, e)
                         .resultOrPartial(err -> {
                             broken[0] = true;

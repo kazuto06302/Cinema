@@ -4,12 +4,10 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
- * 水中かどうかで見た目が変わるモブの共通部分。
- * 魚は水の外では横倒しになり、水中では体を起こして泳ぐ姿になる。NPCは水の中にいないので、フラグで切り替える。
- * 魚のように常に水中のモブは、選択肢を出さず、常に水中にする。
+ * Base of mobs that look different in water, such as fish lying on their side on land.
+ * NPCs are not in water, so it is a flag. Mobs that always swim do not show the option.
  */
 public abstract class WaterProfile extends EntityProfile {
     protected static final String WATER = "water";
@@ -17,8 +15,8 @@ public abstract class WaterProfile extends EntityProfile {
     private final boolean selectable;
 
     /**
-     * @param waterDefault 水中にするか(選択できないモブは、常にこの値)
-     * @param selectable   右パネルで切り替えられるようにするか(カメのように、陸と水中の両方が使うモブだけ true)
+     * waterDefault: the initial value, or the fixed one if it is not selectable
+     * selectable: for mobs that use both, such as turtles
      */
     protected WaterProfile(boolean waterDefault, boolean selectable, String... ids) {
         super(ids);
@@ -36,6 +34,5 @@ public abstract class WaterProfile extends EntityProfile {
         applyExtra(e, time, options);
     }
 
-    /** 水中の設定のほかに、種類ごとの設定があれば、ここで反映する */
     protected void applyExtra(Entity e, float time, Map<String, Integer> options) {}
 }

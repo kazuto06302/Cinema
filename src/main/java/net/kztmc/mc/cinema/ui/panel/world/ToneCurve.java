@@ -4,16 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 折れ線のトーンカーブ。チャンネルは、0 = RGB(全体)、1 = R、2 = G、3 = B。
- * 各チャンネルは、x(入力)の小さい順に並んだ点(x, y。どちらも 0..1)で、点と点の間は、まっすぐつなぐ。
- * 先頭は x = 0、最後は x = 1 に固定(y だけ動かせる)。最初は (0,0) と (1,1)(=何も変えない)。
+ * A tone curve of straight lines. Channels: 0 = RGB, 1 = R, 2 = G, 3 = B.
+ * Points are sorted by x, with x and y from 0 to 1. The first and last stay at x = 0 and x = 1 and only move in y. The default
+ * (0,0) to (1,1) changes nothing.
  */
 final class ToneCurve {
     private ToneCurve() {}
 
     static final int CHANNELS = 4;
     static final int MAX_POINTS = 16;
-    /** 点と点の、x の最小の間隔 */
+    /** Smallest distance in x between points */
     static final float GAP = 0.02f;
 
     private static final List<List<float[]>> CH = new ArrayList<>();
@@ -55,7 +55,7 @@ final class ToneCurve {
         return v < 0f ? 0f : Math.min(v, 1f);
     }
 
-    /** 点を足す。足した点の番号。いっぱい・近すぎるときは -1 */
+    /** Returns the index, or -1 if there are too many points or another one is too close */
     static int add(int c, float x, float y) {
         List<float[]> l = CH.get(c);
         if (l.size() >= MAX_POINTS) return -1;
@@ -69,7 +69,7 @@ final class ToneCurve {
         return at;
     }
 
-    /** i 番目の点を動かす(両端は y だけ。間の点は、隣の点を越えない) */
+    /** The end points only move in y, and others cannot pass their neighbors */
     static void move(int c, int i, float x, float y) {
         List<float[]> l = CH.get(c);
         float[] p = l.get(i);
@@ -79,7 +79,7 @@ final class ToneCurve {
         p[0] = Math.max(lo, Math.min(hi, clamp01(x)));
     }
 
-    /** 間の点を消す(両端は消せない) */
+    /** The end points cannot be removed */
     static boolean remove(int c, int i) {
         List<float[]> l = CH.get(c);
         if (i <= 0 || i >= l.size() - 1) return false;
@@ -87,7 +87,7 @@ final class ToneCurve {
         return true;
     }
 
-    /** 入力 x での出力 */
+    /** Output for the input x */
     static float eval(int c, float x) {
         List<float[]> l = CH.get(c);
         float[] p0 = l.get(0);
@@ -103,7 +103,7 @@ final class ToneCurve {
         return p0[1];
     }
 
-    /** 保存用: x, y, x, y, ... */
+    /** For saving: x, y, x, y, ... */
     static float[] flat(int c) {
         List<float[]> l = CH.get(c);
         float[] f = new float[l.size() * 2];
@@ -114,7 +114,7 @@ final class ToneCurve {
         return f;
     }
 
-    /** 読み込み用。壊れていたり、足りなかったりしたら、何も変えない形(まっすぐ)にする */
+    /** For loading. Invalid data becomes a straight line */
     static void setFlat(int c, float[] f) {
         reset(c);
         if (f == null || f.length < 4 || f.length % 2 != 0 || f.length / 2 > MAX_POINTS) return;

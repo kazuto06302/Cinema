@@ -11,19 +11,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Model.class)
 public abstract class ModelPartEditMixin {
-    // 姿勢を作る直前: どの NPC の描画か(編集があるか)を、覚える
+    // Remember which NPC is being drawn
     @Inject(method = "setupAnim", at = @At("HEAD"))
     private void cinema$begin(Object state, CallbackInfo ci) {
         PartEdits.beginModel(state);
     }
 
-    // 描く直前: 覚えた編集を、パーツに足す
+    // Apply the remembered edits to the parts
     @Inject(method = "renderToBuffer", at = @At("HEAD"))
     private void cinema$apply(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
         PartEdits.applyCurrent((Model) (Object) this, pose);
     }
 
-    // 描き終わったら、忘れる(別のモデルに、編集が移らないように)
+    // Forget them, so they do not leak into the next model
     @Inject(method = "renderToBuffer", at = @At("RETURN"))
     private void cinema$end(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
         PartEdits.endModel();

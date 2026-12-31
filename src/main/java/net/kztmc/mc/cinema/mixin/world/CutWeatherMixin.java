@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** cut でNPCだけを撮るとき、雨・雪は描かない */
+/** No rain or snow in the NPC images of cut */
 @Mixin(WeatherEffectRenderer.class)
 public abstract class CutWeatherMixin {
     @Inject(method = "render(Lnet/minecraft/client/renderer/state/level/WeatherRenderState;Lcom/mojang/renderpearl/api/commands/RenderPass;)V",

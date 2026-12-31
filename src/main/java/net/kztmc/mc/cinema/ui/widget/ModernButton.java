@@ -8,24 +8,24 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 
-/** 自前ボタン。ホバーでなめらかに色が変わる。 */
 public class ModernButton extends AbstractWidget {
     public enum Style { PRIMARY, DEFAULT, GHOST, DANGER }
 
     private final Style style;
     private final Runnable onPress;
     private boolean selected;
-    private float hover; // 0..1 のアニメーション値
+    private float hover; // 0 to 1
     private boolean disabled;
-    private long pressAt;      // 押した時刻(ミリ秒)
-    private float selAnim;     // 選択の度合い 0..1(なめらかに移る)
+    private long pressAt;      // When it was pressed, in ms
+    private float selAnim;     // 0 to 1, how far it shows as selected
     private boolean selInit;
     private static final long PRESS_MS = 200;
 
     private boolean silent;
-    private String tooltip;   // カーソルを乗せたときの説明(なければ出さない)
+    private String tooltip;   // Null = none
 
     public ModernButton(int x, int y, int w, int h, String label, Style style, Runnable onPress) {
         super(x, y, w, h, Component.literal(label));
@@ -43,7 +43,7 @@ public class ModernButton extends AbstractWidget {
         return this;
     }
 
-    /** true で、灰色になって、押せなくなる */
+    /** Grays it out and ignores clicks */
     public ModernButton setDisabled(boolean disabled) {
         this.disabled = disabled;
         return this;
@@ -57,12 +57,12 @@ public class ModernButton extends AbstractWidget {
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
         if (hov && tooltip != null) Tooltips.request(this, tooltip);
 
-        // 選択の切り替えは、なめらかに色が移る(作り直されたときは、その状態から始める)
+        // Fades to the selected color. A rebuilt button starts from its current state
         float selTarget = selected ? 1f : 0f;
         String memKey = AnimMemory.key(this, getMessage().getString());
         if (!selInit) {
             AnimMemory.State prev = Theme.animations ? AnimMemory.recall(memKey) : null;
-            selAnim = prev != null ? prev.value : selTarget;   // 作り直されても、動きの途中から続ける
+            selAnim = prev != null ? prev.value : selTarget;   // Continue the running animation after a rebuild
             if (prev != null) pressAt = prev.at;
             selInit = true;
         }
@@ -77,7 +77,7 @@ public class ModernButton extends AbstractWidget {
         mem.at = pressAt;
         mem.seen = System.currentTimeMillis();
 
-        // 押した瞬間: ぎゅっと縮んで戻る + 白い光が消える。乗せている間は、ほんの少し大きい
+        // Shrinks briefly with a flash when pressed, and is slightly larger while hovered
         float scale = 1f;
         float flash = 0f;
         if (Theme.animations) {
@@ -108,7 +108,7 @@ public class ModernButton extends AbstractWidget {
         int bg = Theme.lerp(base, hot, hover);
         int fg = Theme.lerp(textBase, textHot, hover);
         if (style == Style.GHOST) fg = Theme.lerp(fg, Theme.ACCENT, selAnim);
-        if (disabled || !this.active) {   // 押せないときは、灰色
+        if (disabled || !this.active) {
             bg = Theme.SURFACE;
             fg = Theme.DISABLED;
         }
@@ -118,7 +118,6 @@ public class ModernButton extends AbstractWidget {
             Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), (Math.round(0x40 * flash) << 24) | 0xFFFFFF);
         }
         if (style == Style.GHOST && selAnim > 0.02f) {
-            // 下線でタブの選択状態を表す(中央から左右へ伸びる)
             int line = Math.max(1, Theme.u(2));
             int inset = Theme.u(4) + Math.round((getWidth() / 2f - Theme.u(4)) * (1f - selAnim));
             if (getWidth() - inset * 2 > 0) {
@@ -131,7 +130,7 @@ public class ModernButton extends AbstractWidget {
         if (scaled) g.pose().popMatrix();
     }
 
-    // スタイルごとの色 { 通常の面, 乗せたときの面, 通常の文字, 乗せたときの文字 }。sel: 選択中の色
+    // {face, hovered face, text, hovered text}. sel: colors while selected
     private int[] palette(boolean sel) {
         int base, hot, textBase, textHot;
         switch (style) {
@@ -153,7 +152,7 @@ public class ModernButton extends AbstractWidget {
         if (disabled) return false;
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
         pressAt = System.currentTimeMillis();
-        AnimMemory.state(AnimMemory.key(this, getMessage().getString())).at = pressAt;   // 画面が作り直されても、続けて見せる
+        AnimMemory.state(AnimMemory.key(this, getMessage().getString())).at = pressAt;   // Continue after a rebuild
         playDownSound(Minecraft.getInstance().getSoundManager());
         onPress.run();
         return true;
@@ -162,14 +161,14 @@ public class ModernButton extends AbstractWidget {
     @Override
     protected void updateWidgetNarration(NarrationElementOutput output) {}
 
-    /** true なら、クリック音を鳴らさない(タブなど、別の音を鳴らすボタン用) */
+    /** No click sound, for buttons with their own sound such as tabs */
     public ModernButton setSilent(boolean silent) {
         this.silent = silent;
         return this;
     }
 
     @Override
-    public void playDownSound(net.minecraft.client.sounds.SoundManager manager) {
+    public void playDownSound(SoundManager manager) {
         if (silent) return;
         else UiSounds.click();
     }

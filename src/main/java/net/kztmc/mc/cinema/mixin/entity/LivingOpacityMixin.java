@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** NPCの透明度: 体の描画の種類を、裏側の面を描かない半透明にする(色を薄くするのは FadedCollector) */
+/** For faded NPCs, use a translucent type without back faces. FadedCollector lowers the alpha */
 @Mixin(LivingEntityRenderer.class)
 public abstract class LivingOpacityMixin<T extends LivingEntity, S extends LivingEntityRenderState, M extends EntityModel<? super S>> {
     @Shadow

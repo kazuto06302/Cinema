@@ -1,10 +1,10 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// リムライト: NPCの形(装備も含む)の、縁だけを白く光らせる。
-// 入力は、NPCの形を、設定の色で塗ったもの。A は、形の中なら 1、外は 0。
-// 先細りの量が大きいほど、光の向きから外れた縁が細くなる。ぼかしは、次の rim_blur で、縁の内側をやわらかくする。
-// (設定は、RGB の24ビットに詰めてある。下のビットから: 白さ 5、向き 7、範囲 4、ぼかし 4、先細り 4。NpcManager#rimTint と同じ並び)
+// Rim light: brightens only the edges of the NPC, including its equipment.
+// The input is the shape of the NPC with its settings as color. A is 1 inside and 0 outside.
+// With more taper, edges facing away from the light get thinner. rim_blur softens the inner side afterwards.
+// Settings in the 24 bits of RGB, from the lowest: strength 5, angle 7, range 4, blur 4, taper 4. Same layout as NpcManager#rimTint.
 
 uniform sampler2D InSampler;
 
@@ -20,15 +20,15 @@ layout(location = 0) out vec4 fragColor;
 const int STEPS = 16;
 const float PI = 3.14159265;
 
-vec2 L;          // 光の向き(テクスチャの座標。y は下向き)
-float width;     // 縁のいちばん太いところ(ピクセル)
-float taper;     // 先細りの量(0〜2。1 を超えると、辺の途中で消える)
+vec2 L;          // Direction of the light in texture coordinates, y points down
+float width;     // Largest width of the edge in pixels
+float taper;     // 0 to 2. Above 1 it fades out along the edge
 
 float inside(vec2 uv) {
     return texture(InSampler, uv).a > 0.25 ? 1.0 : 0.0;
 }
 
-// p の近くの、n の向きにある形の境目を返す。見つからなければ false
+// Finds the border of the shape near p in the direction n. Returns false if there is none
 bool border(vec2 p, vec2 n, out vec2 hit) {
     float lo = -6.0;
     float hi = 6.0;
@@ -42,14 +42,14 @@ bool border(vec2 p, vec2 n, out vec2 hit) {
     return true;
 }
 
-// p から dir の向きに d ピクセル進んだ所にも、同じ辺が続いているか
+// Whether the same edge continues d pixels from p in the direction dir
 bool along(vec2 p, vec2 dir, vec2 n, float d) {
     float tol = max(3.0, d * 0.14);
     vec2 q = p + dir * d / InSize;
     return inside(q - n * tol / InSize) > 0.5 && inside(q + n * tol / InSize) < 0.5;
 }
 
-// 辺に沿って、角(辺の終わり)までの長さを返す。歩幅を広げながら探して、最後に詰める(読む回数を少なくするため)
+// Length along the edge up to its corner. Grows the steps and refines at the end, to save texture reads
 float run(vec2 p, vec2 dir, vec2 n) {
     float good = 0.0;
     float d = 6.0;
@@ -70,8 +70,8 @@ float run(vec2 p, vec2 dir, vec2 n) {
     return good;
 }
 
-// 縁の点 p の太さの割合(0〜1)。光の当たる角で太く、離れる先へ向かって細くなる。
-// 光が辺に正面から当たるときは、両端が細くなる。
+// Relative width (0 to 1) at the edge point p. Thick at the corner facing the light and thinner away from it.
+// If the light hits the edge head-on, both ends get thinner.
 float tip(vec2 p) {
     vec2 n = vec2(0.0);
     for (int k = 0; k < 8; k++) {
@@ -82,7 +82,7 @@ float tip(vec2 p) {
     if (length(n) < 0.01) return 1.0;
     n = normalize(n);
     vec2 t = vec2(-n.y, n.x);
-    // 辺の上の2点を取り直して、向きを正確にする(斜めの辺は、ずれると線が乱れる)
+    // Take two more points on the edge for an exact direction, or slanted edges would look rough
     vec2 near = p;
     vec2 far = p;
     vec2 found;
@@ -94,7 +94,7 @@ float tip(vec2 p) {
         vec2 m = vec2(t.y, -t.x);
         n = dot(m, n) < 0.0 ? -m : m;
     }
-    if (dot(t, L) > 0.0) t = -t;   // t は、光から離れる向き
+    if (dot(t, L) > 0.0) t = -t;   // Away from the light
     float b = run(p, t, n);
     float a = run(p, -t, n);
     float total = a + b + 8.0;
@@ -103,11 +103,11 @@ float tip(vec2 p) {
     return mix(two, one, clamp((abs(dot(t, L)) - 0.05) / 0.25, 0.0, 1.0));
 }
 
-// この位置の、縁の明るさ(0〜1)
+// Brightness of the edge at this position, 0 to 1
 float rimAt(vec2 uv) {
     if (inside(uv) < 0.5) return 0.0;
 
-    // 縁の外向きの向き: まわりの、外にあたる方向を足す
+    // Outward direction: the sum of the directions that are outside
     float r = width * 0.6 + 2.0;
     vec2 outward = vec2(0.0);
     for (int k = 0; k < 8; k++) {
@@ -118,14 +118,14 @@ float rimAt(vec2 uv) {
     float len = length(outward);
     if (len < 0.01) return 0.0;
     float facing = dot(outward / len, L);
-    float w = width * mix(1.0, smoothstep(0.15, 0.85, facing), min(taper, 1.0));   // 先細り: 光の向きから外れるほど、細くなる
+    float w = width * mix(1.0, smoothstep(0.15, 0.85, facing), min(taper, 1.0));   // Thinner the more it faces away from the light
     if (w < 0.5) return 0.0;
 
-    // 光の向きへ進んで、形の外に出るまでの近さ。近いほど白い
+    // Walk toward the light until leaving the shape. Closer to the edge is brighter
     for (int i = 1; i <= STEPS; i++) {
         float t = w * float(i) / float(STEPS);
         if (inside(uv + L * t / InSize) < 0.5) {
-            // 外に出た位置を、前の点との間で詰める(段にならないように)
+            // Refine the exit point between the last two steps, to avoid banding
             float lo = w * float(i - 1) / float(STEPS);
             float hi = t;
             for (int j = 0; j < 4; j++) {
@@ -150,12 +150,12 @@ void main() {
     }
     int bits = (int(c.r * 255.0 + 0.5) << 16) | (int(c.g * 255.0 + 0.5) << 8) | int(c.b * 255.0 + 0.5);
     float strength = float(bits & 31) / 31.0;
-    float angle = float((bits >> 5) & 127) / 127.0 * 2.0 * PI;   // 画面で、右 = 0、上 = 90°
+    float angle = float((bits >> 5) & 127) / 127.0 * 2.0 * PI;   // On the screen: right = 0, up = 90 degrees
     L = vec2(cos(angle), -sin(angle));
     float scale = InSize.y / 1080.0;
     width = mix(1.0, 16.0, float((bits >> 12) & 15) / 15.0) * scale;
     taper = float((bits >> 20) & 15) / 15.0 * 2.0;
 
-    float rim = rimAt(texCoord);   // ぼかしは、このあとの rim_blur で、かける
+    float rim = rimAt(texCoord);   // rim_blur blurs it afterwards
     fragColor = vec4(1.0, 1.0, 1.0, rim * strength);
 }

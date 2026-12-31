@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.StringJoiner;
 import net.kztmc.mc.cinema.Cinema;
@@ -14,9 +15,10 @@ import net.kztmc.mc.cinema.ui.npc.MobCatalog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 
-/** 現在の設定を、読み込める形(entities.csv)で書き出す。「name」以降の列は、読み込み時には無視される */
+/** Writes the current settings as entities.csv. The columns from "name" on are ignored when it is read */
 public final class EntityExport {
     private EntityExport() {}
 
@@ -38,7 +40,7 @@ public final class EntityExport {
         sb.append(String.join(",", HEADER)).append('\n');
 
         for (String id : ids) {
-            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.parse(id));
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(id));
             EntityProfile p = EntityProfiles.of(id);
 
             StringJoiner poses = new StringJoiner("/");
@@ -54,7 +56,7 @@ public final class EntityExport {
                     yn(p.isHumanoid()),
                     yn(!p.hasNoScale()),
                     yn(!p.hasNoHitbox()),
-                    p.equipmentMode().name().toLowerCase(java.util.Locale.ROOT),
+                    p.equipmentMode().name().toLowerCase(Locale.ROOT),
                     p.heldItemLabel() == null ? "" : p.heldItemLabel(),
                     poses.toString(),
                     names.getOrDefault(id, ""),

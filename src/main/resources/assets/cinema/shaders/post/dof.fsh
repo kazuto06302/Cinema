@@ -1,17 +1,17 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// 背景ぼかし(被写界深度)。ピントの距離から離れた所ほど、大きくぼかす。
+// Depth of field. Blurs more the further something is from the focus distance.
 
-uniform sampler2D SourceSampler;   // ぼかす前の色
-uniform sampler2D DepthSampler;    // 深度(手前が 1、遠くが 0)
+uniform sampler2D SourceSampler;   // Before blurring
+uniform sampler2D DepthSampler;    // 1 = near, 0 = far
 
-uniform sampler2D MaskSampler;     // cut: NPCだけの色と、アルファ
+uniform sampler2D MaskSampler;     // cut: only the NPC, with alpha
 
 layout(std140) uniform DofInfo {
-    vec4 Focus;   // x: ピントの距離(ブロック) / y: くっきり見える幅(前後) / z: ぼけの最大半径(px) / w: far
-    vec4 Screen;  // xy: カメラの映像の1画素の大きさ / z: near / w: 0 = ふつう、1 = 型の中の色だけ、2 = 型そのもの
-    vec4 Quality; // x: 色を拾う数 / y: 1 = 型の縁の1画素を削る
+    vec4 Focus;   // x: focus distance in blocks / y: depth of the sharp area on both sides / z: largest blur radius in pixels / w: far
+    vec4 Screen;  // xy: size of one pixel of the camera image / z: near / w: 0 = normal, 1 = only colors inside the mask, 2 = the mask itself
+    vec4 Quality; // x: number of samples / y: 1 = remove one pixel at the edge of the mask
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -27,14 +27,14 @@ float dist(vec2 uv) {
     return n * f / (d * (f - n) + n);
 }
 
-// その距離の点の、ぼけの半径(px)
+// Blur radius in pixels at this distance
 float blurSize(float t, float focus) {
     float e = max(abs(t - focus) - Focus.y, 0.0);
     return clamp(e / t * 1.5, 0.0, 1.0) * Focus.z;
 }
 
-// ぼかす元の値。cut では、型の外を 0 にする(型の縁の1画素は、背景と混ざっているので削る)。
-// 型は、NPCだけの色(アルファを掛けた値)と、アルファ。透けている画素の色は、背景が混ざっていない、型の色を使う
+// The value to blur. With cut it is 0 outside of the mask, without the outermost pixel, which is mixed with the background.
+// Translucent pixels use the color of the mask (multiplied with alpha), which has no background in it.
 vec3 value(vec2 uv) {
     if (Screen.w < 0.5) return texture(SourceSampler, uv).rgb;
     vec2 p = 1.0 / vec2(textureSize(MaskSampler, 0));
@@ -61,7 +61,7 @@ void main() {
         vec3 c = value(uv);
         float t = dist(uv);
         float size = blurSize(t, focus);
-        // 奥の色は、手前のくっきりした物へ、にじませない
+        // Keep colors from the back from bleeding over sharp things in front
         if (t > centerDist) size = clamp(size, 0.0, centerSize * 2.0);
         float m = smoothstep(r - 0.5, r + 0.5, size);
         sum += mix(sum / total, c, m);

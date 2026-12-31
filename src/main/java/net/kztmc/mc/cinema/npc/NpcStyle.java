@@ -7,15 +7,12 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * NPCの見た目の設定をまとめたもの。NpcData の中に、同じ階層のキーとして保存される
- * (model / pose / anim_tick / options)。
- */
+/** The look of an NPC, saved in the same json object as NpcData. */
 public record NpcStyle(
-        Optional<String> model,       // player の腕の太さ。"slim" | "wide"。空なら自動
-        Optional<String> pose,        // NpcPose の名前
-        Optional<Float> animTick,     // アニメーション時刻(tick)。0.1刻み。空なら種類ごとの初期値
-        Map<String, Integer> options  // エンティティ固有の値(スライムのサイズなど)
+        Optional<String> model,       // Arm width of players, "slim" or "wide". Empty = automatic
+        Optional<String> pose,        // Name of a NpcPose
+        Optional<Float> animTick,     // In steps of 0.1. Empty = default of the type
+        Map<String, Integer> options  // Values that depend on the type, such as the size of a slime
 ) {
     public static final NpcStyle EMPTY = new NpcStyle(Optional.empty(), Optional.empty(), Optional.empty(), Map.of());
 

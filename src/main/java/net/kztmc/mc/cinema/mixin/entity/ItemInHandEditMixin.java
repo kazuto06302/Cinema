@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ItemInHandLayer.class)
 public abstract class ItemInHandEditMixin {
-    // 持ち物が、編集した腕についてくるように、置き場所を計算する間だけ、腕を動かす
+    // Pose the arm just while the item is placed, so the item follows an edited arm
     @Inject(method = "submitArmWithItem", at = @At("HEAD"))
     private void cinema$poseArm(CallbackInfo ci, @Local(argsOnly = true) ArmedEntityRenderState state) {
         PartEdits.poseForItem((Model) ((RenderLayer) (Object) this).getParentModel(), state);
@@ -39,7 +39,7 @@ public abstract class ItemInHandEditMixin {
             @Local(argsOnly = true) ArmedEntityRenderState state
     ) {
         boolean main = state.mainArm == arm;
-        // 非表示
+        // Hidden
         if (!PartEdits.applyItem(state, main, pose)) return;
 
         original.call(item, pose, collector, light, overlay, outline);

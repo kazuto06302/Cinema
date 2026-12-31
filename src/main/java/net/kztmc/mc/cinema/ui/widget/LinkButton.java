@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.widget;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -10,7 +11,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** リンクのボタン(オン: 輪がつながる / オフ: 離れる)。押すたびに、切り替わる。 */
+/** The link button. The rings are joined while it is on. */
 public class LinkButton extends AbstractWidget {
     private final BooleanSupplier linked;
     private final Consumer<Boolean> onChange;
@@ -27,14 +28,13 @@ public class LinkButton extends AbstractWidget {
         boolean hov = active && isMouseOver(mx, my);
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
         boolean on = linked.getAsBoolean();
-        if (hov) Tooltips.request(this, net.kztmc.mc.cinema.ui.core.Tr.get(on ? "cinema.ui.link.on" : "cinema.ui.link.off"));
+        if (hov) Tooltips.request(this, Tr.get(on ? "cinema.ui.link.on" : "cinema.ui.link.off"));
 
         if (hover > 0.02f) {
             Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(),
                     Theme.lerp(Theme.GHOST_HOVER, Theme.SURFACE_HOVER, hover));
         }
 
-        // 2つの輪。オンは重ねて、オフは離す
         int color = on ? Theme.ACCENT : Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover);
         int s = Math.min(getWidth(), getHeight());
         int rw = Math.max(5, s * 5 / 9);

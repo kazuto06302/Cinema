@@ -12,12 +12,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 /**
- * 設定画面の入力欄から実行する、開発用の機能。
- * 入力する文字列はコードに書かず、SHA-256 の値だけを持つ(ソースや jar を検索しても分からないように)。
- * コメントにも、文字列そのものは書かないこと。
- *
- * 追加するとき: hash() と同じ値(SALT + 整えた文字列の SHA-256)を計算して、COMMANDS に足す。
- * 整え方: 前後の空白と先頭の「/」を除き、小文字にして、続く空白は1つにする。
+ * Development features that run from the input in the settings.
+ * Only the SHA-256 of each input is stored, so it cannot be found in the source or the jar. Do not write the input in comments
+ * either.
+ * To add one, put its hash() (SHA-256 of SALT + normalized input) into COMMANDS. Normalizing removes outer spaces and a leading
+ * "/", converts to lowercase and merges spaces.
  */
 final class HiddenCommands {
     private HiddenCommands() {}
@@ -28,7 +27,7 @@ final class HiddenCommands {
             "eff84ced553d55d25cb00acc5a215f63c7e38095f3d9ce5207d0dcc443c9858a", EntityExport::run,
             "d618d97520aff7e5e1569d17f55a36003371e608c033949a8f5d4cb33b5c6821", HiddenCommands::reloadTable);
 
-    /** 当てはまる機能があれば実行して true。なければ何もせず false */
+    /** Runs the matching feature. Returns false if there is none */
     static boolean run(String input) {
         Runnable command = COMMANDS.get(hash(input));
         if (command == null) return false;
@@ -44,7 +43,7 @@ final class HiddenCommands {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest((SALT + s).getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);   // SHA-256 は、どの Java にもある
+            throw new IllegalStateException(e);   // Every Java has SHA-256
         }
     }
 

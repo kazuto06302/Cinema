@@ -1,7 +1,7 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// エンティティの頂点の向き(Normal)は、カメラの回転がかかる前の、ワールドと同じ軸のもの。そのまま渡す。
+// Normals of entities use the world axes, before the camera rotation, so pass them on as they are.
 
 #include <minecraft:dynamictransforms.glsl>
 #include <minecraft:projection.glsl>

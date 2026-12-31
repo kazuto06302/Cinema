@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.ui.panel.inventory;
 
+import net.kztmc.mc.cinema.entity.AnimalSlots;
 import net.minecraft.network.chat.Component;
 import net.kztmc.mc.cinema.CinemaTools;
 import java.util.ArrayList;
@@ -34,21 +35,19 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * 標準のインベントリ画面(クリエイティブ含む)の左に重ねる、装備パネル。
- * アイテムを「つかんで」(カーソルについた状態)、スロットをクリックすると、そのスロットに入る。
- * 標準のスロットで押して、ここまでドラッグして離しても、離した場所のスロットに入る。
- * つかんでいなければ、クリックで外す。右クリックは、装飾(エンチャント光沢・トリム)。
- * 持ち物がそのまま内容物になるエンティティ(落下ブロック・額縁)は、メインハンドだけを出す。
- *
- * 重要: 標準の画面は、マウスを離したとき、位置がインベントリの枠の外なら、つかんでいるアイテムを投げる。
- * このパネルは枠の外にあるので、パネルの中のクリックと離しは、標準の画面に渡さない(handleClick / handleRelease)。
+ * The equipment panel to the left of the normal or creative inventory.
+ * Clicking a slot with an item on the cursor, or dragging an item onto it, equips the item. Clicking without one removes it, and
+ * right-clicking opens the decoration settings.
+ * Entities that consist of one item, such as falling blocks and item frames, only show the main hand.
+ * Important: vanilla drops the held item when the mouse is released outside of the inventory. This panel is outside, so its
+ * clicks and releases must not reach vanilla (handleClick / handleRelease).
  */
 public final class InventoryOverlay {
     private static final EquipmentSlot[] ORDER = {EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND,
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
     private static final int COLS = 3;
 
-    /** ドラッグして離したときに、スロットを当てるための領域 */
+    /** Area for finding the slot where a drag ends */
     private record Hit(int x, int y, int w, int h, Runnable action) {
         boolean contains(double mx, double my) {
             return mx >= x && mx < x + w && my >= y && my < y + h;
@@ -61,33 +60,30 @@ public final class InventoryOverlay {
     private final List<Hit> hits = new ArrayList<>();
     private int x, y, w, h, pad, statusY;
     private boolean hasNpc;
-    private boolean pressInside;   // 押したのが、パネルの中か
+    private boolean pressInside;   // Whether the press was inside the panel
     private String entityType = "";
     private String title = "";
     private String status = "";
     private long statusUntil;
     private boolean rebuild;
 
-    private boolean isBlock;   // ブロックのNPC(メインハンドのスロットに、ブロックを入れる)
+    private boolean isBlock;   // Block NPC, whose block goes into the main hand
 
-    private boolean noEquipment;   // 装備欄のないエンティティ(equipment が none)
+    private boolean noEquipment;   // Entity without equipment
 
     public InventoryOverlay(Screen host, Supplier<ItemStack> carried) {
         this.host = host;
         this.carried = carried;
     }
 
-    /** 画面の再構築が必要か(装備が変わって、アイコンを更新するとき)。画面が描画の頭で確認する */
+    /** True once after the equipment changed. The screen checks it before drawing */
     public boolean consumeRebuild() {
         boolean r = rebuild;
         rebuild = false;
         return r;
     }
 
-    /**
-     * @param inventoryLeft インベントリ本体の左端のx
-     * @param top           インベントリ本体の上端のy
-     */
+    /** inventoryLeft, top: corner of the inventory */
     public void init(int inventoryLeft, int top, Consumer<AbstractWidget> add) {
         own.clear();
         hits.clear();
@@ -102,11 +98,11 @@ public final class InventoryOverlay {
         int btn = Math.max(Theme.u(26), 26);
         int btnH = Math.max(th + 3, Theme.u(14));
 
-        // カメラには装備欄がないので、選んでいないのと同じ扱い
+        // Cameras have no equipment
         Optional<NpcData> selected = NpcManager.selectedData().filter(n -> !NpcData.CAMERA.equals(n.kind()) && !NpcData.PARTICLE.equals(n.kind()) && !NpcData.IMAGE.equals(n.kind()) && !NpcData.MODEL.equals(n.kind()) && !NpcData.GUI.equals(n.kind()) && !NpcData.CRACK.equals(n.kind()));
         hasNpc = selected.isPresent();
 
-        // スロット: 装備欄の形(entities.csv の equipment 列)で決まる
+        // The slots depend on the equipment column of entities.csv
         EquipmentSlot[] slots = ORDER;
         EntityProfile profile = null;
         NpcData d = null;
@@ -121,8 +117,8 @@ public final class InventoryOverlay {
                     : switch (profile.equipmentMode()) {
                 case MAIN -> new EquipmentSlot[] {EquipmentSlot.MAINHAND};
                 case NONE -> new EquipmentSlot[0];
-                case ANIMAL -> {   // 馬・豚・狼など: 動物ごとの、1〜2個のスロット(一覧にないモブは、6スロット)
-                    EquipmentSlot[] animal = net.kztmc.mc.cinema.entity.AnimalSlots.keys(entityType);
+                case ANIMAL -> {   // Horses, pigs, wolves and so on have one or two slots of their own. Mobs that are not listed get all six
+                    EquipmentSlot[] animal = AnimalSlots.keys(entityType);
                     yield animal != null ? animal : ORDER;
                 }
                 default -> ORDER;
@@ -130,7 +126,7 @@ public final class InventoryOverlay {
             noEquipment = slots.length == 0;
         }
 
-        // 枠の幅は、スロットの数に合わせる(文字が入る最低の幅は残す)。スロットが0個でも、列は1以上にする
+        // As wide as the slots, but wide enough for the text. At least one column, even without slots
         int cols = Math.clamp(slots.length, 1, COLS);
         int gridW = btn * cols + gap * (cols - 1);
         w = Math.max(gridW + pad * 2, Theme.u(110));
@@ -145,7 +141,7 @@ public final class InventoryOverlay {
         boolean animalGear = profile.hasAnimalGear();
         title = NpcNames.of(d);
 
-        int gx = x + (w - gridW) / 2;   // スロットの格子は、枠の中央に置く
+        int gx = x + (w - gridW) / 2;
         int cy = y + pad + th + Theme.u(5);
         for (int i = 0; i < slots.length; i++) {
             EquipmentSlot slot = slots[i];
@@ -167,7 +163,7 @@ public final class InventoryOverlay {
         int slotRows = (slots.length + cols - 1) / cols;
         int by = cy + slotRows * (btn + gap);
         int bw = w - pad * 2;
-        if (slots.length > 1) {   // スロットが2つ以上のときだけ、「すべて外す」(1つなら、スロットを押して外せる)
+        if (slots.length > 1) {   // With only one slot, a click removes the item anyway
             register.accept(new ModernButton(x + pad, by, bw, btnH, Tr.get("cinema.ui.inv.clearall"),
                     ModernButton.Style.DEFAULT, () -> {
                 for (EquipmentSlot s : EquipmentEdit.SLOTS) EquipmentEdit.set(id, s, ItemStack.EMPTY);
@@ -179,16 +175,16 @@ public final class InventoryOverlay {
                 ModernButton.Style.PRIMARY, host::onClose));
 
         statusY = by + btnH + gap;
-        h = statusY - y + (th + 2) * 4 + pad;   // メッセージ用に4行ぶん
+        h = statusY - y + (th + 2) * 4 + pad;
     }
 
-    // ---- マウス: パネルの中のクリックと離しは、標準の画面に渡さない ----
+    // ---- Mouse: input inside the panel must not reach vanilla ----
 
     public boolean contains(double mx, double my) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
-    /** 画面の mouseClicked の先頭で呼ぶ。true なら、画面は何もせずに true を返す */
+    /** Call it first in mouseClicked. If true, the screen returns true without doing anything */
     public boolean handleClick(MouseButtonEvent event, boolean doubleClick) {
         if (!contains(event.x(), event.y())) {
             pressInside = false;
@@ -198,14 +194,14 @@ public final class InventoryOverlay {
         for (AbstractWidget widget : own) {
             if (widget.mouseClicked(event, doubleClick)) break;
         }
-        return true;   // ボタンの隙間でも、標準に渡さない(標準は「枠の外」とみなして、つかんだアイテムを投げる)
+        return true;   // Also between buttons, or vanilla would drop the held item
     }
 
-    /** 画面の mouseReleased の先頭で呼ぶ。true なら、画面は何もせずに true を返す */
+    /** Call it first in mouseReleased. If true, the screen returns true without doing anything */
     public boolean handleRelease(MouseButtonEvent event) {
         boolean inside = contains(event.x(), event.y());
         if (inside && !pressInside && Theme.isClick(event.button())) {
-            // 標準のスロットで押して、ここまでドラッグして離した: 離した場所のスロットに入れる
+            // Dragged here from a normal slot
             for (Hit hit : hits) {
                 if (hit.contains(event.x(), event.y())) {
                     hit.action().run();
@@ -217,12 +213,10 @@ public final class InventoryOverlay {
         return inside;
     }
 
-    // ---- スロットの操作 ----
-
     private void onSlot(UUID id, EquipmentSlot slot, boolean animalGear, String label, int button) {
         ItemStack current = NpcManager.get(id).map(cur -> EquipmentEdit.stackOf(cur, slot)).orElse(ItemStack.EMPTY);
 
-        if (button == 1) {   // 右クリック: 装飾(ItemButton 独自の番号: 0 = 左、1 = 右。マウスのボタン番号ではない)
+        if (button == 1) {   // Right-click opens the decorations. Numbers of ItemButton: 0 = left, 1 = right, not the mouse button
             if (current.isEmpty()) {
                 say(Tr.get("cinema.ui.inv.empty", label));
                 return;
@@ -234,8 +228,8 @@ public final class InventoryOverlay {
         }
 
         ItemStack in = carried.get();
-        if (!in.isEmpty()) {   // つかんでいれば、入れる(合わないアイテムは、入れない)
-            boolean ok = Modifiers.shift()   // Shift を押しながらなら、本来入らないアイテムも入れられる
+        if (!in.isEmpty()) {   // Holding an item: equip it if it fits
+            boolean ok = Modifiers.shift()   // Shift allows items that do not normally fit
                     || (isBlock ? in.getItem() instanceof BlockItem
                     : EquipmentRules.accepts(entityType, slot, in, animalGear, EntityProfiles.of(entityType)));
             if (!ok) {
@@ -245,7 +239,7 @@ public final class InventoryOverlay {
             EquipmentEdit.set(id, slot, in.copy());
             UiSounds.equip();
             rebuild = true;
-        } else if (!current.isEmpty()) {   // つかんでいなければ、外す
+        } else if (!current.isEmpty()) {   // Not holding anything: remove the item
             EquipmentEdit.set(id, slot, ItemStack.EMPTY);
             UiSounds.unequip();
             rebuild = true;
@@ -260,7 +254,7 @@ public final class InventoryOverlay {
         UiSounds.deny();
     }
 
-    /** 標準の描画の前に呼ぶ(パネルの背景と文字。ボタンは、画面のウィジェットとして描かれる) */
+    /** Draws the background and text. Call it before vanilla draws. The buttons are normal widgets */
     public void extractBefore(GuiGraphicsExtractor g, Font font) {
         Theme.panel(g, x, y, w, h);
         if (!hasNpc) {
@@ -271,7 +265,7 @@ public final class InventoryOverlay {
 
         boolean showStatus = System.currentTimeMillis() < statusUntil;
         int ly = statusY;
-        if (!showStatus && !noEquipment) {   // 操作の説明: クリックの画像で、短く(3行)
+        if (!showStatus && !noEquipment) {
             for (int i = 1; i <= 3; i++) {
                 Component line = Component.translatable("cinema.ui.inv.hint." + i,
                         CinemaTools.clickIcon('\uE000'), CinemaTools.clickIcon('\uE001'), CinemaTools.clickIcon('\uE002'));

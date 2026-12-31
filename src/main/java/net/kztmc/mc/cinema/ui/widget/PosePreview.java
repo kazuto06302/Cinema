@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
-/** ポーズの見本のテクスチャ。表示する大きさ(実ピクセル)で、初めて使うときに作って、覚えておく */
+/** Textures of pose previews, created at their display size when first needed and then kept */
 final class PosePreview {
     private PosePreview() {}
 

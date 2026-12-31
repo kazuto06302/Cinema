@@ -4,26 +4,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 面の黒のルールの一覧。1つのルール = 面の向き(ワールドの向き、長さ1)と、その向きに重ねる黒の濃さ(0..1)と、明るさの上げ幅(0..1)。
- * 面の選択でクリックした面の向きが、ルールになる。同じ向き(許容角度 FaceSelect.tolerance の内側)の画素に、黒を重ねる。
- * 実際に重ねるのは FaceOverlay。一覧は WorldSettings が保存する。
+ * The list of faces to darken or brighten: a direction in the world and a level.
+ * Clicking a face adds its direction. FaceOverlay draws them, and WorldSettings saves them.
  */
 public final class FaceRules {
     private FaceRules() {}
 
-    /** ルールの上限(シェーダーの配列の大きさと同じ) */
+    /** Same as the array size in the shader */
     public static final int MAX = 32;
 
     public static final class Rule {
         public float x, y, z;
-        public float level = -0.5f;        // -1..1。マイナス = 黒(-1 で真っ黒)、プラス = 明るく(1 で、色を2倍にする)、0 = そのまま
+        public float level = -0.5f;        // -1 to 1. Negative = darker (-1 = black), positive = brighter (1 = twice as bright), 0 = unchanged
 
-        /** 黒の濃さ(0..1) */
         public float dark() {
             return Math.max(0f, -level);
         }
 
-        /** 明るさの上げ幅(0..1) */
         public float gain() {
             return Math.max(0f, level);
         }
@@ -37,7 +34,7 @@ public final class FaceRules {
             this.level = level;
         }
 
-        /** 向きの色(ARGB)。NMS と同じ色分け(向きの x・y・z を赤・緑・青にする) */
+        /** ARGB. x, y and z become red, green and blue, like in a normal map */
         public int color() {
             int r = Math.round((clamp(x) * 0.5f + 0.5f) * 255);
             int g = Math.round((clamp(y) * 0.5f + 0.5f) * 255);
@@ -60,7 +57,7 @@ public final class FaceRules {
         return RULES.isEmpty();
     }
 
-    /** 保存した一覧を読み込む(長さ・濃さを整える) */
+    /** Also corrects lengths and levels */
     public static void setAll(List<Rule> list) {
         RULES.clear();
         if (list == null) return;
@@ -72,11 +69,8 @@ public final class FaceRules {
         }
     }
 
-    /**
-     * クリックした面の向きを、ルールに加える。向きは、軸に近ければ軸にぴったり揃える。
-     * 同じ向きのルールがすでにあるなら加えず、そのルールの番号を返す。上限なら -1。加えたなら、新しい番号。
-     */
-    /** 向きを、長さ1にして、軸(東西・南北・上下)に近ければ(SNAP 度の内)、軸にぴったり揃える。使えない向きは null */
+    /** Adds a direction. Returns the new index, the index of an existing rule with the same direction, or -1 if there are too many */
+    /** Sets the length to 1 and snaps to an axis within SNAP degrees. Null if it is unusable */
     public static float[] snap(float nx, float ny, float nz) {
         float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
         if (!(len > 0.5f)) return null;
@@ -121,7 +115,7 @@ public final class FaceRules {
         RULES.clear();
     }
 
-    /** 向きの名前(一覧に出す)。軸に揃っていれば、上・下・北・南・東・西、そうでなければ、向きの数値 */
+    /** Up, down, north and so on if it is on an axis, otherwise the numbers */
     public static String directionKey(Rule r) {
         float e = 0.001f;
         if (Math.abs(r.y - 1f) < e) return "U";

@@ -18,9 +18,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /**
- * 面のルール用の、左右に動くスライダー(-100 〜 100、刻み 5)。
- * 左端が黒(丸が黒)、まん中が0(そのまま。丸の印)、右端が明るく(丸が白)。つまみは、まん中から離れた分だけ、色が付く。
- * 「変更された」黄色は付けない。Shift+クリックで 0 に戻す。
+ * Slider for the brightness of a face, from -100 (black) over 0 (unchanged) to 100 (bright), in steps of 5.
+ * Shift+click resets it to 0. Unlike ModernSlider, it does not turn yellow when changed.
  */
 final class FaceLevelSlider extends AbstractWidget implements Draggable, TypingSlider {
     private static final int MIN = -100, MAX = 100, STEP = 5;
@@ -31,7 +30,7 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable, TypingS
     private boolean dragging;
     private double dragMouseX;
 
-    // 値を押して、数値を入力する(ModernSlider と同じ)
+    // Click the value to type a number, as in ModernSlider
     private static final double CLICK_SLOP = 3.0;
     private final ModernNumberField field;
     private boolean valuePressed;
@@ -84,9 +83,9 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable, TypingS
         return Theme.u(7);
     }
 
-    /** 両端の丸と、つまみが、はみ出さないように、トラックの端を、その分だけ内側にする */
+    /** Shorten the track, so the end circles and the handle stay inside */
     private int edge() {
-        return Math.max(1, Theme.u(2)) + 1;   // つまみの半幅(ModernSlider と同じ)の分
+        return Math.max(1, Theme.u(2)) + 1;   // Half the width of the handle
     }
 
     private int trackL() {
@@ -117,7 +116,6 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable, TypingS
         set(snap(MIN + (MAX - MIN) * t));
     }
 
-    /** 中心 (cx, cy)、半径 r の塗りつぶした円 */
     private static void disc(GuiGraphicsExtractor g, int cx, int cy, int r, int color) {
         for (int dy = -r; dy <= r; dy++) {
             int half = (int) Math.round(Math.sqrt(Math.max(0.0, r * r + r * 0.4 - dy * dy)));
@@ -125,7 +123,6 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable, TypingS
         }
     }
 
-    /** 輪郭つきの円 */
     private static void ringDisc(GuiGraphicsExtractor g, int cx, int cy, int r, int fill, int ring) {
         disc(g, cx, cy, r, ring);
         disc(g, cx, cy, Math.max(1, r - 1), fill);
@@ -145,31 +142,30 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable, TypingS
             field.setHeight(valueH());
             field.extractRenderState(g, mx, my, delta);
         } else {
-            if (!dragging && overValue(mx, my)) {   // 押せることが分かるように、枠を出す
+            if (!dragging && overValue(mx, my)) {   // The frame shows that it can be clicked
                 int left = getX() + getWidth() - side - Theme.textWidth(font, valueText()) - Theme.u(3);
                 Theme.outline(g, left, getY(), getX() + getWidth() - left, valueH(), Theme.TEXT_DIM);
             }
             Theme.textRight(g, font, valueText(), getX() + getWidth() - side, getY() + Theme.u(3), Theme.TEXT);
         }
 
-        int tt = Math.max(1, Theme.u(2));        // トラックの太さ(ModernSlider と同じ)
-        int tw = Math.max(1, Theme.u(2));        // つまみの半幅(ModernSlider と同じ)
+        int tt = Math.max(1, Theme.u(2));
+        int tw = Math.max(1, Theme.u(2));
         int cy = trackY() + tt / 2;
         int L = trackL(), R = trackR();
         int mid = xOf(0);
         int thumb = xOf(value);
-        int endR = Math.max(1, Theme.u(1));      // 両端とまん中の丸
-        int line = 0xFFAAAAAA;                   // 端の丸の縁の色(まん中の丸の色にも使う)
+        int endR = Math.max(1, Theme.u(1));
+        int line = 0xFFAAAAAA;                   // Outline of the end circles, and color of the middle one
 
         Theme.fill(g, L, trackY(), R, trackY() + tt, Theme.BORDER);
-        // まん中から、つまみまでを塗る
+        // Fill from the middle to the handle
         Theme.fill(g, Math.min(mid, thumb), trackY(), Math.max(mid, thumb), trackY() + tt, Theme.ACCENT);
 
-        ringDisc(g, L, cy, endR, 0xFF000000, line);   // 左端: 黒
-        ringDisc(g, R, cy, endR, 0xFFFFFFFF, line);   // 右端: 明るく
-        disc(g, mid, cy, endR, line);                 // まん中: そのまま
+        ringDisc(g, L, cy, endR, 0xFF000000, line);
+        ringDisc(g, R, cy, endR, 0xFFFFFFFF, line);
+        disc(g, mid, cy, endR, line);
 
-        // 現在の値(ModernSlider と同じ四角いつまみ)
         Theme.fill(g, thumb - tw, trackY() - tw, thumb + tw, trackY() + tt + tw, hov || dragging ? 0xFFFFFFFF : Theme.ACCENT);
     }
 
@@ -185,7 +181,7 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable, TypingS
             return true;
         }
         valuePressed = overValue(event.x(), event.y());
-        if (valuePressed) {   // 離したときに、入力を始める(動かしたら、ふつうのドラッグにする)
+        if (valuePressed) {   // Start typing on release, unless it was dragged
             valueMoved = 0;
             dragMouseX = event.x();
             return true;
@@ -213,7 +209,7 @@ final class FaceLevelSlider extends AbstractWidget implements Draggable, TypingS
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-        return false;   // ホイールでは動かさない(パネルのスクロールで、通りかかって動いてしまうため)
+        return false;   // Ignore the wheel, or scrolling the panel would change the value
     }
 
     @Override

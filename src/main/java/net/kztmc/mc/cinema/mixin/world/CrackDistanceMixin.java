@@ -6,10 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
-/**
- * ひび割れは、バニラではカメラから32ブロックまでしか描かれない。
- * カメラのプレビューと書き出しでは、離れて撮っても地形の画像に入るように、128ブロックまで広げる。
- */
+/** Vanilla draws cracks only within 32 blocks of the camera. Raise it to 128 for captures, which can be taken from afar */
 @Mixin(LevelExtractor.class)
 public abstract class CrackDistanceMixin {
     @ModifyConstant(method = "extractBlockDestroyAnimation", constant = @Constant(doubleValue = 1024.0))

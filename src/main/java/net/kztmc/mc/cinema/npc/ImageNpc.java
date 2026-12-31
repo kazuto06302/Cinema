@@ -3,11 +3,15 @@ package net.kztmc.mc.cinema.npc;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -32,19 +36,18 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * 画像のNPC。ワールドに置く、四角い板(PNGの透明は、そのまま抜ける)。
- *   entityType : 画像のファイル名(config/cinema/images/ の中)
- *   options    : width(板の幅。0.1ブロック単位)。高さは、画像の縦横の比で決まる
- * 位置は板の中心。向きは、体の向き(bodyYRot)と、全体の回転(rotx / rotz)。両面から見える。
- * 画像は、ファイルを書き換えると、数秒で読み直す。
+ * An image on a panel in the world, visible from both sides.
+ * entityType: file name in config/cinema/images/
+ * options: width in 0.1 blocks. The height follows the ratio of the image
+ * The position is the center of the panel. A changed file is reloaded within a few seconds.
  */
 public final class ImageNpc {
     private ImageNpc() {}
 
     public static final String WIDTH = "width";
-    public static final int DEFAULT_WIDTH = 20;   // 2.0 ブロック
+    public static final int DEFAULT_WIDTH = 20;   // 2.0 blocks
     public static final int MIN_WIDTH = 1;
-    public static final int MAX_WIDTH = 640;      // 64.0 ブロック
+    public static final int MAX_WIDTH = 640;      // 64.0 blocks
 
     private static final int COLOR = 0xAAE8EEF7;
     private static final int SELECTED_COLOR = 0xFFFFD83D;
@@ -67,24 +70,22 @@ public final class ImageNpc {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema/images");
     }
 
-    /** 表示用の名前(拡張子は省く) */
     public static String shortName(String file) {
         int dot = file.lastIndexOf('.');
         return dot > 0 ? file.substring(0, dot) : file;
     }
 
-    /** 板の幅(ブロック) */
     public static double width(NpcData d) {
         return Math.clamp(d.option(WIDTH, DEFAULT_WIDTH), MIN_WIDTH, MAX_WIDTH) / 10.0;
     }
 
-    /** 画像の縦横の比(縦÷横)。まだ読めていなければ 1 */
+    /** Height / width, or 1 until the image is loaded */
     private static double aspect(NpcData d) {
         Tex t = texture(d.entityType());
         return t == null ? 1.0 : (double) t.height() / t.width();
     }
 
-    /** OSの画面で画像を選び、config/cinema/images/ に入れて、そのファイル名を返す。キャンセル・失敗なら null */
+    /** Copies the chosen image to config/cinema/images/ and returns its file name. Null if it was canceled or failed */
     public static String choose() {
         Path dir = directory();
         try {
@@ -105,7 +106,7 @@ public final class ImageNpc {
             String ext = dot > 0 ? name.substring(dot) : "";
             Path target = dir.resolve(name);
             for (int i = 1; Files.exists(target); i++) {
-                if (Files.mismatch(abs, target) == -1L) return target.getFileName().toString();   // 同じ中身が、すでにある
+                if (Files.mismatch(abs, target) == -1L) return target.getFileName().toString();   // The same image is already there
                 target = dir.resolve(stem + "_" + i + ext);
             }
             Files.copy(abs, target);
@@ -116,17 +117,15 @@ public final class ImageNpc {
         }
     }
 
-    // ---- 画像の読み込み ----
-
     private static final int PNG_SIGNATURE = 0x89504E47;
 
-    /** 画像ファイルを読む。NativeImage は PNG しか読めないので、それ以外(JPGなど)は、Java の機能で読んで、写す */
+    /** NativeImage only reads PNG, so other formats go through ImageIO */
     public static NativeImage readImage(Path path) throws IOException {
         byte[] bytes = Files.readAllBytes(path);
-        if (bytes.length >= 4 && java.nio.ByteBuffer.wrap(bytes).getInt() == PNG_SIGNATURE) {
-            return NativeImage.read(new java.io.ByteArrayInputStream(bytes));
+        if (bytes.length >= 4 && ByteBuffer.wrap(bytes).getInt() == PNG_SIGNATURE) {
+            return NativeImage.read(new ByteArrayInputStream(bytes));
         }
-        java.awt.image.BufferedImage source = ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+        BufferedImage source = ImageIO.read(new ByteArrayInputStream(bytes));
         if (source == null) throw new IOException("unsupported image format: " + path.getFileName());
         int w = source.getWidth();
         int h = source.getHeight();
@@ -135,7 +134,7 @@ public final class ImageNpc {
         try {
             for (int y = 0; y < h; y++) {
                 source.getRGB(0, y, w, 1, row, 0, w);
-                for (int x = 0; x < w; x++) image.setPixel(x, y, row[x]);   // どちらも ARGB
+                for (int x = 0; x < w; x++) image.setPixel(x, y, row[x]);
             }
         } catch (RuntimeException ex) {
             image.close();
@@ -144,7 +143,7 @@ public final class ImageNpc {
         return image;
     }
 
-    /** ファイルから読んだ画像(読めなければ null)。ファイルが書き換わっていたら、読み直す */
+    /** Null if it cannot be read. Reloaded if the file changed */
     private static Tex texture(String file) {
         if (file == null || file.isBlank()) return null;
         long now = System.currentTimeMillis();
@@ -190,16 +189,13 @@ public final class ImageNpc {
         Minecraft.getInstance().getTextureManager().release(old.id());
     }
 
-    /** ワールドを出入りしたとき(テクスチャは、読み直す) */
     public static void reset() {
-        for (String file : java.util.List.copyOf(CACHE.keySet())) release(file);
+        for (String file : List.copyOf(CACHE.keySet())) release(file);
         CHECKED.clear();
         FAILED.clear();
     }
 
-    // ---- 形(向き) ----
-
-    /** 体の向きと、全体の傾き(rotx / rotz)をあわせた回転。ローカルは、前が -Z、右が +X(前から見て左が +X)、上が +Y */
+    /** Body yaw with rotx and rotz. Local axes: -Z is the front, +Y up */
     private static Quaternionf rotationOf(NpcData d) {
         float rx = (float) Math.toRadians(d.option(EntityRotation.X, 0) / 100.0);
         float rz = (float) Math.toRadians(d.option(EntityRotation.Z, 0) / 100.0);
@@ -212,7 +208,7 @@ public final class ImageNpc {
         return new Vec3(d.x() + v.x, d.y() + v.y, d.z() + v.z);
     }
 
-    /** 4つの角(左上・左下・右下・右上。前から見て) */
+    /** Top left, bottom left, bottom right, top right, seen from the front */
     private static Vec3[] corners(NpcData d) {
         double hw = width(d) / 2.0;
         double hh = hw * aspect(d);
@@ -220,7 +216,7 @@ public final class ImageNpc {
         return new Vec3[] {corner(d, q, hw, hh), corner(d, q, hw, -hh), corner(d, q, -hw, -hh), corner(d, q, -hw, hh)};
     }
 
-    /** ワンドの判定と、ギズモの位置に使う範囲(板の4つの角を囲む。薄い板でも当たるように、少し厚くする) */
+    /** Used for picking and for the axes. Slightly thickened, so thin panels can be hit */
     static AABB bounds(NpcData d) {
         Vec3[] c = corners(d);
         double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, minZ = Double.MAX_VALUE;
@@ -236,9 +232,7 @@ public final class ImageNpc {
         return new AABB(minX, minY, minZ, maxX, maxY, maxZ).inflate(0.05);
     }
 
-    // ---- 描画 ----
-
-    /** レベルの描画の、エンティティを出し終えたあとに呼ぶ(カメラからの相対座標で出す) */
+    /** Called after entities are submitted, relative to the camera */
     public static void submit(PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
@@ -268,7 +262,7 @@ public final class ImageNpc {
         }
     }
 
-    /** cut の型用に、この画像の形(透明でない画素)を、color で塗る描画に出す */
+    /** Paints the opaque pixels for the cut mask */
     public static void submitMask(PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out, NpcData d, int color) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !is(d) || !d.dimension().equals(mc.level.dimension().identifier().toString())) return;
@@ -287,7 +281,7 @@ public final class ImageNpc {
         }
     }
 
-    // 前(-Z)から見て、左上・左下・右下・右上の順。左が +X
+    // Top left, bottom left, bottom right, top right, seen from the front (-Z). Left is +X
     private static void quad(PoseStack.Pose pose, VertexConsumer vc, float hw, float hh, int col) {
         vertex(pose, vc, hw, hh, 0f, 0f, col);
         vertex(pose, vc, hw, -hh, 0f, 1f, col);
@@ -300,7 +294,7 @@ public final class ImageNpc {
                 .setLight(FULL_BRIGHT).setNormal(pose, 0f, 0f, -1f);
     }
 
-    /** 毎フレーム、Gizmos の収集中に呼ぶ。板の枠を線で出す。HUDを隠している(F1)間は、出さない */
+    /** Draws the frame. Not shown while the HUD is hidden */
     public static void emitGizmos() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.gui.hud.isHidden()) return;
@@ -311,7 +305,7 @@ public final class ImageNpc {
             int color = d.id().equals(selected) ? SELECTED_COLOR : COLOR;
             Vec3[] c = corners(d);
             for (int i = 0; i < 4; i++) Gizmos.line(c[i], c[(i + 1) % 4], color, 2f);
-            if (texture(d.entityType()) == null) {   // 画像が読めないときは、対角線も引く
+            if (texture(d.entityType()) == null) {   // Add the diagonals if the image cannot be read
                 Gizmos.line(c[0], c[2], color, 2f);
                 Gizmos.line(c[1], c[3], color, 2f);
             }

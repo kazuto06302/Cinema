@@ -1,12 +1,12 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-uniform sampler2D SourceSampler;     // ぼかす元(1回目: 画面のコピー / 2回目: 横にぼかしたもの)
-uniform sampler2D OriginalSampler;   // ぼかす前の画面
+uniform sampler2D SourceSampler;     // First pass: a copy of the screen, second pass: the horizontal result
+uniform sampler2D OriginalSampler;   // The screen before blurring
 
 layout(std140) uniform BlurInfo {
-    vec4 Area;   // x: 左端 / y: なじませる幅 / z: 効き具合 / w: 暗くする割合
-    vec4 Step;   // xy: 1回ずらす量 / z: 2回目(仕上げ)なら 1
+    vec4 Area;   // x: left edge / y: width of the soft edge / z: strength / w: how much to darken
+    vec4 Step;   // xy: offset per sample / z: 1 = second pass
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -14,7 +14,7 @@ layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
 
 void main() {
-    if (texCoord.x < Area.x) discard;   // 帯の外は、触らない
+    if (texCoord.x < Area.x) discard;   // Leave the rest of the screen alone
 
     vec3 sum = vec3(0.0);
     float total = 0.0;

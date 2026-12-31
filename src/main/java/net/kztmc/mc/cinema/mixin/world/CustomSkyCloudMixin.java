@@ -14,9 +14,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 
 /**
- * 空を画像に差し替えている間は、雲も描かない(シェーダー使用中も同じ)。
- * 雲の準備(prepare)は止めない。差し替えをやめたとき、すぐ元に戻るように。
- * 描画のメソッドが、ほかのMod(シェーダーなど)に差し替えられていても、起動できなくならないよう、require = 0 にしている。
+ * Hides clouds behind a custom sky, with shader packs as well. prepare still runs, so they are back at once when it is turned
+ * off.
+ * require = 0: the game must still start if another mod replaced the method.
  */
 @Mixin(CloudRenderer.class)
 public abstract class CustomSkyCloudMixin {

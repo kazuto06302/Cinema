@@ -9,19 +9,19 @@ import net.minecraft.core.UUIDUtil;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * NPC 1体ぶんの「定義」。ワールド再入場時はこれを元にエンティティを作り直す。
- * 見た目に関する設定は NpcStyle にまとめてある(group の上限16フィールドを避けるため)。
- * 項目を増やすときは、NpcStyle に optionalFieldOf で足すと、旧ファイルも読める。
+ * The definition of one NPC. Entities are created from it whenever the world is entered.
+ * Settings of the look are in NpcStyle, because a codec group holds at most 16 fields. Add new ones there with optionalFieldOf,
+ * so that older files can still be read.
  */
 public record NpcData(
         UUID id,
-        String kind,              // "player" | "mob"
-        String entityType,        // mob のとき "minecraft:zombie" など。player は "minecraft:player"
-        Optional<String> skin,    // player のスキンのユーザー名
+        String kind,              // "player", "mob" and so on
+        String entityType,        // Such as "minecraft:zombie", or "minecraft:player" for players
+        Optional<String> skin,    // User name of the skin
         String dimension,
         double x, double y, double z,
         float yRot, float xRot, float headYRot, float bodyYRot,
-        Map<String, ItemStack> equipment, // EquipmentSlot#getName() -> ItemStack
+        Map<String, ItemStack> equipment, // By EquipmentSlot#getName()
         NpcStyle style
 ) {
     public static final String PLAYER = "player";
@@ -32,7 +32,7 @@ public record NpcData(
     public static final String IMAGE = "image";
     public static final String MODEL = "model";
     public static final String GUI = "gui";
-    public static final String CRACK = "crack";   // ワールドのブロックのひび割れ
+    public static final String CRACK = "crack";   // Cracks on a block of the world
 
     public static final Codec<NpcData> CODEC = RecordCodecBuilder.create(i -> i.group(
             UUIDUtil.CODEC.fieldOf("id").forGetter(NpcData::id),
@@ -58,8 +58,6 @@ public record NpcData(
                 x, y, z, yaw, 0f, yaw, yaw, Map.of(), NpcStyle.EMPTY);
     }
 
-    // ---- NpcStyle への窓口(既存の呼び出しがそのまま使える) ----
-
     public Optional<String> model() {
         return style.model();
     }
@@ -80,17 +78,14 @@ public record NpcData(
         return NpcPose.of(style.pose().orElse(null));
     }
 
-    /** 保存値が無ければ、種類ごとの初期値 */
+    /** Default of the entity type if nothing is saved */
     public float animTickOrDefault() {
         return style.animTick().orElse((float) EntityTweaks.defaultAnimTick(entityType));
     }
 
-    /** エンティティ固有の値。保存値が無ければ def */
     public int option(String key, int def) {
         return style.options().getOrDefault(key, def);
     }
-
-    // ---- 更新 ----
 
     private NpcData withStyle(NpcStyle s) {
         return new NpcData(id, kind, entityType, skin, dimension, x, y, z, yRot, xRot, headYRot, bodyYRot,
@@ -123,7 +118,7 @@ public record NpcData(
         return withStyle(style.withOption(key, value));
     }
 
-    /** スキンのユーザー名を変える(空なら、なし) */
+    /** Blank removes it */
     public NpcData withSkin(String name) {
         return new NpcData(id, kind, entityType, Optional.ofNullable(name == null || name.isBlank() ? null : name),
                 dimension, x, y, z, yRot, xRot, headYRot, bodyYRot, equipment, style);
@@ -137,7 +132,7 @@ public record NpcData(
         return new NpcData(id, kind, entityType, skin, dimension, x, y, z, yRot, xRot, headYRot, bodyYRot, equipment, style);
     }
 
-    public NpcData withId(java.util.UUID newId) {
+    public NpcData withId(UUID newId) {
         return new NpcData(newId, kind, entityType, skin, dimension, x, y, z, yRot, xRot, headYRot, bodyYRot, equipment, style);
     }
 

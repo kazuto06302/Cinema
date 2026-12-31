@@ -20,8 +20,8 @@ import net.minecraft.resources.Identifier;
 import org.joml.Vector4f;
 
 /**
- * リムライトの「光の広がり」を、メインの画面に足す。画面の色に足し算するので、足す前の画面を控えてから描く。
- * カメラのプレビューでは、縦横半分の大きさで光を計算してから、広げて足す(計算する画素が4分の1になる)。
+ * Adds the soft glow of the rim light on top of the main target, reading a copy of it made beforehand.
+ * For the camera preview the glow is computed at half size and scaled up, a quarter of the pixels.
  */
 public final class RimGlow {
     private RimGlow() {}
@@ -47,7 +47,7 @@ public final class RimGlow {
     private static final RenderPipeline REVERSE_COLOR = RenderPipelines.register(base("rim_glow_reverse_color", true).withShaderDefine("REVERSE").withShaderDefine("COLOR").build());
     private static final RenderPipeline FORWARD_COLOR = RenderPipelines.register(base("rim_glow_forward_color", true).withShaderDefine("COLOR").build());
 
-    // プレビュー用: 光だけを半分の大きさで計算する(LOW)→ 広げて、画面に足す(ADD)
+    // For the preview: LOW computes the glow at half size, ADD scales it up onto the target
     private static RenderPipeline.Builder low(String name, boolean color) {
         BindGroupLayout.Builder b = BindGroupLayout.builder()
                 .withUniform("ShapeSampler", UniformType.COMBINED_IMAGE_SAMPLER)
@@ -87,13 +87,13 @@ public final class RimGlow {
     private static final RenderPipeline ADD_REVERSE = RenderPipelines.register(add("rim_glow_add_reverse").withShaderDefine("REVERSE").build());
     private static final RenderPipeline ADD_FORWARD = RenderPipelines.register(add("rim_glow_add_forward").build());
 
-    // 足す前の画面。本画面用と、書き出し用(大きさが違うので、別に持つ。毎回作り直さないため)
+    // Copy of the target before the glow. Screenshots have another size, so they use their own
     private static TextureTarget mainSource;
     private static TextureTarget shotSource;
-    private static TextureTarget half;   // プレビュー用: 半分の大きさで計算した光
+    private static TextureTarget half;   // Half-size glow for the preview
     private static boolean failed;
 
-    /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
+    /** Registers the pipelines by loading the class at startup */
     public static void init() {}
 
     static void close() {
@@ -105,7 +105,7 @@ public final class RimGlow {
         half = null;
     }
 
-    /** preview: カメラの撮影中か / coarse: プレビュー(画素を落とす)か */
+    /** preview: during a camera capture, coarse: the live preview, at fewer pixels */
     static void draw(RenderTarget shape, RenderTarget npcDepth, RenderTarget sceneDepth, RenderTarget color, RenderTarget main,
                      boolean preview, boolean coarse) {
         if (failed || !npcDepth.hasDepth() || !sceneDepth.hasDepth() || !main.hasDepth()) return;
@@ -140,7 +140,7 @@ public final class RimGlow {
                 pass.draw(3, 1, 0, 0);
             }
         } catch (RuntimeException e) {
-            failed = true;   // 毎フレーム出続けないように、止める
+            failed = true;   // Do not log it every frame
             Cinema.LOGGER.error("[Cinema] the rim glow failed and was turned off", e);
         }
     }

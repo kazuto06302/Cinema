@@ -12,16 +12,15 @@ import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
 
 /**
- * グループのモードが Ride のとき、メンバーを積み重ねる。一覧のいちばん下が土台で、その上のNPCが、順に乗る。
- * 乗る位置は、バニラの Entity#positionRider(乗られる側の、乗る位置の定義)で決める。
- * 乗り手の NpcData の座標は書き換えない(Normal に戻したら、元の座標へ戻す)。
- * 何度呼んでも同じ結果になる(冪等)。毎tickと、NPCの編集のたびに呼ぶ。
+ * Stacks the members of a group in Ride mode, with the last one in the list at the bottom.
+ * Positions come from Entity#positionRider in vanilla. The saved positions do not change, so leaving the mode restores them.
+ * Called on every tick and every edit. Calling it again changes nothing.
  */
 public final class NpcRides {
     private NpcRides() {}
 
-    private static boolean busy;                 // refresh の中から、refresh が呼ばれても、何もしない
-    private static Method positionRider;         // Entity#positionRider(Entity)
+    private static boolean busy;                 // Guards against refresh calling itself
+    private static Method positionRider;
     private static boolean lookedUp;
     private static boolean warnedLink;
     private static boolean warnedSeat;
@@ -30,18 +29,17 @@ public final class NpcRides {
         if (busy) return;
         busy = true;
         try {
-            // 生きているNPC → ID
             Map<Entity, UUID> idOf = new IdentityHashMap<>();
             for (NpcData d : NpcManager.defs()) {
                 Entity e = NpcManager.entityOf(d.id());
                 if (e != null && !e.isRemoved()) idOf.put(e, d.id());
             }
 
-            // Ride のグループごとの鎖(上 → 下)。上のNPCは、すぐ下のNPCに乗る
-            Map<Entity, Entity> want = new IdentityHashMap<>();   // 乗る側 → 乗られる側
+            // One chain per group, from top to bottom. Everyone rides the one right below
+            Map<Entity, Entity> want = new IdentityHashMap<>();   // Rider to vehicle
             List<List<Entity>> chains = new ArrayList<>();
             for (NpcGroups.Group group : NpcGroups.groups()) {
-                if (group.mode() != NpcGroups.Mode.RIDE || NpcGroups.isIgnored(group.id())) continue;   // Fill・Ride のグループの中のグループは、無視(Normal の中なら、そのまま)
+                if (group.mode() != NpcGroups.Mode.RIDE || NpcGroups.isIgnored(group.id())) continue;   // Ignored inside Fill and Ride groups, but not inside normal ones
                 List<Entity> chain = new ArrayList<>();
                 for (NpcData d : NpcManager.defs()) {
                     NpcGroups.Group g = NpcGroups.groupOf(d.id());
@@ -54,7 +52,7 @@ public final class NpcRides {
                 chains.add(chain);
             }
 
-            // 1. 違う相手に乗っているもの・乗らなくなったものを、先に降ろす(入れ替えで、輪にならないように)
+            // 1. Dismount first, so that swapping cannot create a loop
             List<UUID> restore = new ArrayList<>();
             for (Map.Entry<Entity, UUID> en : idOf.entrySet()) {
                 Entity e = en.getKey();
@@ -62,11 +60,11 @@ public final class NpcRides {
                 Entity w = want.get(e);
                 if (current != null && current != w && NpcManager.isNpc(current)) {
                     e.stopRiding();
-                    if (w == null) restore.add(en.getValue());   // Normal に戻った: 元の座標へ
+                    if (w == null) restore.add(en.getValue());   // No longer riding: back to its own position
                 }
             }
 
-            // 2. 乗せる
+            // 2. Mount
             for (Map.Entry<Entity, UUID> en : idOf.entrySet()) {
                 Entity e = en.getKey();
                 Entity w = want.get(e);
@@ -81,23 +79,23 @@ public final class NpcRides {
                     }
                     continue;
                 }
-                // 乗ると、姿勢が立ちに戻るので、設定の姿勢をかけ直す
+                // Mounting resets the pose
                 NpcManager.get(en.getValue()).ifPresent(d ->
                         d.npcPose().apply(e, EntityProfiles.of(e).poses().contains(NpcPose.SITTING)));
             }
 
-            // 3. 土台から順に、位置を合わせる
+            // 3. Set the positions from the bottom up
             for (List<Entity> chain : chains) {
                 for (int i = chain.size() - 2; i >= 0; i--) {
                     Entity vehicle = chain.get(i + 1);
                     Entity rider = chain.get(i);
                     if (rider.getVehicle() != vehicle) continue;
                     seat(vehicle, rider);
-                    rider.setOldPosAndRot();   // 前回位置も揃える(補間で、ずれて見えないように)
+                    rider.setOldPosAndRot();   // Avoid interpolating from the old position
                 }
             }
 
-            // 4. 降ろしたNPCは、保存した座標・状態へ戻す(refresh の中なので、再帰しない)
+            // 4. Restore the ones that dismounted. This does not call refresh again
             for (UUID id : restore) NpcManager.reapply(id);
         } finally {
             busy = false;
@@ -132,7 +130,7 @@ public final class NpcRides {
         Cinema.LOGGER.warn("[Cinema] {}", message);
     }
 
-    /** このNPCは、Ride のグループの乗り手(いちばん下の土台ではない)か */
+    /** Everyone except the one at the bottom */
     public static boolean isRider(UUID npc) {
         NpcGroups.Group group = NpcGroups.groupOf(npc);
         if (group == null || group.mode() != NpcGroups.Mode.RIDE || NpcGroups.isIgnored(group.id()) || CameraNpc.isCamera(npc)) return false;
@@ -142,7 +140,7 @@ public final class NpcRides {
             if (CameraNpc.isCamera(d)) continue;
             NpcGroups.Group g = NpcGroups.groupOf(d.id());
             if (g != null && g.id().equals(group.id())) {
-                base = d.id();   // 一覧の、いちばん後ろが土台
+                base = d.id();   // The last one in the list is at the bottom
                 count++;
             }
         }

@@ -8,13 +8,13 @@ import java.util.List;
 import java.util.function.IntBinaryOperator;
 
 /**
- * レイヤーつきの画像(PSD・XCF)を書く。Minecraft に依存しない。
- * 画像は1枚ずつ開いて、書いたら閉じる(大きな画像を、全部同時にメモリに置かないため)。
+ * Writes images with layers (PSD and XCF). Independent of Minecraft.
+ * Images are opened one at a time, so large ones do not fill the memory.
  */
 final class LayeredImage {
     private LayeredImage() {}
 
-    /** 開いた画像。at(x, y) は ARGB(アルファを掛けていない色) */
+    /** An opened image. at(x, y) is ARGB, not multiplied with alpha */
     interface Pixels extends AutoCloseable {
         int width();
         int height();
@@ -26,10 +26,10 @@ final class LayeredImage {
         Pixels open() throws IOException;
     }
 
-    /** name はレイヤー名、visible が false なら、非表示のレイヤーにする */
+    /** visible = false hides the layer in the file */
     record Layer(String name, boolean visible, Source source) {}
 
-    /** 透明でない所を囲む範囲 { 左, 上, 幅, 高さ }。全部透明なら、左上の1画素 */
+    /** {left, top, width, height} of the part that is not transparent, or one pixel if there is none */
     private static int[] bounds(Pixels p, int width, int height) {
         int x0 = width, y0 = height, x1 = -1, y1 = -1;
         int w = Math.min(width, p.width()), h = Math.min(height, p.height());
@@ -45,7 +45,7 @@ final class LayeredImage {
         return x1 < 0 ? new int[] {0, 0, 1, 1} : new int[] {x0, y0, x1 - x0 + 1, y1 - y0 + 1};
     }
 
-    /** 書き込みをためて、まとめて出す RandomAccessFile(あとから、長さや位置を書き戻すため) */
+    /** A buffered RandomAccessFile that can go back to fill in lengths and offsets */
     private static final class Out implements AutoCloseable {
         private final RandomAccessFile file;
         private final byte[] buffer = new byte[1 << 16];
@@ -89,7 +89,7 @@ final class LayeredImage {
             for (int i = 0; i < n; i++) u8(0);
         }
 
-        /** 前に書いた所(at)の 4 バイトを、書き直す */
+        /** Overwrites 4 bytes written earlier */
         void patch32(long at, long v) throws IOException {
             flush();
             file.seek(at);
@@ -118,28 +118,26 @@ final class LayeredImage {
         }
     }
 
-    // ================= PSD =================
-
-    /** PSD を書く。layers は、奥から手前の順。merged は、レイヤーを読めないソフト用の、全部重ねた絵 */
+    /** layers are ordered from back to front. merged is the flattened image for software that cannot read layers */
     static void writePsd(Path path, int width, int height, List<Layer> layers, Source merged) throws IOException {
         if (width > 30000 || height > 30000) throw new IOException("too large for PSD: " + width + "x" + height);
         try (Out out = new Out(path)) {
             out.text("8BPS");
             out.u16(1);
             out.zeros(6);
-            out.u16(3);   // 全部重ねた絵は、R・G・B だけ
+            out.u16(3);   // The flattened image only has R, G and B
             out.u32(height);
             out.u32(width);
             out.u16(8);
             out.u16(3);   // RGB
-            out.u32(0);   // パレット
-            out.u32(0);   // 画像の付属情報
+            out.u32(0);   // Palette
+            out.u32(0);   // Image resources
             long sectionAt = out.position();
             out.u32(0);
             long layersAt = out.position();
             out.u32(0);
 
-            // レイヤーの一覧(大きさは、先に調べる。中身の長さは、書いたあとで入れる)
+            // Layer records. The bounds are known now, the data lengths are filled in later
             out.u16(layers.size());
             int[][] rects = new int[layers.size()][];
             long[] lengthsAt = new long[layers.size()];
@@ -156,12 +154,12 @@ final class LayeredImage {
                 out.u16(4);
                 lengthsAt[i] = out.position();
                 for (int c = 0; c < 4; c++) {
-                    out.u16(c - 1);   // -1 = アルファ、0〜2 = R・G・B
+                    out.u16(c - 1);   // -1 = alpha, 0 to 2 = R, G, B
                     out.u32(0);
                 }
                 out.text("8BIM");
                 out.text("norm");
-                out.u8(255);   // 不透明度
+                out.u8(255);   // Opacity
                 out.u8(0);
                 out.u8(layer.visible() ? 0 : 2);
                 out.u8(0);
@@ -170,12 +168,12 @@ final class LayeredImage {
                 byte[] unicode = layer.name().getBytes(StandardCharsets.UTF_16BE);
                 int uniSize = (4 + unicode.length + 3) / 4 * 4;
                 out.u32(4 + 4 + nameSize + 12 + uniSize);
-                out.u32(0);   // マスク
-                out.u32(0);   // 合成の範囲
+                out.u32(0);   // Mask
+                out.u32(0);   // Blending ranges
                 out.u8(ascii.length);
                 out.bytes(ascii, ascii.length);
                 out.zeros(nameSize - 1 - ascii.length);
-                out.text("8BIMluni");   // 日本語の名前
+                out.text("8BIMluni");   // Unicode name
                 out.u32(uniSize);
                 out.u32(unicode.length / 2);
                 out.bytes(unicode, unicode.length);
@@ -188,7 +186,7 @@ final class LayeredImage {
                     for (int c = 0; c < 4; c++) {
                         long from = out.position();
                         int shift = c == 0 ? 24 : 24 - c * 8;
-                        out.u16(1);   // 圧縮あり(PackBits)
+                        out.u16(1);   // PackBits compression
                         packed(out, r[2], r[3], 1, (x, y) -> p.at(r[0] + x, r[1] + y) >>> shift & 255);
                         lengths[c] = out.position() - from;
                     }
@@ -197,7 +195,7 @@ final class LayeredImage {
             }
             if ((out.position() - layersAt) % 2 != 0) out.u8(0);
             out.patch32(layersAt, out.position() - layersAt - 4);
-            out.u32(0);   // 全体のマスク
+            out.u32(0);   // Global mask
             out.patch32(sectionAt, out.position() - sectionAt - 4);
 
             out.u16(1);
@@ -211,7 +209,7 @@ final class LayeredImage {
         }
     }
 
-    /** PackBits。先に全部の行の長さ、続けて中身。planes 枚ぶんを縦につないで書く(at の y は、つないだ中の行) */
+    /** PackBits: the lengths of all rows, then the data. The planes are stacked vertically, so y in at counts through all of them */
     private static void packed(Out out, int width, int height, int planes, IntBinaryOperator at) throws IOException {
         int rows = height * planes;
         byte[] lengths = new byte[rows * 2];
@@ -252,17 +250,15 @@ final class LayeredImage {
         return n;
     }
 
-    // 古い形の名前(英数字だけ・31文字まで)
+    // The old name field: ASCII only, up to 31 characters
     private static byte[] asciiName(String name) {
         String s = name.replaceAll("[^\\x20-\\x7e]", "_");
         return (s.length() > 31 ? s.substring(0, 31) : s).getBytes(StandardCharsets.US_ASCII);
     }
 
-    // ================= XCF(GIMP) =================
-
     private static final int TILE = 64;
 
-    /** XCF を書く。layers は、奥から手前の順 */
+    /** layers are ordered from back to front */
     static void writeXcf(Path path, int width, int height, List<Layer> layers) throws IOException {
         try (Out out = new Out(path)) {
             out.text("gimp xcf file");
@@ -270,15 +266,15 @@ final class LayeredImage {
             out.u32(width);
             out.u32(height);
             out.u32(0);   // RGB
-            property(out, 17, 1);   // 圧縮: RLE
+            property(out, 17, 1);   // RLE compression
             out.u8(1);
             property(out, 0, 0);
             long pointers = out.position();
             for (int i = 0; i < layers.size(); i++) out.u32(0);
-            out.u32(0);   // レイヤーの終わり
-            out.u32(0);   // チャンネルなし
+            out.u32(0);   // End of the layers
+            out.u32(0);   // No channels
             for (int i = 0; i < layers.size(); i++) {
-                Layer layer = layers.get(layers.size() - 1 - i);   // XCF は、手前から順
+                Layer layer = layers.get(layers.size() - 1 - i);   // XCF starts with the front layer
                 pointer(out, pointers + i * 4L);
                 try (Pixels p = layer.source().open()) {
                     int[] r = bounds(p, width, height);
@@ -289,20 +285,20 @@ final class LayeredImage {
                     out.u32(name.length + 1);
                     out.bytes(name, name.length);
                     out.u8(0);
-                    if (i == 0) property(out, 2, 0);   // 選択中のレイヤー
+                    if (i == 0) property(out, 2, 0);   // Active layer
                     property(out, 6, 4);
-                    out.u32(255);   // 不透明度
+                    out.u32(255);   // Opacity
                     property(out, 8, 4);
                     out.u32(layer.visible() ? 1 : 0);
                     property(out, 15, 8);
                     out.u32(r[0]);
                     out.u32(r[1]);
                     property(out, 7, 4);
-                    out.u32(0);   // 通常
+                    out.u32(0);   // Normal
                     property(out, 0, 0);
                     long hierarchy = out.position();
                     out.u32(0);
-                    out.u32(0);   // マスクなし
+                    out.u32(0);   // No mask
                     pointer(out, hierarchy);
                     out.u32(r[2]);
                     out.u32(r[3]);
@@ -323,7 +319,7 @@ final class LayeredImage {
         out.u32(length);
     }
 
-    /** at の位置に、いまの位置を書き戻す */
+    /** Writes the current position to at */
     private static void pointer(Out out, long at) throws IOException {
         out.patch32(at, out.position());
     }
@@ -335,14 +331,14 @@ final class LayeredImage {
         out.u32(h);
         byte[] at = new byte[columns * rows * 4];
         long pointers = out.position();
-        out.zeros(at.length + 4);   // 終わりの 0 も
+        out.zeros(at.length + 4);   // Including the 0 at the end
         byte[] raw = new byte[TILE * TILE];
         for (int t = 0; t < columns * rows; t++) {
             long here = out.position();
             for (int b = 0; b < 4; b++) at[t * 4 + b] = (byte) (here >> 24 - b * 8);
             int x0 = t % columns * TILE, y0 = t / columns * TILE;
             int tw = Math.min(TILE, w - x0), th = Math.min(TILE, h - y0);
-            for (int c = 0; c < 4; c++) {   // R・G・B・A の順に、まとめて
+            for (int c = 0; c < 4; c++) {   // R, G, B and A one after another
                 int shift = c == 3 ? 24 : 16 - c * 8;
                 for (int i = 0; i < tw * th; i++) {
                     raw[i] = (byte) (p.at(r[0] + x0 + i % tw, r[1] + y0 + i / tw) >>> shift);
@@ -353,7 +349,10 @@ final class LayeredImage {
         out.patch(pointers, at);
     }
 
-    /** XCF の RLE: 0〜126 = 次の1バイトを n+1 回、127 = 長いくり返し、128 = 長い並び、129〜255 = 256-n バイトの並び */
+    /**
+     * XCF RLE: 0 to 126 = repeat the next byte n+1 times, 127 = long repeat, 128 = long run of different bytes, 129 to 255 =
+     * 256-n different bytes
+     */
     private static void tileRle(Out out, byte[] in, int size) throws IOException {
         int i = 0;
         while (i < size) {

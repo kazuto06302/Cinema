@@ -16,7 +16,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
-/** スクロールできるリスト。NPC一覧とモブ選択の両方で使う。 */
+/** A scrolling list, used for NPCs, mobs and so on. */
 public class ModernList<T> extends AbstractWidget {
     private final ScrollFade fade = new ScrollFade();
     private final Function<T, String> label;
@@ -41,7 +41,6 @@ public class ModernList<T> extends AbstractWidget {
         this.onSelect = onSelect;
     }
 
-    /** 1行の高さ。文字サイズに連動 */
     private int rowH() {
         return Math.max(Theme.textH() + 3, Theme.u(14));
     }
@@ -157,7 +156,7 @@ public class ModernList<T> extends AbstractWidget {
         return this;
     }
 
-    public ModernList<T> setColor(java.util.function.Function<T, Integer> colorOf) {
+    public ModernList<T> setColor(Function<T, Integer> colorOf) {
         this.colorOf = colorOf;
         return this;
     }

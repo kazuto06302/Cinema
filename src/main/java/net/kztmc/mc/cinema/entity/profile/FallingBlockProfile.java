@@ -10,9 +10,8 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/** 落下ブロック。メインハンドに入れたブロックのアイテムが、そのブロックの既定の BlockState になる(何もなければ砂)。 */
+/** The block item in the main hand becomes the block, sand if empty */
 public final class FallingBlockProfile extends EntityProfile {
     public FallingBlockProfile() {
         super("minecraft:falling_block");

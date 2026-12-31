@@ -5,10 +5,7 @@ import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
 
-/**
- * ボート・イカダ(チェスト付きも)。IDは、EntityProfiles.of が名前の末尾(_boat / _raft)で判定して割り当てる。
- * オールは、常に漕いでいる状態で、時間スライダーに合わせて、位相が進む(1tickに π/8)。当たり判定は無効にする。
- */
+/** Used for every id ending in _boat or _raft (EntityProfiles.of). The paddles always row, by pi/8 per tick, and there is no hitbox */
 public final class BoatProfile extends EntityProfile {
     public BoatProfile() {
         super();

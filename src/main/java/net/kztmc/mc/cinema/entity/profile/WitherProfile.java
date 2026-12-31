@@ -6,12 +6,8 @@ import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/**
- * ウィザー。青い(召喚直後の無敵状態のテクスチャ)と、装甲(体力が半分以下になると出る、渦巻く膜)。
- * 無敵の残りtickが80を超えると、青いテクスチャのまま点滅しない。
- */
+/** Blue is the invulnerable texture. It does not blink while more than 80 ticks remain */
 public final class WitherProfile extends EntityProfile {
     private static final int INVULNERABLE_TICKS = 150;
 

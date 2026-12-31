@@ -10,15 +10,14 @@ import net.minecraft.client.gui.screens.Screen;
 import java.util.List;
 import java.util.UUID;
 
-/** 各パネル(左・右・下)が、画面(CinemaScreen)に頼む機能。 */
+/** What the panels need from CinemaScreen */
 public interface PanelHost {
-    /** ウィジェットを、画面に追加する */
     <T extends AbstractWidget> T add(T widget);
 
-    /** ウィジェットのクリック処理中に作り直すと危ないので、次の描画の頭で、画面を作り直す */
+    /** Rebuilds the screen before the next frame, since doing it while a widget handles a click is unsafe */
     void refresh();
 
-    /** refresh と同じだが、押している・入力している・選択肢を開いている間は待つ(その操作を、途中で切らない) */
+    /** Like refresh, but waits while something is pressed, being typed or has open choices */
     void refreshWhenIdle();
 
     void closeRightPanel();
@@ -28,7 +27,7 @@ public interface PanelHost {
     void confirmDelete(UUID id);
     void confirmDeleteGroup(UUID id);
 
-    /** 確認ダイアログ(削除ではない確認用: 実行ボタンは、テーマ色) */
+    /** For confirmations other than deleting. The button has the theme color */
     void confirm(String message, String confirmLabel, Runnable action);
 
     Font font();
@@ -39,6 +38,6 @@ public interface PanelHost {
 
     void focus(GuiEventListener widget);
 
-    // 描画は、呼び出し側がする部品を追加する(入力だけ、画面が受け持つ)
+    // Adds a widget for input only. The caller draws it
     <T extends AbstractWidget> T addChild(T widget);
 }

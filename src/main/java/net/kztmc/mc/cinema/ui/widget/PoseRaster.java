@@ -1,30 +1,32 @@
 package net.kztmc.mc.cinema.ui.widget;
 
+import java.util.Arrays;
+
 /**
- * ポーズの見本の絵(灰色の体)を、角度から計算して描く。Minecraft に依存しない。
- * 体は、プレイヤーモデルと同じ寸法の6つの箱。斜め前から見て、奥行きを比べながら塗る。
+ * Draws a gray body from pose angles. Independent of Minecraft.
+ * The body has 6 boxes with the size of the player model, seen from the front at an angle and drawn with a depth buffer.
  */
 final class PoseRaster {
     private PoseRaster() {}
 
-    // 頭・胴・右腕・左腕・右脚・左脚の順: 軸の位置 / 箱の始まり / 箱の大きさ
+    // Head, body, right arm, left arm, right leg, left leg: pivot, start and size of the box
     private static final double[][] PIVOT = {{0, 0, 0}, {0, 0, 0}, {-5, 2, 0}, {5, 2, 0}, {-1.9, 12, 0}, {1.9, 12, 0}};
     private static final double[][] FROM = {{-4, -8, -4}, {-4, 0, -2}, {-3, -2, -2}, {-1, -2, -2}, {-2, 0, -2}, {-2, 0, -2}};
     private static final double[][] SIZE = {{8, 8, 8}, {8, 12, 4}, {4, 12, 4}, {4, 12, 4}, {4, 12, 4}, {4, 12, 4}};
-    // 面: 角の番号(x*4 + y*2 + z)4つと、外向きの向き
+    // Faces: 4 corners (x*4 + y*2 + z) and the outward direction
     private static final int[][] FACES = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
     private static final double[][] NORMALS = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
 
     private static final double YAW = Math.toRadians(32);
     private static final double PITCH = Math.toRadians(-10);
-    private static final int SS = 3;   // 縁を滑らかにするため、3倍で描いてから縮める
+    private static final int SS = 3;   // Drawn 3 times larger and scaled down for smooth edges
     private static final int OUTLINE = 0xFF37373A;
 
-    /** angles は6つの部位の {rx, ry, rz}(度)、offsets は {px, py, pz}(ピクセル)。どちらも null は 0。戻り値は ARGB */
+    /** angles: {rx, ry, rz} in degrees for the 6 parts, offsets: {px, py, pz} in pixels. Null = 0. Returns ARGB */
     static int[] render(float[][] angles, float[][] offsets, int width, int height) {
         int w = width * SS, h = height * SS;
         double[] depth = new double[w * h];
-        java.util.Arrays.fill(depth, Double.POSITIVE_INFINITY);
+        Arrays.fill(depth, Double.POSITIVE_INFINITY);
         int[] color = new int[w * h];
         byte[] part = new byte[w * h];
         double scale = w / 34.0;
@@ -49,7 +51,7 @@ final class PoseRaster {
                 double[] n = NORMALS[f].clone();
                 turn(n, a);
                 view(n);
-                if (n[2] >= 0) continue;   // 裏向き
+                if (n[2] >= 0) continue;   // Facing away
                 double lit = Math.max(0, (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]) / length);
                 int s = (int) (100 + 105 * lit);
                 int argb = 0xFF000000 | s << 16 | s << 8 | s;
@@ -64,9 +66,9 @@ final class PoseRaster {
 
     private static void turn(double[] v, float[] degrees) {
         if (degrees == null) return;
-        rotate(v, 1, 2, Math.toRadians(degrees[0]));   // X 軸
-        rotate(v, 2, 0, Math.toRadians(degrees[1]));   // Y 軸
-        rotate(v, 0, 1, Math.toRadians(degrees[2]));   // Z 軸
+        rotate(v, 1, 2, Math.toRadians(degrees[0]));
+        rotate(v, 2, 0, Math.toRadians(degrees[1]));
+        rotate(v, 0, 1, Math.toRadians(degrees[2]));
     }
 
     private static void view(double[] v) {
@@ -106,7 +108,7 @@ final class PoseRaster {
         }
     }
 
-    // 部位の境目と、奥行きが大きく変わる所に、暗い線を引く(腕と胴が重なっても、見分けられるように)
+    // Dark lines between parts and at large steps in depth, so an arm in front of the body stays visible
     private static void outline(int w, int h, double[] depth, int[] color, byte[] part, int step) {
         boolean[] edge = new boolean[w * h];
         for (int y = 0; y < h; y++) {
@@ -119,7 +121,7 @@ final class PoseRaster {
                     if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
                     int j = ny * w + nx;
                     if (part[j] == 0) continue;
-                    // 奥行き: 自分が手前側。部位: 片側だけに線を引く
+                    // For depth, only the closer side. Between parts, only one of the two sides
                     if (depth[j] - depth[i] > 0.9 || (part[j] != part[i] && (d == 1 || d == 3))) {
                         edge[i] = true;
                         break;

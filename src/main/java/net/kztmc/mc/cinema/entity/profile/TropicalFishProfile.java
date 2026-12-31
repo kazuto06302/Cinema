@@ -5,10 +5,7 @@ import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.DyeColor;
 
-/**
- * 熱帯魚。水中の設定は、ほかの魚と同じ(常に水中)。種類(模様12種)と、体の色・模様の色(染料の16色)を選べる。
- * 種類の大小(大きい型・小さい型)は、模様で決まる。
- */
+/** The size depends on the pattern */
 public final class TropicalFishProfile extends WaterProfile {
     private static final String[] PATTERNS = {"KOB", "SUNSTREAK", "SNOOPER", "DASHER", "BRINELY", "SPOTTY",
             "FLOPPER", "STRIPEY", "GLITTER", "BLOCKFISH", "BETTY", "CLAYFISH"};

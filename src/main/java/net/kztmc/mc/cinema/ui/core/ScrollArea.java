@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.ui.core;
 
+import net.kztmc.mc.cinema.ui.widget.ModernSlider;
 import net.kztmc.mc.cinema.ui.widget.ScrollFade;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,8 +13,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /**
- * 縦にスクロールする領域。部品は add で足して、画面の描画では、表示範囲(scissor)で切り取って描く。
- * 使い方: begin → setBand → add(部品を、スクロール前の座標で) → end。スクロール位置は、作り直しても保持する。
+ * A vertical scroll area that clips its widgets.
+ * Usage: begin, setBand, add (with unscrolled positions), end. The scroll position survives a rebuild.
  */
 public final class ScrollArea implements ScrollPanel {
     private static final class Item {
@@ -28,13 +29,13 @@ public final class ScrollArea implements ScrollPanel {
 
     private final List<Item> items = new ArrayList<>();
     private PanelHost host;
-    private int panelX, panelY, panelW, panelH;   // パネル全体(切り取りの横幅と、パネルの中かの判定)
-    private int top, bottom;                      // スクロールする部分の、表示範囲(上下)
+    private int panelX, panelY, panelW, panelH;   // The whole panel
+    private int top, bottom;                      // The visible part that scrolls
     private int scroll, maxScroll;
     private boolean dragScrolling;
     private long wheelLockUntil;
 
-    /** 作り直すたびに、最初に呼ぶ。部品の一覧は空になるが、スクロール位置は残る */
+    /** Clears the widgets but keeps the scroll position */
     public void begin(PanelHost host, int panelX, int panelY, int panelW, int panelH) {
         this.host = host;
         this.panelX = panelX;
@@ -47,12 +48,11 @@ public final class ScrollArea implements ScrollPanel {
         maxScroll = 0;
     }
 
-    /** スクロール位置を、先頭に戻す(中身を入れ替えるとき) */
+    /** Back to the top, when the content is replaced */
     public void reset() {
         scroll = 0;
     }
 
-    /** スクロールする部分の、表示範囲(上下) */
     public void setBand(int top, int bottom) {
         this.top = top;
         this.bottom = bottom;
@@ -62,21 +62,21 @@ public final class ScrollArea implements ScrollPanel {
 
     public int bottom() { return bottom; }
 
-    /** いまのスクロール量(背景やラベルを、同じだけずらして描くとき用) */
+    /** To shift backgrounds and labels by the same amount */
     public int offset() { return scroll; }
 
-    /** スクロールする部品として登録する(描画は、extractScrollItems が、切り取りながら行う) */
+    /** extractScrollItems draws it, clipped */
     public <T extends AbstractWidget> T add(T widget) {
-        if (widget instanceof net.kztmc.mc.cinema.ui.widget.ModernSlider slider) slider.typable();   // 値を押して、数値を入力できる
+        if (widget instanceof ModernSlider slider) slider.typable();
         host.addChild(widget);
         items.add(new Item(widget, widget.getY()));
         return widget;
     }
 
     /**
-     * 部品をすべて足したあとに呼ぶ。
-     * @param contentEnd 中身の下端(スクロール前の座標)
-     * @param barX       スクロールバーの左端
+     * Call it after all widgets were added.
+     * contentEnd: bottom of the content, unscrolled
+     * barX: left edge of the scroll bar
      */
     public void end(int contentEnd, int barX, int barW) {
         maxScroll = Math.max(0, contentEnd - bottom);
@@ -89,7 +89,7 @@ public final class ScrollArea implements ScrollPanel {
         for (Item it : items) {
             AbstractWidget widget = it.widget;
             widget.setY(it.baseY - scroll);
-            // 表示範囲に、少しでも掛かっていれば表示する(はみ出した部分は、描くときに切り取る)
+            // Visible if any part is inside. The rest is clipped while drawing
             boolean show = widget.getY() + widget.getHeight() > top && widget.getY() < bottom;
             widget.visible = show;
             widget.active = show;
@@ -100,8 +100,6 @@ public final class ScrollArea implements ScrollPanel {
         scroll = Mth.clamp(value, 0, maxScroll);
         apply();
     }
-
-    // ---- ScrollPanel ----
 
     @Override
     public boolean contains(double mx, double my) {
@@ -147,7 +145,7 @@ public final class ScrollArea implements ScrollPanel {
     @Override
     public void extractScrollItems(GuiGraphicsExtractor g, int mx, int my, float delta) {
         if (items.isEmpty()) return;
-        // 範囲の外に、カーソルがあるときは、ホバーの表示を出さない
+        // No hover while the cursor is outside
         int hoverY = my >= top && my < bottom ? my : -10000;
         g.enableScissor(panelX, top, panelX + panelW, bottom);
         for (Item it : items) {
@@ -165,8 +163,6 @@ public final class ScrollArea implements ScrollPanel {
     public void setScrollItemsActive(boolean on) {
         for (Item it : items) it.widget.active = on && it.widget.visible;
     }
-
-    // ---- 右端のスクロールバー(つまみをドラッグできる) ----
 
     private final class ScrollBar extends AbstractWidget implements Draggable {
         private final ScrollFade fade = new ScrollFade();
@@ -188,7 +184,7 @@ public final class ScrollArea implements ScrollPanel {
 
         @Override
         protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-            float a = fade.alpha(scroll);   // 動かしていないときは、消す
+            float a = fade.alpha(scroll);
             if (maxScroll <= 0 || a <= 0f) return;
             Theme.fill(g, getX(), getY(), getX() + getWidth(), getY() + getHeight(), ScrollFade.scale(0x22FFFFFF, a));
             Theme.fill(g, getX(), thumbY(), getX() + getWidth(), thumbY() + thumbH(), ScrollFade.scale(0x88FFFFFF, a));

@@ -20,29 +20,27 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 
 /**
- * 利用データの送信。起動ごとに1回、Cinema のバージョンと、Minecraft のアカウントの UUID を送る
- * (国と時刻は、サーバーの側で付く。サーバーは stats-worker/)。
- * 最初はオンで、設定の「その他」でいつでも切れる。初回のお知らせを見せるまでは、何も送らない。
- * アカウントの UUID がないとき(オフラインの起動など)は、送らない。
+ * Sends the Cinema version and the account UUID once per launch. The server adds the country and the time.
+ * On by default, can be turned off in the settings. Nothing is sent before the first notice or without an online account.
  */
 public final class Stats {
     private Stats() {}
 
-    /** お知らせの版。送る項目を増やしたら上げる(もう一度お知らせを出すまで、送らなくなる) */
+    /** Raise it when more data is sent. Nothing is sent until the new notice is shown */
     private static final int NOTICE = 1;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("cinema/stats.json");
 
     private static class Data {
         boolean enabled = true;
-        int notice;   // 見せたお知らせの版。0 = まだ
+        int notice;   // Version of the notice that was shown, 0 = none
     }
 
     private static Data data = new Data();
-    private static boolean sent;      // この起動で、もう送ったか
+    private static boolean sent;
     private static boolean titleSeen;
 
-    /** 送り先が決まっているか。開発環境からは、送らない(試すときは、JVM の引数に -Dcinema.stats.dev=true) */
+    /** To test in a development environment, use -Dcinema.stats.dev=true */
     public static boolean available() {
         return !CinemaLinks.STATS.isEmpty()
                 && (!FabricLoader.getInstance().isDevelopmentEnvironment() || Boolean.getBoolean("cinema.stats.dev"));
@@ -65,7 +63,7 @@ public final class Stats {
             data = d;
         } catch (IOException | RuntimeException e) {
             data = new Data();
-            data.enabled = false;   // オフにしていたかもしれないので、送らない
+            data.enabled = false;   // It may have been off, so do not send
             Cinema.LOGGER.warn("[Cinema] could not read stats.json; usage data is not sent", e);
         }
     }
@@ -78,7 +76,6 @@ public final class Stats {
         }
     }
 
-    /** 毎tick呼ぶ。最初にタイトル画面が出たときに、お知らせを見せるか、送る */
     public static void tick(Minecraft mc) {
         if (titleSeen || mc.gui.overlay() != null || !(mc.gui.screen() instanceof TitleScreen title)) return;
         titleSeen = true;
@@ -87,7 +84,6 @@ public final class Stats {
         else send();
     }
 
-    /** お知らせの返事(閉じただけなら、オンのまま) */
     public static void answered(boolean on) {
         data.notice = NOTICE;
         setEnabled(on);
@@ -98,7 +94,7 @@ public final class Stats {
         if (sent || !available() || !data.enabled || data.notice < NOTICE) return;
         sent = true;
         UUID id = Minecraft.getInstance().getUser().getProfileId();
-        if (id.version() != 4) return;   // 正規のアカウントは、必ず版4。オフラインの起動では、名前から作った版3になる
+        if (id.version() != 4) return;   // Online accounts are always version 4. Offline launches use version 3, made from the name
         JsonObject body = new JsonObject();
         body.addProperty("id", id.toString());
         body.addProperty("mod", CinemaLinks.VERSION);
@@ -106,17 +102,16 @@ public final class Stats {
             HttpRequest request = HttpRequest.newBuilder(URI.create(CinemaLinks.STATS))
                     .timeout(Duration.ofSeconds(10))
                     .header("Content-Type", "application/json")
-                    .header("User-Agent", "Cinema/" + CinemaLinks.VERSION)   // Java の標準のままだと、Cloudflare に止められることがある
+                    .header("User-Agent", "Cinema/" + CinemaLinks.VERSION)   // Cloudflare may block the default Java user agent
                     .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
                     .build();
-            // 裏で送る。失敗しても、ゲームには影響させない(送り直しもしない)
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
                     .sendAsync(request, HttpResponse.BodyHandlers.discarding())
                     .whenComplete((response, error) -> {
                         if (error != null) Cinema.LOGGER.debug("[Cinema] could not send usage data", error);
                         else if (response.statusCode() >= 300) Cinema.LOGGER.debug("[Cinema] usage data was refused: {}", response.statusCode());
                     });
-        } catch (RuntimeException e) {   // 送り先の書き間違いなど
+        } catch (RuntimeException e) {   // Such as a mistyped address
             Cinema.LOGGER.warn("[Cinema] could not send usage data", e);
         }
     }

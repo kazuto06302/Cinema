@@ -5,19 +5,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.world.entity.Entity;
 
 /**
- * NPCをティックさせない/描画の補間値を固定するための登録簿。
- * 実際の停止は mixin が参照する。NPCは常に停止していて、アニメーション時刻は NpcStyle.animTick で指定する。
- * 補間値は、時刻の小数部分。NPCごとの設定(options)も保持して、描画状態のフックに渡す。
- * 複数の当たり判定(エンダードラゴンの部位)も、NPCの一部として一緒に登録する。
+ * NPCs that are frozen for ticking and drawn with a fixed partial tick, which the mixins look up.
+ * NPCs are always frozen, and their time comes from NpcStyle.animTick. The partial tick is its fractional part.
+ * Hitbox parts, such as those of the ender dragon, are registered along with them.
  */
 public final class SceneFreeze {
     private SceneFreeze() {}
 
-    // 統合サーバーのスレッドから isEntityFrozen が呼ばれることがあるので、スレッドセーフにする
+    // isEntityFrozen can be called on the thread of the integrated server
     private static final Map<Entity, Float> NPC_ENTITIES = new ConcurrentHashMap<>();
     private static final Map<Entity, Map<String, Integer>> OPTIONS = new ConcurrentHashMap<>();
 
-    /** IDを割り当てた後に呼ぶ */
+    /** Call it after the id was assigned */
     public static void register(Entity e) {
         NPC_ENTITIES.putIfAbsent(e, 0.0f);
         for (Entity part : EntityIds.subEntities(e)) NPC_ENTITIES.putIfAbsent(part, 0.0f);
@@ -34,24 +33,22 @@ public final class SceneFreeze {
         OPTIONS.clear();
     }
 
-    /** 切断時に呼ぶ */
     public static void reset() {
         clearRegistry();
     }
 
-    /** 登録済みのNPCだけ、補間値を更新する(アイコン用のエンティティは対象外) */
+    /** Ignores entities that are not registered, such as those for icons */
     public static void setPartialTick(Entity e, float partialTick) {
         NPC_ENTITIES.computeIfPresent(e, (k, v) -> partialTick);
     }
 
-    /** 登録済みのNPCだけ、設定を保持する */
+    /** Ignores entities that are not registered */
     public static void setOptions(Entity e, Map<String, Integer> options) {
         if (NPC_ENTITIES.containsKey(e)) {
             OPTIONS.put(e, options == null ? Map.of() : options);
         }
     }
 
-    /** mixin から呼ばれる。このNPCの描画に使う補間値 */
     public static float partialTickOf(Entity e) {
         Float p = NPC_ENTITIES.get(e);
         return p == null ? 0.0f : p;
@@ -61,7 +58,6 @@ public final class SceneFreeze {
         return OPTIONS.getOrDefault(e, Map.of());
     }
 
-    /** mixin から呼ばれる。登録済みのNPC(部位を含む)なら true */
     public static boolean isFrozenNpc(Entity e) {
         return NPC_ENTITIES.containsKey(e);
     }

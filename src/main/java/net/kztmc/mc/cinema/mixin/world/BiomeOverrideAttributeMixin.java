@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * バイオームの見た目の上書きで、エンド・ネザーのバイオームを選んだとき、ディメンション側にある値(エンドの黒い空・暗い霧、ネザーの近い霧)を返す。
- * 値の取得は、位置つき・位置なしの2つ。require = 0: ほかのModに差し替えられていても、起動できなくならないように。
+ * For End and Nether biomes, returns values that come from the dimension, such as the black End sky or the close Nether fog.
+ * require = 0: the game must still start if another mod replaced these methods.
  */
 @Mixin(EnvironmentAttributeSystem.class)
 public abstract class BiomeOverrideAttributeMixin {
@@ -20,9 +20,9 @@ public abstract class BiomeOverrideAttributeMixin {
             at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$value(EnvironmentAttribute<?> attribute, Vec3 pos, SpatialAttributeInterpolator interpolator,
                               CallbackInfoReturnable<Object> cir) {
-        if (!BiomeOverride.onClientThread()) return;   // サーバー側は、変えない
-        if (BiomeOverride.keepsOriginal(attribute)) {   // 音は、元のバイオームのまま
-            if (BiomeOverride.isSuspended() || BiomeOverride.current() == null) return;   // 上書きがオフなら、何もしない(二重に呼ばない)
+        if (!BiomeOverride.onClientThread()) return;   // Leave the server alone
+        if (BiomeOverride.keepsOriginal(attribute)) {   // Sounds stay those of the real biome
+            if (BiomeOverride.isSuspended() || BiomeOverride.current() == null) return;   // Not overridden, or already in the nested call
             BiomeOverride.setSuspended(true);
             try {
                 cir.setReturnValue(((EnvironmentAttributeSystem) (Object) this).getValue(attribute, pos, interpolator));

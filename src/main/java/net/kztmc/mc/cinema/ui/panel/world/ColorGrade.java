@@ -15,6 +15,7 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -24,20 +25,21 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /**
- * 画面全体の色の調整(明るさ・彩度・輝度・色相・トーンカーブ)。世界を描き終えた画面(手を描く前)の色を、まるごと変える。
- * 本画面にも、カメラのプレビュー(撮影)にも、効く。どれも 0 なら、何もしない。
- * 色は、描画先に書きながら読めないので、コピーを読んで、元の描画先に書き戻す。
+ * Color grading of the whole image (brightness, saturation, luminance, hue, tone curve), applied after the world and before the
+ * hand.
+ * Works for the main screen and for captures. Does nothing if everything is 0.
+ * The target cannot be read while writing to it, so it reads from a copy.
  */
 public final class ColorGrade {
     private ColorGrade() {}
 
-    /** 明るさ(-1..1)。色全体に (1 + 値) をかける。-1 で真っ黒、1 で2倍 */
+    /** -1 to 1. Multiplies the color with 1 + value */
     public static float brightness;
-    /** 彩度(-1..1)。色味の大きさに (1 + 値) をかける。-1 で白黒、1 で2倍 */
+    /** -1 to 1. Multiplies the chroma with 1 + value */
     public static float saturation;
-    /** 輝度(-1..1)。明暗の成分(色味は、そのまま)に、値の半分を足す */
+    /** -1 to 1. Adds half of the value to the luma and keeps the chroma */
     public static float luminance;
-    /** 色相(度、-180..180)。色味を回す */
+    /** In degrees, -180 to 180. Rotates the chroma */
     public static float hue;
 
     public static boolean isDefault() {
@@ -60,32 +62,30 @@ public final class ColorGrade {
                             .withUniform("SourceSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("GradeInfo", UniformType.UNIFORM_BUFFER)
                             .build())
-                    .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, 7))   // 合成せず、色だけ書き換える
+                    .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, 7))   // Replace the color without blending
                     .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                     .build());
 
     private static final Map<Long, TextureTarget> COPIES = new HashMap<>();
-    /** 明るさなどの vec4(16) + 点の数の vec4(16) + 点の vec4 × (4 チャンネル × MAX_POINTS) */
+    /** vec4 with the values (16), vec4 with the point counts (16), then a vec4 per point (4 channels * MAX_POINTS) */
     private static final int UBO_SIZE = 32 + ToneCurve.CHANNELS * ToneCurve.MAX_POINTS * 16;
     private static MappableRingBuffer ubo;
     private static boolean failed;
 
-    /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
+    /** Loads the class, which registers the pipelines */
     public static void init() {}
 
-    /** 描画先を手放す(次に使うとき、作り直す) */
     public static void release() {
         for (TextureTarget t : COPIES.values()) t.destroyBuffers();
         COPIES.clear();
     }
 
-    /** target に描かれたレベルの色を、調整する */
     public static void apply(RenderTarget target) {
         if (failed || (isDefault() && ToneCurve.isDefault()) || target == null || target.width <= 0 || target.height <= 0) return;
         try {
             draw(target);
         } catch (RuntimeException e) {
-            failed = true;   // 毎フレーム出続けないように、止める
+            failed = true;   // Do not log it on every frame
             Cinema.LOGGER.error("[Cinema] the color adjustment failed and was turned off", e);
         }
     }
@@ -94,7 +94,7 @@ public final class ColorGrade {
         long key = (long) target.width << 32 | target.height;
         TextureTarget copy = COPIES.get(key);
         if (copy == null) {
-            if (COPIES.size() >= 3) {   // 使われなくなった大きさを捨てる
+            if (COPIES.size() >= 3) {   // Drop sizes that are no longer used
                 for (TextureTarget t : COPIES.values()) t.destroyBuffers();
                 COPIES.clear();
             }
@@ -114,11 +114,11 @@ public final class ColorGrade {
                     Math.max(0f, 1f + saturation),
                     luminance * 0.5f,
                     (float) Math.toRadians(hue));
-            // トーンカーブ: 点の数(RGB, R, G, B)と、点(チャンネルごとに MAX_POINTS 個。足りない分は 0)
+            // Tone curve: number of points for RGB, R, G and B, then MAX_POINTS points per channel, filled up with 0
             b.putVec4(ToneCurve.points(0).size(), ToneCurve.points(1).size(),
                     ToneCurve.points(2).size(), ToneCurve.points(3).size());
             for (int c = 0; c < ToneCurve.CHANNELS; c++) {
-                java.util.List<float[]> pts = ToneCurve.points(c);
+                List<float[]> pts = ToneCurve.points(c);
                 for (int i = 0; i < ToneCurve.MAX_POINTS; i++) {
                     if (i < pts.size()) b.putVec4(pts.get(i)[0], pts.get(i)[1], 0f, 0f);
                     else b.putVec4(0f, 0f, 0f, 0f);

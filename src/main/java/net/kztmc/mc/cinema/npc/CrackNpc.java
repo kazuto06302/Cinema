@@ -13,24 +13,24 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * ワールドのブロックに付ける、ひび割れ(破壊アニメーションの、止まった1コマ)。
- * バニラの破壊の途中経過(destroyBlockProgress)を、毎tick入れ直して出す。
- * バニラの仕様で、カメラから32ブロックより遠いものは、描かれない(カメラの撮影だけ、CrackDistanceMixin で広げる)。
- * cut の書き出しでは、地形の画像に入る。
+ * Cracks on a block of the world, one still frame of the breaking animation.
+ * The vanilla progress (destroyBlockProgress) is set again on every tick. Vanilla draws it only within 32 blocks, extended by
+ * CrackDistanceMixin for captures.
+ * With cut, they are part of the terrain image.
  */
 public final class CrackNpc {
     private CrackNpc() {}
 
-    /** 段階の設定(1〜10)。ブロックのNPCでは、0 = なし */
+    /** Stage from 1 to 10. For block NPCs, 0 = none */
     public static final String STAGE = "crack";
     public static final int DEFAULT_STAGE = 5;
     public static final int MAX_STAGE = 10;
     public static final String TYPE = "minecraft:crack";
 
-    /** 付けられる距離。バニラが、ひび割れを描く距離と同じ */
+    /** Same as the distance at which vanilla draws cracks */
     private static final double PICK_RANGE = 32.0;
 
-    /** cycle・erase の結果: ロック中で、変えられない */
+    /** Returned by cycle and erase if it is locked */
     public static final int LOCKED = -2;
     private static final int COLOR = 0xAAE8EEF7;
     private static final int SELECTED_COLOR = 0xFFFFD83D;
@@ -38,7 +38,7 @@ public final class CrackNpc {
     private record Live(ClientLevel level, int breaker) {}
 
     private static final Map<UUID, Live> LIVE = new HashMap<>();
-    private static int nextBreaker = -1000;   // 実在するエンティティのIDと重ならないように、負の番号を使う
+    private static int nextBreaker = -1000;   // Negative, to stay clear of real entity ids
 
     public static boolean is(NpcData d) {
         return NpcData.CRACK.equals(d.kind());
@@ -75,17 +75,15 @@ public final class CrackNpc {
         return new AABB(posOf(d));
     }
 
-    /** 視線の先のブロック。なければ null */
     public static BlockPos lookedAt() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return null;
         HitResult hit = mc.player.pick(PICK_RANGE, 1.0f, false);
         if (!(hit instanceof BlockHitResult b) || b.getType() != HitResult.Type.BLOCK) return null;
-        // 描かれるかどうかは、ブロックの中心までの距離で決まる
+        // Whether it is drawn depends on the distance to the block center
         return b.getBlockPos().distToCenterSqr(mc.player.getEyePosition()) <= PICK_RANGE * PICK_RANGE ? b.getBlockPos() : null;
     }
 
-    /** そのブロックに付いている、ひび割れ。なければ null */
     private static NpcData at(BlockPos pos) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return null;
@@ -102,18 +100,18 @@ public final class CrackNpc {
                 .withOption(STAGE, stage);
     }
 
-    /** 一覧に足す: 見ているブロックに(なければ、足元のブロックに)付ける */
+    /** Uses the block at the crosshair, or the one below the player */
     public static void spawn() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
         BlockPos pos = lookedAt();
         if (pos == null) pos = mc.player.blockPosition().below();
         NpcData existing = at(pos);
-        if (existing != null) NpcManager.select(existing.id());   // 同じブロックには、重ねない
+        if (existing != null) NpcManager.select(existing.id());
         else NpcManager.add(create(pos, DEFAULT_STAGE));
     }
 
-    /** ひび割れの道具: 見ているブロックに付ける。付いていれば段階を1つ進め、最後の次は1に戻る。戻り値は新しい段階(-1 = 何もしない、LOCKED = ロック中) */
+    /** Adds cracks or advances them, going back to 1 after the last stage. Returns the new stage, -1 if nothing happened, or LOCKED */
     public static int cycle() {
         BlockPos pos = lookedAt();
         if (pos == null) return -1;
@@ -129,7 +127,7 @@ public final class CrackNpc {
         return next;
     }
 
-    /** ひび割れの道具(シフト): 見ているブロックのひび割れを外す。戻り値は 0 = 外した、-1 = ひび割れがない、LOCKED = ロック中 */
+    /** Returns 0 if removed, -1 if there were none, or LOCKED */
     public static int erase() {
         BlockPos pos = lookedAt();
         NpcData d = pos == null ? null : at(pos);
@@ -139,7 +137,7 @@ public final class CrackNpc {
         return 0;
     }
 
-    /** ブロックの枠線。GUI画面の枠と同じ色で、画面を閉じていても出す */
+    /** Same color as the frames of GUI panels, also shown while the editor is closed */
     public static void emitGizmos() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.gui.hud.isHidden()) return;

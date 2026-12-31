@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** カメラのプレビューの撮影中は、GUI の情報を作らない(撮影には使わない。本来の画面のものを、そのまま残す)。 */
+/** Keeps the GUI state of the main screen, which camera captures do not need */
 @Mixin(Gui.class)
 public abstract class PreviewGuiMixin {
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)

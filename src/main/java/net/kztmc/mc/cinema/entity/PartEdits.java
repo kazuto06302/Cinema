@@ -13,40 +13,40 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-// NPC のパーツごとの編集(位置・回転・大きさ・表示)
-//   保存: NPC のオプションに「part.<パス>.<項目>」で入る(値は100倍の整数)
-//   描画: モデルの姿勢が作られたあと、描かれる直前に、パーツへ足す
+// Per-part edits of an NPC: position, rotation, scale and visibility.
+// Stored in the options as "part.<path>.<channel>", as integers in 1/100. Applied after the model is posed, right before it is
+// drawn.
 public final class PartEdits {
     private PartEdits() {}
 
-    // 輪郭の描画専用の状態に付ける、「このパーツだけ描く」という指定(パスの文字列)
+    // Set on outline states: draw only this part
     public static final RenderStateDataKey<String> GLOW_KEY = RenderStateDataKey.create(() -> "cinema:part_glow");
 
     private static String currentGlow;
 
-    // 描画のあいだだけ変えたパーツの、元の状態(描き終わったら戻す)
+    // Original flags of parts changed while drawing
     private record Saved(ModelPart part, boolean visible, boolean skipDraw) {}
-    private static final java.util.List<Saved> saved = new java.util.ArrayList<>();
+    private static final List<Saved> saved = new ArrayList<>();
 
-    // 持っているアイテムの、特別なパス(モデルのパーツではない)
+    // Held items are not model parts, so they get special paths
     public static final String ITEM_MAIN = "@item_main";
     public static final String ITEM_OFF = "@item_off";
 
     private static final String PREFIX = "part.";
 
-    // 選択中の NPC の描画の情報に付ける印(方向軸を描く対象かどうか)
+    // Marks the state of the selected NPC, the one that gets the axes
     public static final RenderStateDataKey<Boolean> SELECTED_KEY = RenderStateDataKey.create(() -> "cinema:part_selected");
 
     private static boolean currentSelected;
 
-    // 編集できる項目
     public enum Channel {
-        PX("px", 0), PY("py", 0), PZ("pz", 0),            // 位置のずれ(ピクセル。16で1ブロック)
-        RX("rx", 0), RY("ry", 0), RZ("rz", 0),            // 回転の足し算(度)
-        SX("sx", 100), SY("sy", 100), SZ("sz", 100),      // 大きさ(%)
-        VISIBLE("vis", 1);                                // 表示(1 = 表示、0 = 非表示)
+        PX("px", 0), PY("py", 0), PZ("pz", 0),            // Offset in pixels, 16 = one block
+        RX("rx", 0), RY("ry", 0), RZ("rz", 0),            // Added rotation in degrees
+        SX("sx", 100), SY("sy", 100), SZ("sz", 100),      // Percent
+        VISIBLE("vis", 1);                                // 1 = visible, 0 = hidden
 
         public final String id;
         public final double def;
@@ -76,7 +76,6 @@ public final class PartEdits {
         }
     }
 
-    // 1つのパーツの、まとまった編集(描画で使う)
     public record PartTransform(float px, float py, float pz, float rx, float ry, float rz,
                                 float sx, float sy, float sz, boolean visible) {
         boolean isIdentity() {
@@ -85,16 +84,11 @@ public final class PartEdits {
         }
     }
 
-    // 描画の情報(EntityRenderState)に持たせる、編集の一覧
     public static final RenderStateDataKey<Map<String, PartTransform>> KEY =
             RenderStateDataKey.create(() -> "cinema:parts");
 
     private static final Map<Entity, Map<String, PartTransform>> BY_ENTITY =
             Collections.synchronizedMap(new WeakHashMap<>());
-
-    // 描画のフックが、実際にパーツを動かした回数(つながっているかの確認用)
-
-    // ---- 保存と読み込み ----
 
     public static String key(String path, Channel channel) {
         return PREFIX + path + "." + channel.id;
@@ -108,12 +102,10 @@ public final class PartEdits {
         return stored / 100.0;
     }
 
-    // いまの値(保存がなければ、既定値)
     public static double get(NpcData d, String path, Channel channel) {
         return decode(d.option(key(path, channel), encode(channel.def)));
     }
 
-    // 既定値と違う項目が、1つでもあるか
     public static boolean isEdited(NpcData d, String path) {
         for (Channel c : Channel.values()) {
             if (Math.abs(get(d, path, c) - c.def) > 1e-9) return true;
@@ -121,15 +113,14 @@ public final class PartEdits {
         return false;
     }
 
-    // どこかのパーツに、編集があるか
     public static boolean hasAnyEdit(NpcData d) {
         return !parse(d).isEmpty();
     }
 
-    // path が null なら全部、指定があれば、そのパーツだけを、既定値に戻した NpcData
+    // path: the part to reset, or null for all
     public static NpcData reset(NpcData d, String path) {
         NpcData result = d;
-        for (String key : new java.util.ArrayList<>(d.style().options().keySet())) {
+        for (String key : new ArrayList<>(d.style().options().keySet())) {
             if (!key.startsWith(PREFIX)) continue;
             if (path != null && !key.startsWith(PREFIX + path + ".")) continue;
             Channel channel = Channel.byId(key.substring(key.lastIndexOf('.') + 1));
@@ -138,7 +129,7 @@ public final class PartEdits {
         return result;
     }
 
-    // NPC のオプションから、パーツごとの編集を作る(既定値のままのパーツは、含めない)
+    // Leaves out parts that are still at their defaults
     public static Map<String, PartTransform> parse(NpcData d) {
         Map<String, double[]> values = new HashMap<>();
         for (Map.Entry<String, Integer> e : d.style().options().entrySet()) {
@@ -168,16 +159,12 @@ public final class PartEdits {
         return out;
     }
 
-    // ---- NPC と描画の情報をつなぐ ----
-
-    // NPC を作り直したときに呼ぶ
     public static void set(Entity entity, NpcData d) {
         Map<String, PartTransform> edits = parse(d);
         if (edits.isEmpty()) BY_ENTITY.remove(entity);
         else BY_ENTITY.put(entity, edits);
     }
 
-    // 描画の情報を作った直後に呼ぶ
     public static void attach(Entity entity, EntityRenderState state) {
         Map<String, PartTransform> edits = BY_ENTITY.get(entity);
         if (edits == null) return;
@@ -186,11 +173,12 @@ public final class PartEdits {
         freeArm(state, edits.get("left_arm"), "leftArmPose");
     }
 
-    // アイテムを持つと、ゲームが腕を少し上げる。回転を編集した腕は、それを止めて、入れた角度のとおりにする
+    // The game raises an arm slightly when it holds an item. Turn that off for arms with an edited rotation, so the angle is
+    // exact
     private static void freeArm(EntityRenderState state, PartTransform t, String field) {
         if (t == null || (t.rx() == 0 && t.ry() == 0 && t.rz() == 0)) return;
         if (!(EntityReflect.getObjectQuiet(state, field) instanceof Enum<?> pose)) return;
-        if (!pose.name().equals("ITEM")) return;   // 弓・盾などの使う動きは、そのまま
+        if (!pose.name().equals("ITEM")) return;   // Keep poses for bows, shields and so on
         for (Object k : pose.getDeclaringClass().getEnumConstants()) {
             if (((Enum<?>) k).name().equals("EMPTY")) {
                 EntityReflect.setObject(state, field, k);
@@ -199,17 +187,15 @@ public final class PartEdits {
         }
     }
 
-    // ---- 描画(Mixin から呼ぶ) ----
-
-    // 描画のスレッドだけで使う
+    // Render thread only
     private static Map<String, PartTransform> current;
 
-    // 持ち物の位置を決める間だけ、パーツを動かした分の、元の値
+    // Original pose of parts moved while placing a held item
     private record Posed(ModelPart part, float x, float y, float z, float xRot, float yRot, float zRot,
                          float sx, float sy, float sz) {}
-    private static final java.util.List<Posed> posed = new java.util.ArrayList<>();
+    private static final List<Posed> posed = new ArrayList<>();
 
-    // 持ち物は、描くより先に、腕の位置から置き場所が決まる。その間だけ、腕などに編集を足す(ItemInHandEditMixin から)
+    // Held items are placed from the arm pose before the model is drawn, so apply the edits just for that (ItemInHandEditMixin)
     public static void poseForItem(Model model, EntityRenderState state) {
         unposeForItem();
         Map<String, PartTransform> edits = state.getData(KEY);
@@ -253,7 +239,7 @@ public final class PartEdits {
         part.zScale *= t.sz() / 100f;
     }
 
-    // モデルの姿勢を作る直前: この描画の、編集と、光らせるパーツを覚える
+    // Right before the model is posed
     public static void beginModel(Object state) {
         if (state instanceof EntityRenderState es) {
             current = es.getData(KEY);
@@ -266,7 +252,7 @@ public final class PartEdits {
         }
     }
 
-    // 描き終わった後: 変えたパーツを、元に戻して、覚えたものを忘れる
+    // Restores the changed parts after drawing
     public static void endModel() {
         for (Saved s : saved) {
             s.part().visible = s.visible();
@@ -289,9 +275,9 @@ public final class PartEdits {
 
         if (current != null) {
             for (Map.Entry<String, PartTransform> e : current.entrySet()) {
-                if (e.getKey().startsWith("@")) continue;   // アイテムは、別の経路
+                if (e.getKey().startsWith("@")) continue;   // Items are handled in applyItem
                 ModelPart part = find(root, e.getKey());
-                if (part == null) continue;                 // このモデルに、無いパーツ(防具など)は飛ばす
+                if (part == null) continue;                 // This model, such as armor, does not have the part
                 PartTransform t = e.getValue();
                 transform(part, t);
                 if (!t.visible()) {
@@ -305,9 +291,9 @@ public final class PartEdits {
         if (axisPath != null) captureAxes(root, axisPath, pose);
     }
 
-    // 選んだパーツと、その子だけを残す(経路の途中のパーツは、自分の形を描かず、子だけ描く)
+    // Leaves only the selected part and its children. Parts on the way are skipped, but their children are not
     private static void isolate(ModelPart part, String[] names, int index) {
-        if (index >= names.length) return;   // 選んだパーツ以下は、そのまま描く
+        if (index >= names.length) return;   // The selected part and everything below it are drawn as they are
         remember(part);
         part.skipDraw = true;
         if (!(EntityReflect.getObjectQuiet(part, "children") instanceof Map<?, ?> children)) return;
@@ -322,7 +308,6 @@ public final class PartEdits {
         }
     }
 
-    // 「body/right_arm」のようなパスで、パーツを探す
     public static ModelPart find(ModelPart root, String path) {
         ModelPart current = root;
         for (String name : path.split("/")) {
@@ -333,8 +318,8 @@ public final class PartEdits {
     }
 
 
-    // 選んだパーツの、位置と軸の向き(世界座標)を求める。根から、親のパーツまでの姿勢を順に掛けて、
-    // 最後のパーツは、位置のずれだけを掛ける(軸は、位置のずれが動く向き=親の向き)
+    // World position and axes of the selected part.
+    // Applies the full pose of its parents but only the offset of the part itself, because offsets move along the parent axes.
     private static void captureAxes(ModelPart root, String path, PoseStack pose) {
         Matrix4f m = new Matrix4f(pose.last().pose());
         compose(m, root, true);
@@ -345,7 +330,7 @@ public final class PartEdits {
             part = part.getChild(names[i]);
             compose(m, part, i < names.length - 1);
         }
-        Vec3 cam = Minecraft.getInstance().gameRenderer.mainCamera().position();   // 姿勢は、カメラからの相対なので、足す
+        Vec3 cam = Minecraft.getInstance().gameRenderer.mainCamera().position();   // The pose is relative to the camera
         Vector3f o = m.transformPosition(0, 0, 0, new Vector3f());
 
         UUID id = NpcManager.selectedId();
@@ -358,7 +343,7 @@ public final class PartEdits {
                 axis(m, 1, 0, 0), axis(m, 0, 1, 0), axis(m, 0, 0, 1), size);
     }
 
-    // パーツの姿勢を掛ける(withChildren が true なら、子に効く、回転と大きさも)
+    // withChildren: also apply the rotation and scale that children inherit
     private static void compose(Matrix4f m, ModelPart p, boolean withChildren) {
         m.translate(p.x / 16f, p.y / 16f, p.z / 16f);
         if (!withChildren) return;
@@ -366,22 +351,21 @@ public final class PartEdits {
         m.scale(p.xScale, p.yScale, p.zScale);
     }
 
-    // モデルの1ブロックぶんが、世界で、どの向き・長さになるか(正規化しない)
+    // Not normalized: gives the direction and length of one model block in the world
     private static Vec3 axis(Matrix4f m, float x, float y, float z) {
         Vector3f d = m.transformDirection(x, y, z, new Vector3f());
         return new Vec3(d.x, d.y, d.z);
     }
 
-    // 選択中の NPC の描画の情報に、印を付ける(方向軸を描く対象)
     public static void markSelected(EntityRenderState state) {
         state.setData(SELECTED_KEY, Boolean.TRUE);
     }
 
-    // 持っているアイテム: 描く直前に呼ぶ(ItemInHandEditMixin から)。false なら、アイテムを描かない
+    // Called right before a held item is drawn (ItemInHandEditMixin). Returns false to skip the item.
     public static boolean applyItem(EntityRenderState state, boolean mainHand, PoseStack pose) {
         String path = mainHand ? ITEM_MAIN : ITEM_OFF;
 
-        // 別のパーツ(またはもう片方の手)を光らせている間は、描かない(輪郭がアイテムにも付くため)
+        // Another part is being outlined, and the item would get an outline as well
         String glow = state.getData(GLOW_KEY);
         if (glow != null && !glow.equals(path)) return false;
 
@@ -389,12 +373,12 @@ public final class PartEdits {
         PartTransform t = edits == null ? null : edits.get(path);
 
         if (t != null) pose.translate(t.px() / 16f, t.py() / 16f, t.pz() / 16f);
-        // 軸は、位置のずれまで掛けた所(回転・大きさの前)。モデルのパーツと同じ考え方
+        // The axes come after the offset but before the rotation and scale, as for model parts
         if (state.getData(SELECTED_KEY) != null && path.equals(PartGlow.target())) captureItemAxes(path, pose);
 
         if (t == null) return true;
         if (!t.visible()) return false;
-        pose.rotate(new org.joml.Quaternionf().rotationZYX(
+        pose.rotate(new Quaternionf().rotationZYX(
                 (float) Math.toRadians(t.rz()), (float) Math.toRadians(t.ry()), (float) Math.toRadians(t.rx())));
         pose.scale(t.sx() / 100f, t.sy() / 100f, t.sz() / 100f);
         return true;

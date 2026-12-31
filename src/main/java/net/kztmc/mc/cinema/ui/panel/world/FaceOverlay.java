@@ -15,10 +15,14 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import com.mojang.blaze3d.platform.Window;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.compat.ShaderControl;
+import net.kztmc.mc.cinema.entity.RimBlend;
 import net.kztmc.mc.cinema.ui.CinemaScreen;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
@@ -28,21 +32,24 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * 世界を描き終わった画面(Iris のパックを通したあと)に、面の向きごとの濃さで黒を重ねる。
- * 画素の面の向きは、深度バッファから、画素の位置を復元して、隣の画素との差(外積)で出す。
- * 向きは、カメラの回転でワールドの向きに直して、26方向(面・辺・角)のうち近いものの濃さを混ぜる。
- * 本画面と、カメラのプレビュー(撮影)の、どちらにも使う。
+ * Darkens or brightens faces by their direction, on top of the finished image, including shader packs.
+ * The direction of a pixel comes from NormalBuffer, or else from the depth of its neighbors. It is compared with the directions
+ * in FaceRules.
+ * Used for both the main screen and captures.
  */
 public final class FaceOverlay {
     private FaceOverlay() {}
 
-    private static final int UBO_SIZE = 64 + 64 + 16 + 16 * FaceRules.MAX + 16 + 16 + 16 * FaceRules.MAX;   // 逆投影・向き・設定・ルール(vec4 が MAX 個)・カーソル・光らせる色
+    private static final int UBO_SIZE = 64 + 64 + 16 + 16 * FaceRules.MAX + 16 + 16 + 16 * FaceRules.MAX;   // inverse projection, view, settings, MAX rules, cursor, highlight color, MAX gains
 
-    // バニラの ENTITY_OUTLINE_BLIT と同じ作り(全画面の三角形、色だけ書く、アルファ合成)。起動時に登録する(あとからは、使えない)
+    // Built like the vanilla ENTITY_OUTLINE_BLIT: a full-screen triangle that blends only the color. Has to be registered at
+    // startup
     private static final RenderPipeline PIPELINE = RenderPipelines.register(
             RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
                     .withLocation(Identifier.fromNamespaceAndPath("cinema", "pipeline/face_darkness"))
@@ -59,7 +66,7 @@ public final class FaceOverlay {
                     .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                     .build());
 
-    // 明るくする描画: 画面の色に (1 + 上げ幅) をかける(結果 = 元の色 * 出す色 + 元の色)。黒の描画の前に、別に描く。BRIGHT を定義して、同じシェーダーを使う
+    // Brightening: result = color * output + color. A separate pass before the dark one, with the same shader and BRIGHT defined
     private static final RenderPipeline PIPELINE_BRIGHT = RenderPipelines.register(
             RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
                     .withLocation(Identifier.fromNamespaceAndPath("cinema", "pipeline/face_brighten"))
@@ -78,23 +85,23 @@ public final class FaceOverlay {
                     .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                     .build());
 
-    // 最後に描いたレベルのカメラ(本画面のあとも、プレビューのあとも、その直前のレベルの描画のもの)
+    // Camera of the last drawn level, whether it was the main view or a capture
     private static final Matrix4f projection = new Matrix4f();
     private static final Matrix4f viewRotation = new Matrix4f();
     private static float far = 256f;
-    private static net.minecraft.world.phys.Vec3 cameraPos = net.minecraft.world.phys.Vec3.ZERO;   // 最後に描いたレベルのカメラの位置(ワールド)
+    private static Vec3 cameraPos = Vec3.ZERO;
     private static boolean captured;
     private static boolean failed;
     private static int previewLogs;
     private static MappableRingBuffer ubo;
 
-    // カーソルの下の面の向き(右パネルに見せる)。少し間をあけて、読み取りを頼む
+    // Direction of the face below the cursor, shown in the right panel. Read at intervals
     private static float[] hoverN;
     private static long hoverAt, hoverAsked;
     private static final long HOVER_ASK_MS = 90, HOVER_KEEP_MS = 400;
 
     private static void updateHover(float[] cursor) {
-        if (CameraPreview.capturing() != null) return;   // プレビューの描画では、本画面の表示を消さない
+        if (CameraPreview.capturing() != null) return;   // Captures must not clear the value of the main screen
         long now = System.currentTimeMillis();
         if (cursor == null) {
             hoverN = null;
@@ -110,18 +117,18 @@ public final class FaceOverlay {
         if (hoverN != null && now - hoverAt > HOVER_KEEP_MS) hoverN = null;
     }
 
-    /** いまカーソルの下にある面の向き(ワールド、長さ1)。無ければ null */
+    /** In the world, length 1. Null if there is none */
     public static float[] hoverNormal() {
         float[] n = hoverN;
-        return n == null ? null : FaceRules.snap(n[0], n[1], n[2]);   // 追加されるときと同じ、軸に揃えた向き
+        return n == null ? null : FaceRules.snap(n[0], n[1], n[2]);   // Snapped to the axes, as when it is added
     }
 
-    /** カーソルの下の面と、同じ向きとみなす(許容角度の内)ルールの番号。無ければ -1 */
+    /** Index of the rule that matches the face below the cursor within the tolerance, or -1 */
     public static int hoverRule() {
         float[] n = hoverNormal();
         if (n == null) return -1;
         float cos = (float) Math.cos(Math.toRadians(FaceSelect.tolerance));
-        java.util.List<FaceRules.Rule> rules = FaceRules.all();
+        List<FaceRules.Rule> rules = FaceRules.all();
         for (int i = 0; i < rules.size(); i++) {
             FaceRules.Rule r = rules.get(i);
             if (n[0] * r.x + n[1] * r.y + n[2] * r.z >= cos) return i;
@@ -129,13 +136,13 @@ public final class FaceOverlay {
         return -1;
     }
 
-    /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
+    /** Loads the class, which registers the pipelines */
     public static void init() {
         FaceLineOverlay.init();
-        net.kztmc.mc.cinema.entity.RimBlend.init();   // リムライトの重ね(深度で隠す)のパイプラインを登録
+        RimBlend.init();   // Registers the pipelines of the rim light too
     }
 
-    /** レベルの描画のたびに、そのカメラを控える */
+    /** Remembers the camera of every drawn level */
     public static void capture(CameraRenderState camera) {
         if (camera == null || camera.projectionMatrix == null || camera.viewRotationMatrix == null) return;
         projection.set(camera.projectionMatrix);
@@ -145,23 +152,22 @@ public final class FaceOverlay {
         captured = true;
     }
 
-    /** target に描かれたレベル(色と深度)の上に、面ごとの黒を重ねる */
     public static void apply(RenderTarget target) {
         if (failed || !captured || target == null || !target.hasDepth()) return;
-        float[] cursor = cursor();   // 面の選択で光らせるときだけ、カーソルの位置が入る
+        float[] cursor = cursor();   // Only set while faces are highlighted
         updateHover(cursor);
         if (cursor == null && FaceRules.isEmpty() && FaceLines.isEmpty() && !FaceLineOverlay.hasPending()) return;
         try {
             draw(target, cursor);
         } catch (RuntimeException e) {
-            failed = true;   // 毎フレーム出続けないように、止める
+            failed = true;   // Do not log it on every frame
             Cinema.LOGGER.error("[Cinema] the face darkness overlay failed and was turned off", e);
         }
     }
 
     /**
-     * 面の選択で光らせるときの、カーソルの位置(0..1、下が 0)。光らせないときは null。
-     * CinemaScreen を開いていて、カーソルが世界の上にあり、撮影(プレビュー)の最中ではないときだけ。
+     * Position of the cursor (0 to 1, 0 = bottom) while faces are highlighted, or null. Only with the editor open, the cursor
+     * over the world and no capture running
      */
     private static float[] cursor() {
         if (!FaceSelect.active || CameraPreview.capturing() != null) return null;
@@ -175,8 +181,8 @@ public final class FaceOverlay {
     }
 
     /**
-     * 正確な向き(NormalBuffer)が要るか(NormalPassMixin が、法線を描く前に聞く)。
-     * 面の選択でカーソルが世界の上にあるとき、または、黒のルールがあるとき(撮影・プレビューも含む)。
+     * Asked by NormalPassMixin before drawing the normals. True while selecting a face in the world or if there are any rules,
+     * also in captures
      */
     static boolean wantsNormals() {
         if (failed || !FaceSelect.exact) return false;
@@ -184,8 +190,8 @@ public final class FaceOverlay {
     }
 
     /**
-     * 面の選択中のクリック: カーソルの下の面の向きを読んで、ルールに加える。加えたら(読み取りは少し遅れて終わる)、画面の更新を頼む。
-     * 向きが読めない(シェーダーパック、正確に判定しない、世界の上ではない)ときは、false。
+     * Reads the face below the cursor and adds it to the rules. The result arrives a little later and rebuilds the screen.
+     * Returns false if it cannot be read, for example outside of the world.
      */
     public static boolean pickAtCursor() {
         float[] c = cursor();
@@ -199,24 +205,24 @@ public final class FaceOverlay {
                 if (added) {
                     if (Minecraft.getInstance().gui.screen() instanceof CinemaScreen s) s.refresh();
                 } else {
-                    UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 0.6f, 1.0f);   // 加わらなかった(同じ向きがある・上限)
+                    UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 0.6f, 1.0f);   // Not added, because it already exists or there are too many
                 }
             });
         });
-        if (started) UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 1.5f, 1.0f);   // 右クリックの音
+        if (started) UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 1.5f, 1.0f);
         return started;
     }
 
     /**
-     * 線を引くモード中のクリック: カーソルの下の面の向きと位置を読んで、始点・終点にする。
-     * 読めない(世界の上ではない、など)ときは false。
+     * Reads the face below the cursor and sets the first or second point of a line. Returns false if it cannot be read, for
+     * example outside of the world
      */
     public static boolean pickLineAtCursor() {
         float[] c = cursor();
         if (c == null || !FaceLines.drawMode) return false;
         if (FaceLines.waitingForEnd()) {
-            // 2点目: カーソルの下の面ではなく、カーソルから伸ばした視線が、1点目の面(の延長)と交わる点にする。
-            // 別の面や空を指しても、1点目の面の上の、見えている通りの位置になる
+            // For the second point, intersect the view ray with the plane of the first face, so it lands where the cursor is even
+            // over another face or the sky
             double[] hit = rayOnPlane(c[0], c[1], FaceLines.pending);
             boolean ok = hit != null && FaceLines.finish(hit[0], hit[1], hit[2]);
             UiSounds.play(SoundEvents.UI_BUTTON_CLICK, ok ? 1.5f : 0.6f, 1.0f);
@@ -230,22 +236,23 @@ public final class FaceOverlay {
                     UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 1.5f, 1.0f);
                     if (Minecraft.getInstance().gui.screen() instanceof CinemaScreen s) s.refresh();
                 } else {
-                    UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 0.6f, 1.0f);   // 読めなかった・違う面
+                    UiSounds.play(SoundEvents.UI_BUTTON_CLICK, 0.6f, 1.0f);   // Unreadable, or not on the face
                 }
             });
         });
     }
 
-    // 画面の位置 (u, v)(0..1、下が 0)から伸ばした視線が、線の面と交わる点(ワールド)。平行・後ろ向きなら null
+    // The point in the world where the ray through (u, v) meets the face of the line, or null if it is parallel or behind the
+    // camera. 0 = bottom
     private static double[] rayOnPlane(float u, float v, FaceLines.Line l) {
         float x = u * 2f - 1f, y = v * 2f - 1f;
         Matrix4f inverse = new Matrix4f(projection).invert();
         Vector4f a = inverse.transform(new Vector4f(x, y, 0f, 1f));
         Vector4f b = inverse.transform(new Vector4f(x, y, 1f, 1f));
         if (a.w == 0f || b.w == 0f) return null;
-        org.joml.Vector3f d = new org.joml.Vector3f(b.x / b.w - a.x / a.w, b.y / b.w - a.y / a.w, b.z / b.w - a.z / a.w);
+        Vector3f d = new Vector3f(b.x / b.w - a.x / a.w, b.y / b.w - a.y / a.w, b.z / b.w - a.z / a.w);
         if (d.lengthSquared() < 1e-12f) return null;
-        if (d.z > 0f) d.negate();   // 画面の向きは、-Z が前
+        if (d.z > 0f) d.negate();   // -Z is forward
         Vector4f w = new Matrix4f(viewRotation).invert().transform(new Vector4f(d.x, d.y, d.z, 0f));
         double dx = w.x, dy = w.y, dz = w.z;
         double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -259,7 +266,7 @@ public final class FaceOverlay {
         return new double[] {cameraPos.x + dx * t, cameraPos.y + dy * t, cameraPos.z + dz * t};
     }
 
-    // ワールドの点の、画面の位置(0..1、下が 0)。後ろ・画面の外なら null
+    // Position of a world point on the screen (0 to 1, 0 = bottom), or null if it is not visible
     private static float[] screenOf(double x, double y, double z) {
         Vector4f v = new Vector4f((float) (x - cameraPos.x), (float) (y - cameraPos.y), (float) (z - cameraPos.z), 0f);
         new Matrix4f(viewRotation).transform(v);
@@ -269,19 +276,19 @@ public final class FaceOverlay {
         return new float[] {c.x / c.w * 0.5f + 0.5f, c.y / c.w * 0.5f + 0.5f};
     }
 
-    /** 線を引くモード中の左クリック: カーソルの近くの点(1点目・2点目)をつかむ。つかめたら true */
+    /** Grabs a point near the cursor. Returns true if there was one */
     public static boolean grabPointAtCursor() {
         float[] c = cursor();
         if (c == null || !FaceLines.drawMode) return false;
         Window w = Minecraft.getInstance().getWindow();
-        double best = 9.0 * 9.0;   // 画面上で、この距離(GUI の画素)より近い点だけ
+        double best = 9.0 * 9.0;   // Within 9 GUI pixels
         FaceLines.Line found = null;
         int which = 0;
-        java.util.List<FaceLines.Line> all = new java.util.ArrayList<>(FaceLines.all());
+        List<FaceLines.Line> all = new ArrayList<>(FaceLines.all());
         if (FaceLines.pending != null) all.add(FaceLines.pending);
         for (FaceLines.Line l : all) {
             for (int k = 0; k < 2; k++) {
-                if (k == 1 && l == FaceLines.pending) continue;   // 2点目は、まだない
+                if (k == 1 && l == FaceLines.pending) continue;   // There is no second point yet
                 float[] s = k == 0 ? screenOf(l.ax, l.ay, l.az) : screenOf(l.bx, l.by, l.bz);
                 if (s == null) continue;
                 double dx = (s[0] - c[0]) * w.getGuiScaledWidth(), dy = (s[1] - c[1]) * w.getGuiScaledHeight();
@@ -300,7 +307,7 @@ public final class FaceOverlay {
         return true;
     }
 
-    /** つかんでいる点を、カーソルの位置(その点の面の上)へ動かす */
+    /** Moves the grabbed point to the cursor, on its own face */
     public static void dragPointToCursor() {
         FaceLines.Line l = FaceLines.dragLine;
         float[] c = cursor();
@@ -310,7 +317,7 @@ public final class FaceOverlay {
     }
 
     private static void draw(RenderTarget target, float[] cursor) {
-        // 2点目の候補(1点目の面の上で、カーソルの下)。目印と線の、プレビューに使う
+        // The candidate for the second point below the cursor, for the preview
         FaceLines.preview = null;
         if (cursor != null && FaceLines.drawMode && FaceLines.pending != null) {
             double[] h = rayOnPlane(cursor[0], cursor[1], FaceLines.pending);
@@ -319,21 +326,22 @@ public final class FaceOverlay {
         Matrix4f inverseProjection = new Matrix4f(projection).invert();
         Matrix4f toWorld = new Matrix4f(viewRotation).invert();
 
-        // 深度の値の決まり方(-1..1 を 0..1 に直して保存するか、そのまま 0..1 か)は、投影行列から判断する
+        // The projection tells whether depth is stored from 0 to 1 directly or remapped from -1 to 1
         Vector4f nearPoint = projection.transform(new Vector4f(0f, 0f, -0.05f, 1f));
         boolean remap = nearPoint.z / nearPoint.w < -0.5f;
         Vector4f farPoint = projection.transform(new Vector4f(0f, 0f, -far, 1f));
         float ndcFar = farPoint.z / farPoint.w;
-        float skyDepth = remap ? ndcFar * 0.5f + 0.5f : ndcFar;   // 空(何も描かれていない)の深度
+        float skyDepth = remap ? ndcFar * 0.5f + 0.5f : ndcFar;   // Depth where nothing was drawn
 
         if (ubo == null) {
             ubo = new MappableRingBuffer(() -> "Cinema face darkness",
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, UBO_SIZE);
         }
-        // 向きの判定の仕方: 2 = 法線を描いた色(正確)/ 0 = 深度(シェーダーパックを使っているときなど)
+        // How to get the direction: 2 = drawn normals (exact), 0 = from the depth
         boolean exact = FaceSelect.exact && NormalBuffer.available(target.width, target.height);
-        // 3 = シェーダーパックを使っている(画面の深度は、世界の深度ではないので、法線を描いたときの深度だけを使う)
-        float mode = exact ? (net.kztmc.mc.cinema.compat.ShaderControl.inUse() ? 3f : 2f) : 0f;
+        // 3 = with a shader pack. The depth of the screen is not that of the world then, so only use the one drawn with the
+        // normals
+        float mode = exact ? (ShaderControl.inUse() ? 3f : 2f) : 0f;
 
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
             Std140Builder b = Std140Builder.intoBuffer(view.data())
@@ -351,22 +359,22 @@ public final class FaceOverlay {
             float inner = (float) Math.cos(Math.toRadians(FaceSelect.tolerance));
             float outer = (float) Math.cos(Math.toRadians(Math.min(89f, FaceSelect.tolerance + FaceSelect.SOFT)));
             b.putVec4(cursor != null ? cursor[0] : 0f, cursor != null ? cursor[1] : 0f, inner, outer);
-            b.putVec4(0.15f, 0.85f, 1.0f, cursor != null && !FaceLines.waitingForEnd() ? 0.55f : 0f);   // 光らせる色(水色)。線の2点目を選ぶときは、置ける面だけを FaceLineOverlay が光らせる
-            for (int i = 0; i < FaceRules.MAX; i++) {   // 明るさの上げ幅(x)
+            b.putVec4(0.15f, 0.85f, 1.0f, cursor != null && !FaceLines.waitingForEnd() ? 0.55f : 0f);   // Light blue. For the second point of a line, FaceLineOverlay highlights the allowed face instead
+            for (int i = 0; i < FaceRules.MAX; i++) {   // Gain (x)
                 b.putVec4(i < FaceRules.all().size() ? FaceRules.all().get(i).gain() : 0f, 0f, 0f, 0f);
             }
         }
 
         if (CameraPreview.capturing() != null && previewLogs++ < 4) {
             Cinema.LOGGER.info("[Cinema][Preview] face overlay drawn on the camera preview: {}x{}, rules {}, exact {}, shader pack {}",
-                    target.width, target.height, FaceRules.all().size(), exact, net.kztmc.mc.cinema.compat.ShaderControl.inUse());
+                    target.width, target.height, FaceRules.all().size(), exact, ShaderControl.inUse());
         }
         boolean bright = false;
         for (FaceRules.Rule r : FaceRules.all()) if (r.gain() > 0f) bright = true;
-        if (bright) drawPass(target, PIPELINE_BRIGHT, exact);   // 明るくする(黒より先)
+        if (bright) drawPass(target, PIPELINE_BRIGHT, exact);   // Before the dark pass
         drawPass(target, PIPELINE, exact);
         ubo.rotate();
-        FaceLineOverlay.draw(target, inverseProjection, toWorld, remap, skyDepth, mode, exact, cameraPos);   // 面の上の線
+        FaceLineOverlay.draw(target, inverseProjection, toWorld, remap, skyDepth, mode, exact, cameraPos);
     }
 
     private static void drawPass(RenderTarget target, RenderPipeline pipeline, boolean exact) {
@@ -377,10 +385,10 @@ public final class FaceOverlay {
             pass.setUniform("FaceInfo", ubo.currentBuffer());
             pass.setUniform("DepthSampler", target.getDepthTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-            // 法線を描いた色(正確な向きのときだけ使う。使わないときは、見せかけとして、深度を渡す)
+            // The drawn normals. Without them, bind the depth as a placeholder
             pass.setUniform("ColorSampler", exact ? NormalBuffer.colorView() : target.getDepthTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-            // 法線を描いたときの深度(正確な向きのときだけ使う。使わないときは、見せかけとして、画面の深度を渡す)
+            // The depth drawn with the normals. Without it, bind the screen depth as a placeholder
             pass.setUniform("NormalDepthSampler", exact ? NormalBuffer.depthView() : target.getDepthTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
             pass.draw(3, 1, 0, 0);

@@ -4,9 +4,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/** 馬。毛色(7種)と模様(5種)。防具は「胴(防具)」、鞍は「脚(鞍)」の装備スロットに入れる。 */
 public final class HorseProfile extends EntityProfile {
     private static final String[] COLORS = {"WHITE", "CREAMY", "CHESTNUT", "BROWN", "BLACK", "GRAY", "DARK_BROWN"};
     private static final String[] MARKINGS = {"NONE", "WHITE", "WHITE_FIELD", "WHITE_DOTS", "BLACK_DOTS"};

@@ -12,7 +12,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.npc.NpcStorage;
 
-/** 星を付けたもの(お気に入り)の一覧。config/cinema/ のファイルに保存する。モブ・シェーダー・プレイヤーで使う */
+/** A starred list saved in config/cinema/, used for mobs, shaders and players */
 public final class Favorites {
     private static final Gson GSON = new Gson();
 
@@ -24,7 +24,7 @@ public final class Favorites {
         this(fileName, false);
     }
 
-    /** ignoreCase: 大文字と小文字を区別しない(プレイヤーの名前) */
+    /** ignoreCase: for player names */
     public Favorites(String fileName, boolean ignoreCase) {
         this.ignoreCase = ignoreCase;
         this.file = FabricLoader.getInstance().getConfigDir().resolve("cinema").resolve(fileName);
@@ -40,17 +40,17 @@ public final class Favorites {
             }
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read {}", file, e);
-            NpcStorage.keepBroken(file);   // このあとの保存で、中身が失われないように
+            NpcStorage.keepBroken(file);   // Saving later must not lose the content
         }
         return ids;
     }
 
-    /** 付けた順 */
+    /** In the order they were added */
     public List<String> all() {
         return List.copyOf(ids());
     }
 
-    /** 登録してある書き方(大文字小文字)。なければ null */
+    /** The stored spelling, or null */
     private String find(String id) {
         if (!ignoreCase) return ids().contains(id) ? id : null;
         for (String s : ids()) if (s.equalsIgnoreCase(id)) return s;
@@ -61,7 +61,7 @@ public final class Favorites {
         return find(id) != null;
     }
 
-    /** 登録済みなら解除、未登録なら登録する。保存も行う */
+    /** Adds or removes it, and saves */
     public void toggle(String id) {
         String known = find(id);
         if (known != null) ids().remove(known);

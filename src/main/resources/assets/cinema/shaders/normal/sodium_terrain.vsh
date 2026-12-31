@@ -1,8 +1,8 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// Sodium の地形(block_layer_opaque)の頂点シェーダーと同じ位置の出し方で、面の向きを出すために、位置も渡す。
-// 位置は、カメラからの相対(軸はワールドと同じ)。
+// Same position as in the Sodium terrain shader (block_layer_opaque), also passed on to derive the direction of the face.
+// Relative to the camera, with the world axes.
 
 #include <sodium:globals.glsl>
 #include <sodium:chunk_vertex.glsl>
@@ -37,7 +37,7 @@ void main() {
     vec3 translation = u_RegionOffset + _get_draw_translation(_draw_id);
     vec3 position = _vert_position + translation;
 
-    // 使わない値も、(プッシュ定数の並びを変えないよう)ここで触っておく
+    // Use the remaining values too, to keep the layout of the push constants
     float keep = float(u_CurrentTime + int(u_RegionID)) * 0.0;
     v_Position = position + vec3(keep);
 

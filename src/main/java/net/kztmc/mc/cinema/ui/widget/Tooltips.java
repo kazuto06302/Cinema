@@ -9,22 +9,21 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
-// 独自のツールチップ(角丸なしの四角と、縁の線だけ)
-//   部品が request() で文字を頼み、画面が、描画の最後に draw() で、まとめて1つだけ描く
+// Tooltips as a plain rectangle with a frame. Widgets call request(), and the screen draws at most one with draw() at the end.
 public final class Tooltips {
     private Tooltips() {}
-    private static final long DELAY_MS = 250;                // 乗せてから、出るまで
+    private static final long DELAY_MS = 250;                // Delay before it appears
 
-    private static Object owner;     // いま、乗っている部品
-    private static long since;       // その部品に乗り始めた時刻
+    private static Object owner;
+    private static long since;
     private static String text;
     private static boolean requested;
 
-    // 文字の中の {lmb} {rmb} {shift} {wheel} は、16x16 の画像(textures/gui/click/*.png)に置き換えて描く
+    // {lmb} {rmb} {shift} {wheel} are drawn as 16x16 images (textures/gui/click/*.png)
     private static final Pattern ICON = Pattern.compile("\\{(lmb|rmb|shift|wheel)\\}");
 
     public static int iconSize() {
-        return Theme.u(12);   // 画像(16)を、文字の高さに合わせて縮めて描く
+        return Theme.u(12);   // Shrink the image (16) to the text height
     }
 
     public static int lineWidth(Font font, String line) {
@@ -56,7 +55,7 @@ public final class Tooltips {
         Theme.text(g, font, line.substring(last), x, ty, Theme.TEXT);
     }
 
-    // 部品が、マウスが乗っている間、毎フレーム呼ぶ
+    // Called by a widget on every frame while hovered
     public static void request(Object source, String tip) {
         if (tip == null || tip.isEmpty()) return;
         if (owner != source) {
@@ -67,9 +66,9 @@ public final class Tooltips {
         requested = true;
     }
 
-    // 画面が、描画の最後に呼ぶ(文字の改行は \n)
+    // Called by the screen at the very end. \n starts a new line
     public static void draw(GuiGraphicsExtractor g, Font font, int mx, int my, int screenW, int screenH) {
-        if (!requested) owner = null;   // 乗っていなければ、次に乗ったとき、数え直す
+        if (!requested) owner = null;   // Start counting again the next time
         boolean show = requested && System.currentTimeMillis() - since >= DELAY_MS;
         String tip = text;
         requested = false;
@@ -78,7 +77,7 @@ public final class Tooltips {
         String[] lines = tip.split("\n");
         int pad = Theme.u(5);
         int lineH = Theme.textH() + Theme.u(2);
-        if (ICON.matcher(tip).find()) lineH = Math.max(lineH, iconSize() + Theme.u(2));   // 画像のある行は、少し高く
+        if (ICON.matcher(tip).find()) lineH = Math.max(lineH, iconSize() + Theme.u(2));   // Lines with images are a little higher
         int width = 0;
         for (String line : lines) width = Math.max(width, lineWidth(font, line));
         int w = width + pad * 2;
@@ -86,10 +85,10 @@ public final class Tooltips {
 
         int x = mx + Theme.u(10);
         int y = my + Theme.u(10);
-        if (x + w > screenW - 2) x = Math.max(2, mx - w - Theme.u(4));   // 右にはみ出すなら、カーソルの左へ
+        if (x + w > screenW - 2) x = Math.max(2, mx - w - Theme.u(4));   // To the left of the cursor if it does not fit on the right
         if (y + h > screenH - 2) y = Math.max(2, screenH - h - 2);
 
-        g.nextStratum();   // ほかの部品より、手前に描く
+        g.nextStratum();   // Above the other widgets
         Theme.fill(g, x, y, x + w, y + h, Theme.TOOLTIP_BG);
         Theme.outline(g, x, y, w, h, Theme.TOOLTIP_BORDER);
         for (int i = 0; i < lines.length; i++) {

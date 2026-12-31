@@ -22,9 +22,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.resources.RegistryOps;
 
 /**
- * グループの書き出しと読み込み(json)。
- * 書き出し: グループの設定と、中のNPCすべて(と、文字の設定)を、config/cinema/groups/ に1つのファイルで保存する。
- * 読み込み: そのファイルを、新しいグループとして足す(NPCのIDは、すべて新しくする。いまのNPCは、そのまま)。
+ * Exports and imports groups as json.
+ * Exporting writes the settings of a group, all of its NPCs and their texts to one file in config/cinema/groups/.
+ * Importing adds the file as a new group with new ids and leaves existing NPCs alone.
  */
 public final class GroupTransfer {
     private GroupTransfer() {}
@@ -33,14 +33,14 @@ public final class GroupTransfer {
     private static final int VERSION = 1;
     private static final String[] TEXT_KEYS = {
             NpcTexts.NAME_TAG, NpcTexts.BELOW_NAME, NpcTexts.CAPE_OWNER, NpcTexts.CAPE_FILE,
-            NpcTexts.NAME, GuiNpc.OVERLAY_KEY, GuiNpc.PLAYER_KEY, GuiNpc.FIELD_KEY};   // カメラの名前と、GUI画面の中身
+            NpcTexts.NAME, GuiNpc.OVERLAY_KEY, GuiNpc.PLAYER_KEY, GuiNpc.FIELD_KEY};   // Camera names and the content of GUI panels
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     public static Path dir() {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema").resolve("groups");
     }
 
-    /** 置いてあるファイル(新しい順) */
+    /** Newest first */
     public static List<Path> files() {
         Path dir = dir();
         if (!Files.isDirectory(dir)) return List.of();
@@ -62,14 +62,12 @@ public final class GroupTransfer {
         }
     }
 
-    /** グループを書き出す。保存したファイルを返す。失敗したら null */
-    /** 書き出す先の初めの候補(config/cinema/groups/<グループ名>.json。同じ名前があれば番号を付ける) */
     public static Path defaultFile(UUID groupId) {
         NpcGroups.Group group = NpcGroups.find(groupId);
         return freeFile(group == null ? "group" : group.displayName());
     }
 
-    /** target に書き出す。null なら、defaultFile へ */
+    /** Null uses defaultFile */
     public static Path export(UUID groupId, Path target) {
         NpcGroups.Group group = NpcGroups.find(groupId);
         var registries = NpcManager.registries();
@@ -92,7 +90,7 @@ public final class GroupTransfer {
         }
     }
 
-    /** グループ1つぶん(設定・NPC・文字の設定)と、入れ子のグループ(children)を、まとめて JSON にする */
+    /** One group with its NPCs, texts and nested groups (children) */
     private static JsonObject exportNode(UUID groupId, RegistryOps<JsonElement> ops) {
         JsonArray npcs = new JsonArray();
         JsonObject texts = new JsonObject();
@@ -119,7 +117,7 @@ public final class GroupTransfer {
         return node;
     }
 
-    /** ファイル名に使えない文字を除いて、まだ無い名前にする(同じ名前なら _2, _3 ...) */
+    /** Drops invalid characters and appends _2, _3 and so on if the name is taken */
     private static Path freeFile(String name) {
         String base = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
         if (base.isEmpty()) base = "group";
@@ -128,7 +126,7 @@ public final class GroupTransfer {
         return file;
     }
 
-    /** ファイルを読み込んで、新しいグループとして足す。足したグループを返す。読めなければ null */
+    /** Null if it cannot be read */
     public static NpcGroups.Group importFile(Path file) {
         Minecraft mc = Minecraft.getInstance();
         var registries = NpcManager.registries();
@@ -149,14 +147,14 @@ public final class GroupTransfer {
         }
     }
 
-    /** グループ1つぶんと、入れ子のグループ(children)を、新しいIDで足す。parent が null でなければ、その中へ入れる */
+    /** Adds a group and its children with new ids, inside parent unless it is null */
     private static NpcGroups.Group importNode(JsonObject root, RegistryOps<JsonElement> ops, String dimension, UUID parent) {
         {
             JsonObject texts = root.has("texts") ? root.getAsJsonObject("texts") : new JsonObject();
             Map<UUID, UUID> idMap = new HashMap<>();
             List<NpcData> loaded = new ArrayList<>();
             for (JsonElement e : root.getAsJsonArray("npcs")) {
-                // 1体壊れていても、他は読み込む
+                // One broken NPC does not stop the others
                 NpcData.CODEC.parse(ops, e)
                         .resultOrPartial(err -> Cinema.LOGGER.warn("NPC import error: {}", err))
                         .ifPresent(d -> {
@@ -174,7 +172,7 @@ public final class GroupTransfer {
                 NpcManager.add(d);
                 NpcGroups.assign(d.id(), group.id());
             }
-            // 文字の設定は、新しいIDへ
+            // Attach the texts to the new ids
             idMap.forEach((oldId, newId) -> {
                 if (!texts.has(oldId.toString())) return;
                 JsonObject t = texts.getAsJsonObject(oldId.toString());
@@ -184,7 +182,7 @@ public final class GroupTransfer {
             });
             if (root.has("children")) {
                 for (JsonElement c : root.getAsJsonArray("children")) {
-                    if (c.isJsonObject()) importNode(c.getAsJsonObject(), ops, dimension, group.id());   // 1つ壊れていても、他は読み込む
+                    if (c.isJsonObject()) importNode(c.getAsJsonObject(), ops, dimension, group.id());   // One broken group does not stop the others
                 }
             }
             return group;
@@ -192,7 +190,7 @@ public final class GroupTransfer {
     }
 
     public static int countIn(NpcGroups.Group group) {
-        int n = 0;   // 入れ子のグループの中も含める
+        int n = 0;   // Includes nested groups
         for (NpcData d : NpcManager.defs()) {
             NpcGroups.Group g = NpcGroups.groupOf(d.id());
             if (g != null && (g.id().equals(group.id()) || NpcGroups.isDescendant(g.id(), group.id()))) n++;

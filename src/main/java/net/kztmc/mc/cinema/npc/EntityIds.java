@@ -3,11 +3,10 @@ package net.kztmc.mc.cinema.npc;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 
-/** エンティティのID割り当て。当たり判定の部位を持つエンティティ(エンダードラゴン)は、部位にも連番を振る。 */
+/** Hands out entity ids. Parts of an ender dragon get consecutive ones. */
 public final class EntityIds {
     private EntityIds() {}
 
-    /** 当たり判定の部位。持たないエンティティは空 */
     public static Entity[] subEntities(Entity e) {
         if (e instanceof EnderDragon dragon) {
             Entity[] parts = dragon.getSubEntities();
@@ -16,7 +15,7 @@ public final class EntityIds {
         return new Entity[0];
     }
 
-    /** firstId から連番で割り当てて、次に空いているIDを返す */
+    /** Returns the next free id */
     public static int assign(Entity e, int firstId) {
         e.setId(firstId);
         int next = firstId + 1;

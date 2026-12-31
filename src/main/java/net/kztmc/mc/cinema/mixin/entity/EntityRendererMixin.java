@@ -17,10 +17,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** 止めている間、NPCの描画情報を作るときの補間値を固定する(フレームごとのアニメーションの揺れを消す)。 */
+/** While frozen, extracts NPCs with a fixed partial tick, so nothing jitters between frames */
 @Mixin(EntityRenderer.class)
 public abstract class EntityRendererMixin<T extends Entity, S extends EntityRenderState> {
-    /** 固定した補間値で作り直す呼び出しの中で、再び差し替えないための印 */
+    /** Guards against replacing the nested call again */
     @Unique
     private static boolean cinema$pinning;
 
@@ -55,7 +55,7 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
         }
     }
 
-    /** 固定されていない NPC の状態も登録する(固定中は、上で登録済み) */
+    /** States of NPCs that are not frozen are registered here. Frozen ones were registered above */
     @Inject(
             method = "createRenderState(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;",
             at = @At("RETURN"))

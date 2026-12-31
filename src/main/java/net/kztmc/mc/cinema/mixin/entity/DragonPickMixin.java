@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** NPCのエンダードラゴン(本体とパーツ)を、クロスヘアの対象にしない。 */
+/** Keeps the crosshair from targeting an ender dragon NPC and its parts */
 @Mixin({EnderDragon.class, EnderDragonPart.class})
 public abstract class DragonPickMixin {
     @Inject(method = "isPickable", at = @At("HEAD"), cancellable = true, require = 0)

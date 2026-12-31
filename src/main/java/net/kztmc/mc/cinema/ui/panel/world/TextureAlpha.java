@@ -11,13 +11,13 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 
 /**
- * テクスチャの透明度の記憶。輪郭から、「透明な画素」を、除くために使う。
- * テクスチャは、リソースから、読み込んで、透明度(アルファ)だけを持つ。読めないもの(プレイヤーのスキンなど)は、判定しない(null)。
+ * Remembers the alpha of textures, to leave transparent pixels out of outlines. Textures that cannot be read as resources, such
+ * as skins, return null.
  */
 public final class TextureAlpha {
     private TextureAlpha() {}
 
-    /** テクスチャの透明度。(u, v) は、0〜1 のテクスチャ座標 */
+    /** u, v: 0 to 1 */
     public static final class Sampler {
         private final int w;
         private final int h;
@@ -29,7 +29,7 @@ public final class TextureAlpha {
             this.data = data;
         }
 
-        /** その位置が、不透明(透明度が MIN_ALPHA 以上)か */
+        /** At least MIN_ALPHA */
         public boolean opaque(float u, float v) {
             int x = Math.max(0, Math.min(w - 1, (int) Math.floor(u * w)));
             int y = Math.max(0, Math.min(h - 1, (int) Math.floor(v * h)));
@@ -37,15 +37,14 @@ public final class TextureAlpha {
         }
     }
 
-    /** この値より小さい透明度は、「透明」とみなす */
+    /** Below this counts as transparent */
     private static final int MIN_ALPHA = 12;
 
-    /** 読めなかったもの(判定しない) */
     private static final Sampler UNKNOWN = new Sampler(1, 1, new byte[] {(byte) 0xFF});
 
     private static final Map<Identifier, Sampler> CACHE = new HashMap<>();
 
-    /** テクスチャの透明度。読めなければ(またはIDが null なら) null */
+    /** Null if it cannot be read or the id is null */
     public static Sampler sampler(Identifier texture) {
         if (texture == null) return null;
         Sampler sampler = CACHE.computeIfAbsent(texture, TextureAlpha::load);
@@ -62,7 +61,7 @@ public final class TextureAlpha {
                 byte[] data = new byte[w * h];
                 for (int y = 0; y < h; y++) {
                     for (int x = 0; x < w; x++) {
-                        data[y * w + x] = (byte) (image.getPixel(x, y) >>> 24);   // 上位8ビットが透明度
+                        data[y * w + x] = (byte) (image.getPixel(x, y) >>> 24);
                     }
                 }
                 return new Sampler(w, h, data);
@@ -72,7 +71,7 @@ public final class TextureAlpha {
         }
     }
 
-    /** リソースの再読み込みのあとに、呼ぶ(任意) */
+    /** For resource reloads */
     public static void clear() {
         CACHE.clear();
     }

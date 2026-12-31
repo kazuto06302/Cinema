@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema.ui.widget;
 
+import java.util.function.BiConsumer;
 import net.kztmc.mc.cinema.entity.PosePresets;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
@@ -12,19 +13,16 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 
-/**
- * ポーズのプリセットのカード。上に灰色の体の見本、下に名前。
- * 見本は、プリセットの角度から、その場で計算して描く(PosePreview)。
- */
+/** The card of a pose preset, with a gray body above the name. The image is computed from the angles (PosePreview). */
 public class PoseCard extends AbstractWidget {
     private static final float LABEL_SCALE = 0.65f;
-    private static final int IMAGE_W = 128;   // 見本の縦横の比
+    private static final int IMAGE_W = 128;   // Ratio of the image
     private static final int IMAGE_H = 160;
 
     private final PosePresets.Preset preset;
     private final String label;
     private final Runnable onPress;
-    private java.util.function.BiConsumer<Integer, Integer> onMenu;   // 右クリック(その位置)
+    private BiConsumer<Integer, Integer> onMenu;   // Right-click, with its position
     private float hover;
 
     public PoseCard(int x, int y, int w, int h, PosePresets.Preset preset, String label, Runnable onPress) {
@@ -34,8 +32,7 @@ public class PoseCard extends AbstractWidget {
         this.onPress = onPress;
     }
 
-    /** 右クリックで、メニューを開く */
-    public PoseCard setOnMenu(java.util.function.BiConsumer<Integer, Integer> onMenu) {
+    public PoseCard setOnMenu(BiConsumer<Integer, Integer> onMenu) {
         this.onMenu = onMenu;
         return this;
     }
@@ -53,7 +50,7 @@ public class PoseCard extends AbstractWidget {
         int h = Math.max(1, getHeight() - textH - pad * 3);
         int w = Math.min(getWidth() - pad * 2, Math.round(h * (float) IMAGE_W / IMAGE_H));
         h = Math.round(w * (float) IMAGE_H / IMAGE_W);
-        // 画面の実ピクセルと同じ大きさで作るので、拡大・縮小でぼやけない
+        // Created in real pixels to stay sharp
         double gui = Minecraft.getInstance().getWindow().getGuiScale();
         int tw = Math.max(1, (int) Math.round(w * gui));
         int th = Math.max(1, (int) Math.round(h * gui));

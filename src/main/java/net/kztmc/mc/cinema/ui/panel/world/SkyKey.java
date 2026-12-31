@@ -26,10 +26,10 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /**
- * シェーダーパックを使っているときの、単色の空と、自分の画像の空。パックは、貼った画像にも自分の加工(地平線を黒くする、霧、
- * 色調整)をかけるので、描き終えた映像の「何も描かれていない所」に、画像(単色は 1x1)を描き直す。
- * ガラスなどの後ろの空にも出す(パックが黒くした空が、ガラス越しに残らないように。GlassLayer)。
- * 本画面と、カメラのプレビュー(撮影)の、どちらにも使う。深度は、レベルを描き終えた所で控える(keepDepth)。
+ * Draws a solid or custom sky with a shader pack.
+ * Packs apply their own effects to a sky image, such as a black horizon or fog, so the image is drawn into the empty pixels of
+ * the finished frame instead, also behind glass (GlassLayer).
+ * Used for the main screen and captures. The depth is copied right after the level (keepDepth).
  */
 public final class SkyKey {
     private SkyKey() {}
@@ -47,21 +47,20 @@ public final class SkyKey {
                             .withUniform("GlassCoverSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("SkyKeyInfo", UniformType.UNIFORM_BUFFER)
                             .build())
-                    .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, 7))   // 画像の透明な所は、下の空が見える
+                    .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, 7))   // The sky shows through transparent parts
                     .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                     .build());
 
-    // 大きさごとの深度(本画面とプレビューで大きさが違うので、毎回の作り直しを避ける)
+    // By size, because the main screen and the preview differ
     private static final Map<Long, TextureTarget> DEPTHS = new HashMap<>();
-    private static TextureTarget depth;   // 直前に控えた深度
+    private static TextureTarget depth;   // The last copy
     private static boolean depthReady;
     private static MappableRingBuffer ubo;
     private static boolean failed;
 
-    /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
+    /** Loads the class, which registers the pipelines */
     public static void init() {}
 
-    /** 描画先を手放す(次に使うとき、作り直す) */
     public static void release() {
         for (TextureTarget t : DEPTHS.values()) t.destroyBuffers();
         DEPTHS.clear();
@@ -69,12 +68,12 @@ public final class SkyKey {
         depthReady = false;
     }
 
-    /** いま、描き直すか(単色か画像の空がオンで、シェーダーパックを使っている) */
+    /** A solid or custom sky is on and a shader pack is in use */
     public static boolean active() {
         return !failed && CustomSky.active() && ShaderControl.inUse();
     }
 
-    /** レベルを描き終えた所(深度が残っているうち)で呼ぶ */
+    /** Call it after the level while the depth still exists */
     public static void keepDepth(RenderTarget main) {
         depthReady = false;
         if (!active() || main == null || !main.hasDepth()) return;
@@ -82,7 +81,7 @@ public final class SkyKey {
             long key = (long) main.width << 32 | main.height;
             depth = DEPTHS.get(key);
             if (depth == null) {
-                if (DEPTHS.size() >= 3) {   // 使われなくなった大きさを捨てる
+                if (DEPTHS.size() >= 3) {   // Drop sizes that are no longer used
                     for (TextureTarget t : DEPTHS.values()) t.destroyBuffers();
                     DEPTHS.clear();
                 }
@@ -98,8 +97,8 @@ public final class SkyKey {
     }
 
     /**
-     * 描き終えた映像 target の、空の所に描き直す。
-     * 色調整の前後で2回呼ぶ: 単色はあと(指定どおりの色にする)、画像は前(ほかの画面と同じように、色調整をかける)。
+     * Called before and after the color grading. Images are drawn before it, so they are graded too, and solid colors after it to
+     * stay exact.
      */
     public static void apply(RenderTarget target, boolean afterColorGrade) {
         if (!depthReady || !active() || ClientOverrides.skySolid != afterColorGrade) return;
@@ -139,7 +138,7 @@ public final class SkyKey {
     }
 
     private static void fail(RuntimeException e) {
-        failed = true;   // 毎フレーム出続けないように、止める
+        failed = true;   // Do not log it on every frame
         Cinema.LOGGER.error("[Cinema] the solid sky overlay failed and was turned off", e);
     }
 }

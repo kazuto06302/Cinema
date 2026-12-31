@@ -19,14 +19,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 
 /**
- * ゲーム画面(HUD)を、バニラと同じ並びで、1枚の画像にまとめて作る。
- * ホットバー・経験値バー・体力・防具・満腹度・呼吸が、それぞれ、出す/出さない、値を持つ。
- * 作った画像は GUI画面NPC の画像として使うので、置いたアイテム・文字の編集も、そのまま使える。
- *
- * 画像の指定(ref)は「cinema:hud/all/設定」。設定は「_」でつなぐ:
- *   hp=体力(半ハート単位) hm=ハートの数 ar=防具 fd=満腹度 ai=呼吸(泡の数) xp=経験値(%) sl=ホットバーの選択(0でなし)
- *   poison / wither / frozen=ハートの種類  hunger=空腹  hc=ハードコア  bl=点滅
- *   noXXX=その部品を出さない(例: noarmor)
+ * Builds the HUD as one image in the vanilla layout. The result is used by GUI panels, so items and texts can be placed on it.
+ * The reference is "cinema:hud/all/<settings>", with the settings joined by "_":
+ * hp = health in half hearts, hm = number of hearts, ar = armor, fd = food, ai = bubbles, xp = experience in %, sl = selected
+ * slot, 0 = none
+ * poison / wither / frozen = kind of hearts, hunger, hc = hardcore, bl = blinking
+ * noXXX hides a part, such as noarmor
  */
 public final class HudTextures {
     private HudTextures() {}
@@ -34,8 +32,8 @@ public final class HudTextures {
     public static final String PREFIX = "cinema:hud/";
     public static final List<String> PARTS = List.of("hotbar", "health", "armor", "food", "air", "xp");
 
-    private static final int W = 184;    // ホットバーの左右に、選択の枠ぶんの1px
-    private static final int H = 60;     // 体力は2段まで(上に重なるので、上に余白がある)
+    private static final int W = 184;    // One extra pixel on both sides for the selection frame
+    private static final int H = 60;     // Leaves room for a second row of hearts
     public static final int HOTBAR_Y = 38;
 
     public record Hud(int hp, int hm, int ar, int fd, int ai, int xp, int lv, int sel, String style, boolean hunger, boolean hc, boolean bl,
@@ -61,7 +59,7 @@ public final class HudTextures {
         public Hud withHc(boolean b) { return new Hud(hp, hm, ar, fd, ai, xp, lv, sel, style, hunger, b, bl, off); }
         public Hud withBl(boolean b) { return new Hud(hp, hm, ar, fd, ai, xp, lv, sel, style, hunger, hc, b, off); }
 
-        /** ホイールでの、値の変更。部品が出ていなければ、そのまま返す */
+        /** Changes a value with the wheel. Does nothing if the part is hidden */
         public Hud step(String part, int delta) {
             if (!on(part)) return this;
             return switch (part) {
@@ -84,7 +82,7 @@ public final class HudTextures {
     }
 
     private static Hud clamp(Hud h) {
-        int m = Math.clamp(h.hm(), 1, 20);   // 10個ごとに、段を重ねる(最大2段)
+        int m = Math.clamp(h.hm(), 1, 20);   // A new row every 10, up to 2
         return new Hud(Math.clamp(h.hp(), 0, m * 2), m, Math.clamp(h.ar(), 0, 20), Math.clamp(h.fd(), 0, 20), Math.clamp(h.ai(), 0, 10),
                 Math.clamp(h.xp(), 0, 100), Math.clamp(h.lv(), 0, 9999), Math.clamp(h.sel(), 0, 9), h.style(), h.hunger(), h.hc(), h.bl(), h.off());
     }
@@ -116,7 +114,7 @@ public final class HudTextures {
                 else if (t.equals("hc")) hc = true;
                 else if (t.equals("bl")) bl = true;
             } catch (NumberFormatException ignored) {
-                // 読めない設定は、飛ばす
+                // Skip settings that cannot be read
             }
         }
         if (!any) off.addAll(Set.of("armor", "air"));
@@ -140,7 +138,7 @@ public final class HudTextures {
         return (h.hm() + 9) / 10;
     }
 
-    /** 各部品の、画像の中の位置(x, y, 幅, 高さ)。バニラの並びと同じ */
+    /** {x, y, width, height} of a part, as in vanilla */
     public static int[] rect(Hud h, String part) {
         return switch (part) {
             case "hotbar" -> new int[] {1, HOTBAR_Y, 182, 22};
@@ -148,11 +146,11 @@ public final class HudTextures {
             case "health" -> new int[] {1, HOTBAR_Y - 17 - (rows(h) - 1) * 10, Math.min(h.hm(), 10) * 8 + 1, 9 + (rows(h) - 1) * 10};
             case "armor" -> new int[] {1, HOTBAR_Y - 27 - (rows(h) - 1) * 10, 81, 9};
             case "food" -> new int[] {102, HOTBAR_Y - 17, 81, 9};
-            default -> new int[] {102, HOTBAR_Y - 27, 81, 9};   // air
+            default -> new int[] {102, HOTBAR_Y - 27, 81, 9};
         };
     }
 
-    /** 画像の座標にある部品(出ていなくても、位置が合えば返す)。なければ null */
+    /** Also finds hidden parts. Null if there is none */
     public static String partAt(String ref, double gx, double gy) {
         Hud h = parse(ref);
         for (String part : List.of("hotbar", "health", "armor", "food", "air", "xp")) {
@@ -162,15 +160,13 @@ public final class HudTextures {
         return null;
     }
 
-    /** ホットバーの、アイテムを置く位置(左上) */
+    /** Top left corner of the items */
     public static List<int[]> hotbarSlots(String ref) {
         List<int[]> out = new ArrayList<>();
         if (!parse(ref).on("hotbar")) return out;
         for (int i = 0; i < 9; i++) out.add(new int[] {4 + i * 20, HOTBAR_Y + 3});
         return out;
     }
-
-    // ---- 画像を作る ----
 
     private record Tex(Identifier id, int width, int height) {}
 
@@ -199,7 +195,7 @@ public final class HudTextures {
             Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "cinema_hud_" + id.getPath(), image));
             Tex tex = new Tex(id, W, H);
             CACHE.put(ref, tex);
-            while (CACHE.size() > MAX_CACHE) {   // スライダーで動かすと増えるので、古いものから捨てる
+            while (CACHE.size() > MAX_CACHE) {   // Moving a slider creates many of them, so drop the oldest
                 Iterator<Map.Entry<String, Tex>> it = CACHE.entrySet().iterator();
                 Map.Entry<String, Tex> eldest = it.next();
                 it.remove();
@@ -212,7 +208,6 @@ public final class HudTextures {
         }
     }
 
-    /** ワールドを出入りしたり、リソースが変わったとき(作り直す) */
     public static synchronized void reset() {
         for (Tex t : CACHE.values()) Minecraft.getInstance().getTextureManager().release(t.id());
         CACHE.clear();
@@ -256,16 +251,16 @@ public final class HudTextures {
         if (h.on("food")) {
             int[] r = rect(h, "food");
             String suffix = h.hunger() ? "_hunger" : "";
-            for (int i = 0; i < 10; i++) {   // 満腹度は、右から減る(右が最初)
+            for (int i = 0; i < 10; i++) {   // Food and bubbles are counted from the right
                 int fx = r[0] + (9 - i) * 8;
-                put(img, "food_empty" + suffix, fx, r[1]);   // 先に、縁取り(空の枠)を敷いて、その上に中身を重ねる(バニラと同じ)
+                put(img, "food_empty" + suffix, fx, r[1]);   // The empty outline goes below the fill, as in vanilla
                 if (h.fd() >= i * 2 + 2) put(img, "food_full" + suffix, fx, r[1]);
                 else if (h.fd() == i * 2 + 1) put(img, "food_half" + suffix, fx, r[1]);
             }
         }
         if (h.on("air")) {
             int[] r = rect(h, "air");
-            for (int i = 0; i < 10; i++) {   // 泡も、右から
+            for (int i = 0; i < 10; i++) {
                 put(img, i < h.ai() ? "air" : "air_empty", r[0] + (9 - i) * 8, r[1]);
             }
         }
@@ -303,7 +298,7 @@ public final class HudTextures {
         if (src != null) putCropped(dst, src, x, y, width);
     }
 
-    /** 重ねる(半透明も混ぜる)。幅 width までだけ使う。色は、getPixel・setPixel とも ARGB */
+    /** Blends the source, up to the given width. getPixel and setPixel both use ARGB */
     private static void putCropped(NativeImage dst, NativeImage src, int x, int y, int width) {
         for (int sy = 0; sy < src.getHeight(); sy++) {
             for (int sx = 0; sx < Math.min(width, src.getWidth()); sx++) {

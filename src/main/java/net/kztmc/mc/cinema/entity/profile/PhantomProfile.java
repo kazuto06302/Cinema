@@ -5,9 +5,8 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/** ファントム。翼の羽ばたきは時間で動く。サイズ(0〜20。バニラは 0〜64 まで)を選べる。 */
+/** Vanilla allows sizes from 0 to 64 */
 public final class PhantomProfile extends EntityProfile {
     public PhantomProfile() {
         super("minecraft:phantom");

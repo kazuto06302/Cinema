@@ -7,12 +7,8 @@ import net.kztmc.mc.cinema.entity.RegistryHolders;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/**
- * カエル。立つ・ジャンプ・鳴く・舌を出す・水中で待つ。色は、温帯(オレンジ)・温暖(白)・寒冷(緑)。
- * 歩く動作は、フィールドのアニメーションではなく、手足の動き(キーフレームの歩行)なので、歩行スライダーで動かす。
- */
+/** Walking is a keyframe walk instead of an AnimationState, so it uses the walk slider */
 public final class FrogProfile extends AnimationModeProfile {
     private static final String[] COLORS = {"temperate", "warm", "cold"};
 
@@ -23,7 +19,7 @@ public final class FrogProfile extends AnimationModeProfile {
                         "swimIdleAnimationState"},
                 "minecraft:frog");
         dropdownChoice("color", "cinema.entity.frog.color.label", 0, "cinema.entity.frog.color.value_0", "cinema.entity.frog.color.value_1", "cinema.entity.frog.color.value_2");
-        // 歩行はキーフレーム。1周期は約1.25秒、animateWalk の係数は1.5(どちらも推測値)
+        // About 1.25 s per cycle, with a factor of 1.5. Both are estimates
         walkKeyframe(1.25f, 1.5f);
     }
 

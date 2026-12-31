@@ -6,9 +6,7 @@ import net.kztmc.mc.cinema.ui.widget.Tooltips;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/**
- * 面の選択中に、画面の上に出す、使い方のヒント(右クリックの画像と文字)。
- */
+/** Shows how to select faces, at the top of the screen while selecting */
 public final class FaceHint {
     private FaceHint() {}
 
@@ -16,7 +14,7 @@ public final class FaceHint {
         if (!FaceSelect.active) return;
         String text = Tr.get(FaceLines.drawMode
                 ? (FaceLines.waitingForEnd() ? "cinema.ui.render.line.hint.end" : "cinema.ui.render.line.hint.start")
-                : "cinema.ui.render.face.hint");   // {rmb} は、右クリックの画像(textures/gui/click/rmb.png)
+                : "cinema.ui.render.face.hint");   // {rmb} is the right-click icon
         int padX = Theme.u(6), padY = Theme.u(4);
         int lineH = Math.max(Tooltips.iconSize(), Theme.textH()) + Theme.u(2);
         int textW = Tooltips.lineWidth(font, text);

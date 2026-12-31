@@ -12,10 +12,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * 自分のインベントリ(9列 × 3段 + ホットバー)。アイコンを押すと、そのアイテムを「つかむ」。
- * つかんだアイテムのドラッグと、スロットへの受け渡しは、画面(CinemaScreen)が行う。
- */
+/** The inventory of the player. Clicking an icon picks up the item, and CinemaScreen handles dragging and dropping. */
 public class InventoryPicker extends AbstractWidget {
     public interface Pick {
         void on(ItemStack stack, double mouseX, double mouseY);
@@ -39,7 +36,7 @@ public class InventoryPicker extends AbstractWidget {
         this.height = titleH + cell * 4 + rowGap + pad;
     }
 
-    /** 画面上の番号(0〜3段目 = 上から)を、インベントリの番号に直す。0〜2段目が 9〜35、3段目(ホットバー)が 0〜8 */
+    /** Row on the screen to inventory slot: rows 0 to 2 are 9 to 35, row 3 (the hotbar) is 0 to 8 */
     private static int slotIndex(int row, int col) {
         return row < 3 ? 9 + row * COLS + col : col;
     }
@@ -99,7 +96,7 @@ public class InventoryPicker extends AbstractWidget {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!active || !visible || !isMouseOver(event.x(), event.y())) return false;
-        if (!Theme.isClick(event.button())) return true;   // パネル内のクリックは、ほかへ渡さない
+        if (!Theme.isClick(event.button())) return true;   // Clicks inside the panel stay here
         LocalPlayer player = Minecraft.getInstance().player;
         int[] c = cellAt(event.x(), event.y());
         if (player != null && c != null) {

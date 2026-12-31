@@ -5,12 +5,10 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
- * エンドクリスタル。揺れと回転は、tickCount ではなく専用の time で決まる(描画は time + 補間値)。
- * バニラは time を乱数で初期化し、NPCはティックされないので、そのままだと時間スライダーの小数部分だけで動いて、
- * 1tickごとに元へ戻る。time を時刻に合わせて、動きを連続させる。
+ * The motion follows its own time field, which vanilla starts at random and NPCs never tick.
+ * Set it to the animation time, otherwise it would jump back on every tick.
  */
 public final class EndCrystalProfile extends EntityProfile {
     public EndCrystalProfile() {

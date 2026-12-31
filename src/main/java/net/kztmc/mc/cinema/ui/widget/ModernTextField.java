@@ -15,16 +15,8 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
- * Minecraft 26.3対応の1行入力欄。
- *
- * ・Themeによる独自デザイン
- * ・カーソル点滅、横スクロール
- * ・Ctrl+Aによる全選択
- * ・Ctrl+Vによる貼り付け
- * ・Shift+矢印キーによる範囲選択
- * ・マウスクリックによるカーソル移動
- * ・選択範囲の削除、入力による置換
- * ・SDL向けテキスト入力フォーカス通知
+ * Single-line text field with a blinking cursor, horizontal scrolling, selection and clipboard shortcuts.
+ * Tells SDL to enable text input while it has the focus.
  */
 public class ModernTextField extends AbstractWidget {
     private static final int GRAY_BORDER = 0xFF7A7A7A;
@@ -36,28 +28,23 @@ public class ModernTextField extends AbstractWidget {
     private String hint = "";
     private int maxLength = 64;
 
-    /** カーソル位置 */
     private int cursor;
 
-    /** 選択範囲の固定端。cursorと異なる場合に選択中 */
+    /** The fixed end of the selection. Nothing is selected if it equals cursor */
     private int selectionAnchor;
 
-    /** 横スクロール量 */
+    /** Horizontal scroll in pixels */
     private double scrollPx;
 
     private Consumer<String> onChange = s -> {};
     private Consumer<String> onEnter = s -> {};
-    private Consumer<String> onCommit;    // 確定したとき(Enter・フォーカスが外れたとき)。変わっていなければ、呼ばない
-    private String committed = "";        // 最後に確定した値
+    private Consumer<String> onCommit;    // Called on Enter and when the focus is lost, but only if the text changed
+    private String committed = "";        // The last committed text
     private IntPredicate charFilter = cp -> true;
 
     public ModernTextField(int x, int y, int w, int h) {
         super(x, y, w, h, Component.empty());
     }
-
-    // --------------------------------------------------
-    // 設定
-    // --------------------------------------------------
 
     public ModernTextField setHint(String hint) {
         this.hint = hint == null ? "" : hint;
@@ -77,7 +64,7 @@ public class ModernTextField extends AbstractWidget {
         return this;
     }
 
-    /** 初期値の設定。onChangeは呼ばない */
+    /** Does not call onChange */
     public ModernTextField setValue(String value) {
         String text = value == null ? "" : value;
 
@@ -90,7 +77,7 @@ public class ModernTextField extends AbstractWidget {
         return this;
     }
 
-    /** 全部選択する(次に打った文字で置き換わる) */
+    /** The next typed character replaces it */
     public void selectAll() {
         selectionAnchor = 0;
         cursor = value.length();
@@ -110,13 +97,13 @@ public class ModernTextField extends AbstractWidget {
         return this;
     }
 
-    /** 1文字ごとではなく、確定したとき(Enter・ほかをクリック)にだけ受け取る */
+    /** Only when the text is committed, not for every character */
     public ModernTextField setOnCommit(Consumer<String> onCommit) {
         this.onCommit = onCommit;
         return this;
     }
 
-    /** いまの文字で確定する(変わっていなければ、何もしない) */
+    /** Does nothing if it did not change */
     public void commit() {
         if (onCommit == null || value.equals(committed)) return;
         committed = value;
@@ -128,10 +115,6 @@ public class ModernTextField extends AbstractWidget {
         return this;
     }
 
-    // --------------------------------------------------
-    // 文字列操作
-    // --------------------------------------------------
-
     private static String truncate(String text, int maxLength) {
         if (text.length() <= maxLength) {
             return text;
@@ -139,7 +122,7 @@ public class ModernTextField extends AbstractWidget {
 
         int end = maxLength;
 
-        // UTF-16サロゲートペアを途中で切らない
+        // Do not split a UTF-16 surrogate pair
         if (end > 0
                 && end < text.length()
                 && Character.isHighSurrogate(text.charAt(end - 1))
@@ -192,10 +175,6 @@ public class ModernTextField extends AbstractWidget {
         onChange.accept(value);
     }
 
-    // --------------------------------------------------
-    // 寸法
-    // --------------------------------------------------
-
     private float scale() {
         return Theme.fontScale() * TEXT_SCALE;
     }
@@ -224,10 +203,6 @@ public class ModernTextField extends AbstractWidget {
         return position;
     }
 
-    // --------------------------------------------------
-    // 描画
-    // --------------------------------------------------
-
     @Override
     protected void extractWidgetRenderState(
             GuiGraphicsExtractor g,
@@ -249,7 +224,7 @@ public class ModernTextField extends AbstractWidget {
         if (focused) {
             Theme.outline(g, x, y, w, h, Theme.ACCENT);
         } else {
-            Theme.outline(g, x, y, w, h, GRAY_BORDER);   // 入力欄だと分かるように、ふだんは灰色の枠
+            Theme.outline(g, x, y, w, h, GRAY_BORDER);   // The gray frame shows that it is an input
         }
 
         int pad = Theme.u(5);
@@ -259,7 +234,7 @@ public class ModernTextField extends AbstractWidget {
         cursor = clampPosition(cursor);
         selectionAnchor = clampPosition(selectionAnchor);
 
-        // カーソルが見える位置にスクロールする
+        // Scroll the cursor into view
         int cursorPx = widthOf(value.substring(0, cursor));
 
         if (cursorPx - scrollPx > innerW - 1) {
@@ -293,7 +268,6 @@ public class ModernTextField extends AbstractWidget {
                     scale()
             );
         } else {
-            // 選択範囲を描画
             if (focused && hasSelection()) {
                 int startX = textX
                         + widthOf(value.substring(0, selectionStart()));
@@ -321,7 +295,6 @@ public class ModernTextField extends AbstractWidget {
             );
         }
 
-        // カーソル
         if (focused && !hasSelection()
                 && (System.currentTimeMillis() / 500) % 2 == 0) {
 
@@ -338,10 +311,6 @@ public class ModernTextField extends AbstractWidget {
 
         g.disableScissor();
     }
-
-    // --------------------------------------------------
-    // 文字入力
-    // --------------------------------------------------
 
     private void insert(String text) {
         if (text == null || text.isEmpty()) {
@@ -369,7 +338,6 @@ public class ModernTextField extends AbstractWidget {
 
         String insertion = truncate(accepted.toString(), available);
 
-        // 選択範囲を削除して、その位置に挿入
         value = value.substring(0, start)
                 + insertion
                 + value.substring(end);
@@ -395,20 +363,13 @@ public class ModernTextField extends AbstractWidget {
         return true;
     }
 
-    // --------------------------------------------------
-    // キー入力
-    // --------------------------------------------------
-
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (!isActive() || !isFocused()) {
             return false;
         }
 
-        /*
-         * Minecraft 26.3のEditBoxと同じキーイベントAPIを利用。
-         * 以下の数値はSDLのキーコード。
-         */
+        /* The numbers below are SDL key codes */
         int key = event.shortcutKey();
         boolean shift = event.hasShiftDown();
 
@@ -485,14 +446,12 @@ public class ModernTextField extends AbstractWidget {
             return true;
         }
 
-        // Ctrl+A：全選択
         if (event.isSelectAll()) {
             selectionAnchor = 0;
             cursor = value.length();
             return true;
         }
 
-        // Ctrl+C：選択範囲をコピー
         if (event.isCopy()) {
             if (hasSelection()) {
                 Minecraft.getInstance().keyboardHandler.setClipboard(
@@ -503,13 +462,11 @@ public class ModernTextField extends AbstractWidget {
             return true;
         }
 
-        // Ctrl+V：選択範囲を貼り付け文字列で置換
         if (event.isPaste()) {
             insert(Minecraft.getInstance().keyboardHandler.getClipboard());
             return true;
         }
 
-        // Ctrl+X：選択範囲を切り取り
         if (event.isCut()) {
             if (hasSelection()) {
                 Minecraft.getInstance().keyboardHandler.setClipboard(
@@ -523,20 +480,15 @@ public class ModernTextField extends AbstractWidget {
             return true;
         }
 
-        // Enter
-        // SDLのReturnキーコードは13、キーパッドEnterは1073741912
+        // Enter and keypad Enter
         if (key == 13 || key == 1073741912) {
             onEnter.accept(value);
-            if (onCommit != null) setFocused(false);   // 確定して、入力を終える
+            if (onCommit != null) setFocused(false);
             return true;
         }
 
         return false;
     }
-
-    // --------------------------------------------------
-    // マウス入力
-    // --------------------------------------------------
 
     @Override
     public boolean mouseClicked(
@@ -582,15 +534,10 @@ public class ModernTextField extends AbstractWidget {
             i = textIndexAt(i, 1);
         }
 
-        // 通常クリックでは選択を解除
         setCursor(best, false);
 
         return true;
     }
-
-    // --------------------------------------------------
-    // SDLテキスト入力フォーカス
-    // --------------------------------------------------
 
     @Override
     public void setFocused(boolean focused) {

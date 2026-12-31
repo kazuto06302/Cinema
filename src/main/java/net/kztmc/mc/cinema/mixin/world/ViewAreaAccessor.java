@@ -6,7 +6,6 @@ import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** 描画距離の中の、すべての区画 */
 @Mixin(ViewArea.class)
 public interface ViewAreaAccessor {
     @Accessor("sections")

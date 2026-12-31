@@ -9,9 +9,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.DyeColor;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/** ネコ。種類(11種)と、飼い猫(首輪の色つき)。 */
 public final class CatProfile extends EntityProfile {
     private static final String[] VARIANTS = {"tabby", "black", "red", "siamese", "british_shorthair", "calico",
             "persian", "ragdoll", "white", "jellie", "all_black"};

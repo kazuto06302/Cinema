@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -15,7 +16,6 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
-import java.util.logging.Logger;
 import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
@@ -23,32 +23,33 @@ import net.kztmc.mc.cinema.ui.core.Tr;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 
-/** ケープの画像(config/cinema/capes/<名前>.png)の一覧と読み込み。表(capes.csv)のケープは、ハッシュがあればダウンロードする。 */
+/** Cape images in config/cinema/capes/<name>.png. Capes listed in capes.csv are downloaded if they have a hash. */
 public final class CapeLibrary {
     private CapeLibrary() {}
 
-    /** 読み込み済みのケープ。asset は描画用、preview は背中側の面(10×16)の色(選択画面の絵に使う) */
+    /** preview: colors of the back face (10x16) for the selection screen */
     public record Loaded(Object asset, Identifier id, int[] preview) {}
 
-    /** 選択画面の1項目。searchKey は検索用の小文字の文字列 */
+    /** searchKey is in lowercase */
     public record Item(String id, String label, String searchKey) {}
 
-    /** ピクセルの色の並びが ABGR の版では true にする(選択画面の絵で、赤と青が入れ替わって見えたとき) */
+    /** Set it to true if red and blue are swapped in the selection screen */
     private static final boolean PIXEL_IS_ABGR = false;
     private static final long RETRY_MS = 30_000;
 
-    private static final Map<String, Loaded> LOADED = new HashMap<>();                       // 描画スレッドだけ
-    private static final Map<String, Long> UNAVAILABLE = new ConcurrentHashMap<>();          // 画像が無い・失敗した時刻
-    private static final Set<String> BUSY = ConcurrentHashMap.newKeySet();                   // ダウンロード中
+    private static final Map<String, Loaded> LOADED = new HashMap<>();                       // Render thread only
+    private static final Map<String, Long> UNAVAILABLE = new ConcurrentHashMap<>();          // When it failed or was missing
+    private static final Set<String> BUSY = ConcurrentHashMap.newKeySet();
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
     public static Path folder() {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema").resolve("capes");
     }
 
-    /** フォルダにある画像の名前(拡張子なし) */
+    /** Without the extension */
     public static List<String> names() {
         Path dir = folder();
         List<String> out = new ArrayList<>();
@@ -65,7 +66,7 @@ public final class CapeLibrary {
         return out;
     }
 
-    /** 選択画面の項目: 表のケープ(表の順)+ 表に無い、自分で置いた画像 */
+    /** Listed capes in the order of the table, then images the player added */
     public static List<Item> items() {
         List<Item> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -79,13 +80,12 @@ public final class CapeLibrary {
         return out;
     }
 
-    /** ボタンなどに出す名前。空は「なし」 */
     public static String labelOf(String id) {
         if (id == null || id.isEmpty()) return Tr.get("cinema.ui.cape.none");
         return CapeCatalog.find(id).map(CapeCatalog.Entry::name).orElse(id);
     }
 
-    /** 画像の名前から、読み込み済みのケープ。無ければ null(ハッシュがあれば、裏でダウンロードを始める) */
+    /** Null if it is not available. Starts a download if there is a hash */
     public static Loaded get(String name) {
         if (name == null || name.isEmpty()) return null;
         Loaded loaded = LOADED.get(name);
@@ -109,18 +109,18 @@ public final class CapeLibrary {
         return null;
     }
 
-    /** ケープのアセット(ClientAsset.Texture)。無ければ null */
+    /** A ClientAsset.Texture, or null */
     public static Object assetOf(String name) {
         Loaded loaded = get(name);
         return loaded == null ? null : loaded.asset();
     }
 
-    /** 失敗・未取得の待ち時間を、取り消す(すぐ、もう一度確認する) */
+    /** Forgets failures, so they are tried again at once */
     public static void retryFailed() {
         UNAVAILABLE.clear();
     }
 
-    /** 表にあるのに、画像もハッシュも無いケープのID */
+    /** Listed capes without an image or a hash */
     public static List<String> missing() {
         return CapeCatalog.all().stream()
                 .filter(e -> e.hash().isEmpty() && !Files.exists(folder().resolve(e.id() + ".png")))
@@ -128,7 +128,6 @@ public final class CapeLibrary {
                 .toList();
     }
 
-    // ---- 読み込み ----
     private static Loaded load(String name, Path file) {
         try (InputStream in = Files.newInputStream(file)) {
             NativeImage image = NativeImage.read(in);
@@ -143,12 +142,12 @@ public final class CapeLibrary {
             if (texture == null) return null;
 
             Object asset = newAsset(id);
-            if (!(asset instanceof net.minecraft.core.ClientAsset.Texture capeAsset)) {
+            if (!(asset instanceof ClientAsset.Texture capeAsset)) {
                 texture.close();
                 return null;
             }
 
-            // Minecraftの描画処理が参照するTexturePathと同じIDで登録する
+            // Must match the texture path that rendering looks up
             Identifier texturePath = capeAsset.texturePath();
             Minecraft.getInstance().getTextureManager().register(texturePath, texture);
             return new Loaded(asset, texturePath, preview);
@@ -158,14 +157,14 @@ public final class CapeLibrary {
         }
     }
 
-    /** IDに使える名前。使えない文字を置き換えたときは、ほかのケープと重ならないように、元の名前のハッシュを付ける(「赤」と「青」など) */
+    /** Replaced characters could make names clash, so append a hash of the original name */
     private static String idName(String name) {
         String safe = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
         if (safe.equals(name)) return safe;
-        return safe + "_" + UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return safe + "_" + UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** 背中側の面(64×32 の画像では、左上から (1,1) の 10×16)の色を取り出す。高解像度は倍率をかける */
+    /** The back is the 10x16 area at (1, 1) of a 64x32 image, scaled for higher resolutions */
     private static int[] previewOf(NativeImage image) {
         int scale = Math.max(1, image.getWidth() / 64);
         int[] out = new int[10 * 16];
@@ -183,8 +182,6 @@ public final class CapeLibrary {
         return out;
     }
 
-    // ---- ダウンロードと取り込み ----
-
     private static void download(String name, String url) {
         if (!BUSY.add(name)) return;
         HttpRequest request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).build();
@@ -200,7 +197,7 @@ public final class CapeLibrary {
                 Files.write(tmp, res.body());
                 Files.move(tmp, folder().resolve(name + ".png"), StandardCopyOption.REPLACE_EXISTING);
                 UNAVAILABLE.remove(name);
-                Minecraft.getInstance().execute(() -> LOADED.remove(name));   // 上書きのとき、読み直す
+                Minecraft.getInstance().execute(() -> LOADED.remove(name));   // Reload after overwriting
                 Cinema.LOGGER.info("[Cinema] downloaded cape {}", name);
             } catch (IOException ex) {
                 Cinema.LOGGER.warn("[Cinema] could not save cape {}", name, ex);
@@ -210,7 +207,7 @@ public final class CapeLibrary {
         });
     }
 
-    /** DynamicTexture を、コンストラクタの形(Supplier + 画像 / 画像のみ)に合わせて作る */
+    /** Tries both constructors: with a Supplier, and with only the image */
     @SuppressWarnings("unchecked")
     private static AbstractTexture newTexture(Identifier id, NativeImage image) {
         for (Constructor<?> c : DynamicTexture.class.getConstructors()) {
@@ -230,7 +227,7 @@ public final class CapeLibrary {
         return null;
     }
 
-    /** ClientAsset のテクスチャ(ResourceTexture)を作る。コンストラクタの形に合わせて、(ID, パス) か (ID) を試す */
+    /** Tries both constructors of ResourceTexture: (id, path) and (id) */
     private static Object newAsset(Identifier id) {
         for (String className : List.of("net.minecraft.core.ClientAsset$ResourceTexture",
                 "net.minecraft.client.resources.ClientAsset$ResourceTexture")) {
@@ -246,7 +243,7 @@ public final class CapeLibrary {
                     }
                 }
             } catch (ClassNotFoundException ignored) {
-                // 次のクラス名へ
+                // Try the next class name
             } catch (ReflectiveOperationException ex) {
                 Cinema.LOGGER.warn("[Cinema] could not create selection_outline.json ClientAsset", ex);
             }

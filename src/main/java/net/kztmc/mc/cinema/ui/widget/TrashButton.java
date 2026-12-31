@@ -8,7 +8,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** ゴミ箱のボタン(削除)。ホバーで赤くなる。押せないとき(ロック中)は、薄くする */
+/** The delete button. Red while hovered, faded while disabled. */
 public class TrashButton extends AbstractWidget {
     private final String tooltip;
     private final Runnable onPress;
@@ -30,14 +30,14 @@ public class TrashButton extends AbstractWidget {
         int color = active ? Theme.lerp(0xFFE06A70, 0xFFFFFFFF, hover) : (Theme.TEXT_DIM & 0x00FFFFFF) | 0x59000000;
 
         int s = Math.min(getWidth(), getHeight());
-        int bw = Math.max(5, s * 9 / 20) | 1;    // 本体の幅(中央に線を置けるように、奇数)
+        int bw = Math.max(5, s * 9 / 20) | 1;    // An odd width, so the line can be centered
         int bh = Math.max(5, s * 9 / 20);
         int bx = getX() + (getWidth() - bw) / 2;
-        int by = getY() + (getHeight() - (bh + 3)) / 2 + 3;   // 取っ手・ふた(本体の上の3px)も含めて、中央にする
-        Theme.fill(g, bx - 1, by - 2, bx + bw + 1, by - 1, color);               // ふた
-        Theme.fill(g, bx + bw / 2 - 1, by - 3, bx + bw / 2 + 2, by - 2, color);  // 取っ手
-        Theme.outline(g, bx, by, bw, bh, color);                                 // 本体
-        Theme.fill(g, bx + bw / 2, by + 2, bx + bw / 2 + 1, by + bh - 2, color); // 中の線
+        int by = getY() + (getHeight() - (bh + 3)) / 2 + 3;   // Center it together with the lid and the handle, which are 3 px above the body
+        Theme.fill(g, bx - 1, by - 2, bx + bw + 1, by - 1, color);
+        Theme.fill(g, bx + bw / 2 - 1, by - 3, bx + bw / 2 + 2, by - 2, color);
+        Theme.outline(g, bx, by, bw, bh, color);
+        Theme.fill(g, bx + bw / 2, by + 2, bx + bw / 2 + 1, by + bh - 2, color);
     }
 
     @Override

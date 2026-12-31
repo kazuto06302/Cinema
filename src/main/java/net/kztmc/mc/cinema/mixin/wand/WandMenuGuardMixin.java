@@ -28,18 +28,18 @@ public abstract class WandMenuGuardMixin {
     @Inject(method = "clicked", at = @At("HEAD"), cancellable = true)
     private void cinema$guard(int slotId, int button, ContainerInput input, Player player, CallbackInfo ci) {
         Object self = this;
-        if (self instanceof ChestMenu || self instanceof ShulkerBoxMenu || self instanceof HopperMenu || self instanceof DispenserMenu) return;   // 保管系は、許可
+        if (self instanceof ChestMenu || self instanceof ShulkerBoxMenu || self instanceof HopperMenu || self instanceof DispenserMenu) return;   // Allow storage
 
         Slot slot = slotId >= 0 && slotId < slots.size() ? slots.get(slotId) : null;
         if (slot == null) return;
-        boolean toMachine = !(slot.container instanceof Inventory);   // 作業台の材料欄など
+        boolean toMachine = !(slot.container instanceof Inventory);   // Such as crafting slots
 
-        // ワンドを持って、機械側のスロットを押す(置く・ドラッグする)
+        // Placing or dragging the wand into a machine
         if (toMachine && CinemaWand.isWand(getCarried())) {
             ci.cancel();
             return;
         }
-        // ワンドのシフトクリック。
+        // Shift-clicking the wand
         if (input == ContainerInput.QUICK_MOVE && CinemaWand.isWand(slot.getItem())) {
             Screen screen = Minecraft.getInstance().gui.screen();
             boolean vanillaInventory = self instanceof InventoryMenu;
@@ -51,7 +51,7 @@ public abstract class WandMenuGuardMixin {
             }
         }
 
-        // 数字キー・オフハンドキーで、ワンドを機械側のスロットへ入れ替える
+        // Swapping the wand into a machine with a number key or the offhand key
         if (input == ContainerInput.SWAP && toMachine) {
             ItemStack other = button >= 0 && button < 9 ? player.getInventory().getItem(button) : player.getOffhandItem();
             if (CinemaWand.isWand(other)) ci.cancel();

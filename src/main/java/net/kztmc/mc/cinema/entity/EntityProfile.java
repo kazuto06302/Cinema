@@ -10,13 +10,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * 1種類(または近い仲間)のエンティティの設定。
- * データだけなら EntityProfile.of(...) に設定をつなげて EntityProfiles に登録する。
- * 動きが必要なら、継承して prepare / applyAnim を実装する。
- *
- * 処理の層:
- *   1. applyAnim: 時刻(tick)から、エンティティの状態を書き込む(entity/animation の部品を使う)
- *   2. applyPose: その上に、部位ごとの調整を重ねる(将来。翼・頭など)
+ * Settings of one entity type, or a few similar ones.
+ * For plain data, chain setters on EntityProfile.of(...) and register it in EntityProfiles. For motion, extend this class and
+ * implement prepare / applyAnim.
  */
 public class EntityProfile {
     private final Set<String> ids;
@@ -53,7 +49,6 @@ public class EntityProfile {
     public void prepare(Entity e) {}
 
 
-    //アニメーション
     public EntityProfile defaultAnim(int tick) {
         this.defaultAnimTick = tick;
         return this;
@@ -69,7 +64,6 @@ public class EntityProfile {
         return animTickMax;
     }
 
-    //アイコン
     public EntityProfile icon(IconStyle style) {
         this.iconStyle = style;
         return this;
@@ -100,10 +94,9 @@ public class EntityProfile {
     }
 
     /**
-     * アニメーション時刻の反映。NPCはティックされないので、ここで状態を直接書き込む。
-     * time は小数(0.1刻み)。n = floor(time) として、
-     * 「n回めの状態」を old、「n+1回めの状態」を current として書き込む(描画側が小数部分で補間する)。
-     * tickCount と補間値の設定は、呼び出し側(EntityTweaks)が済ませている。
+     * Writes the state for a time in ticks, since NPCs are not ticked.
+     * Write the state of tick floor(time) as "old" and the next one as "current"; rendering interpolates between them.
+     * EntityTweaks sets tickCount and the partial tick beforehand.
      */
     public void applyAnim(Entity e, float time) {}
     public void applyPose(Entity e, float time) {}
@@ -112,7 +105,6 @@ public class EntityProfile {
         applyAnim(e, time);
     }
 
-    //humanoid
     public EntityProfile humanoid() {
         this.humanoid = true;
         if (poses.isEmpty()) poses = NpcPose.HUMANOID;
@@ -122,7 +114,6 @@ public class EntityProfile {
         return humanoid;
     }
 
-    //ポーズ
     public EntityProfile poses(NpcPose... poses) {
         this.poses = List.of(poses);
         return this;
@@ -131,7 +122,6 @@ public class EntityProfile {
         return poses;
     }
 
-    //ヒットボックス
     public EntityProfile noHitbox() {
         this.noHitbox = true;
         return this;
@@ -140,14 +130,12 @@ public class EntityProfile {
         return noHitbox;
     }
 
-    //オプション
     private final List<EntityOption> options = new ArrayList<>();
     public List<EntityOption> options() {
         return options;
     }
     public void applyOptions(Entity e, Map<String, Integer> values) {}
 
-    //選択肢
     public EntityProfile option(String key, String label, int min, int max, int def) {
         options.add(new EntityOption(key, label, min, max, def));
         return this;
@@ -156,7 +144,7 @@ public class EntityProfile {
         options.add(new EntityOption(key, label, 0, names.length - 1, def, List.of(names), EntityOption.Kind.DROPDOWN));
         return this;
     }
-    /** 染料の16色のスライダー(数字ではなく、色の名前を出す。名前は cinema.entity.dye.value_0〜15) */
+    /** A slider over the 16 dye names (cinema.entity.dye.value_0 to 15) */
     public EntityProfile dyeOption(String key, String label, int def) {
         String[] names = new String[16];
         for (int i = 0; i < names.length; i++) names[i] = "cinema.entity.dye.value_" + i;
@@ -172,7 +160,6 @@ public class EntityProfile {
     }
     public void adjustRenderState(Entity e, Object state, float time, Map<String, Integer> options) {}
 
-    //動物
     public EntityProfile animalGear() {
         this.animalGear = true;
         return this;
@@ -181,7 +168,6 @@ public class EntityProfile {
         return equipmentMode() == EquipmentMode.ANIMAL;
     }
 
-    //歩行
     public EntityProfile noWalk() {
         this.walks = false;
         return this;
@@ -205,7 +191,7 @@ public class EntityProfile {
     }
     public void setWalkCycleSeconds(float seconds) {
         this.walkCycleSeconds = seconds;
-    } //dev
+    }
     public EntityProfile walkSpeedMax(float max) {
         this.walkSpeedMax = max;
         return this;
@@ -231,7 +217,6 @@ public class EntityProfile {
         this.walkKeyframeIntensity = intensity;
     }
 
-    //手持ち
     public void applyData(Entity e, NpcData d) {}
     public EntityProfile heldItem(String label, Predicate<ItemStack> filter) {
         this.heldItemLabel = label;
@@ -245,7 +230,6 @@ public class EntityProfile {
         return heldItemFilter.test(stack);
     }
 
-    //状態
     public EntityProfile hideStates(String... keys) {
         hiddenStates.addAll(List.of(keys));
         return this;
@@ -254,7 +238,6 @@ public class EntityProfile {
         return hiddenStates.contains(key);
     }
 
-    //サイズ
     public EntityProfile noScale() {
         this.noScale = true;
         return this;
@@ -271,13 +254,13 @@ public class EntityProfile {
     public EntityProfile hitbox(boolean v) { this.noHitbox = !v; return this; }
     public EntityProfile equipment(EquipmentMode mode) { this.equipment = mode; return this; }
 
-    /** メインハンドだけにするときの、スロットの名前を指定する(空なら変えない) */
+    /** Name of the slot when only the main hand is used. Blank keeps the current one */
     public EntityProfile heldLabel(String label) {
         if (label != null && !label.isBlank()) this.heldItemLabel = label;
         return this;
     }
 
-    /** 装備欄の形。表の指定が優先。なければ、コードの設定(heldItem・animalGear)から決める */
+    /** The table wins over the settings in code (heldItem, animalGear) */
     public EquipmentMode equipmentMode() {
         if (equipment != null) return equipment;
         if (heldItemLabel != null) return EquipmentMode.MAIN;

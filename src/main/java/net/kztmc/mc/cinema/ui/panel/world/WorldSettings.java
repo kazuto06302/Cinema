@@ -5,7 +5,9 @@ import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import net.fabricmc.loader.api.FabricLoader;
@@ -14,7 +16,7 @@ import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.npc.NpcStorage;
 import net.minecraft.client.CloudStatus;
 
-/** ワールド設定パネルの、保存する設定(テクスチャ固定と、時間・天候のクライアント上書き) */
+/** Saves the settings of the render panel */
 public final class WorldSettings {
     private WorldSettings() {}
 
@@ -43,11 +45,11 @@ public final class WorldSettings {
         boolean biomeOn;
         boolean biomeParticles = true;
         String biomeId = "minecraft:plains";
-        boolean fogOn = true;   // Sodium Extra と連動していないときの、フォグ
-        Map<String, Integer> extraFog = new HashMap<>();   // Sodium Extra の、オフにする前のフォグの距離(ディメンションごと)
-        java.util.List<FaceRules.Rule> faceRules = new java.util.ArrayList<>();   // 面の黒のルール(向きと濃さ)
-        float colorBrightness, colorSaturation, colorLuminance, colorHue;   // 画面全体の色の調整
-        float[] curveRgb, curveR, curveG, curveB;   // トーンカーブ(x, y, x, y, ...)。なければ、何も変えない
+        boolean fogOn = true;   // Used without Sodium Extra
+        Map<String, Integer> extraFog = new HashMap<>();   // Fog distance of Sodium Extra before it was turned off, by dimension
+        List<FaceRules.Rule> faceRules = new ArrayList<>();   // Directions and levels
+        float colorBrightness, colorSaturation, colorLuminance, colorHue;   // Color grading
+        float[] curveRgb, curveR, curveG, curveB;   // Tone curves (x, y, x, y, ...). Missing = unchanged
     }
 
     public static boolean textureFixed;
@@ -63,10 +65,10 @@ public final class WorldSettings {
             Data d = GSON.fromJson(Files.readString(FILE), Data.class);
             if (d == null) return;
             apply(d);
-            RenderToggles.setSeed(d.render);   // 描画のオン/オフは、ワールドごとに保存する。ここのは、まだ設定のないワールドへ写す元
+            RenderToggles.setSeed(d.render);   // Saved per world now. This is the start value for worlds without their own file
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read world_panel.json", e);
-            NpcStorage.keepBroken(FILE);   // このあとの保存で、中身が失われないように
+            NpcStorage.keepBroken(FILE);   // Saving later must not lose the content
         }
     }
 
@@ -104,7 +106,7 @@ public final class WorldSettings {
         if (d.extraFog != null) RenderSync.extraFog.putAll(d.extraFog);
     }
 
-    /** いまの設定の写し */
+    /** A copy of the current settings */
     private static Data current() {
         Data d = new Data();
         d.textureFixed = textureFixed;
@@ -126,7 +128,7 @@ public final class WorldSettings {
         d.biomeOn = ClientOverrides.biomeOn;
         d.biomeParticles = ClientOverrides.biomeParticles;
         d.biomeId = ClientOverrides.biomeId;
-        d.faceRules = new java.util.ArrayList<>(FaceRules.all());
+        d.faceRules = new ArrayList<>(FaceRules.all());
         d.colorBrightness = ColorGrade.brightness;
         d.colorSaturation = ColorGrade.saturation;
         d.colorLuminance = ColorGrade.luminance;
@@ -137,7 +139,7 @@ public final class WorldSettings {
         if (!ToneCurve.isDefault(3)) d.curveB = ToneCurve.flat(3);
         d.fogOn = RenderSync.ownFogOn;
         d.extraFog.putAll(RenderSync.extraFog);
-        d.render.putAll(RenderToggles.seed());   // 共通の値は、そのまま残す(描画のオン/オフは、ワールド別のファイルへ)
+        d.render.putAll(RenderToggles.seed());   // Keep the shared values. The current ones go into the file of the world
         return d;
     }
 
@@ -153,54 +155,53 @@ public final class WorldSettings {
         }
     }
 
-    /** スライダーなど、頻繁に変わる値用。あとで flush() がまとめて書く */
+    /** For values that change often, such as sliders. flush saves them later */
     public static void markDirty() {
         changed();
         dirty = true;
     }
 
-    // ---- 元に戻す・やり直す(NpcManager の履歴に、NPCの変更といっしょに入る) ----
+    // ---- Undo and redo, in the same history as the NPCs ----
 
-    /** ゲームや Sodium Extra と共有している設定。fog は、連動しているときのフォグの距離(していなければ null) */
+    /** Settings shared with the game and Sodium Extra. fog is null if it is not linked */
     private record Shared(boolean shadows, CloudStatus clouds, Integer fog) {
         static Shared now() {
             return new Shared(RenderSync.shadows(), RenderSync.clouds(), RenderSync.linkedDistance());
         }
     }
 
-    /** ある時点の、描画パネルの設定(ワールド・色・明るさ・描画する項目・面の上の線) */
+    /** Everything in the render panel, including the toggles and the lines on faces */
     public record State(String settings, Map<String, Boolean> toggles, String lines, Shared shared) {}
 
-    private static State known;   // 最後に見た状態。変わったときに、変わる前として履歴に入れる
+    private static State known;   // The last known state, which goes into the history when something changes
     private static boolean restoring;
 
     private static State capture(Shared shared) {
         return new State(GSON.toJson(current()), RenderToggles.values(), FaceLines.toJson(), shared);
     }
 
-    /** 履歴に入れる、いまの状態 */
     public static State state() {
         if (known == null) resetHistory();
         return known;
     }
 
-    /** 履歴を始め直す(ワールドの設定を読んだあと) */
+    /** Starts over after loading the settings of a world */
     public static void resetHistory() {
         known = capture(Shared.now());
     }
 
-    /** 設定を変えたあとに呼ぶ。変わっていれば、変わる前の状態を履歴に入れる(1回のドラッグなどは、ひとつにまとまる) */
+    /** Call it after a change. Puts the previous state into the history. One drag counts as one step */
     static void changed() {
         if (known == null || restoring) return;
         State now = capture(known.shared());
         if (now.equals(known)) return;
-        NpcManager.recordOperation();   // 履歴には known(変わる前)が入る
+        NpcManager.recordOperation();   // The history gets known, the state before the change
         known = now;
     }
 
     /**
-     * 影・雲・フォグは、ゲームの設定画面などからも変えられる。そちらでの変更まで戻さないように、
-     * こちらで変える直前と直後の値だけを、履歴で扱う
+     * Shadows, clouds and fog can also be changed in the game settings. Only keep the values from right before and after a change
+     * made here, so undo does not revert the others
      */
     static void beforeShared() {
         if (known == null || restoring) return;
@@ -215,7 +216,6 @@ public final class WorldSettings {
         known = new State(known.settings(), known.toggles(), known.lines(), now);
     }
 
-    /** 履歴の状態に戻す */
     public static void restore(State s) {
         if (s == null || known == null || s.equals(known)) return;
         restoring = true;
@@ -242,19 +242,19 @@ public final class WorldSettings {
         }
     }
 
-    /** 印があれば、すぐに書く(画面を閉じたとき・ワールドを出るとき・ゲームを終わるとき) */
+    /** When the screen closes, the world is left or the game ends */
     public static void saveIfDirty() {
         FaceLines.saveIfDirty();
         if (dirty) save();
     }
 
-    /** 毎フレーム呼んでよい。印があり、前回の書き込みから間があいていれば、書く */
+    /** Can be called every frame. Saves if the last save was a while ago */
     public static void flush() {
         FaceLines.flush();
         if (dirty && System.currentTimeMillis() - lastWrite >= FLUSH_INTERVAL_MS) save();
     }
 
-    /** ワールドに入ったとき: 保存した固定を、かけ直す(時間・天候は、Mixin が毎フレーム見るので、何もしなくてよい) */
+    /** Freezes the textures again after entering a world. Time and weather are read by the mixins every frame */
     public static void applyOnJoin() {
         if (textureFixed) TextureAnimations.fix(textureTick);
     }

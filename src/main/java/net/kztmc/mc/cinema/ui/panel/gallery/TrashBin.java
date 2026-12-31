@@ -12,14 +12,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.Util;
 
 /**
- * ファイルを、OSのごみ箱へ移す。マイクラは AWT を使えないので、OSのコマンドに任せる。
- * Windows: PowerShell / macOS: osascript(JavaScript)/ Linux など: gio。
- * 移せなかったファイルは、そのまま残す(完全に消すことはしない)。
+ * Moves files to the trash with a command of the OS, since AWT cannot be used in Minecraft: PowerShell, osascript or gio.
+ * Files that cannot be moved stay where they are and are never deleted for good.
  */
 public final class TrashBin {
     private TrashBin() {}
 
-    // CINEMA_COPY は、ファイルの場所を1行ずつ書いた一時ファイル。二重引用符は使わない(コマンドの引数で崩れる)
+    // CINEMA_COPY is a temporary file with one path per line. No double quotes, since they break as an argument
     private static final String SCRIPT = "$ErrorActionPreference='Stop';"
             + "Add-Type -AssemblyName Microsoft.VisualBasic;"
             + "foreach($l in [IO.File]::ReadAllLines($env:CINEMA_COPY)){if($l -and [IO.File]::Exists($l)){"
@@ -34,7 +33,7 @@ public final class TrashBin {
             + "text.js.split(String.fromCharCode(10)).forEach(function(s){"
             + "if(s)files.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(s),null,null);});";
 
-    /** 裏で移して、終わったら done を呼ぶ(ゲームのスレッドで)。渡すのは、移せずに残ったファイル */
+    /** Works in the background and calls done on the game thread with the files that are still there */
     public static void move(List<Path> files, Consumer<List<Path>> done) {
         Minecraft mc = Minecraft.getInstance();
         Util.nonCriticalIoPool().execute(() -> {
@@ -56,7 +55,7 @@ public final class TrashBin {
             } finally {
                 if (list != null) list.toFile().delete();
             }
-            // 結果は、コマンドの返事ではなく、ファイルが残っているかで決める
+            // Check the files themselves instead of trusting the exit code
             List<Path> left = files.stream().filter(Files::exists).toList();
             mc.execute(() -> done.accept(left));
         });

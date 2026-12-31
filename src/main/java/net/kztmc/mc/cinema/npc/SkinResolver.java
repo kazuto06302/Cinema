@@ -17,18 +17,18 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.world.entity.player.PlayerSkin;
 
-/** ユーザー名からスキンを取得する。同じ名前は使い回す。失敗したら、間を空けて自動でやり直す。 */
+/** Loads skins by user name, once per name. Failures are retried after a while. */
 public final class SkinResolver {
     private SkinResolver() {}
 
-    /** 取得を試す回数の上限(最初の1回を含む) */
+    /** Includes the first try */
     private static final int MAX_ATTEMPTS = 4;
-    /** 失敗してから、次を試すまでの待ち時間(秒)。1回目の失敗のあとは [0]、2回目は [1]… */
+    /** Seconds before each retry */
     private static final long[] RETRY_SECONDS = {10, 30, 60};
-    /** スキンを要求してから、本物が届いたかを確かめるまでの時間(秒) */
+    /** How long to wait before checking that the real skin arrived */
     private static final long VERIFY_SECONDS = 12;
 
-    /** 通信は、このスレッドで1件ずつ行う(レート制限に当たりにくくする) */
+    /** One request at a time, to stay below the rate limit */
     private static final ScheduledExecutorService EXECUTOR = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "Cinema-SkinResolver");
         t.setDaemon(true);
@@ -38,10 +38,10 @@ public final class SkinResolver {
     private static final class Entry {
         final String name;
         final UUID fallbackId;
-        volatile Supplier<PlayerSkin> skin;   // 取得できるまで null
+        volatile Supplier<PlayerSkin> skin;   // Null until it is known
         volatile GameProfile profile;
-        volatile int attempts;                // 書くのは EXECUTOR のスレッドだけ
-        volatile boolean gaveUp;                       // 同上
+        volatile int attempts;                // Only written on the EXECUTOR thread
+        volatile boolean gaveUp;
 
         Entry(String name) {
             this.name = name;
@@ -52,7 +52,7 @@ public final class SkinResolver {
 
     private static final Map<String, Entry> CACHE = new ConcurrentHashMap<>();
 
-    /** 名前に対応するスキンの Supplier。取得できるまでは既定スキンを返す。空の名前は常に既定スキン */
+    /** Returns a default skin until the real one has loaded, and always for a blank name */
     public static Supplier<PlayerSkin> forName(String name) {
         if (name == null || name.isBlank()) {
             return () -> DefaultPlayerSkin.get(new UUID(0L, 0L));
@@ -69,7 +69,7 @@ public final class SkinResolver {
         };
     }
 
-    /** あきらめたもの(上限まで失敗したもの)を、もう一度試す。ワールドに入ったときに呼ぶ */
+    /** Tries skins again that were given up on. Called on entering a world */
     public static void retryAll() {
         EXECUTOR.execute(() -> {
             for (Entry e : CACHE.values()) {
@@ -81,16 +81,16 @@ public final class SkinResolver {
         });
     }
 
-    // ---- 進み具合(描画スレッドだけで使う) ----
+    // ---- Progress, render thread only ----
 
-    /** current: いま取得している名前 / waiting: 失敗して、やり直すまで待っている */
+    /** waiting: failed, and waiting for the retry */
     public record Progress(int done, int total, String current, boolean waiting) {}
 
-    private static final long SHOW_AFTER_MS = 700;   // すぐ終わるときは、出さない
-    private static int settledBefore;    // この回が始まる前に、済んでいた数
+    private static final long SHOW_AFTER_MS = 700;   // Not shown if it finishes quickly
+    private static int settledBefore;    // Already finished before this round
     private static long pendingSince;
 
-    /** 名前からスキンの情報を取る作業の、進み具合。していなければ null */
+    /** Null if nothing is loading */
     public static Progress progress() {
         int all = 0, settled = 0;
         Entry current = null;
@@ -111,16 +111,15 @@ public final class SkinResolver {
         return new Progress(settled - settledBefore, all - settledBefore, current.name, current.attempts > 1);
     }
 
-    // ---- 取得(EXECUTOR のスレッドで動く) ----
+    // ---- Loading, on the EXECUTOR thread ----
 
     private static void attempt(Entry e) {
         e.attempts++;
         Minecraft mc = Minecraft.getInstance();
         try {
-            // 名前 -> プロフィール(スキンの情報つき)。通信が入る
             var resolver = mc.services().profileResolver();
             if ((Object) resolver instanceof ProfileResolverCacheAccessor cache) {
-                // 前回の失敗が残っていると、通信せずに、同じ失敗が返る。失敗(空)の分だけ、忘れさせる
+                // A cached failure would be returned without a request, so remove those
                 cache.cinema$byName().asMap().values().removeIf(Optional::isEmpty);
                 cache.cinema$byId().asMap().values().removeIf(Optional::isEmpty);
             }
@@ -131,7 +130,7 @@ public final class SkinResolver {
             }
             GameProfile resolved = found.get();
             e.profile = resolved;
-            // スキンの読み込みの登録は描画スレッドで行う
+            // Skins must be registered on the render thread
             mc.execute(() -> {
                 e.skin = mc.getSkinManager().createLookup(resolved, false);
                 EXECUTOR.schedule(() -> verify(e), VERIFY_SECONDS, TimeUnit.SECONDS);
@@ -141,12 +140,12 @@ public final class SkinResolver {
         }
     }
 
-    /** 本物のスキンが届いたか確かめる。まだ既定スキンのままなら、読み込みに失敗したとみなして、やり直す */
+    /** A skin that is still the default one means that loading failed, so try again */
     private static void verify(Entry e) {
         Supplier<PlayerSkin> skin = e.skin;
         GameProfile profile = e.profile;
         if (skin == null || profile == null) return;
-        if (!skin.get().equals(DefaultPlayerSkin.get(profile))) return;   // 届いている
+        if (!skin.get().equals(DefaultPlayerSkin.get(profile))) return;
         retryLater(e, "skin did not arrive (still the default skin)");
     }
 

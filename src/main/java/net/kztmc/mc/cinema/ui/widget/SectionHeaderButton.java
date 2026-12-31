@@ -11,7 +11,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** クリックで畳める見出し(▼ 開いている / ▶ 畳んでいる)。右に線を引く。 */
+/** A clickable heading with an arrow and a line to the right. */
 public class SectionHeaderButton extends AbstractWidget {
     private final String text;
     private final BooleanSupplier collapsed;
@@ -25,7 +25,6 @@ public class SectionHeaderButton extends AbstractWidget {
         this.onToggle = onToggle;
     }
 
-    /** 見出しの高さ */
     public static int height() {
         return Theme.textH() + Theme.u(3);
     }

@@ -5,9 +5,8 @@ import net.kztmc.mc.cinema.Cinema;
 import net.minecraft.client.renderer.GameRenderer;
 
 /**
- * カメラの撮影が、描画の途中の例外で止まったときの後片付け。
- * 片付けないと、Minecraft の描画の準備(PreparedFrame)が「使用中」のまま残り、次のフレームで落ちる
- * (PreparedFrame already in use)。Iris の「影を描いている最中」の印も、残ったままになる。
+ * Cleans up after a capture that failed in the middle of rendering.
+ * Otherwise PreparedFrame stays in use and the next frame crashes, and Iris keeps thinking it is drawing shadows.
  */
 public final class CaptureRecovery {
     private CaptureRecovery() {}

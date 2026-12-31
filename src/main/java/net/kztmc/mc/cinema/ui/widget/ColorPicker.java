@@ -11,7 +11,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
-/** カラーパレット: 色の面(彩度×明るさ)+ 色相バー + 見本の行。onChange には RGB(0xRRGGBB)が渡る */
+/** Color palette: an area for saturation and brightness, a hue bar and a row of samples. onChange gets 0xRRGGBB. */
 public class ColorPicker extends AbstractWidget implements Draggable {
     private enum Drag { NONE, AREA, HUE }
 
@@ -19,11 +19,11 @@ public class ColorPicker extends AbstractWidget implements Draggable {
     private final IntConsumer onChange;
     private float hue, sat, val;
     private Drag drag = Drag.NONE;
-    private double lastX, lastY;   // Draggable で使う、いまのマウス位置
+    private double lastX, lastY;   // Mouse position for Draggable
 
-    private int[] columns = new int[0];   // 色の面の、列ごとの上端の色(明るさ100%)
-    private float columnsHue = -1f;       // その色を計算したときの色相
-    private int[] hueColors = new int[0];   // 色相バーの、境目ごとの色(行数 + 1 個)
+    private int[] columns = new int[0];   // Color at the top of each column, at full brightness
+    private float columnsHue = -1f;       // The hue they were computed for
+    private int[] hueColors = new int[0];   // Colors between the rows of the hue bar (rows + 1)
 
     public ColorPicker(int x, int y, int width, int height, int rgb, int[] presets, IntConsumer onChange) {
         super(x, y, width, height, Component.empty());
@@ -32,13 +32,11 @@ public class ColorPicker extends AbstractWidget implements Draggable {
         setRgb(rgb);
     }
 
-    // ---- 色の読み書き ----
-
     public int rgb() {
         return Mth.hsvToRgb(hue, sat, val) & 0xFFFFFF;
     }
 
-    /** 外から色を合わせる(onChange は呼ばない)。彩度か明るさが0のときは、色相を保つ */
+    /** Does not call onChange. Keeps the hue for gray and black */
     public void setRgb(int rgb) {
         float r = ((rgb >> 16) & 0xFF) / 255f;
         float g = ((rgb >> 8) & 0xFF) / 255f;
@@ -57,8 +55,6 @@ public class ColorPicker extends AbstractWidget implements Draggable {
         }
     }
 
-    // ---- 寸法 ----
-
     private int gap() { return Math.max(2, Theme.u(4)); }
     private int hueW() { return Theme.u(14); }
     private int swatchH() { return Theme.u(14); }
@@ -67,9 +63,7 @@ public class ColorPicker extends AbstractWidget implements Draggable {
     private int swatchGap() { return Math.max(2, Theme.u(3)); }
     private int swatchW() { return (getWidth() - swatchGap() * (presets.length - 1)) / presets.length; }
 
-    // ---- 描画 ----
-
-    /** 色の面の、各列の上端の色。色相か幅が変わったときだけ計算し直す */
+    /** Only computed again if the hue or width changes */
     private int[] columnColors(int width) {
         if (columns.length != width || columnsHue != hue) {
             columns = new int[width];
@@ -81,12 +75,12 @@ public class ColorPicker extends AbstractWidget implements Draggable {
         return columns;
     }
 
-    /** 色相バーの、各行の境目の色。高さが変わったときだけ計算し直す */
+    /** Only computed again if the height changes */
     private int[] hueColors(int height) {
         if (hueColors.length != height + 1) {
             hueColors = new int[height + 1];
             for (int i = 0; i <= height; i++) {
-                hueColors[i] = 0xFF000000 | Mth.hsvToRgb(i / (float) height, 1f, 1f);   // 0〜360度
+                hueColors[i] = 0xFF000000 | Mth.hsvToRgb(i / (float) height, 1f, 1f);
             }
         }
         return hueColors;
@@ -96,7 +90,6 @@ public class ColorPicker extends AbstractWidget implements Draggable {
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
         int x = getX(), y = getY(), aw = areaW(), ah = areaH();
 
-        // 色の面: 1列ずつ、上(明るさ100%)から下(黒)へのグラデーション
         int[] colors = columnColors(aw);
         for (int i = 0; i < aw; i++) {
             Theme.fillGradient(g, x + i, y, x + i + 1, y + ah, colors[i], 0xFF000000);
@@ -106,7 +99,6 @@ public class ColorPicker extends AbstractWidget implements Draggable {
         Theme.outline(g, px - 3, py - 3, 7, 7, 0xFF000000);
         Theme.outline(g, px - 2, py - 2, 5, 5, 0xFFFFFFFF);
 
-        // 色相バー: 1行ずつ、その行の上端の色から、下端の色へのグラデーション
         int hx = x + aw + gap();
         int hw = hueW();
         int[] hues = hueColors(ah);
@@ -117,7 +109,6 @@ public class ColorPicker extends AbstractWidget implements Draggable {
         Theme.outline(g, hx - 1, hy - 2, hw + 2, 5, 0xFF000000);
         Theme.outline(g, hx, hy - 1, hw, 3, 0xFFFFFFFF);
 
-        // 見本の行
         int sy = y + ah + gap();
         int sw = swatchW();
         int sh = swatchH();
@@ -131,7 +122,7 @@ public class ColorPicker extends AbstractWidget implements Draggable {
         }
     }
 
-    // ---- 入力(ドラッグは、画面から drag / release を直接呼ぶ) ----
+    // ---- Input. The screen calls drag and release directly ----
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -139,7 +130,7 @@ public class ColorPicker extends AbstractWidget implements Draggable {
         double mx = event.x();
         double my = event.y();
 
-        if (my >= getY() + areaH() + gap()) {   // 見本の行
+        if (my >= getY() + areaH() + gap()) {
             int index = (int) ((mx - getX()) / (swatchW() + swatchGap()));
             int left = getX() + index * (swatchW() + swatchGap());
             if (index >= 0 && index < presets.length && mx < left + swatchW()) {
@@ -177,7 +168,7 @@ public class ColorPicker extends AbstractWidget implements Draggable {
         onChange.accept(rgb());
     }
 
-    /** パネルの中に置いたとき用: 画面から、ドラッグの移動量が届く */
+    /** Used inside a panel, where the screen passes the movement */
     @Override
     public void dragBy(double dx, double dy) {
         lastX += dx;

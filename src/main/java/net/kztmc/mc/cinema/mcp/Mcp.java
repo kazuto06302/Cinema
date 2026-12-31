@@ -17,20 +17,20 @@ import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.CinemaLinks;
 import net.kztmc.mc.cinema.npc.NpcStorage;
 
-/** AI連携(MCP)のオン/オフと、つなぎ方。最初はオフ。設定と合言葉は config/cinema/mcp.json */
+/** The MCP connection for AI apps, off by default. Settings and the token are in config/cinema/mcp.json */
 public final class Mcp {
     private Mcp() {}
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("cinema/mcp.json");
-    /** デスクトップアプリ用の中継(Node.js で動く)。mcp.json の隣に置く */
+    /** Bridge for desktop apps, run by Node.js and stored next to mcp.json */
     private static final Path BRIDGE = FILE.resolveSibling("mcp-bridge.mjs");
     private static final int DEFAULT_PORT = 25586;
 
     private static class Data {
         boolean enabled;
         int port = DEFAULT_PORT;
-        String token = "";   // 初めてオンにしたときに作る
+        String token = "";   // Created when it is first turned on
     }
 
     private static Data data = new Data();
@@ -54,7 +54,7 @@ public final class Mcp {
         return data.enabled;
     }
 
-    /** 待ち受けているか。オンなのに false なら、ポートをほかのもの(もう1つのゲームなど)が使っている */
+    /** False while enabled means the port is taken, for example by another game */
     public static boolean running() {
         return server != null;
     }
@@ -84,7 +84,7 @@ public final class Mcp {
         }
     }
 
-    /** 中継を書き出す。道具の一覧を中に入れるので、Mod を更新したときも、起動のたびに書き直す */
+    /** The list of tools is embedded, so it is written again on every launch to follow mod updates */
     private static void writeBridge(McpTools tools) {
         JsonObject about = new JsonObject();
         about.addProperty("version", CinemaLinks.VERSION);
@@ -115,22 +115,21 @@ public final class Mcp {
         return "http://127.0.0.1:" + data.port + "/mcp";
     }
 
-    /** Claude Code に登録するコマンド */
+    /** Command that registers it in Claude Code */
     public static String command() {
         return "claude mcp add --transport http cinema " + url() + " --header \"Authorization: Bearer " + data.token + "\"";
     }
 
-    /** 中継の場所(フルパス) */
     public static String bridgePath() {
         return BRIDGE.toAbsolutePath().normalize().toString();
     }
 
-    /** Codex CLI(ChatGPT のデスクトップアプリと設定が共通)に登録するコマンド。合言葉は入らない */
+    /** Command for the Codex CLI, which shares its settings with the ChatGPT desktop app. Does not contain the token */
     public static String codexCommand() {
         return "codex mcp add cinema -- node \"" + bridgePath() + "\"";
     }
 
-    /** 設定ファイルに書く形(Claude のデスクトップアプリなど)。中継を通してつなぐ。合言葉は入らない */
+    /** For config files such as the one of Claude Desktop, going through the bridge. Does not contain the token */
     public static String json() {
         JsonArray args = new JsonArray();
         args.add(bridgePath());
@@ -144,7 +143,7 @@ public final class Mcp {
         return new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root);
     }
 
-    /** json() のうち、"cinema" の部分だけ(すでに mcpServers がある設定ファイルに足す用) */
+    /** Only the "cinema" entry, for config files that already have mcpServers */
     public static String jsonEntry() {
         return json().lines().filter(line -> line.startsWith("    ")).map(line -> line.substring(4))
                 .collect(Collectors.joining("\n"));

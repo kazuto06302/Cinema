@@ -3,12 +3,7 @@ package net.kztmc.mc.cinema.entity.profile;
 import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/**
- * 銅ゴーレム。待機と、アイテムを取る・置くの4つの動作(AnimationState は、この5個だけ)。酸化の段階も選べる。
- * 動作の長さ(秒)は、devモードの画面で合わせる。0は、実際の速さのまま。
- */
 public final class CopperGolemProfile extends AnimationModeProfile {
     private static final String[] WEATHER = {"UNAFFECTED", "EXPOSED", "WEATHERED", "OXIDIZED"};
     private static final String[] STATES = {"IDLE", "GETTING_ITEM", "GETTING_NO_ITEM", "DROPPING_ITEM", "DROPPING_NO_ITEM"};
@@ -26,7 +21,7 @@ public final class CopperGolemProfile extends AnimationModeProfile {
 
     @Override
     protected void onMode(Entity e, int mode, float time) {
-        // 動作の状態(手に持つものの表示などが、これで切り替わる)。定数名は推測
+        // Decides, among other things, whether the held item is shown
         EntityReflect.invokeWithEnumArg(e, "setState", STATES[mode]);
     }
 

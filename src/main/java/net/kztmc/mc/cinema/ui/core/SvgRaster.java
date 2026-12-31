@@ -5,21 +5,18 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * SVG を、指定の大きさの「塗りの濃さ」にする。アイコン用の最小限の実装で、
- * 対応するのは viewBox と path の d だけ(色・変形・線は見ない)。塗りは nonzero。
- */
+/** Turns an SVG into coverage values. A minimal version for icons: only viewBox and the d of paths, filled with the nonzero rule. */
 public final class SvgRaster {
     private SvgRaster() {}
 
     private static final Pattern VIEW_BOX = Pattern.compile("viewBox\\s*=\\s*\"([^\"]+)\"");
     private static final Pattern PATH = Pattern.compile("<path\\b[^>]*?\\sd\\s*=\\s*\"([^\"]+)\"");
-    /** 1ドットを縦に何本の線で調べるか */
+    /** Scan lines per pixel */
     private static final int SUB = 8;
-    /** 曲線1本を何本の直線にするか */
+    /** Straight lines per curve */
     private static final int STEPS = 24;
 
-    /** size×size の濃さ(0..255)。縦横比は保って、中央に置く。読めなければ例外 */
+    /** size x size values from 0 to 255, centered with the ratio kept. Throws if it cannot be read */
     public static int[] alpha(String svg, int size) {
         Matcher box = VIEW_BOX.matcher(svg);
         if (!box.find()) throw new IllegalArgumentException("no viewBox");
@@ -30,12 +27,12 @@ public final class SvgRaster {
         double ox = (size - w * scale) / 2 - minX * scale;
         double oy = (size - h * scale) / 2 - minY * scale;
 
-        List<double[]> edges = new ArrayList<>();   // {x0, y0, x1, y1} ドット単位
+        List<double[]> edges = new ArrayList<>();   // {x0, y0, x1, y1} in pixels
         Matcher path = PATH.matcher(svg);
         while (path.find()) new Reader(path.group(1), edges, scale, ox, oy).run();
 
         float[] cover = new float[size * size];
-        List<double[]> hits = new ArrayList<>();     // {x, 向き}
+        List<double[]> hits = new ArrayList<>();     // {x, direction}
         for (int row = 0; row < size * SUB; row++) {
             double y = (row + 0.5) / SUB;
             hits.clear();
@@ -68,14 +65,14 @@ public final class SvgRaster {
         }
     }
 
-    /** path の d を読んで、直線の集まりにする */
+    /** Turns path data into straight lines */
     private static final class Reader {
         private final String d;
         private final List<double[]> edges;
         private final double scale, ox, oy;
         private int i;
         private double x, y, startX, startY;
-        private double ctrlX, ctrlY;   // 直前の曲線の制御点(S, T 用)
+        private double ctrlX, ctrlY;   // Last control point, for S and T
         private char last = ' ';
 
         Reader(String d, List<double[]> edges, double scale, double ox, double oy) {
@@ -103,7 +100,7 @@ public final class SvgRaster {
                         y = by + num();
                         startX = x;
                         startY = y;
-                        cmd = rel ? 'l' : 'L';   // 続く座標は直線
+                        cmd = rel ? 'l' : 'L';   // More coordinates after a move are lines
                     }
                     case 'L' -> line(bx + num(), by + num());
                     case 'H' -> line(bx + num(), y);
@@ -163,7 +160,7 @@ public final class SvgRaster {
             ctrlY = y1;
         }
 
-        /** 楕円弧。端点の指定を中心の指定に直してから、直線に分ける(SVG 仕様の付録の式) */
+        /** Converts the arc from endpoints to its center and splits it into lines, see the appendix of the SVG specification */
         private void arc(double rx, double ry, double degrees, boolean large, boolean sweep, double ex, double ey) {
             rx = Math.abs(rx);
             ry = Math.abs(ry);
@@ -175,7 +172,7 @@ public final class SvgRaster {
             double dx = (x - ex) / 2, dy = (y - ey) / 2;
             double px = cos * dx + sin * dy, py = -sin * dx + cos * dy;
             double over = px * px / (rx * rx) + py * py / (ry * ry);
-            if (over > 1) {   // 半径が足りないときは広げる
+            if (over > 1) {   // The radius is too small, so enlarge it
                 rx *= Math.sqrt(over);
                 ry *= Math.sqrt(over);
             }
@@ -199,7 +196,7 @@ public final class SvgRaster {
             while (i < d.length() && (Character.isWhitespace(d.charAt(i)) || d.charAt(i) == ',')) i++;
         }
 
-        /** 弧の旗は 0 か 1 の1文字(区切りなしで続くことがある) */
+        /** Arc flags are a single 0 or 1 and may have no separator */
         private boolean flag() {
             skip();
             return d.charAt(i++) == '1';

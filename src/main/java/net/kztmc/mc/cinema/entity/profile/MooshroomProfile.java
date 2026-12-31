@@ -4,9 +4,7 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/** ムーシュルーム。赤と茶色(雷に打たれると茶色になる)。 */
 public final class MooshroomProfile extends EntityProfile {
     private static final String[] VARIANTS = {"RED", "BROWN"};
 

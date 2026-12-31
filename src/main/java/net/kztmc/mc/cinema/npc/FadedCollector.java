@@ -28,8 +28,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 
 /**
- * 描画の受け取り口に、不透明度を掛ける入れ物。NPC(防具・持ち物も)・ブロック・GUIの板のアイテムに使う。
- * 描画の種類を半透明のものに替えて、色のアルファを下げる。ネームタグは、薄くしない。
+ * Applies an opacity to everything that is submitted: NPCs with their equipment, blocks and items on GUI panels.
+ * Switches to translucent render types and lowers the alpha. Name tags are left alone.
  */
 public final class FadedCollector {
     private FadedCollector() {}
@@ -44,10 +44,10 @@ public final class FadedCollector {
 
     @SuppressWarnings("unchecked")
     private static boolean handle(OrderedSubmitNodeCollector to, String name, Object[] a, float opacity) {
-        // 完全に透明: 何も出さない(出すと、見えないのに深度だけが残って、後ろの水などを隠してしまう)
+        // Submit nothing, or the invisible NPC would still write depth and hide water behind it
         if (opacity < 0.004f && !name.equals("submitNameTag") && !name.equals("submitLeash")) return true;
         switch (name) {
-            case "submitModel" -> {   // モデル, 状態, 行列, 種類, 明るさ, 重ね, 色, UV, 輪郭
+            case "submitModel" -> {   // model, state, pose, type, light, overlay, color, uv, outline
                 RenderType type = (RenderType) a[3];
                 a[3] = translucent(type);
                 a[6] = fade((Integer) a[6], opacity, additive(type));
@@ -56,7 +56,7 @@ public final class FadedCollector {
             case "submitBlockModel" -> {
                 if (a.length == 7) {
                     submitParts(to, (PoseStack) a[0], (List<BlockStateModelPart>) a[2], (int[]) a[3], (Integer) a[4], (Integer) a[5], opacity);
-                } else {   // Fabric API の形(行列, 種類の関数, 半透明か, 部品, メッシュ, 色, 明るさ, 重ね, 輪郭)
+                } else {   // Fabric API version: pose, type function, translucent, parts, mesh, tints, light, overlay, outline
                     submitParts(to, (PoseStack) a[0], (List<BlockStateModelPart>) a[3], (int[]) a[5], (Integer) a[6], (Integer) a[7], opacity);
                 }
                 return true;
@@ -68,13 +68,13 @@ public final class FadedCollector {
             case "submitCustomGeometry" -> {
                 RenderType type = (RenderType) a[1];
                 RenderType faded = translucent(type);
-                if (!faded.hasBlending()) return false;   // 半透明にできない種類(線など)
+                if (!faded.hasBlending()) return false;   // Cannot be made translucent, such as lines
                 SubmitNodeCollector.CustomGeometryRenderer inner = (SubmitNodeCollector.CustomGeometryRenderer) a[2];
                 boolean additive = additive(type);
                 a[1] = faded;
                 a[2] = (SubmitNodeCollector.CustomGeometryRenderer) (pose, vc) -> inner.render(pose, new FadedVertices(vc, opacity, additive));
             }
-            case "submitText" -> {   // 看板など。7: 文字の色, 8: 背景, 9: 縁
+            case "submitText" -> {   // Signs and so on. 7: text color, 8: background, 9: outline
                 for (int i = 7; i <= 9; i++) a[i] = fade((Integer) a[i], opacity, false);
                 if ((Integer) a[7] >>> 24 == 0) return true;
             }
@@ -90,7 +90,7 @@ public final class FadedCollector {
         return false;
     }
 
-    /** 色のアルファを下げる。加算で重ねる種類は、アルファが効かないので、明るさを下げる */
+    /** Alpha has no effect on additive types, so lower their brightness instead */
     private static int fade(int argb, float opacity, boolean additive) {
         int alpha = Math.round((argb >>> 24) * opacity) << 24;
         if (!additive) return alpha | argb & 0xFFFFFF;
@@ -106,9 +106,7 @@ public final class FadedCollector {
         return false;
     }
 
-    // ---- アイテム・ブロック ----
-
-    /** アイテム(行列, 置き場所, 明るさ, 重ね, 輪郭, 色の一覧, 面, 光沢)。面ごとに、半透明の種類と、薄くした色を割り当てる */
+    /** pose, context, light, overlay, outline, tints, quads, foil */
     private static void fadeItem(Object[] a, float opacity) {
         int[] tints = (int[]) a[5];
         ItemQuads quads = (ItemQuads) a[6];
@@ -119,7 +117,7 @@ public final class FadedCollector {
             BakedQuad.MaterialInfo m = q.materialInfo();
             count = Math.max(count, m.tintIndex() + 1);
             boolean block = m.sprite().atlasLocation().equals(blocks);
-            // 色のない面は 0 番(白)、色のある面は、1つずらす
+            // Quads without a tint use index 0 (white), the others are shifted by one
             BakedQuad.MaterialInfo faded = new BakedQuad.MaterialInfo(m.sprite(), m.layer(),
                     block ? Sheets.translucentBlockItemSheet() : Sheets.translucentItemSheet(),
                     block ? Sheets.translucentBlockItemGlintSheet() : Sheets.translucentItemGlintSheet(),
@@ -134,15 +132,13 @@ public final class FadedCollector {
         a[6] = new ItemQuads(out, List.of(), out);
     }
 
-    /** ブロックの絵をまとめた画像の場所 */
     private static Identifier blockAtlas() {
         return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).location();
     }
 
-    /** ブロックのモデル(持っているブロック・頭に載せたブロックなど)を、半透明で出す */
     private static void submitParts(OrderedSubmitNodeCollector to, PoseStack ps, List<BlockStateModelPart> source, int[] tints,
                                     int light, int overlay, float opacity) {
-        List<BlockStateModelPart> parts = List.copyOf(source);   // 描くのは後なので、写しておく
+        List<BlockStateModelPart> parts = List.copyOf(source);   // It is drawn later, so make a copy
         to.submitCustomGeometry(ps, RenderTypes.entityTranslucentCull(blockAtlas()), (pose, vc) -> {
             QuadInstance instance = new QuadInstance();
             instance.setLightCoords(light);
@@ -159,7 +155,6 @@ public final class FadedCollector {
         });
     }
 
-    /** 置いたブロック・落下中のブロックなど */
     private static void submitMovingBlock(OrderedSubmitNodeCollector to, PoseStack ps, MovingBlockRenderState moving, float opacity) {
         Minecraft mc = Minecraft.getInstance();
         var model = mc.getModelManager().getBlockStateModelSet().get(moving.blockState);
@@ -174,9 +169,7 @@ public final class FadedCollector {
                 }, 0f, 0f, 0f, moving, moving.blockPos, moving.blockState, model, seed));
     }
 
-    // ---- 描画の種類 ----
-
-    /** 同じ画像の、半透明の種類。もともと重ねて描く種類・替えられない種類は、そのまま返す */
+    /** Types that already blend, or have no translucent version, are returned as they are */
     private static RenderType translucent(RenderType type) {
         return TRANSLUCENT.computeIfAbsent(type, t -> {
             if (t.isOutline() || t.hasBlending()) return t;
@@ -187,7 +180,7 @@ public final class FadedCollector {
         });
     }
 
-    /** 描画の種類が使っている、本体の画像(RenderSetup の Sampler0)。外から見えないので、中を読む。なければ null */
+    /** Reads Sampler0 of the private RenderSetup. Null if there is none */
     private static Identifier textureOf(RenderType type) {
         try {
             for (Object setup : values(type)) {
@@ -220,7 +213,6 @@ public final class FadedCollector {
         return out;
     }
 
-    /** 頂点の色に、不透明度を掛ける */
     private record FadedVertices(VertexConsumer to, float opacity, boolean additive) implements VertexConsumer {
         @Override public VertexConsumer addVertex(float x, float y, float z) { to.addVertex(x, y, z); return this; }
         @Override public VertexConsumer setColor(int r, int g, int b, int a) { return setColor(a << 24 | r << 16 | g << 8 | b); }

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** カメラのプレビューと書き出しの撮影中は、F3 の3色の軸の照準を描かない。 */
+/** Hides the F3 axis crosshair in camera captures */
 @Mixin(GameRenderer.class)
 public abstract class PreviewCrosshairMixin {
     @Redirect(method = "render3dHud", at = @At(value = "INVOKE",

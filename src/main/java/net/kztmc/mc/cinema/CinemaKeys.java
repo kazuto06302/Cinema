@@ -1,5 +1,6 @@
 package net.kztmc.mc.cinema;
 
+import java.util.UUID;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -13,7 +14,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.resources.Identifier;
 
-/** キー操作(設定のコントロールで、変えられる)。画面を開いている間は、効かない */
 public final class CinemaKeys {
     private CinemaKeys() {}
 
@@ -24,7 +24,7 @@ public final class CinemaKeys {
     private static final KeyMapping CAMERA_PREV = register("camera_prev", InputConstants.KEY_LEFT);
     private static final KeyMapping CAMERA_NEXT = register("camera_next", InputConstants.KEY_RIGHT);
     private static final KeyMapping CAMERA_TOGGLE = register("camera_toggle", InputConstants.KEY_Z);
-    // 道具を、手に持たずに使う(視線の先に対して、クリックしたのと同じ動作)
+    // Use a tool on whatever the crosshair points at, without holding it
     private static final KeyMapping TOOL_ORIENT = register("tool_orient", InputConstants.KEY_V);
     private static final KeyMapping TOOL_DELETE = register("tool_delete", InputConstants.KEY_B);
     private static final KeyMapping TOOL_COPY = register("tool_copy", InputConstants.KEY_N);
@@ -38,12 +38,10 @@ public final class CinemaKeys {
         ClientTickEvents.END_CLIENT_TICK.register(CinemaKeys::tick);
     }
 
-    /** Cinema の画面の中で、「Cinema を開く」のキーか(画面を閉じる) */
     public static boolean isOpenKey(KeyEvent event) {
         return OPEN_GUI.matches(event);
     }
 
-    /** Cinema の画面の中で、カメラのキー(前・次・プレビューの表示)を処理する。処理したら true */
     public static boolean handleCameraKeys(KeyEvent event) {
         if (CAMERA_PREV.matches(event)) {
             step(-1);
@@ -60,7 +58,6 @@ public final class CinemaKeys {
         return false;
     }
 
-    /** 前・次のカメラへ。プレビューを開いているときだけ動くので、そのときだけ、クリック音を鳴らす */
     private static void step(int direction) {
         if (!CameraPreview.isOpen()) return;
         CameraPreview.stepByKey(direction);
@@ -75,9 +72,9 @@ public final class CinemaKeys {
     private static void tick(Minecraft mc) {
         if (mc.level == null || mc.player == null || mc.gui.screen() != null) return;
         while (OPEN_GUI.consumeClick()) {
-            // 視線の先(リーチ内)に NPC があれば、その NPC を選んで開く(ワンドと同じ)。なければ、そのまま開く
+            // Like the wand, open with the NPC under the crosshair selected
             if (CinemaWand.available()) {
-                java.util.UUID target = CinemaWand.pick(mc.player, true);
+                UUID target = CinemaWand.pick(mc.player, true);
                 if (target != null) {
                     NpcManager.select(target);
                     CinemaState.worldOpen = false;

@@ -24,16 +24,16 @@ import java.util.Map;
 import java.util.concurrent.Semaphore;
 
 /**
- * AI のアプリとつなぐための、小さな MCP サーバー(Streamable HTTP)。Minecraft には依存しない。
- * 自分のPC(127.0.0.1)からだけつながり、合言葉(Bearer)のない要求と、Webページからの要求は、断る。
- * 新しい仕様(2026-07-28。要求ごとに版を持つ)と、前の仕様(initialize から始まる)の、両方に答える。
+ * A small MCP server (Streamable HTTP) that does not depend on Minecraft.
+ * It only listens on 127.0.0.1 and refuses requests without the bearer token or from web pages.
+ * Supports the 2026-07-28 spec, with a version per request, and the older one starting with initialize.
  */
 public final class McpServer {
-    /** 道具の一覧と、実行。call は、要求ごとのスレッドから呼ばれる */
+    /** call runs on the thread of the request */
     public interface Tools {
         JsonArray list();
 
-        /** 結果({content, isError})を返す。その名前の道具がなければ null */
+        /** Returns {content, isError}, or null if there is no such tool */
         JsonObject call(String name, JsonObject arguments);
     }
 
@@ -59,9 +59,9 @@ public final class McpServer {
     private final String instructions;
     private final byte[] authorization;
     private final ServerSocket socket;
-    private final Semaphore slots = new Semaphore(16);   // 同時に受ける数
+    private final Semaphore slots = new Semaphore(16);   // Concurrent requests
 
-    /** port で待ち受けを始める。使えないポートなら、例外 */
+    /** Throws if the port cannot be used */
     public McpServer(int port, String token, String version, String instructions, Tools tools) throws IOException {
         this.tools = tools;
         this.version = version;
@@ -85,11 +85,9 @@ public final class McpServer {
         try {
             socket.close();
         } catch (IOException ignored) {
-            // もう閉じている
+            // Already closed
         }
     }
-
-    // ---- HTTP ----
 
     private void accept() {
         while (!socket.isClosed()) {
@@ -109,7 +107,7 @@ public final class McpServer {
                     client.setSoTimeout(READ_TIMEOUT_MS);
                     serve(client);
                 } catch (IOException ignored) {
-                    // 相手が切った
+                    // The client disconnected
                 } finally {
                     slots.release();
                 }
@@ -121,7 +119,7 @@ public final class McpServer {
         try {
             s.close();
         } catch (IOException ignored) {
-            // 気にしない
+            // Nothing to do
         }
     }
 
@@ -143,7 +141,7 @@ public final class McpServer {
         out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
         out.write(body);
         out.flush();
-        // 本文を読み終える前に断ったとき、すぐ閉じると、相手に返事が届かないことがある。少しだけ読み捨てる
+        // Closing right after refusing a request can lose the reply, so read a little of the rest first
         client.shutdownOutput();
         client.setSoTimeout(500);
         byte[] rest = new byte[8192];
@@ -165,7 +163,7 @@ public final class McpServer {
             if (colon <= 0) return new Reply(400, "");
             headers.put(s.substring(0, colon).toLowerCase(Locale.ROOT), s.substring(colon + 1).strip());
         }
-        // Webページから、このPCのサーバーを操作されないように(DNS リバインディング対策)
+        // Keeps web pages from controlling this server (DNS rebinding)
         if (!local(headers.get("host")) || headers.containsKey("origin") && !localOrigin(headers.get("origin"))) return new Reply(403, "");
         byte[] given = headers.getOrDefault("authorization", "").getBytes(StandardCharsets.UTF_8);
         if (!MessageDigest.isEqual(given, authorization)) return new Reply(401, "");
@@ -224,7 +222,7 @@ public final class McpServer {
             data.write(in.readNBytes(size));
             line(in, room);
         }
-        while (!line(in, room).isEmpty()) { }   // 後ろに付く見出しは、使わない
+        while (!line(in, room).isEmpty()) { }   // Trailers are not used
         return data.toByteArray();
     }
 
@@ -254,8 +252,6 @@ public final class McpServer {
         };
     }
 
-    // ---- MCP(JSON-RPC) ----
-
     private Reply message(String text, Map<String, String> headers) {
         JsonObject m;
         try {
@@ -266,7 +262,7 @@ public final class McpServer {
         String method = string(m.get("method"));
         if (method == null) return error(400, null, -32600, "Invalid request", null);
         JsonElement id = m.get("id");
-        if (id == null) return new Reply(202, "");   // お知らせ(initialized など)。返事はいらない
+        if (id == null) return new Reply(202, "");   // Notifications such as initialized get no reply
         if (!(id instanceof JsonPrimitive)) return error(400, null, -32600, "Invalid request", null);
         JsonObject params = m.get("params") instanceof JsonObject o ? o : new JsonObject();
 
@@ -326,7 +322,7 @@ public final class McpServer {
             JsonObject meta = new JsonObject();
             meta.add(META + "serverInfo", info());
             result.add("_meta", meta);
-            if (!method.equals("tools/call")) {   // 覚えておいてよい時間
+            if (!method.equals("tools/call")) {   // How long the result may be cached
                 result.addProperty("ttlMs", 300_000);
                 result.addProperty("cacheScope", "private");
             }
@@ -355,7 +351,7 @@ public final class McpServer {
         return e instanceof JsonPrimitive p && p.isString() ? p.getAsString() : null;
     }
 
-    /** 見出しの値。=?base64?...?= の形なら、元に戻す */
+    /** Decodes values in the =?base64?...?= form */
     private static String decode(String s) {
         if (s == null || !s.startsWith("=?base64?") || !s.endsWith("?=") || s.length() < 11) return s;
         try {

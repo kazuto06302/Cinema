@@ -27,7 +27,7 @@ public abstract class MinimizedSurfaceMixin {
             return;
         }
 
-        // 通常時はMinecraft本来の例外処理に任せる
+        // Otherwise leave it to vanilla to report the error
         surface.acquireNextTexture();
     }
 }

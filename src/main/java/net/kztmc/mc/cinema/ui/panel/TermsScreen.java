@@ -13,10 +13,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
-/**
- * 利用規約を読む画面。本文は assets/cinema/terms/(言語).txt。
- * 日本語なら ja_jp、それ以外は en_us。"# " で始まる行は見出し。
- */
+/** Shows the terms from assets/cinema/terms/<language>.txt, in ja_jp or en_us. Lines starting with "# " are headings. */
 public class TermsScreen extends Screen {
     private record Line(String text, boolean heading) {}
 
@@ -66,7 +63,7 @@ public class TermsScreen extends Screen {
                 Tr.get("cinema.ui.brand.close"), ModernButton.Style.DEFAULT, this::onClose));
     }
 
-    /** 画面に出す文章を読む。assets/cinema/(folder)/(言語).txt */
+    /** Reads assets/cinema/<folder>/<language>.txt */
     static List<String> load(String folder) {
         Minecraft mc = Minecraft.getInstance();
         String lang = mc.getLanguageManager().getSelected().startsWith("ja") ? "ja_jp" : "en_us";
@@ -81,7 +78,7 @@ public class TermsScreen extends Screen {
         }
     }
 
-    /** 幅に収まるように折り返す。英単語は、空白の所で切る */
+    /** English breaks at spaces */
     private void wrap(String text, int width, boolean heading) {
         if (text.isEmpty()) {
             lines.add(new Line("", false));
@@ -94,7 +91,7 @@ public class TermsScreen extends Screen {
             if (end == 0) end = 1;
             if (end < rest.length()) {
                 int space = rest.lastIndexOf(' ', end);
-                // 切れ目が英単語の途中なら、手前の空白まで戻る
+                // Inside an English word: go back to the space
                 if (space > 0 && rest.charAt(end) < 128 && rest.charAt(end - 1) < 128) end = space;
             }
             lines.add(new Line(rest.substring(0, end).stripTrailing(), heading));
@@ -127,7 +124,7 @@ public class TermsScreen extends Screen {
         }
         g.disableScissor();
 
-        if (maxScroll > 0) {   // スクロール位置の目印
+        if (maxScroll > 0) {
             int track = bottom - top;
             int thumb = Math.max(Theme.u(16), track * track / (track + maxScroll));
             int ty = top + (track - thumb) * scroll / maxScroll;

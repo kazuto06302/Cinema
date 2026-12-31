@@ -6,15 +6,17 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.npc.NpcStorage;
 
 /**
- * 面の上に引いた線の一覧(ワールドごとに保存)。1本の線 = 面(向き・面の上の座標系・面の縁までの広がり)と、1点目(面の縁の上)・2点目(面の上のどこでも)、ぼかし、明暗。
- * 1点目から2点目へ向かう線分と、その両側に直角に面の縁まで伸ばした線がつくる帯が範囲で、範囲の中で、1点目の明暗が、2点目に向かって薄れていく。
- * 重ねるのは FaceLineOverlay。面は向きと位置で決まるので、地形のブロックにも、NPC の面にも、同じように引ける。
+ * Lines on faces, saved per world. A line has a face, a first point on its edge, a second point anywhere on it, a blur and a
+ * level.
+ * It covers a band between both points, reaching to the edges on both sides, and fades from the first point to the second.
+ * Faces are only a direction and a position, so this works for terrain as well as NPCs. FaceLineOverlay draws them.
  */
 public final class FaceLines {
     private FaceLines() {}
@@ -22,14 +24,14 @@ public final class FaceLines {
     public static final int MAX = 16;
 
     public static final class Line {
-        public float nx, ny, nz;          // 面の向き(ワールド、長さ1)
-        public float ux, uy, uz;          // 面の上の横方向(長さ1)。縦方向は cross(n, u)
-        public double ox, oy, oz;         // 面の基準点(ワールド)
-        public float e0, e1, f0, f1;      // 基準点から、面の縁までの距離(-u, +u, -v, +v)
-        public double ax, ay, az;         // 1点目(面の縁の上)
-        public double bx, by, bz;         // 2点目(面の上)
-        public float blur = 0.8f;         // ぼかし(0..1)。1 に近いほど、1点目から、ずっとなだらかに薄れる
-        public float level = -0.5f;       // 1点目の明暗(-1..1)。マイナス = 影(黒)、プラス = 光(明るく)
+        public float nx, ny, nz;          // Direction of the face, length 1
+        public float ux, uy, uz;          // Horizontal axis on the face, length 1. The vertical one is cross(n, u)
+        public double ox, oy, oz;         // Origin of the face in the world
+        public float e0, e1, f0, f1;      // Distance from the origin to the edges at -u, +u, -v and +v
+        public double ax, ay, az;         // First point, on an edge
+        public double bx, by, bz;         // Second point, on the face
+        public float blur = 0.8f;         // 0 to 1. Higher values fade more gradually
+        public float level = -0.5f;       // -1 to 1. Negative = shadow, positive = light
 
         public float dark() {
             return Math.max(0f, -level);
@@ -46,9 +48,9 @@ public final class FaceLines {
     private static boolean dirty;
     private static long lastWrite;
 
-    /** 線を引くモード(右クリックで、1点目・2点目を指す)。面の選択も、一緒にオンになる */
+    /** Right-click sets the first and then the second point. Also turns on face selection */
     public static boolean drawMode;
-    /** 1点目を指した直後(2点目を待っている)の線。なければ null */
+    /** Waiting for its second point, or null */
     static Line pending;
 
     public static List<Line> all() {
@@ -60,9 +62,9 @@ public final class FaceLines {
     }
 
     /**
-     * クリックで読んだ面の情報を受け取る。r = {向き xyz, 位置 xyz, 横方向 u xyz, 縁までの距離 -u, +u, -v, +v}(13個、ワールド)。
-     * 1回目は1点目(その面の、いちばん近い縁に吸着)、2回目は2点目(どこでもよい。1点目の面の上に落とす)で、線を加える。
-     * 受け取れた(1点目を覚えた・線を加えた)なら true。
+     * r: direction xyz, position xyz, u axis xyz, distance to the edges at -u, +u, -v, +v (13 values, in the world).
+     * The first call sets the first point, on the closest edge. The second call sets the second point and adds the line. Returns
+     * true if the point was accepted.
      */
     static boolean onPicked(double[] r) {
         if (r == null || r.length < 13) return false;
@@ -70,10 +72,10 @@ public final class FaceLines {
         return finish(r[3], r[4], r[5]);
     }
 
-    /** 線を引くモード中の、動かしている点(なければ null)と、どちらの点か(0 = 1点目、1 = 2点目) */
+    /** The line whose point is being dragged, or null, and which point (0 = first, 1 = second) */
     static Line dragLine;
     static int dragWhich;
-    /** 2点目を置こうとしているときの、カーソルの下の候補(1点目の面の上)。面の外・カーソルが世界の外なら null */
+    /** Candidate for the second point below the cursor, or null if it is not on the face */
     static double[] preview;
 
     public static boolean dragging() {
@@ -85,7 +87,7 @@ public final class FaceLines {
         dragLine = null;
     }
 
-    /** 面の上の点 p を、面の縁の内側に収める。edge なら、さらに、いちばん近い縁に吸着する */
+    /** Keeps a point within the face. edge also moves it to the closest edge */
     static double[] inFace(Line l, double[] p, boolean edge) {
         double[] n = {l.nx, l.ny, l.nz};
         double[] u = {l.ux, l.uy, l.uz};
@@ -104,7 +106,7 @@ public final class FaceLines {
         return new double[] {l.ox + u[0] * s + v[0] * t, l.oy + u[1] * s + v[1] * t, l.oz + u[2] * s + v[2] * t};
     }
 
-    /** 面の上の点 p が、面の縁の内側か(margin だけ、はみ出してよい) */
+    /** margin: how far outside still counts */
     static boolean inside(Line l, double[] p, double margin) {
         double[] u = {l.ux, l.uy, l.uz};
         double[] v = cross(new double[] {l.nx, l.ny, l.nz}, u);
@@ -113,7 +115,7 @@ public final class FaceLines {
         return s >= -l.e0 - margin && s <= l.e1 + margin && t >= -l.f0 - margin && t <= l.f1 + margin;
     }
 
-    /** 点を動かす。1点目は、面の縁の上(吸着)、2点目は、面の中 */
+    /** The first point stays on an edge, the second one within the face */
     static void movePoint(Line l, int which, double[] hit) {
         double[] q = inFace(l, hit, which == 0);
         if (which == 0) {
@@ -127,16 +129,19 @@ public final class FaceLines {
         }
     }
 
-    /** 2点目(1点目の面の上の点)を受け取って、線を加える。面の外・1点目と近すぎる・上限なら false */
+    /**
+     * Sets the second point and adds the line. Returns false if it is off the face, too close to the first point, or there are
+     * too many lines
+     */
     static boolean finish(double px, double py, double pz) {
         Line l = pending;
         if (l == null) return false;
-        if (!inside(l, new double[] {px, py, pz}, 0.02)) return false;   // 1点目と同じ面の上にしか、置けない
-        // 念のため、1点目の面の上に落とす
+        if (!inside(l, new double[] {px, py, pz}, 0.02)) return false;   // It has to be on the same face as the first point
+        // Project it onto the face to be exact
         double off = (px - l.ox) * l.nx + (py - l.oy) * l.ny + (pz - l.oz) * l.nz;
         double bx = px - l.nx * off, by = py - l.ny * off, bz = pz - l.nz * off;
         double dx = bx - l.ax, dy = by - l.ay, dz = bz - l.az;
-        if (dx * dx + dy * dy + dz * dz < 0.03 * 0.03) return false;   // 1点目とほぼ同じ
+        if (dx * dx + dy * dy + dz * dz < 0.03 * 0.03) return false;   // Almost the same as the first point
         l.bx = bx;
         l.by = by;
         l.bz = bz;
@@ -144,9 +149,9 @@ public final class FaceLines {
         return add(l);
     }
 
-    // 1点目: 面の座標系と縁までの広がりを決め、いちばん近い縁に吸着する
+    // Sets up the face and moves the first point to the closest edge
     private static boolean start(double[] r) {
-        if (LINES.size() >= MAX) return false;   // いっぱい: 2点目で捨てることになるので、1点目から断る
+        if (LINES.size() >= MAX) return false;   // The line could not be added anyway, so refuse the first point
         double nx = r[0], ny = r[1], nz = r[2];
         double px = r[3], py = r[4], pz = r[5];
         double[] n = {nx, ny, nz};
@@ -157,7 +162,7 @@ public final class FaceLines {
             if (Math.abs(n[i]) > 0.99 && Math.abs(p[i] - Math.rint(p[i])) < 0.04) axis = i;
         }
         if (axis >= 0) {
-            // ブロックの面: 面は、1ブロック(整数の座標の升目)。面の位置も、整数に揃える
+            // Block faces are one block large and lie on whole coordinates
             int a = (axis + 1) % 3, b = (axis + 2) % 3;
             double[] nn = new double[3];
             nn[axis] = Math.signum(n[axis]);
@@ -191,8 +196,7 @@ public final class FaceLines {
         l.ox = p[0];
         l.oy = p[1];
         l.oz = p[2];
-        if (l.e0 + l.e1 < 0.05f || l.f0 + l.f1 < 0.05f) return false;   // 面が小さすぎる・読めていない
-        // いちばん近い縁に吸着(基準点から、その縁まで動かす)
+        if (l.e0 + l.e1 < 0.05f || l.f0 + l.f1 < 0.05f) return false;   // The face is too small or was not read correctly
         double[] u = {l.ux, l.uy, l.uz};
         double[] v = cross(new double[] {l.nx, l.ny, l.nz}, u);
         float best = l.e0;
@@ -244,7 +248,7 @@ public final class FaceLines {
     public static void setDrawMode(boolean on) {
         drawMode = on;
         if (!on) {
-            endDrag();   // 点をつかんだまま、画面を閉じた
+            endDrag();   // The screen was closed while dragging a point
             cancelPending();
         }
     }
@@ -273,12 +277,11 @@ public final class FaceLines {
         dirty = true;
     }
 
-    /** 毎フレーム呼んでよい。変更があり、前回の書き込みから間があいていれば、書く */
+    /** Can be called every frame. Saves changes if the last save was a while ago */
     public static void flush() {
         if (dirty && System.currentTimeMillis() - lastWrite >= 500) saveWorld();
     }
 
-    /** 変更があれば、すぐに書く */
     static void saveIfDirty() {
         if (dirty) saveWorld();
     }
@@ -291,16 +294,15 @@ public final class FaceLines {
         return GSON.toJson(LINES);
     }
 
-    /** 元に戻す用: 線の一覧を、まるごと置き換える */
+    /** For undo */
     static void fromJson(String json) {
         dragLine = null;
         cancelPending();
         LINES.clear();
-        java.util.Collections.addAll(LINES, GSON.fromJson(json, Line[].class));
+        Collections.addAll(LINES, GSON.fromJson(json, Line[].class));
         dirty = true;
     }
 
-    /** ワールドに入ったとき */
     public static void loadWorld(String worldKey) {
         world = worldKey;
         LINES.clear();
@@ -318,7 +320,7 @@ public final class FaceLines {
                 if (l == null || LINES.size() >= MAX) continue;
                 float len = (float) Math.sqrt(l.nx * l.nx + l.ny * l.ny + l.nz * l.nz);
                 float ulen = (float) Math.sqrt(l.ux * l.ux + l.uy * l.uy + l.uz * l.uz);
-                if (!(len > 0.5f) || !(ulen > 0.5f)) continue;   // 古い形式・壊れた線は、読まない
+                if (!(len > 0.5f) || !(ulen > 0.5f)) continue;   // Skip old formats and broken lines
                 l.nx /= len;
                 l.ny /= len;
                 l.nz /= len;
@@ -347,7 +349,6 @@ public final class FaceLines {
         }
     }
 
-    /** ワールドを出たとき */
     public static void leaveWorld() {
         endDrag();
         if (world != null && dirty) saveWorld();

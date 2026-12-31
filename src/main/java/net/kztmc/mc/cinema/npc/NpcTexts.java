@@ -15,14 +15,14 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 
 /**
- * NPCごとの文字の設定(ネームタグの表示名・BelowName・ケープの持ち主)。
- * NpcData の保存形式(コーデック)は変えずに、別のファイル(config/cinema/<ワールド名>.texts.json)へ保存する。
+ * Texts of an NPC, such as the name tag, BelowName and the cape owner.
+ * Saved in their own file (config/cinema/<world>.texts.json), so the format of NpcData does not change.
  */
 public final class NpcTexts {
     private NpcTexts() {}
 
     public static final String NAME_TAG = "nametag";
-    public static final String NAME = "name";   // カメラの名前(一覧と、ワールドの枠の上に出る)
+    public static final String NAME = "name";   // Camera name, shown in the list and above the camera
     public static final String BELOW_NAME = "belowname";
     public static final String CAPE_OWNER = "cape";
     public static final String CAPE_FILE = "capefile";
@@ -31,7 +31,7 @@ public final class NpcTexts {
     private static final Type FILE_TYPE = new TypeToken<Map<String, Map<String, String>>>() {}.getType();
     private static final Map<UUID, Map<String, String>> TEXTS = new HashMap<>();
 
-    private static final Map<UUID, UUID> ALIAS = new HashMap<>();   // 複製 → 元(保存しない)
+    private static final Map<UUID, UUID> ALIAS = new HashMap<>();   // Clone to its original, not saved
 
     public static void alias(UUID clone, UUID source) { ALIAS.put(clone, source); }
     public static void unalias(UUID clone) { ALIAS.remove(clone); }
@@ -44,32 +44,30 @@ public final class NpcTexts {
 
     public static void set(UUID id, String key, String value) {
         String text = value == null ? "" : value;
-        if (text.equals(TEXTS.getOrDefault(id, Map.of()).getOrDefault(key, ""))) return;   // 変わらないときは、何もしない
-        NpcManager.recordText(id, key);   // 変える前に、元に戻せるようにする(名前・ケープなど)
+        if (text.equals(TEXTS.getOrDefault(id, Map.of()).getOrDefault(key, ""))) return;
+        NpcManager.recordText(id, key);
         Map<String, String> map = TEXTS.computeIfAbsent(id, k -> new HashMap<>());
         if (text.isEmpty()) map.remove(key);
         else map.put(key, text);
         NpcManager.markDirty();
     }
 
-    /** 複製: 設定を、新しいNPCへ写す */
     public static void copy(UUID from, UUID to) {
         Map<String, String> map = TEXTS.get(from);
         if (map != null) TEXTS.put(to, new HashMap<>(map));
     }
 
-    /** いまの文字の設定の写し(コピーの道具用。元のNPCを消しても残る) */
+    /** A copy that stays valid after the NPC was deleted */
     public static Map<String, String> snapshot(UUID id) {
         return Map.copyOf(TEXTS.getOrDefault(id, Map.of()));
     }
 
-    /** 元に戻す用: 文字の設定を、まるごと置き換える(空なら、消す) */
+    /** For undo. An empty map removes them */
     static void replaceAll(UUID id, Map<String, String> texts) {
         if (texts.isEmpty()) TEXTS.remove(id);
         else TEXTS.put(id, new HashMap<>(texts));
     }
 
-    /** 写しておいた設定を、新しいNPCへ入れる */
     public static void restore(UUID id, Map<String, String> texts) {
         if (!texts.isEmpty()) TEXTS.put(id, new HashMap<>(texts));
     }
@@ -98,7 +96,7 @@ public final class NpcTexts {
                 try {
                     TEXTS.put(UUID.fromString(id), new HashMap<>(map));
                 } catch (IllegalArgumentException ignored) {
-                    // 壊れたIDは、飛ばす
+                    // Skip broken ids
                 }
             });
         } catch (IOException | RuntimeException ex) {

@@ -7,10 +7,10 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** スライダーの左に付ける、向きの色の帯(押せない) */
+/** A colored strip to the left of the slider that shows the direction */
 final class FaceSwatch extends AbstractWidget {
     private final int color;
-    private final int index;   // ルールの番号(光らせる判定に使う)
+    private final int index;
 
     FaceSwatch(int x, int y, int w, int h, int color, int index) {
         super(x, y, w, h, Component.empty());
@@ -21,7 +21,7 @@ final class FaceSwatch extends AbstractWidget {
 
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-        if (index >= 0 && FaceOverlay.hoverRule() == index) {   // カーソルの下の面が、このルールの向き
+        if (index >= 0 && FaceOverlay.hoverRule() == index) {   // The face below the cursor matches this rule
             int pad = Math.max(2, Theme.u(1));
             Theme.roundRect(g, getX() - pad, getY() - pad, getWidth() + pad * 2, getHeight() + pad * 2, Theme.CHANGED);
         }

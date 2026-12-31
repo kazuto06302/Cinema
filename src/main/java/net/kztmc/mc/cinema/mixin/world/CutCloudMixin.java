@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** cut では、雲は空の画像だけに描く(NPCだけ・地形だけのときは、描かない) */
+/** With cut, clouds are only in the sky image */
 @Mixin(CloudRenderer.class)
 public abstract class CutCloudMixin {
     @Inject(method = "render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V",

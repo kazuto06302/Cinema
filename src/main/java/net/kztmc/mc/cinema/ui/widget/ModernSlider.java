@@ -2,6 +2,7 @@ package net.kztmc.mc.cinema.ui.widget;
 
 import java.util.Locale;
 import java.util.function.DoubleConsumer;
+import java.util.function.DoubleFunction;
 
 import net.kztmc.mc.cinema.ui.core.Draggable;
 import net.kztmc.mc.cinema.ui.core.Modifiers;
@@ -17,7 +18,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
-/** 自前スライダー。ラベル+値を上段、トラックを下段に描く。刻み幅を指定できる(既定は1)。 */
+/** A slider with the label and value above the track. The step can be set (1 by default). */
 public class ModernSlider extends AbstractWidget implements Draggable, TypingSlider {
     private final String label;
     private final String unit;
@@ -28,23 +29,23 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
     private final DoubleConsumer onChange;
     private double value;
     private boolean dragging;
-    private java.util.function.DoubleFunction<String> formatter;
+    private DoubleFunction<String> formatter;
     private Double defaultValue;
     private double dragMouseX;
 
-    // 値を押して、数値を入力する(typable() を呼んだスライダーだけ)
-    private static final double CLICK_SLOP = 3.0;   // この距離以内なら、ドラッグではなくクリック
-    private ModernNumberField field;   // 値の所に重ねる入力欄(入力中だけ描く)
-    private boolean valuePressed;      // 値の所を押している
+    // ---- Typing the value, only for sliders that called typable() ----
+    private static final double CLICK_SLOP = 3.0;   // Up to this distance it counts as a click
+    private ModernNumberField field;   // The field on top of the value, only drawn while typing
+    private boolean valuePressed;      // The value itself is pressed
     private double valueMoved;
 
-    // 整数
+    // Whole numbers
     public ModernSlider(int x, int y, int w, int h, String label, String unit,
                         double min, double max, double value, DoubleConsumer onChange) {
         this(x, y, w, h, label, unit, min, max, 1.0, value, onChange);
     }
 
-    /** step: 刻み幅(0.1 なら小数1桁で表示) */
+    /** step: 0.1 shows one decimal */
     public ModernSlider(int x, int y, int w, int h, String label, String unit,
                         double min, double max, double step, double value, DoubleConsumer onChange) {
         super(x, y, w, h, Component.literal(label));
@@ -58,7 +59,7 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
         this.value = precise(value);
     }
 
-    /** 値の所をクリックして、数値を入力できるようにする。入力した値は、刻み幅に丸めない(表示の桁までは丸める) */
+    /** Clicking the value lets the player type a number. It is only rounded to the shown decimals, not to the step */
     public ModernSlider typable() {
         if (field != null) return this;
         field = new ModernNumberField(getX(), getY(), 1, 1, "", Theme.TEXT, value, v -> {
@@ -71,34 +72,34 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
         return this;
     }
 
-    /** 入力中の欄(なければ null) */
+    /** Null if nothing is being typed */
     @Override
     public ModernNumberField editingField() {
         return field != null && field.isEditing() ? field : null;
     }
 
-    /** 値を数値で入力できるか(色の名前などを出すものは、できない) */
+    /** Not for sliders that show names, such as colors */
     boolean canType() {
         return field != null && formatter == null;
     }
 
-    /** 入力を始める前の、値の欄(いまの値を入れておく) */
+    /** The field with the current value, before typing starts */
     ModernNumberField typingField() {
         field.setValueSilently(value);
         return field;
     }
 
-    /** 値の所を押したときの、文字の届け先(なければ null) */
+    /** The field that gets the text if the value was clicked, or null */
     ModernNumberField pressedField() {
         return valuePressed ? field : null;
     }
 
-    /** 値の文字の左端 */
+    /** Left edge of the value text */
     private int valueLeft(Font font) {
         return getX() + getWidth() - Theme.u(7) - Theme.textWidth(font, valueText());
     }
 
-    /** 値の上段の高さ(下段はトラック) */
+    /** Height of the text above the track */
     private int valueH() {
         return Theme.textH() + Theme.u(3);
     }
@@ -108,14 +109,14 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
     }
 
     private boolean overValue(double mx, double my) {
-        if (field == null || formatter != null) return false;   // 色の名前などを出すものは、数値を入力しない
+        if (field == null || formatter != null) return false;   // Sliders that show names cannot be typed into
         int right = getX() + getWidth();
         int left = field.isEditing() ? right - fieldW()
                 : Math.min(valueLeft(Minecraft.getInstance().font) - Theme.u(3), right - Theme.u(28));
         return mx >= left && mx < right && my >= getY() && my < getY() + valueH();
     }
 
-    /** 表示の桁で丸める(刻み幅には揃えない) */
+    /** Rounds to the shown decimals, not to the step */
     private double precise(double v) {
         double p = Math.pow(10, decimals);
         return Mth.clamp(Math.round(v * p) / p, min, max);
@@ -154,7 +155,7 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
         boolean changed = isChanged();
         boolean typing = editingField() != null;
         int valueX = typing ? getX() + getWidth() - fieldW() : valueLeft(font);
-        String shown = Theme.fit(font, label, Math.max(0, valueX - Theme.u(5) - getX() - side));   // 値と重ならないように、長い名前は省略
+        String shown = Theme.fit(font, label, Math.max(0, valueX - Theme.u(5) - getX() - side));   // Shorten long names, so they do not overlap the value
         Theme.text(g, font, shown, getX() + side, getY() + Theme.u(3), changed ? Theme.CHANGED : Theme.TEXT_LABEL);
         if (typing) {
             field.setX(valueX);
@@ -163,21 +164,21 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
             field.setHeight(valueH());
             field.extractRenderState(g, mx, my, delta);
         } else {
-            if (!dragging && overValue(mx, my)) {   // 押せることが分かるように、枠を出す
+            if (!dragging && overValue(mx, my)) {
                 int left = valueX - Theme.u(3);
                 Theme.outline(g, left, getY(), getX() + getWidth() - left, valueH(), Theme.TEXT_DIM);
             }
             Theme.textRight(g, font, valueText(), getX() + getWidth() - side, getY() + Theme.u(3),
                     changed ? Theme.CHANGED : Theme.TEXT);
         }
-        if (field != null && hov && !dragging && !typing) {   // 省略した名前と、変えた値の戻し方
+        if (field != null && hov && !dragging && !typing) {   // The full name if it was cut, and how to reset a changed value
             String tip = shown.equals(label) ? "" : label;
             if (changed) tip += (tip.isEmpty() ? "" : "\n") + Tr.get("cinema.ui.tip.reset");
             Tooltips.request(this, tip);
         }
 
-        int tt = trackThickness();       // トラックの太さ
-        int tw = thumbHalf();            // つまみの半幅
+        int tt = trackThickness();
+        int tw = thumbHalf();
         int trackY = trackY();
         int trackL = getX() + side;
         int trackR = getX() + getWidth() - side;
@@ -193,12 +194,12 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
-        if (Modifiers.shift() && defaultValue != null) {   // Shift+クリック: 既定値に戻す(つまみは、動かさない)
+        if (Modifiers.shift() && defaultValue != null) {   // Shift+click resets it without moving the handle
             resetToDefault();
             return true;
         }
         valuePressed = overValue(event.x(), event.y());
-        if (valuePressed) {   // 離したときに、入力を始める(動かしたら、ふつうのドラッグにする)
+        if (valuePressed) {   // Start typing on release, unless it was dragged
             valueMoved = 0;
             dragMouseX = event.x();
             return true;
@@ -237,7 +238,7 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
         return getY() + getHeight() - Theme.u(6);
     }
 
-    /** ホイールでは動かさない(パネルをスクロールするときに、通りかかったスライダーが動いてしまうため)。周りのスクロールへ渡す */
+    /** Leave the wheel to the panel, or scrolling past a slider would change it */
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         return false;
@@ -277,7 +278,7 @@ public class ModernSlider extends AbstractWidget implements Draggable, TypingSli
     @Override
     protected void updateWidgetNarration(NarrationElementOutput output) {}
 
-    public ModernSlider setValueFormatter(java.util.function.DoubleFunction<String> formatter) {
+    public ModernSlider setValueFormatter(DoubleFunction<String> formatter) {
         this.formatter = formatter;
         return this;
     }

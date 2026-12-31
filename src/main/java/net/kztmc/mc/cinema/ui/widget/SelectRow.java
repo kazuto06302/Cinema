@@ -11,14 +11,17 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** 選ぶ一覧の1行。左にチェック、その右に(付けるときは)お気に入りの星、名前、右端に補足。選んでいる行は、行ごと色を付ける。どこを押しても切り替わる */
+/**
+ * A row of a list for selecting several: a check, an optional star, the name, and a note on the right. Selected rows are tinted.
+ * Clicking anywhere toggles it.
+ */
 public class SelectRow extends AbstractWidget {
     private final String label;
     private final String info;
     private final Consumer<Boolean> onChange;
     private boolean checked;
     private float hover;
-    private boolean starColumn;   // 星の分の場所を空ける
+    private boolean starColumn;
     private boolean favorite;
     private Runnable onFavorite;
 
@@ -30,7 +33,7 @@ public class SelectRow extends AbstractWidget {
         this.onChange = onChange;
     }
 
-    /** チェックの右に星を出す。押すと toggle を呼ぶ(行の選択は変わらない)。toggle が null なら、星は出さずに場所だけ空ける */
+    /** Clicking the star calls toggle without selecting the row. toggle = null only leaves the room for it */
     public SelectRow setFavorite(boolean favorite, Runnable toggle) {
         this.starColumn = true;
         this.favorite = favorite;
@@ -86,7 +89,7 @@ public class SelectRow extends AbstractWidget {
             }
         }
         int infoW = Theme.textWidth(font, info);
-        // 狭いときは、補足より名前を優先する
+        // In narrow rows, the name matters more than the note
         if (infoW > 0 && right - infoW - pad - tx >= Math.min(Theme.textWidth(font, label), Theme.u(70))) {
             Theme.textRight(g, font, info, right, ty, Theme.TEXT_DIM);
             right -= infoW + pad;

@@ -5,19 +5,16 @@ import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
-/**
- * イカとヒカリイカ。触手は tentacleMovement(0〜2π)が進むにつれて、
- * 水中では「開いてから閉じる」動きをする。バニラの式を、固定の速さで進めたものを書き込む。
- */
+/** The tentacles open and then close as tentacleMovement goes from 0 to 2 * pi. Uses the vanilla formula at a fixed speed */
 public final class SquidProfile extends EntityProfile {
-    /** 1tickで進む位相(rad)。バニラは個体ごとに 0.1〜0.2 程度。大きいほど速く動く */
+    /** Radians per tick. Vanilla picks about 0.1 to 0.2 per squid */
     private static final float TENTACLE_SPEED = 0.2f;
 
     private static final float TWO_PI = (float) (Math.PI * 2.0);
 
     public SquidProfile() {
         super("minecraft:squid", "minecraft:glow_squid");
-        defaultAnim(10);   // 触手が開いている位置
+        defaultAnim(10);   // Tentacles open
     }
 
     @Override
@@ -32,7 +29,7 @@ public final class SquidProfile extends EntityProfile {
         EntityReflect.setFloat(e, "tentacleAngle", angle(move));
     }
 
-    /** バニラの「水中」の式。前半(0〜π)で開いて、後半は閉じたまま */
+    /** The vanilla formula for water: opens in the first half and stays closed in the second */
     private static float angle(float move) {
         if (move >= (float) Math.PI) return 0f;
         float f = move / (float) Math.PI;

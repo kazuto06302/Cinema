@@ -1,38 +1,35 @@
 package net.kztmc.mc.cinema.ui.core;
 
-/** 画面を開き直しても保持する、画面全体の状態(devモードなど)。 */
+/** UI state that survives closing the screen */
 public final class CinemaState {
     private CinemaState() {}
 
 
-    /** devモードの切り替え後に、検索欄へ入力を戻す */
+    /** Give the focus back to the search field after dev mode was toggled */
     public static boolean focusSearch;
 
 
-    /** NPC一覧のコンパクト表示(アイコンだけ)。UiSettings に保存される */
+    /** Icons only in the NPC list. Saved in UiSettings */
     public static boolean npcCompact;
 
-    /** Minecraft の不具合の回避(mixin/bugfix)を使うか。設定画面で変える。UiSettings に保存される */
+    /** Use the workarounds for vanilla bugs (mixin/bugfix). Saved in UiSettings */
     public static boolean bugfix = true;
 
-    /** 選択の発光・GUIなどの枠線・ギズモを出すか。画面下の目のボタンで切り替える(保存しない) */
+    /** Show outlines, frames and axes. Toggled by the eye button and not saved */
     public static boolean outlines = true;
 
-    /** 左パネルを広げているか(画面を開き直しても保持する) */
     public static boolean leftOpen = false;
 
-    // 左パネルの種類
     public enum LeftView { NONE, MAIN, PARTS }
 
-    // 開いている左パネル(画面を開き直しても保持する)
     public static LeftView leftView = LeftView.NONE;
 
-    // パーツ一覧を開く前に、メインのパネルが開いていたか(パーツを閉じたとき、元に戻すため)
+    // Whether to go back to the main panel when the parts panel closes
     public static boolean mainWasOpen;
 
-    // 右パネルからの、左パネルの切り替えの要求(画面が、次のフレームで受け取る)
+    // Requested by the right panel, handled by the screen on the next frame
     public static LeftView leftRequest;
 
-    /** ワールドパネル(右側)を開いているか。NPC を選ぶと閉じる。画面を開き直しても保持する */
+    /** Selecting an NPC closes it */
     public static boolean worldOpen;
 }

@@ -5,16 +5,10 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
- * パンダ。
- *  - ポーズ: 立つ・座る・仰向け・転がる・くしゃみ・食べる。フラグと、その移行量(sitAmount など)を書く。
- *  - 転がる: rollCounter(0〜32)で決まる。時間スライダーの0〜32tickで1回転する。
- *  - くしゃみ: sneezeCounter(0〜20)。食べる: eatCounter(0より大きければ食べている)。どちらもデータ経由なので、メソッドで書く。
- *  - 種類: 主な遺伝子と隠れた遺伝子の両方を同じにする。茶色は、両方が茶色のときだけ、体の色が茶色になる。
- *    ほかの種類(のんびり・心配性など)は、顔つきが変わる。
- * 食べているときの手の中のもの(竹など)は、装備の「メイン」で持たせる。
+ * Rolling follows rollCounter (0 to 32), one turn per 32 ticks. Sneezing uses sneezeCounter (0 to 20), eating eatCounter.
+ * The main and the hidden gene are set to the same value, since brown only shows if both are brown.
  */
 public final class PandaProfile extends EntityProfile {
     private static final String[] GENES = {"NORMAL", "LAZY", "WORRIED", "PLAYFUL", "BROWN", "WEAK", "AGGRESSIVE"};
@@ -30,7 +24,7 @@ public final class PandaProfile extends EntityProfile {
         int pose = options.getOrDefault("pose", 0);
         int n = (int) Math.floor(time);
 
-        flag(e, List.of("sit", "setSitting"), "sitAmount", pose == 1 || pose == 5);   // 食べるときも座る
+        flag(e, List.of("sit", "setSitting"), "sitAmount", pose == 1 || pose == 5);   // Pandas also sit while eating
         flag(e, List.of("setOnBack"), "onBackAmount", pose == 2);
         flag(e, List.of("roll", "setRolling"), "rollAmount", pose == 3);
         EntityReflect.setInt(e, "rollCounter", pose == 3 ? Math.min(n, 32) : 0);

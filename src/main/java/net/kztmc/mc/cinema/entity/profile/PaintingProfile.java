@@ -15,10 +15,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.locale.Language;
 import net.minecraft.world.entity.Entity;
 
-/**
- * 絵画。絵の種類を選べる(ゲームに登録された、すべての絵画)。位置の補正はオフ(HangingProfile)。
- * 種類は、ゲームを開いたあとにしか分からない(データで決まる)ので、選択肢は、画面を作るたびに、そのときの一覧から作る。
- */
+/** Which paintings exist is only known in a world, so the choices are built whenever the panel is */
 public final class PaintingProfile extends HangingProfile {
     private static final String KEY = "variant";
     private static final String DEFAULT_VARIANT = "minecraft:kebab";
@@ -28,7 +25,6 @@ public final class PaintingProfile extends HangingProfile {
         hideStates(EntityFlags.FIRE, EntityFlags.GLOW);
     }
 
-    /** 絵画の種類のID(名前空間つき)を、並べ替えた一覧 */
     private static List<String> variantIds() {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return List.of();
@@ -42,7 +38,7 @@ public final class PaintingProfile extends HangingProfile {
         return Math.max(0, ids.indexOf(DEFAULT_VARIANT));
     }
 
-    /** 表示名: 翻訳キー painting.<名前空間>.<名前>.title があれば、それ。なければ、ID */
+    /** The translated title if there is one, otherwise the id */
     private static String displayName(String id) {
         int colon = id.indexOf(':');
         String key = "painting." + id.substring(0, colon) + "." + id.substring(colon + 1) + ".title";
@@ -71,7 +67,7 @@ public final class PaintingProfile extends HangingProfile {
 
     @Override
     protected double[] sizeOf(Entity e) {
-        // 絵の大きさ(ブロック)は、種類が持っている
+        // The variant knows its size
         Object variant = EntityReflect.call(EntityReflect.call(e, "getVariant"), "value");
         double width = variant != null && EntityReflect.call(variant, "width") instanceof Number w ? w.doubleValue() : 1.0;
         double height = variant != null && EntityReflect.call(variant, "height") instanceof Number h ? h.doubleValue() : 1.0;

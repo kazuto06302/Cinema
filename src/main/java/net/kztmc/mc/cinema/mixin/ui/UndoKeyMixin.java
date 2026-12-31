@@ -8,11 +8,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** 元に戻すの区切り: キーを押すたびに、新しい操作にする(押しっぱなしの繰り返しは、まとめる) */
+/** Every key press starts a new undo step. Repeats from holding the key are merged */
 @Mixin(KeyboardHandler.class)
 public abstract class UndoKeyMixin {
     @Inject(method = "keyPress", at = @At("HEAD"))
     private void cinema$press(long window, int action, KeyEvent event, CallbackInfo ci) {
-        if (action == 1) NpcManager.keyOperation();   // 1 = 押した
+        if (action == 1) NpcManager.keyOperation();   // 1 = pressed
     }
 }

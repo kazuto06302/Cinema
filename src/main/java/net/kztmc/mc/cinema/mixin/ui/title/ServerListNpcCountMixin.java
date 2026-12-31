@@ -12,14 +12,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** サーバー一覧の画面: サーバーの名前の右に、NPCの数を出す */
 @Mixin(ServerSelectionList.OnlineServerEntry.class)
 public abstract class ServerListNpcCountMixin {
     @Inject(method = "extractContent", at = @At("RETURN"))
     private void cinema$npcCount(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean hovered, float delta, CallbackInfo ci) {
         ServerSelectionList.OnlineServerEntry self = (ServerSelectionList.OnlineServerEntry) (Object) this;
         ServerData server = self.getServerData();
-        // 右端には、人数(つながらないバージョンなら、バージョン名)と電波のアイコンがある
+        // The player count (or the version, if incompatible) and the ping icon are on the right
         Component status = server.state() == ServerData.State.INCOMPATIBLE ? server.version : server.status;
         int statusW = status == null ? 0 : Minecraft.getInstance().font.width(status);
         WorldNpcCount.draw(g, NpcStorage.serverKeyOf(server.ip), server.name,

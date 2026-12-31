@@ -1,9 +1,13 @@
 package net.kztmc.mc.cinema.ui.panel.left;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.npc.*;
 import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.core.Layout;
@@ -13,15 +17,17 @@ import net.kztmc.mc.cinema.ui.npc.MobCatalog;
 import net.kztmc.mc.cinema.ui.npc.MobFavorites;
 import net.kztmc.mc.cinema.ui.npc.MobIcons;
 import net.kztmc.mc.cinema.ui.npc.PlayerFavorites;
+import net.kztmc.mc.cinema.ui.panel.FileDialogs;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSettings;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
-import net.kztmc.mc.cinema.ui.widget.ModernList;
 import net.kztmc.mc.cinema.ui.widget.ModernTextField;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
 
 public final class LeftPanel {
     public enum Tab { NPCS, MOBS, PLAYERS }
@@ -45,16 +51,15 @@ public final class LeftPanel {
     private PanelHost host;
 
     private NpcTreeList npcTree;
-    private boolean restoreCompact;   // 名前の編集・モブ追加のために、一時的に広げている(終わったら、コンパクトへ戻す)
-    private UUID renamingGroup;   // 名前を編集中のグループ
-    private UUID renamingCamera;  // 名前を編集中のカメラ
-    private UUID revealGroup;     // 作り直したあと、見える位置までスクロールするグループ
+    private boolean restoreCompact;   // Temporarily expanded for renaming or adding, back to compact afterwards
+    private UUID renamingGroup;
+    private UUID renamingCamera;
+    private UUID revealGroup;     // The group to scroll to after the rebuild
 
     public boolean isMobsTab() {
         return tab == Tab.MOBS;
     }
 
-    /** 作り直す前に、リストのスクロール位置を保存する */
     public void saveScroll() {
         if (npcTree != null) npcScroll = npcTree.getScroll();
         if (mobGrid != null) mobScroll = mobGrid.getScroll();
@@ -68,7 +73,7 @@ public final class LeftPanel {
         mobGrid = null;
         playerGrid = null;
 
-        if (CinemaState.npcCompact) {   // 左パネルごと、アイコンだけの細い形にする(文字は、描かない)
+        if (CinemaState.npcCompact) {   // The whole panel becomes a narrow column of icons
             tab = Tab.NPCS;
             buildCompact();
             return;
@@ -82,7 +87,7 @@ public final class LeftPanel {
         labels.add(new Label("CINEMA", x, y, Theme.ACCENT));
         y += lay.th() + Theme.u(5);
 
-        // --- タブ行: [NPC一覧] [+](+ を押すと、追加のメニューが開く) ---
+        // --- Tabs: the NPC list and +, which opens the add menu ---
         int plusW = lay.btnH() + Theme.u(8);
         int compactW = plusW;
         int listW = w - plusW - compactW - lay.gap() * 2;
@@ -90,7 +95,6 @@ public final class LeftPanel {
             UiSounds.tab();
             select(Tab.NPCS);
         }).setSelected(tab == Tab.NPCS).setSilent(true));
-        // コンパクト表示(NPC一覧を、アイコンだけにする)
         host.add(new ModernButton(x + listW + lay.gap(), y, compactW, lay.btnH(), "≡", ModernButton.Style.GHOST, () -> {
             UiSounds.tab();
             toggleCompact();
@@ -110,11 +114,11 @@ public final class LeftPanel {
         }
     }
 
-    /** コンパクト: 上から「≡(広げる)」とNPCのアイコンが、縦に一列 */
+    /** The expand button, then the NPC icons in one column */
     private void buildCompact() {
         int x = lay.leftX() + lay.pad();
         int w = lay.mainW() - lay.pad() * 2;
-        int y = lay.panelY() + Theme.u(4) + Theme.u(16) + lay.gap();   // 上の「小さくする」ボタンの下
+        int y = lay.panelY() + Theme.u(4) + Theme.u(16) + lay.gap();
         int bottom = lay.panelY() + lay.panelH() - lay.pad();
         host.add(new ModernButton(x, y, w, lay.btnH(), "≡", ModernButton.Style.GHOST, () -> {
             UiSounds.tab();
@@ -132,7 +136,7 @@ public final class LeftPanel {
         host.refresh();
     }
 
-    /** 画面を作り直す前(寸法を決める前)に呼ぶ。一時的に広げていたのが終わったら、コンパクトへ戻す */
+    /** Call it before the sizes are computed. Returns to compact mode when a temporary expansion is over */
     public void syncMode() {
         if (restoreCompact && tab == Tab.NPCS && renamingGroup == null && renamingCamera == null) {
             restoreCompact = false;
@@ -140,7 +144,7 @@ public final class LeftPanel {
         }
     }
 
-    /** コンパクトのままでは、名前の入力やモブの一覧が出せないので、そのあいだだけ広げる */
+    /** Text input and the mob list do not fit in compact mode */
     private void expandTemporarily() {
         if (CinemaState.npcCompact) {
             CinemaState.npcCompact = false;
@@ -162,24 +166,22 @@ public final class LeftPanel {
         }
     }
 
-    // ---- NPC一覧 ----
-
     private void buildNpcs(int x, int y, int w, int bottom) {
         npcTree = new NpcTreeList(x, y, w, bottom - y, Tr.get("cinema.ui.left.nonpc"),
                 d -> d.id().equals(NpcManager.selectedId()),
-                d -> {   // NPCの選択(トグル)。グループの選択は、NpcManager.select が外す
+                d -> {   // Toggles the selection. NpcManager.select deselects the group
                     renamingGroup = null;
                     renamingCamera = null;
                     NpcManager.select(d.id().equals(NpcManager.selectedId()) ? null : d.id());
                     host.refresh();
                 },
                 group -> group.id().equals(NpcGroups.selectedId()),
-                group -> {   // グループの選択(トグル)。右パネルが開く
+                group -> {   // Toggles the selection and opens the right panel
                     renamingGroup = null;
                     NpcGroups.select(group.id().equals(NpcGroups.selectedId()) ? null : group.id());
                     host.refresh();
                 },
-                group -> {   // ▼ を押したときの、開閉
+                group -> {
                     renamingGroup = null;
                     NpcGroups.setOpen(group.id(), !group.isOpen());
                     host.refresh();
@@ -196,16 +198,16 @@ public final class LeftPanel {
         host.add(npcTree);
         buildCameraRename();
 
-        // 名前の編集中: そのグループの行の上に、入力欄を重ねる(入力は、その場で反映する。Enter で閉じる)
+        // Put the input on the row of the group. Changes apply at once, and Enter closes it
         if (renamingGroup != null) {
             NpcGroups.Group group = NpcGroups.find(renamingGroup);
             int[] r = group == null ? null : npcTree.rectOfGroup(group.id());
             if (r == null) {
-                renamingGroup = null;   // 行が無い・見えない: 編集を終える
+                renamingGroup = null;   // The row is gone or not visible, so stop
             } else {
                 UUID groupId = group.id();
                 npcTree.setEditingGroup(groupId);
-                int fx = npcTree.groupNameX(NpcGroups.depthOf(groupId));   // アイコンのあと(矢印とアイコンの分を、一覧と揃える)
+                int fx = npcTree.groupNameX(NpcGroups.depthOf(groupId));
                 ModernTextField box = new ModernTextField(fx, r[1], r[0] + r[2] - fx, r[3]);
                 box.setMaxLength(32);
                 box.setValue(group.name());
@@ -221,13 +223,13 @@ public final class LeftPanel {
         }
     }
 
-    /** カメラの名前の編集中は、その行の上に入力欄を重ねる(グループの名前と同じ。入力はその場で反映して、Enter で閉じる) */
+    /** The same for the name of a camera */
     private void buildCameraRename() {
         if (renamingCamera == null) return;
         NpcData cam = NpcManager.get(renamingCamera).orElse(null);
         int[] r = cam == null ? null : npcTree.rectOfNpc(cam.id());
         if (r == null) {
-            renamingCamera = null;   // 行が無い・見えない: 編集を終える
+            renamingCamera = null;
             return;
         }
         UUID id = cam.id();
@@ -247,7 +249,7 @@ public final class LeftPanel {
         host.focus(box);
     }
 
-    /** グループの行と、中の行(入れ子のグループ → NPC。開いているときだけ) */
+    /** The row of a group and, if it is open, nested groups and then NPCs */
     private static void addGroupRows(List<NpcTreeList.Row> rows, NpcGroups.Group group, List<NpcData> all, int depth) {
         int total = 0;
         List<NpcData> direct = new ArrayList<>();
@@ -267,14 +269,14 @@ public final class LeftPanel {
         for (NpcData d : direct) rows.add(new NpcTreeList.NpcRow(d, true, depth + 1));
     }
 
-    /** 一覧の行: グループ(作った順)と、その中のNPC(開いているときだけ)→ グループに入っていないカメラ → グループに入っていないNPC */
+    /** Groups first, then cameras and NPCs without a group */
     private static List<NpcTreeList.Row> treeRows() {
         List<NpcData> all = NpcManager.defs();
         List<NpcTreeList.Row> rows = new ArrayList<>();
         for (NpcGroups.Group group : NpcGroups.groups()) {
             if (NpcGroups.parentOf(group.id()) == null) addGroupRows(rows, group, all, 0);
         }
-        for (NpcData d : all) {   // カメラは、グループの下・NPCの上に、決まった位置で並べる
+        for (NpcData d : all) {   // Cameras always come between groups and NPCs
             if (NpcData.CAMERA.equals(d.kind()) && NpcGroups.groupOf(d.id()) == null) rows.add(new NpcTreeList.NpcRow(d, false));
         }
         for (NpcData d : all) {
@@ -284,10 +286,8 @@ public final class LeftPanel {
         return rows;
     }
 
-    // ---- モブ追加 ----
-
     private void buildMobs(int x, int y, int w, int bottom) {
-        // EditBox は標準部品で文字が8px固定のため、検索欄だけ他より少し大きくなる
+        // EditBox always uses an 8 px font, so the search field is a little larger than the rest
         ModernTextField box = new ModernTextField(x, y, w, lay.btnH());
         box.setHint(Tr.get("cinema.ui.left.search"));
         box.setMaxLength(60);
@@ -309,7 +309,7 @@ public final class LeftPanel {
                 });
         mobGrid.setFavorite(e -> MobFavorites.is(e.id()), e -> {
             MobFavorites.toggle(e.id());
-            mobGrid.setItems(MobCatalog.filter(search));   // お気に入りが先頭に来るように並べ直す(位置は保つ)
+            mobGrid.setItems(MobCatalog.filter(search));   // Sort favorites to the front and keep the scroll position
         });
         mobGrid.setItems(MobCatalog.filter(search));
         mobGrid.setScroll(mobScroll);
@@ -322,8 +322,6 @@ public final class LeftPanel {
         host.add(mobGrid);
     }
 
-    // ---- プレイヤー追加 ----
-
     private void buildPlayers(int x, int y, int w, int bottom) {
         int addW = Theme.u(44);
         int fieldW = w - addW - lay.gap();
@@ -334,7 +332,7 @@ public final class LeftPanel {
         box.setCharFilter(cp -> cp < 128 && (Character.isLetterOrDigit(cp) || cp == '_'));
         box.setValue(playerInput);
         box.setOnChange(s -> playerInput = s);
-        box.setOnEnter(this::addPlayer);   // Enterで追加
+        box.setOnEnter(this::addPlayer);
         host.add(box);
         host.focus(box);
 
@@ -355,10 +353,10 @@ public final class LeftPanel {
                 this::addPlayer);
         playerGrid.setFavorite(PlayerFavorites::is, name -> {
             PlayerFavorites.toggle(name);
-            playerGrid.setItems(PlayerFavorites.withHistory());   // お気に入りが先頭に来るように並べ直す(位置は保つ)
+            playerGrid.setItems(PlayerFavorites.withHistory());   // Sort favorites to the front and keep the scroll position
         });
         playerGrid.setRemove(name -> {
-            if (PlayerFavorites.is(name)) {   // お気に入りは消せない(先に星を外す)
+            if (PlayerFavorites.is(name)) {   // Favorites cannot be removed until the star is taken off
                 UiSounds.deny();
                 return;
             }
@@ -371,19 +369,19 @@ public final class LeftPanel {
         host.add(playerGrid);
     }
 
-    /** ランダムなスキンのプレイヤーを足す。スキンが見つかってから(ふつうは1秒ほど)置く */
+    /** Placed once a skin was found, usually after about a second */
     private void addRandomPlayer() {
         overlay(Tr.get("cinema.ui.skin.random.searching"));
         var level = Minecraft.getInstance().level;
-        net.kztmc.mc.cinema.npc.RandomSkins.find(name -> {
-            if (Minecraft.getInstance().level != level) return;   // 探している間に、ワールドを移った
+        RandomSkins.find(name -> {
+            if (Minecraft.getInstance().level != level) return;   // The world changed while searching
             if (name == null) {
                 overlay(Tr.get("cinema.ui.skin.random.fail"));
                 return;
             }
             NpcManager.separately(() -> NpcManager.spawnAtPlayer(NpcData.PLAYER, "minecraft:player", name));
             overlay(Tr.get("cinema.ui.skin.random.found", name));
-            host.refreshWhenIdle();   // タブは変えない(待っている間に、名前を打っていることがある)
+            host.refreshWhenIdle();   // Keep the tab, since the player may be typing a name meanwhile
         });
     }
 
@@ -402,25 +400,21 @@ public final class LeftPanel {
         }
         NpcManager.spawnAtPlayer(NpcData.PLAYER, "minecraft:player", name.isEmpty() ? null : name);
         if (!name.isEmpty()) PlayerHistory.add(name);
-        tab = Tab.NPCS;   // 追加したNPCがすぐ見えるように一覧へ
+        tab = Tab.NPCS;
         host.refresh();
     }
 
-    /**
-     * NPC一覧の上の右クリック。NPCなら、選択して、メニュー(複製・グループから出す・削除)を開く。
-     * グループなら、メニュー(名前を変更・グループを削除)を開く。
-     * @return 一覧の上の右クリックなら true(画面は、それ以上処理しない)
-     */
-    public boolean rightClick(net.minecraft.client.input.MouseButtonEvent event) {
+    /** Opens the menu of the clicked row and selects the NPC. Returns true if the click was on the list */
+    public boolean rightClick(MouseButtonEvent event) {
         if (tab != Tab.NPCS || npcTree == null || !npcTree.isMouseOver(event.x(), event.y())) return false;
 
         NpcTreeList.Row row = npcTree.rowAt(event.y());
-        if (row == null) return true;   // 行のない所: 何もしない
+        if (row == null) return true;
         openRowMenu(row, (int) event.x(), (int) event.y());
         return true;
     }
 
-    /** 行のメニュー(右クリックと、行の右の「⋮」ボタンで、同じものを開く) */
+    /** Shared by right-click and the dots button */
     public void openRowMenu(NpcTreeList.Row row, int ex, int ey) {
         List<ContextMenu.Entry> entries = new ArrayList<>();
         if (row instanceof NpcTreeList.NpcRow nr) {
@@ -434,7 +428,7 @@ public final class LeftPanel {
                 NpcManager.setHidden(id, !hiddenNow);
                 host.refresh();
             }, false));
-            if (NpcData.CAMERA.equals(nr.data().kind())) {   // カメラ: 名前をつけられる
+            if (NpcData.CAMERA.equals(nr.data().kind())) {
                 entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.rename"), () -> {
                     renamingGroup = null;
                     renamingCamera = id;
@@ -471,7 +465,7 @@ public final class LeftPanel {
                 expandTemporarily();
                 host.refresh();
             }, false));
-            entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.duplication"), () -> {   // 中のNPC・入れ子のグループごと
+            entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.duplication"), () -> {
                 NpcGroups.Group copy = NpcManager.duplicateGroup(groupId);
                 if (copy != null) {
                     revealGroup = copy.id();
@@ -479,13 +473,13 @@ public final class LeftPanel {
                 }
                 host.refresh();
             }, false));
-            if (gr.group().isFillSuspended()) {   // 数が多くて生成を止めている: 解除する
+            if (gr.group().isFillSuspended()) {   // It was stopped for being too large, so offer to allow it
                 entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.fillrelease"), () -> {
                     NpcGroups.setFillSuspended(groupId, false);
                     host.refresh();
                 }, false));
             }
-            if (NpcGroups.depthOf(groupId) < NpcGroups.MAX_DEPTH) {   // 入れ子のグループ(深さの上限まで)
+            if (NpcGroups.depthOf(groupId) < NpcGroups.MAX_DEPTH) {   // A nested group, up to the maximum depth
                 entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.newsubgroup"), () -> {
                     NpcGroups.Group sub = NpcGroups.add(NpcGroups.nextDefaultName());
                     NpcGroups.setParent(sub.id(), groupId);
@@ -504,14 +498,13 @@ public final class LeftPanel {
             }
             entries.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.removegroup"), () -> {
                 renamingGroup = null;
-                host.confirmDeleteGroup(groupId);   // 中のNPCも消えるので、確認を出す
+                host.confirmDeleteGroup(groupId);   // Deletes the NPCs too, so ask first
             }, true));
         }
         UiSounds.tab();
         host.openContextMenu(ex, ey, entries);
     }
 
-    /** + のメニュー(モブ・プレイヤー・グループ)。右クリックのメニューと、同じ見た目 */
     private void openAddMenu(int mx, int my) {
         host.openContextMenu(mx, my, List.of(
                 new ContextMenu.Entry(Tr.get("cinema.ui.npc.mob"), () -> select(Tab.MOBS), false),
@@ -529,28 +522,28 @@ public final class LeftPanel {
         );
     }
 
-    /** インポート: config/cinema/groups/ のファイルの一覧(新しい順)。選ぶと、グループごと足す */
+    /** Files in config/cinema/groups/, newest first. Choosing one adds the group */
     private void openImportMenu(int mx, int my) {
         List<ContextMenu.Entry> list = new ArrayList<>();
-        List<java.nio.file.Path> files = GroupTransfer.files();
-        for (java.nio.file.Path file : files.subList(0, Math.min(files.size(), 12))) {
+        List<Path> files = GroupTransfer.files();
+        for (Path file : files.subList(0, Math.min(files.size(), 12))) {
             String name = file.getFileName().toString();
             list.add(new ContextMenu.Entry(name.substring(0, name.length() - ".json".length()),
                     () -> importGroup(file), false));
         }
         if (files.isEmpty()) list.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.import.empty"), () -> {}, false));
-        list.add(ContextMenu.Entry.separator());   // ファイルと、「フォルダを開く」を、線で分ける
+        list.add(ContextMenu.Entry.separator());
         list.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.import.folder"), () -> {
             try {
-                java.nio.file.Files.createDirectories(GroupTransfer.dir());
-            } catch (java.io.IOException ignored) {
-                // 開けなければ、何も起きない
+                Files.createDirectories(GroupTransfer.dir());
+            } catch (IOException ignored) {
+                // Nothing happens if it cannot be opened
             }
             openFolder(GroupTransfer.dir());
         }, false));
-        if (net.kztmc.mc.cinema.ui.panel.FileDialogs.supported()) {   // 「フォルダを開く」の下: OSの「開く」画面で、ファイルを選ぶ
+        if (FileDialogs.supported()) {   // Choose a file in the dialog of the OS
             list.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.import.pick"), () -> {
-                java.nio.file.Path picked = net.kztmc.mc.cinema.ui.panel.FileDialogs.open(
+                Path picked = FileDialogs.open(
                         Tr.get("cinema.ui.left.import.dialog"), GroupTransfer.dir());
                 if (picked != null) importGroup(picked);
             }, false));
@@ -558,23 +551,22 @@ public final class LeftPanel {
         host.openContextMenu(mx, my, list);
     }
 
-    /** フォルダを、OSの標準の方法で開く */
-    public static void openFolder(java.nio.file.Path dir) {
+    public static void openFolder(Path dir) {
         try {
             String path = dir.toAbsolutePath().toString();
-            String[] cmd = switch (net.minecraft.util.Util.getPlatform()) {
+            String[] cmd = switch (Util.getPlatform()) {
                 case WINDOWS -> new String[] {"explorer.exe", path};
                 case OSX -> new String[] {"open", path};
                 default -> new String[] {"xdg-open", path};
             };
             new ProcessBuilder(cmd).start();
-        } catch (java.io.IOException ex) {
-            net.kztmc.mc.cinema.Cinema.LOGGER.warn("[Cinema] could not open {}", dir, ex);
+        } catch (IOException ex) {
+            Cinema.LOGGER.warn("[Cinema] could not open {}", dir, ex);
         }
     }
 
-    /** ファイルを読み込んで、グループごと足す(メニュー・OSの画面・ドラッグ&ドロップ共通) */
-    public void importGroup(java.nio.file.Path file) {
+    /** Used by the menu, the file dialog and drag and drop */
+    public void importGroup(Path file) {
         NpcGroups.Group group = GroupTransfer.importFile(file);
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
@@ -590,7 +582,7 @@ public final class LeftPanel {
         host.refresh();
     }
 
-    /** グループを足して、すぐ名前を編集できるようにする */
+    /** The name can be edited right away */
     private void addGroup() {
         NpcGroups.Group group = NpcGroups.add(NpcGroups.nextDefaultName());
         tab = Tab.NPCS;
@@ -600,12 +592,11 @@ public final class LeftPanel {
         host.refresh();
     }
 
-    /** 「グループに追加」で開く、グループの一覧のメニュー */
     private void openGroupMenu(UUID npc, int mx, int my) {
         NpcGroups.Group current = NpcGroups.groupOf(npc);
         List<ContextMenu.Entry> list = new ArrayList<>();
         for (NpcGroups.Group group : NpcGroups.groups()) {
-            if (current != null && current.id().equals(group.id())) continue;   // いまのグループは、出さない
+            if (current != null && current.id().equals(group.id())) continue;
             UUID groupId = group.id();
             list.add(new ContextMenu.Entry(group.displayName(), () -> {
                 NpcGroups.assign(npc, groupId);
@@ -615,7 +606,7 @@ public final class LeftPanel {
         list.add(new ContextMenu.Entry(Tr.get("cinema.ui.left.newgroup"), () -> {
             NpcGroups.Group created = NpcGroups.add(NpcGroups.nextDefaultName());
             NpcGroups.assign(npc, created.id());
-            renamingGroup = created.id();   // すぐ、名前を編集できる
+            renamingGroup = created.id();
             revealGroup = created.id();
             expandTemporarily();
             host.refresh();
@@ -623,63 +614,58 @@ public final class LeftPanel {
         host.openContextMenu(mx, my, list);
     }
 
-    /** 定点カメラを、いまの視点に足す */
+    /** At the current view of the player */
     private void addCamera() {
         NpcManager.spawnCamera();
         tab = Tab.NPCS;
         host.refresh();
     }
 
-    /** パーティクルを足す。種類・数・範囲は、右パネルで変える */
     private void addParticle() {
         NpcManager.spawnParticle();
         tab = Tab.NPCS;
         host.refresh();
     }
 
-    /** ゲーム画面の部品(ホットバー・ハートなど)を足す。最初はホットバー */
     private void addHud() {
         NpcManager.spawnHud();
         tab = Tab.NPCS;
         host.refresh();
     }
 
-    /** GUI画面を足す。最初はインベントリ */
     private void addGui() {
         NpcManager.spawnGui();
         tab = Tab.NPCS;
         host.refresh();
     }
 
-    /** JSONモデルを足す。最初はバニラのかまど */
     private void addModel() {
         NpcManager.spawnModel();
         tab = Tab.NPCS;
         host.refresh();
     }
 
-    /** 画像を足す。OSの画面で、画像を選ぶ */
     private void addImage() {
         NpcManager.spawnImage();
         tab = Tab.NPCS;
         host.refresh();
     }
 
-    /** ブロックのひび割れを足す。見ているブロックに付ける */
+    /** On the block the player is looking at */
     private void addCrack() {
-        net.kztmc.mc.cinema.npc.CrackNpc.spawn();
+        CrackNpc.spawn();
         tab = Tab.NPCS;
         host.refresh();
     }
 
-    /** ブロックを足す。最初はチェスト。右パネルのスロットで、好きなブロックに入れ替える */
+    /** Starts with a chest. The slot in the right panel changes the block */
     private void addBlock() {
         NpcManager.spawnAtPlayer(NpcData.BLOCK, "minecraft:chest", null);
         tab = Tab.NPCS;
         host.refresh();
     }
 
-    /** 一覧でのドラッグの結果(グループへ入れる・順番を変える)。NPCの順番は NpcManager、グループの順番は NpcGroups が持つ */
+    /** Applies a drop. The order of NPCs is kept in NpcManager, that of groups in NpcGroups */
     private void handleDrop(NpcTreeList.Row dragged, NpcTreeList.Drop drop) {
         renamingGroup = null;
         NpcTreeList.Row target = drop.target();
@@ -691,12 +677,12 @@ public final class LeftPanel {
                     NpcGroups.Group group = ((NpcTreeList.GroupRow) target).group();
                     NpcGroups.assign(id, group.id());
                     UUID last = lastMemberOf(group.id(), id);
-                    if (last != null) NpcManager.move(id, last, false);   // グループの中の、いちばん後ろへ
+                    if (last != null) NpcManager.move(id, last, false);   // To the end of the group
                 }
                 case BEFORE, AFTER -> {
                     UUID targetId = ((NpcTreeList.NpcRow) target).data().id();
                     NpcGroups.Group group = NpcGroups.groupOf(targetId);
-                    NpcGroups.assign(id, group == null ? null : group.id());   // 相手と同じグループへ
+                    NpcGroups.assign(id, group == null ? null : group.id());   // Into the same group as the target
                     NpcManager.move(id, targetId, drop.kind() == NpcTreeList.DropKind.BEFORE);
                 }
                 case END -> {
@@ -708,10 +694,10 @@ public final class LeftPanel {
             UUID did = gr.group().id();
             UUID targetId = target == null ? null : ((NpcTreeList.GroupRow) target).group().id();
             switch (drop.kind()) {
-                case INTO_GROUP -> {   // 入れ子にする
+                case INTO_GROUP -> {
                     if (NpcGroups.setParent(did, targetId)) NpcGroups.setOpen(targetId, true);
                 }
-                case BEFORE, AFTER -> {   // 相手と同じ階層で、前・後ろへ
+                case BEFORE, AFTER -> {
                     NpcGroups.Group parent = NpcGroups.parentOf(targetId);
                     if (NpcGroups.setParent(did, parent == null ? null : parent.id())) {
                         NpcGroups.move(did, targetId, drop.kind() == NpcTreeList.DropKind.BEFORE);
@@ -726,7 +712,7 @@ public final class LeftPanel {
         host.refresh();
     }
 
-    /** グループの中の、いちばん後ろのNPC(exclude は除く)。いなければ null */
+    /** The last NPC of the group other than exclude, or null */
     private static UUID lastMemberOf(UUID groupId, UUID exclude) {
         UUID last = null;
         for (NpcData d : NpcManager.defs()) {

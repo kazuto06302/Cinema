@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** サーバーの明るさのデータで上書きされたら、NPCの光源を計算し直す。 */
+/** The server overwrote the light, so compute the light of the NPCs again */
 @Mixin(ClientPacketListener.class)
 public abstract class ClientLightDataMixin {
     @Inject(method = "applyLightData", at = @At("TAIL"))

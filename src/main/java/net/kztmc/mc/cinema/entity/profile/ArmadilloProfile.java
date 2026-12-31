@@ -6,13 +6,10 @@ import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.kztmc.mc.cinema.entity.profile.animation.AnimationStates;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
- * アルマジロ。状態(ArmadilloState)と、丸まる・開く・覗くのアニメーションで決まる。
- *   丸まる : SCARED(体が殻に隠れた状態)+ 丸まるアニメーション
- *   開く   : UNROLLING。開き始めの5tickまでは殻に隠れ、以降は体が見える(状態の経過tickを、時間に合わせる)
- *   覗く   : SCARED + 覗くアニメーション
+ * Rolling up is SCARED plus an animation. When unrolling, the body stays hidden for the first 5 ticks. Peeking is SCARED plus
+ * another animation.
  */
 public final class ArmadilloProfile extends EntityProfile {
     private static final String[] STATES = {"IDLE", "SCARED", "UNROLLING", "SCARED"};

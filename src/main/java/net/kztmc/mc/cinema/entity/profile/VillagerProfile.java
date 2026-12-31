@@ -8,12 +8,10 @@ import net.kztmc.mc.cinema.entity.RegistryHolders;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
- * 村人・ゾンビ村人。職業・種類(バイオーム)・レベルを選べる。
- * 村人のデータ(VillagerData)は、この3つで1組なので、いまの値に、順に差し替えて書き戻す。
- * クラスの場所が版で違うので、VillagerData は、リフレクションで扱う。
+ * VillagerData holds the profession, type and level together, so they are replaced one by one.
+ * It is used through reflection, since the class moved between versions.
  */
 public final class VillagerProfile extends EntityProfile {
     private static final String[] PROFESSIONS = {"none", "armorer", "butcher", "cartographer", "cleric", "farmer",
@@ -33,7 +31,7 @@ public final class VillagerProfile extends EntityProfile {
     public void applyAnim(Entity e, float time, Map<String, Integer> options) {
         int p = Math.max(0, Math.min(PROFESSIONS.length - 1, options.getOrDefault("profession", 0)));
         int t = Math.max(0, Math.min(TYPES.length - 1, options.getOrDefault("biome", 2)));
-        int level = Math.max(0, Math.min(4, options.getOrDefault("level", 0))) + 1;   // 1〜5
+        int level = Math.max(0, Math.min(4, options.getOrDefault("level", 0))) + 1;   // 1 to 5
 
         Holder<?> profession = RegistryHolders.get(e, Registries.VILLAGER_PROFESSION, PROFESSIONS[p]);
         Holder<?> type = RegistryHolders.get(e, Registries.VILLAGER_TYPE, TYPES[t]);
@@ -46,7 +44,7 @@ public final class VillagerProfile extends EntityProfile {
         EntityReflect.invokeFirst(e, List.of("setVillagerData"), data);
     }
 
-    /** VillagerData の with○○ を呼ぶ。呼べなければ、元のまま */
+    /** Calls one of the with... methods of VillagerData. Returns the data unchanged if that fails */
     private static Object with(Object data, String method, Object value) {
         Object next = EntityReflect.call(data, method, value);
         return next != null ? next : data;

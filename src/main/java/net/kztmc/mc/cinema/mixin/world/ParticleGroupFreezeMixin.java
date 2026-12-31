@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** パーティクルのNPCのパーティクルと、tick固定中のパーティクルは、tick しない(動かず、寿命も進まず、消えない) */
+/** Particles of NPCs, and all particles while frozen, do not tick, so they neither move nor expire */
 @Mixin(ParticleGroup.class)
 public abstract class ParticleGroupFreezeMixin {
     @Inject(method = "tickParticle", at = @At("HEAD"), cancellable = true, require = 0)

@@ -7,7 +7,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-/** テクスチャを、描画の方式を指定して GUI に貼る(公開されている blit は、透明度ありに固定されている)。 */
+/** Blits a texture into the GUI with a given pipeline. The public blit always uses alpha blending */
 @Mixin(GuiGraphicsExtractor.class)
 public interface GuiBlitInvoker {
     @Invoker("innerBlit")

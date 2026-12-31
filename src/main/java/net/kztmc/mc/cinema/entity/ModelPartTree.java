@@ -13,14 +13,14 @@ import net.minecraft.client.resources.language.I18n;
 import net.minecraft.locale.Language;
 import net.minecraft.world.entity.Entity;
 
-// NPC のモデルから、編集できるパーツの一覧(木)を作る
+// Lists the editable parts of an NPC model as a tree
 public final class ModelPartTree {
     private ModelPartTree() {}
 
-    // 1つのパーツ(path は「body/right_arm」の形、depth は木の深さ)
+    // path: such as "body/right_arm", depth: depth in the tree
     public record Node(String path, String name, int depth) {}
 
-    // 見やすい並び順(ここに無いものは、名前順で、後ろ)
+    // Order in the list. Anything else follows by name
     private static final List<String> ORDER = List.of("head", "hat", "body", "jacket", "right_arm", "right_sleeve",
             "left_arm", "left_sleeve", "right_leg", "right_pants", "left_leg", "left_pants", "cloak");
 
@@ -31,14 +31,13 @@ public final class ModelPartTree {
         return out;
     }
 
-    // この NPC を描くレンダラーが持つモデルの、根
     public static ModelPart rootOf(Entity entity) {
         Object renderer = Minecraft.getInstance().levelRenderer.entityRenderDispatcher().getRenderer(entity);
         Model model = findModel(renderer);
         return model == null ? null : model.root();
     }
 
-    // レンダラーのフィールドから、モデルを探す("model" という名前を優先)
+    // Prefers the field named "model"
     private static Model findModel(Object renderer) {
         Model first = null;
         for (Class<?> c = renderer.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
@@ -51,7 +50,7 @@ public final class ModelPartTree {
                         if (first == null) first = m;
                     }
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // 次のフィールドへ
+                    // Try the next field
                 }
             }
         }
@@ -76,13 +75,12 @@ public final class ModelPartTree {
         return i < 0 ? ORDER.size() : i;
     }
 
-    // 画面に出す名前(言語ファイルに cinema.part.<名前> があれば、それ。なければ、元の名前)
+    // Translated if the language file has the part, otherwise the raw name
     public static String label(String name) {
         String key = "cinema.ui.part." + name;
         return Language.getInstance().has(key) ? I18n.get(key) : name;
     }
 
-    // パスの、最後の名前
     public static String lastName(String path) {
         return path.substring(path.lastIndexOf('/') + 1);
     }

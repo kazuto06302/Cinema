@@ -2,38 +2,48 @@ package net.kztmc.mc.cinema.npc;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.function.Consumer;
 
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
+import net.kztmc.mc.cinema.ui.core.Tr;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.SectionPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * グループのモードが Fill のとき、いちばん下のNPC(基準)を起点に、メンバーを並べる。
- *   基準の本体 : 描かない(編集画面では赤い輪郭)。その位置のスロットには、複製が入る
- *   2体目以降  : 位置だけ、スロットへ移す(保存の座標は、書き換えない)。位置以外は、そのNPC固有
- *   残りのスロット: メンバーからランダムに選んだ、複製(位置以外は、元のNPC固有。保存しない)
- * 何度呼んでも同じ結果になる(冪等)。
+ * Arranges the members of a group in Fill mode, starting at the last NPC, the base.
+ * Base: not drawn itself (red outline in the editor). A clone takes its slot.
+ * Other members: moved to a slot, without changing the saved position.
+ * Remaining slots: clones of random members, which are not saved.
+ * Calling it again changes nothing.
  */
 public final class NpcFill {
     private NpcFill() {}
 
     private static final long GOLDEN = 0x9E3779B97F4A7C15L;
 
-    /** 描画の情報に付ける印: このNPCは、描かない */
+    /** Marks a render state that must not be drawn */
     public static final RenderStateDataKey<Boolean> HIDDEN_KEY = RenderStateDataKey.create(() -> "cinema:fill_hidden");
 
-    /** 描画の情報に付ける印: このNPCの不透明度(0〜1。不透明なら付けない) */
+    /** Opacity of an NPC (0 to 1), not set if it is opaque */
     public static final RenderStateDataKey<Float> OPACITY_KEY = RenderStateDataKey.create(() -> "cinema:opacity");
 
-    /** memberId が null でなければ、そのスロットには、本物のNPC(2体目以降)が入る。null なら複製 */
+    /** memberId: the real NPC in this slot, or null for a clone */
     private record Slot(int index, long cell, double x, double z, UUID templateId, UUID cloneId, UUID memberId,
                         boolean removed) {}
 
-    /** 形の中の位置。cell は、数を変えても変わらない番号(線: i / 四角: 行<<32 | i / 円: 輪<<32 | i、中心は -1) */
+    /**
+     * cell is a number that stays the same when the count changes (line: i, square: row << 32
+     * i, circle: ring << 32
+     * i with -1 for the center)
+     */
     private record Local(double x, double z, long cell) {}
 
     private record LayoutKey(NpcGroups.FillShape shape, double sx, double sz, int nx, int nz, double radius,
@@ -55,9 +65,9 @@ public final class NpcFill {
         LayoutKey key;
         List<Slot> slots = List.of();
         final Map<UUID, Clone> clones = new LinkedHashMap<>();
-        final Set<UUID> blockClones = new HashSet<>();   // ブロックNPCの複製(エンティティではなく、BlockProps が描く)
-        final Map<Long, RandomSkins.Search> searches = new HashMap<>();   // ランダムなスキンを探している位置
-        long searchAfter;   // 見つからなかったとき、次に探してよい時刻(ミリ秒)
+        final Set<UUID> blockClones = new HashSet<>();   // Not entities, drawn by BlockProps
+        final Map<Long, RandomSkins.Search> searches = new HashMap<>();   // Slots waiting for a random skin
+        long searchAfter;   // Earliest time in ms for the next search after a failure
 
         void cancelSearches() {
             searches.values().forEach(RandomSkins.Search::cancel);
@@ -68,28 +78,28 @@ public final class NpcFill {
     private static final Map<UUID, State> STATES = new HashMap<>();
     private static final Set<Entity> OWNED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final Map<Entity, UUID> HIDDEN = Collections.synchronizedMap(new IdentityHashMap<>());
-    private static final Map<UUID, double[]> ARRANGED = new HashMap<>();   // 2体目以降 → { x, y, z }
-    private static final Set<UUID> HIDDEN_BLOCKS = new HashSet<>();   // 描かないブロックのNPC(基準・削除した位置)
+    private static final Map<UUID, double[]> ARRANGED = new HashMap<>();   // Other members to {x, y, z, yaw}
+    private static final Set<UUID> HIDDEN_BLOCKS = new HashSet<>();   // Block NPCs that are not drawn: the base and deleted slots
     private static final Set<Entity> REMOVED = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
 
-    private static final Map<UUID, UUID> SOURCE = new HashMap<>();   // 複製のID → 元のNPCのID(エンティティ・ブロックとも)
+    private static final Map<UUID, UUID> SOURCE = new HashMap<>();   // Clone id to the id of its NPC, for entities and blocks
 
     private static UUID selectedGroup;
     private static Long selectedCell;
     private static Entity selectedEntity;
-    private static UUID selectedMember;   // 選んでいる本物のNPC(2体目以降)
+    private static UUID selectedMember;   // The selected real NPC
 
-    /** 複製(と、その当たり判定の部位)か。NpcManager#isNpc が使う */
+    /** Includes hitbox parts */
     public static boolean owns(Entity e) {
         return OWNED.contains(e);
     }
 
-    /** 複製なら、元のNPCのID。複製でなければ、そのまま返す */
+    /** The original NPC of a clone, or the id itself */
     public static UUID sourceOf(UUID id) {
         return SOURCE.getOrDefault(id, id);
     }
 
-    /** このNPCから作った複製の、エンティティ(リムライト・cut の型を塗るとき用) */
+    /** Used to paint the clones for the rim light and cut */
     public static List<Entity> cloneEntities(UUID npc) {
         List<Entity> out = new ArrayList<>();
         for (State st : STATES.values()) {
@@ -100,7 +110,6 @@ public final class NpcFill {
         return out;
     }
 
-    /** このブロックNPCから作った複製のID */
     public static List<UUID> cloneBlocks(UUID npc) {
         List<UUID> out = new ArrayList<>();
         for (State st : STATES.values()) {
@@ -111,17 +120,16 @@ public final class NpcFill {
         return out;
     }
 
-    /** 描かない基準の本体か */
     public static boolean isHiddenBase(Entity e) {
         return HIDDEN.containsKey(e);
     }
 
-    /** 描かない基準の本体なら、そのグループのID。違えば null(赤い輪郭を出すかの判定に使う) */
+    /** The group whose hidden base this is, or null. It gets the red outline */
     public static UUID groupOfHiddenBase(Entity e) {
         return HIDDEN.get(e);
     }
 
-    /** 描かないブロックのNPCか(Fill の基準・削除した位置の本物)。BlockProps が描画で使う */
+    /** Used by BlockProps to skip hidden blocks */
     public static boolean isHiddenBlock(UUID id) {
         return HIDDEN_BLOCKS.contains(id);
     }
@@ -132,25 +140,23 @@ public final class NpcFill {
         if (opacity < 1f) state.setData(OPACITY_KEY, opacity);
     }
 
-    /** 2体目以降の本物のNPCには、スロットの位置をかぶせる(保存の定義は、そのまま)。NpcManager#applyState の先頭から呼ぶ */
+    /** Puts the slot position on a member without changing the saved NPC. Called first in NpcManager#applyState */
     static NpcData arrange(NpcData d) {
         double[] p = ARRANGED.get(d.id());
         if (p == null || CameraNpc.isCamera(d)) return d;
         NpcData out = d.withCoords(p[0], p[1], p[2]);
-        if (!Double.isNaN(p[3])) {   // 一点を向く(保存の向きは、書き換えない)
+        if (!Double.isNaN(p[3])) {   // Face one point. The saved rotation does not change
             float yaw = (float) p[3];
             out = out.withTransform(p[0], p[1], p[2], yaw, d.xRot(), yaw, yaw);
         }
         return out;
     }
 
-    /** 配置するスロットの数(右パネルの表示用) */
     public static int count(UUID groupId) {
         State st = STATES.get(groupId);
         return st == null ? 0 : st.slots.size();
     }
 
-    /** レベルが変わったとき・接続のとき */
     public static void reset() {
         STATES.values().forEach(State::cancelSearches);
         STATES.clear();
@@ -167,14 +173,12 @@ public final class NpcFill {
         selectedMember = null;
     }
 
-    // ================= 毎tick =================
-
     public static void refresh(ClientLevel level) {
-        int stopped = NpcGroups.takeNotice();   // 数が多すぎて止めた Fill を、チャットで知らせる
-        net.minecraft.client.player.LocalPlayer me = net.minecraft.client.Minecraft.getInstance().player;
+        int stopped = NpcGroups.takeNotice();   // Tell the player about Fill groups that were stopped for being too large
+        LocalPlayer me = Minecraft.getInstance().player;
         if (stopped > 0 && me != null) {
-            me.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                    net.kztmc.mc.cinema.ui.core.Tr.get("cinema.ui.group.fill.notice", NpcGroups.FILL_LIMIT, stopped)));
+            me.sendSystemMessage(Component.literal(
+                    Tr.get("cinema.ui.group.fill.notice", NpcGroups.FILL_LIMIT, stopped)));
         } else if (stopped > 0) {
             NpcGroups.requeueNotice(stopped);
         }
@@ -186,16 +190,16 @@ public final class NpcFill {
         REMOVED.clear();
 
         for (NpcGroups.Group g : NpcGroups.groups()) {
-            if (g.mode() != NpcGroups.Mode.FILL || NpcGroups.isIgnored(g.id()) || g.isFillSuspended()) continue;   // Fill・Ride のグループの中のグループは、無視(Normal の中なら、そのまま)
+            if (g.mode() != NpcGroups.Mode.FILL || NpcGroups.isIgnored(g.id()) || g.isFillSuspended()) continue;   // Ignored inside Fill and Ride groups, but not inside normal ones
             List<NpcData> members = membersOf(g.id());
             if (members.isEmpty()) continue;
-            NpcData base = members.getLast();   // 一覧のいちばん後ろ(下)が基準
+            NpcData base = members.getLast();   // The last one in the list is the base
             if (!base.dimension().equals(dim)) continue;
 
             alive.add(g.id());
-            if (NpcData.BLOCK.equals(base.kind())) HIDDEN_BLOCKS.add(base.id());   // ブロックの基準も、描かない(複製が入る)
+            if (NpcData.BLOCK.equals(base.kind())) HIDDEN_BLOCKS.add(base.id());   // A clone takes the place of a block base too
             Entity baseEntity = NpcManager.entityOf(base.id());
-            if (baseEntity != null) {   // 基準の本体は、描かない
+            if (baseEntity != null) {
                 HIDDEN.put(baseEntity, g.id());
                 for (Entity part : EntityIds.subEntities(baseEntity)) HIDDEN.put(part, g.id());
             }
@@ -230,7 +234,7 @@ public final class NpcFill {
             }
             it.remove();
         }
-        // 選んでいるクローン・本物のNPCの、実体(描画の輪郭用)
+        // Entity of the selected clone or NPC, for the outline
         selectedEntity = null;
         if (selectedGroup != null) {
             if (selectedMember != null) {
@@ -243,13 +247,13 @@ public final class NpcFill {
                     }
                 }
             }
-            if (selectedEntity == null) {   // 消えた(削除・しきい値などで)
+            if (selectedEntity == null) {
                 selectedGroup = null;
                 selectedCell = null;
                 selectedMember = null;
             }
         }
-        // 2体目以降の位置が変わった(または、並びから外れた)NPCに、反映し直す
+        // Apply the state again to members whose slot changed or that left the layout
         Set<UUID> touch = new HashSet<>();
         for (Map.Entry<UUID, double[]> en : arranged.entrySet()) {
             double[] old = ARRANGED.get(en.getKey());
@@ -272,9 +276,7 @@ public final class NpcFill {
         return out;
     }
 
-    // ================= 一人ずつ違うスキン =================
-
-    /** スキンがまだ決まっていないプレイヤーの複製の分を、探し始める。決まったものは、グループの設定に保存する */
+    /** Looks for skins for player clones that have none yet and saves them in the group settings */
     private static void searchSkins(UUID groupId, State st, List<NpcData> members, NpcGroups.Fill f) {
         if (!f.randomSkins) {
             st.cancelSearches();
@@ -295,32 +297,31 @@ public final class NpcFill {
 
     private static void skinFound(UUID groupId, State st, long cell, String name) {
         st.searches.remove(cell);
-        if (name == null) {   // 通信できない: 少し待ってから、もう一度探す
+        if (name == null) {   // No connection, so wait a little before searching again
             st.searchAfter = System.currentTimeMillis() + 60_000;
             return;
         }
         NpcGroups.Group g = NpcGroups.find(groupId);
         if (g == null || !g.fill().randomSkins) return;
         NpcGroups.Fill f = g.fill();
-        if (f.skins.containsValue(name) || f.chosen.containsValue(name)) return;   // かぶった: 次の tick で、探し直す
-        f.skins.put(cell, name);   // 自動の割り当てなので、「元に戻す」の履歴には入れない
+        if (f.skins.containsValue(name) || f.chosen.containsValue(name)) return;   // Already used, so search again on the next tick
+        f.skins.put(cell, name);   // Assigned automatically, so it does not go into the undo history
         NpcManager.markDirty();
     }
 
-    /** スキンを探している残りの人数 */
     public static int searchingSkins(UUID groupId) {
         State st = STATES.get(groupId);
         return st == null ? 0 : st.searches.size();
     }
 
-    /** 自動で割り当てたスキンを、全員分選び直す(個別に選んだものは、そのまま) */
+    /** Picks new skins for every automatic slot. Skins chosen by hand stay */
     public static void rerollSkins(UUID groupId) {
         State st = STATES.get(groupId);
         if (st != null) st.searchAfter = 0;
         NpcGroups.updateFill(groupId, f -> f.skins.clear());
     }
 
-    /** 選んでいる1人のスキンのユーザー名(なければ空)。プレイヤーを選んでいなければ null */
+    /** Empty if it has no skin, null if no player is selected */
     public static String selectedSkin(UUID groupId) {
         if (!hasSelection(groupId)) return null;
         NpcData d = null;
@@ -336,15 +337,15 @@ public final class NpcFill {
         return d == null || !NpcData.PLAYER.equals(d.kind()) ? null : d.skin().orElse("");
     }
 
-    /** 選んでいる1人のスキンを決める。空なら、個別の指定をやめる */
+    /** Empty removes the chosen skin */
     public static void setSelectedSkin(UUID groupId, String name) {
         if (selectedSkin(groupId) == null) return;
         if (selectedMember != null) NpcManager.setSkin(selectedMember, name);
         else setChosen(groupId, selectedCell, name);
     }
 
-    /** 選んでいる1人だけ、ランダムに選び直す。見つかったら(null なら見つからない)、after を呼ぶ */
-    public static void rerollSelected(UUID groupId, java.util.function.Consumer<String> after) {
+    /** Calls after with the name, or with null if none was found */
+    public static void rerollSelected(UUID groupId, Consumer<String> after) {
         if (selectedSkin(groupId) == null) return;
         UUID member = selectedMember;
         Long cell = selectedCell;
@@ -364,8 +365,6 @@ public final class NpcFill {
         });
     }
 
-    // ================= 複製の出し入れ =================
-
     private static void sync(ClientLevel level, State st, List<NpcData> members, NpcData base, String dim,
                              Map<UUID, double[]> arranged, NpcGroups.Fill f) {
         Map<UUID, NpcData> byId = new HashMap<>();
@@ -374,7 +373,7 @@ public final class NpcFill {
         Set<UUID> wanted = new HashSet<>();
         Set<UUID> wantedBlocks = new HashSet<>();
         for (Slot s : st.slots) {
-            if (s.memberId() != null) {   // 本物のNPC: 位置を決める。削除した位置では、描かない
+            if (s.memberId() != null) {   // A real NPC: set its position. Nothing is drawn in a deleted slot
                 Float lookYaw = lookYaw(f, s.x(), s.z());
                 arranged.put(s.memberId(), new double[] {s.x(), base.y(), s.z(),
                         lookYaw == null ? Double.NaN : lookYaw});
@@ -396,8 +395,8 @@ public final class NpcFill {
             if (skin != null) tpl = tpl.withSkin(skin);
             NpcData def = defOf(tpl, base.y(), s, dim, lookYaw(f, s.x(), s.z()));
 
-            if (NpcData.BLOCK.equals(tpl.kind())) {   // ブロック: エンティティを作らず、描画だけ(毎tick、位置と元の編集に追従)
-                Clone old = st.clones.remove(s.cloneId());   // 前は、別の種類だった
+            if (NpcData.BLOCK.equals(tpl.kind())) {   // Block clones have no entity, only their data
+                Clone old = st.clones.remove(s.cloneId());   // It was another type before
                 if (old != null) remove(old);
                 wantedBlocks.add(s.cloneId());
                 SOURCE.put(s.cloneId(), s.templateId());
@@ -408,7 +407,7 @@ public final class NpcFill {
             Clone c = st.clones.get(s.cloneId());
             if (c != null && (!c.slot.templateId().equals(s.templateId()) || c.entity.isRemoved()
                     || !c.applied.skin().equals(def.skin()))) {
-                remove(c);                      // 種類・スキンが変わった: 作り直す
+                remove(c);
                 st.clones.remove(s.cloneId());
                 c = null;
             }
@@ -423,13 +422,13 @@ public final class NpcFill {
                 OWNED.add(e);
                 OWNED.addAll(Arrays.asList(EntityIds.subEntities(e)));
                 SOURCE.put(s.cloneId(), s.templateId());
-                NpcManager.own(e, s.templateId());   // 透明度・非表示・リムライトは、元のNPCのものを使う
+                NpcManager.own(e, s.templateId());   // Opacity, visibility and rim light come from the original NPC
                 c = new Clone(s);
                 c.entity = e;
                 c.applied = def;
                 st.clones.put(s.cloneId(), c);
             } else if (!def.equals(c.applied)) {
-                NpcManager.applyTransient(c.entity, def);   // 位置・元のNPCの編集に、追従する
+                NpcManager.applyTransient(c.entity, def);
                 c.applied = def;
                 c.slot = s;
             }
@@ -466,7 +465,7 @@ public final class NpcFill {
         c.entity = null;
     }
 
-    /** 位置だけ、スロットのもの。向きは、一点を向くときだけ、注視点のほう。それ以外は、元のNPC固有 */
+    /** Only the position comes from the slot, and the yaw if everyone faces one point */
     private static NpcData defOf(NpcData tpl, double y, Slot s, String dim, Float yaw) {
         float rot = yaw != null ? yaw : tpl.yRot();
         float head = yaw != null ? yaw : tpl.headYRot();
@@ -475,30 +474,28 @@ public final class NpcFill {
                 .withTransform(s.x(), y, s.z(), rot, tpl.xRot(), head, body);
     }
 
-    /** (x, z) から注視点を見たときの、横の向き。一点を向かない・注視点と同じ位置なら null */
+    /** Yaw toward the look-at point, or null if it is off or the point is right here */
     private static Float lookYaw(NpcGroups.Fill f, double x, double z) {
         if (!f.lookAt) return null;
         double dx = f.lookX - x;
         double dz = f.lookZ - z;
         if (dx * dx + dz * dz < 1.0E-6) return null;
-        return net.minecraft.util.Mth.wrapDegrees(
-                (float) (net.minecraft.util.Mth.atan2(dz, dx) * 57.29577951308232) - 90.0f);
+        return Mth.wrapDegrees(
+                (float) (Mth.atan2(dz, dx) * 57.29577951308232) - 90.0f);
     }
 
-    // ================= 配置の計算 =================
     private static List<Slot> layout(UUID groupId, NpcGroups.Fill f, List<NpcData> members, NpcData base) {
         List<Local> local = shape(f);
         double yaw = Math.toRadians(base.yRot());
         double cos = Math.cos(yaw);
         double sin = Math.sin(yaw);
 
-        // 2体目以降: 基準の1つ上から、上へ
+        // The other members, from the one above the base upward
         List<UUID> others = new ArrayList<>();
         for (int i = members.size() - 2; i >= 0; i--) {
             if (members.get(i).dimension().equals(base.dimension())) others.add(members.get(i).id());
         }
 
-        // mob ごとの出現確率(重み)
         int[] weights = new int[members.size()];
         long totalWeight = 0;
         for (int k = 0; k < members.size(); k++) {
@@ -511,22 +508,22 @@ public final class NpcFill {
         int next = 0;
         for (int i = 0; i < local.size(); i++) {
             Local p = local.get(i);
-            boolean baseSpot = i == 0 && Math.hypot(p.x(), p.z()) < 0.05;   // 基準の位置(複製が入る)
+            boolean baseSpot = i == 0 && Math.hypot(p.x(), p.z()) < 0.05;   // The position of the base, which gets a clone
             double x = base.x() + p.x() * cos - p.z() * sin;
             double z = base.z() + p.x() * sin + p.z() * cos;
-            if (f.snap) {   // 近くの .5(ブロックの中心)へ
+            if (f.snap) {   // To the nearest .5, the center of a block
                 int bx = (int) Math.floor(x);
                 int bz = (int) Math.floor(z);
-                if (!used.add(((long) bx << 32) ^ (bz & 0xFFFFFFFFL))) continue;   // 同じブロックは、1つだけ
+                if (!used.add(((long) bx << 32) ^ (bz & 0xFFFFFFFFL))) continue;
                 x = bx + 0.5;
                 z = bz + 0.5;
             }
 
             UUID member = !baseSpot && next < others.size() ? others.get(next++) : null;
-            boolean gone = f.removed.contains(p.cell());   // 個別に削除した位置
+            boolean gone = f.removed.contains(p.cell());
             UUID template;
             if (member != null) {
-                template = member;   // 本物のNPCは、確率・非表示に関係なく出る。削除した位置では、描かないだけ
+                template = member;   // Real NPCs always appear, whatever the weights are. In a deleted slot they are just not drawn
             } else {
                 if (gone) continue;
                 if (rand01(f.seed, i, 2) * 100.0 >= 100 - f.hidden) continue;
@@ -547,7 +544,6 @@ public final class NpcFill {
         return out;
     }
 
-    // ================= クローンの個別削除 =================
     private static int pick(int[] weights, long total, double r) {
         double target = r * total;
         double acc = 0;
@@ -583,7 +579,7 @@ public final class NpcFill {
                 hitMember = null;
             }
         }
-        for (Slot s : st.slots) {   // 本物のNPC(2体目以降)。削除済みの位置は、選べない
+        for (Slot s : st.slots) {   // The slot of a real NPC. Deleted slots cannot be selected
             if (s.memberId() == null || s.removed()) continue;
             Entity e = NpcManager.entityOf(s.memberId());
             if (e == null) continue;
@@ -606,15 +602,15 @@ public final class NpcFill {
         return true;
     }
 
-    /** 画面に出していないエンティティか(Fill の基準の本体・削除した位置・非表示) */
+    /** The hidden base, a deleted slot or a hidden NPC */
     static boolean isNotDrawn(Entity e) {
         return HIDDEN.containsKey(e) || REMOVED.contains(e) || NpcManager.isHiddenEntity(e);
     }
 
-    /** 視線に当たった複製。distance は、始点からの距離の2乗 */
+    /** distance: squared, from the start of the ray */
     record CloneHit(UUID groupId, double distance) {}
 
-    /** すべての Fill の複製から、視線にいちばん近いものを探す。なければ null */
+    /** The clone closest along the ray, or null */
     static CloneHit pickClone(Vec3 from, Vec3 to) {
         CloneHit best = null;
         for (Map.Entry<UUID, State> entry : STATES.entrySet()) {
@@ -641,17 +637,17 @@ public final class NpcFill {
         return groupId != null && groupId.equals(selectedGroup) && (selectedCell != null || selectedMember != null);
     }
 
-    /** 選んでいるのが本物のNPC(2体目以降)なら、そのID。クローンなら null(削除は、確認ダイアログを通す) */
+    /** The selected real NPC, or null for a clone. Deleting a real NPC asks for confirmation first */
     public static UUID selectedMember() {
         return selectedMember;
     }
 
-    /** 選んでいるクローンの輪郭を出すか(編集中の、選んでいるグループのものだけ) */
+    /** Only for the selected group while editing */
     public static boolean isSelectedClone(Entity e) {
         return e == selectedEntity && selectedGroup != null && selectedGroup.equals(NpcGroups.selectedId());
     }
 
-    /** 選んでいるクローンを削除する(保存される)。選んでいなければ false */
+    /** The deletion is saved. Returns false if nothing is selected */
     public static boolean deleteSelected() {
         if (selectedGroup == null || selectedCell == null) return false;
         UUID group = selectedGroup;
@@ -673,11 +669,11 @@ public final class NpcFill {
         return g == null ? 0 : g.fill().removed.size();
     }
 
-    /** スロットごとに決まる、0 以上 1 未満の乱数(シードと番号で固定) */
+    /** Random number in [0, 1), fixed by the seed and the index */
     private static double rand01(long seed, int index, int salt) {
         return (hash(seed, index, salt) >>> 11) * 0x1.0p-53;
     }
-    /** 基準を (0, 0) とした、形ごとのスロットの座標。先頭(0番)が、基準の位置 */
+    /** Slot positions relative to the base, which is at index 0 */
     private static List<Local> shape(NpcGroups.Fill f) {
         List<Local> out = new ArrayList<>();
         double sx = f.spacingX;
@@ -685,10 +681,10 @@ public final class NpcFill {
         int nx = Math.max(1, f.count);
         int nz = Math.max(1, f.countZ);
         switch (f.shape) {
-            case LINE -> {   // 基準が端
+            case LINE -> {   // The base is at one end
                 for (int i = 0; i < nx; i++) out.add(new Local(i * sx, 0, i));
             }
-            case RECT -> {   // 基準が角
+            case RECT -> {   // The base is in a corner
                 for (int j = 0; j < nz; j++) {
                     for (int i = 0; i < nx; i++) {
                         if (f.hollow && i != 0 && j != 0 && i != nx - 1 && j != nz - 1) continue;
@@ -696,10 +692,10 @@ public final class NpcFill {
                     }
                 }
             }
-            case CIRCLE -> {   // 基準が中心
+            case CIRCLE -> {   // The base is in the center
                 double r0 = Math.max(0.1, f.radius);
                 int n = Math.max(1, f.count);
-                if (!f.hollow) out.add(new Local(0, 0, -1L));   // 中空のときは、中心のスロットがない
+                if (!f.hollow) out.add(new Local(0, 0, -1L));   // A hollow circle has no center slot
                 ring(out, r0, n, 0, 0);
                 if (!f.hollow) {
                     double gap = Math.max(0.5, 2 * Math.PI * r0 / n);
@@ -729,7 +725,7 @@ public final class NpcFill {
         return z ^ (z >>> 31);
     }
 
-    /** 2体目以降で、位置をスロットが決めているNPCか(位置の欄を無効にする) */
+    /** The position fields are disabled for these */
     public static boolean isArranged(UUID npc) {
         return ARRANGED.containsKey(npc) && !CameraNpc.isCamera(npc);
     }

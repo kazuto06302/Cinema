@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** カメラのプレビューの撮影中は、地形の読み込みの中心と、半透明の並び順を、自分の視点のままにする(動かすと、本来の画面がちらつく)。 */
+/** Keeps the terrain center and the translucent order of the main view during a camera capture, or the main screen flickers */
 @Mixin(LevelRenderer.class)
 public abstract class PreviewLevelRendererMixin {
     @Inject(method = "repositionCamera", at = @At("HEAD"), cancellable = true)

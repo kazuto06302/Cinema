@@ -2,7 +2,6 @@ package net.kztmc.mc.cinema.ui.npc;
 
 import net.kztmc.mc.cinema.ui.core.Favorites;
 
-/** モブ一覧のお気に入り。config/cinema/mob_favorites.json に保存する */
 public final class MobFavorites {
     private MobFavorites() {}
 
@@ -12,7 +11,7 @@ public final class MobFavorites {
         return STORE.is(id);
     }
 
-    /** 登録済みなら解除、未登録なら登録する。保存も行う */
+    /** Adds or removes it, and saves */
     public static void toggle(String id) {
         STORE.toggle(id);
     }

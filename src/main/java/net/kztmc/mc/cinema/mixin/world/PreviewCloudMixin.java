@@ -8,9 +8,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 雲は、1フレーム分の共有バッファ(視点からのずれ)に書いてから描く。撮影でも同じバッファに書くと、
- * まだ描かれていない本来の画面の雲が、撮影用の位置で描かれて小刻みに動く。
- * 撮影の雲の準備の前に、バッファを1つ進めて(フレームの終わりと同じ操作)、撮影用に別のバッファを使わせる。
+ * Clouds are drawn from a buffer shared within the frame. Writing to it for a capture would shift the clouds of the main screen,
+ * which are not drawn yet.
+ * Advance the buffer first, as at the end of a frame, so the capture gets its own.
  */
 @Mixin(CloudRenderer.class)
 public abstract class PreviewCloudMixin {

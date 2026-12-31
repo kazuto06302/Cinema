@@ -9,7 +9,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** いまカーソルの下にある面の向きを、色と文字で見せる行(押せない)。面の選択をオンにしているときだけ置く */
+/** Shows the direction of the face below the cursor with a color and text. Only while faces are being selected */
 final class FaceHoverRow extends AbstractWidget {
     FaceHoverRow(int x, int y, int w, int h) {
         super(x, y, w, h, Component.empty());

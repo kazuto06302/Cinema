@@ -3,8 +3,8 @@
 
 #include <minecraft:dynamictransforms.glsl>
 
-// cut の撮影で、NPCだけの色と透け具合を塗る(頂点シェーダーは、バニラの輪郭用のもの)。
-// 頂点の色のアルファが 254 のとき(CutCollector.CUTOUT)は、画像の透け具合を使わず、見える画素をぜんぶ不透明にする。
+// Paints one NPC with color and alpha for cut. The vertex shader is the vanilla one for outlines.
+// A vertex alpha of 254 (CutCollector.CUTOUT) ignores the alpha of the texture and makes every visible pixel opaque.
 
 uniform sampler2D Sampler0;
 
@@ -15,7 +15,7 @@ layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec4 color = texture(Sampler0, texCoord0);
-    if (color.a < 0.1) {   // バニラの描画と同じ境目
+    if (color.a < 0.1) {   // Same limit as in vanilla
         discard;
     }
     bool solid = abs(vertexColor.a * 255.0 - 254.0) < 0.5;

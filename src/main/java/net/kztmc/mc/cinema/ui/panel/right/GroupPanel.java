@@ -1,20 +1,26 @@
 package net.kztmc.mc.cinema.ui.panel.right;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.IntSupplier;
 
+import net.kztmc.mc.cinema.npc.GroupTransfer;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.npc.NpcFill;
 import net.kztmc.mc.cinema.npc.NpcGroups;
 import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.ui.core.Layout;
+import net.kztmc.mc.cinema.ui.core.Modifiers;
 import net.kztmc.mc.cinema.ui.core.NpcNames;
 import net.kztmc.mc.cinema.ui.core.PanelHost;
 import net.kztmc.mc.cinema.ui.core.Tr;
+import net.kztmc.mc.cinema.ui.panel.FileDialogs;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
 import net.kztmc.mc.cinema.ui.panel.left.GroupIcon;
@@ -28,17 +34,12 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.player.LocalPlayer;
 
-/**
- * 右パネル: 選択中のグループ。
- *   最上段: 名前と削除(モブと同じ)
- *   基本  : 名前の入力欄(入力は、その場で反映する)
- *   モード: Normal / Ride / Fill(選べるだけで、動作は未実装)
- */
+/** The right panel for a group: name, mode (Normal, Ride, Fill) and the Fill settings. */
 public final class GroupPanel {
     private record Label(String text, int x, int y, int color) {}
 
     private final List<Label> labels = new ArrayList<>();
-    private final List<int[]> cards = new ArrayList<>();   // 各セクションの上と下
+    private final List<int[]> cards = new ArrayList<>();   // Top and bottom of each section
     private Layout lay;
     private PanelHost host;
     private UUID id;
@@ -49,9 +50,9 @@ public final class GroupPanel {
 
     private ScrollPane pane;
     private int contentTop, contentBottom;
-    private static int scroll;   // 作り直しても保持する
-    private static final Set<String> collapsed = new HashSet<>();   // 畳んでいるセクション("fill" / "mob")
-    private UUID lastGroup;      // グループが変わったら、先頭に戻す
+    private static int scroll;
+    private static final Set<String> collapsed = new HashSet<>();   // Collapsed sections ("fill", "mob" and so on)
+    private UUID lastGroup;
 
     private record MobRow(UUID npc, int x, int y, boolean base) {}
     private final List<MobRow> mobRows = new ArrayList<>();
@@ -75,7 +76,6 @@ public final class GroupPanel {
         w = lay.panelW() - lay.pad() * 2;
         int y = lay.panelY() + Theme.u(8);
 
-        // 最上段(固定): アイコンと名前(左)、削除(右)
         int delW = Theme.u(44);
         iconSize = lay.btnH();
         iconX = x;
@@ -86,17 +86,17 @@ public final class GroupPanel {
         nameMaxW = w - delW - exportW - iconSize - lay.gap() * 3;
         host.add(new ModernButton(x + w - delW, y, delW, lay.btnH(), Tr.get("cinema.ui.delete"),
                 ModernButton.Style.DANGER, () -> host.confirmDeleteGroup(groupId)));
-        // 書き出し: グループの中のNPCを、すべて、ファイル(json)へ
+        // Exports all NPCs of the group to a json file
         host.add(new ModernButton(x + w - delW - lay.gap() - exportW, y, exportW, lay.btnH(), Tr.get("cinema.ui.group.export"),
                 ModernButton.Style.DEFAULT, () -> {
-                    boolean choose = net.kztmc.mc.cinema.ui.core.Modifiers.shift();   // 押した時点の Shift
+                    boolean choose = Modifiers.shift();   // Whether Shift is held at the click
                     NpcGroups.Group g = NpcGroups.find(groupId);
                     host.confirm(Tr.get("cinema.ui.group.export.confirm", g == null ? "" : g.displayName(),
-                                    g == null ? 0 : net.kztmc.mc.cinema.npc.GroupTransfer.countIn(g)),
+                                    g == null ? 0 : GroupTransfer.countIn(g)),
                             Tr.get("cinema.ui.group.export"), () -> exportGroup(groupId, choose));
                 }).setTooltip(Tr.get("cinema.ui.group.export.tip")));
 
-        // ← (戻る): 右パネルの左の外に出す
+        // The back button is to the left of the panel
         backW = Theme.u(26);
         backH = lay.btnH() + Theme.u(4);
         backX = lay.rightX() - backW - lay.gap();
@@ -105,12 +105,12 @@ public final class GroupPanel {
 
         y += lay.btnH() + Theme.u(5);
 
-        // ここから下が、スクロールする部分(切り取りも、入力も、ScrollPane が受け持つ)
+        // Everything below scrolls. ScrollPane handles clipping and input
         contentTop = y;
         contentBottom = lay.panelY() + lay.panelH() - lay.pad();
-        int barW = Theme.u(3);   // 細く(NPCの右パネルと同じ)
-        int barX = lay.rightX() + lay.panelW() - barW - Theme.u(2);   // パネルの右端に寄せる
-        w = barX - Theme.u(2) - x;   // スクロールバーの分だけ、中身を狭くする
+        int barW = Theme.u(3);
+        int barX = lay.rightX() + lay.panelW() - barW - Theme.u(2);
+        w = barX - Theme.u(2) - x;
 
         pane = new ScrollPane(lay.rightX(), contentTop, lay.panelW(), contentBottom - contentTop);
         pane.setScrollbar(barX, barW);
@@ -124,7 +124,6 @@ public final class GroupPanel {
         int gap = Theme.rowGap(3);
         int sectionGap = Theme.u(9);
 
-        // --- 基本: 名前 ---
         int top = y;
         labels.add(new Label(Tr.get("cinema.ui.right.basic"), x, y, Theme.SECTION));
         y += lay.th() + Theme.u(3);
@@ -133,7 +132,7 @@ public final class GroupPanel {
         nameBox.setHint(Tr.get("cinema.ui.npc.group.name"));
         nameBox.setMaxLength(32);
         nameBox.setValue(group.name());
-        nameBox.setOnChange(s -> NpcGroups.rename(groupId, s));   // 左の一覧は、名前を直接読むので、すぐ変わる
+        nameBox.setOnChange(s -> NpcGroups.rename(groupId, s));   // The list reads the name directly, so it changes at once
         nameBox.setOnEnter(s -> {
             if (s.isBlank()) {
                 NpcGroups.rename(groupId, Tr.get("cinema.ui.npc.group"));
@@ -145,7 +144,6 @@ public final class GroupPanel {
         cards.add(new int[] {top, y});
         y += sectionGap;
 
-        // --- モード: Normal / Ride / Fill ---
         top = y;
         labels.add(new Label(Tr.get("cinema.ui.group.mode"), x, y, Theme.SECTION));
         y += lay.th() + Theme.u(3);
@@ -164,7 +162,7 @@ public final class GroupPanel {
         y += lay.btnH();
         cards.add(new int[] {top, y});
 
-        if (group.mode() == NpcGroups.Mode.FILL && group.isFillSuspended()) {   // 数が多くて、生成を止めている
+        if (group.mode() == NpcGroups.Mode.FILL && group.isFillSuspended()) {
             y += sectionGap;
             int warnTop = y;
             int red = 0xFFE5534B;
@@ -186,41 +184,41 @@ public final class GroupPanel {
             y = collapsible("fill", y, () -> buildFill(group, y0(), cx, cw, gap));
             y += sectionGap;
             if (membersOf(groupId).stream().anyMatch(d -> NpcData.PLAYER.equals(d.kind()))) {
-                y = collapsible("skin", y, () -> buildSkins(group, y0(), cx, cw, gap));   // プレイヤーのスキン
+                y = collapsible("skin", y, () -> buildSkins(group, y0(), cx, cw, gap));
                 y += sectionGap;
             }
-            end = collapsible("mob", y, () -> buildMobs(group, y0(), cx, cw, gap));   // mob ごとの設定
+            end = collapsible("mob", y, () -> buildMobs(group, y0(), cx, cw, gap));
         }
 
         pane.setContentEnd(end + Theme.u(4));
-        pane.setScroll(scroll);              // 作り直しても、位置を保つ
+        pane.setScroll(scroll);              // Keep the position after a rebuild
         scroll = pane.scroll();
         pane.setOnScroll(v -> scroll = v);
     }
 
     private static void exportGroup(UUID groupId, boolean choose) {
-        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         NpcGroups.Group group = NpcGroups.find(groupId);
-        java.nio.file.Path target = null;
-        // Shift を押しながら: OSの保存画面で、場所と名前を選ぶ。ふだんは、config/cinema/groups/ へ
-        if (choose && net.kztmc.mc.cinema.ui.panel.FileDialogs.supported()) {
-            target = net.kztmc.mc.cinema.ui.panel.FileDialogs.save(Tr.get("cinema.ui.group.export.dialog"),
-                    net.kztmc.mc.cinema.npc.GroupTransfer.defaultFile(groupId));
-            if (target == null) return;   // キャンセル
+        Path target = null;
+        // With Shift, choose the place in the dialog of the OS. Otherwise save to config/cinema/groups/
+        if (choose && FileDialogs.supported()) {
+            target = FileDialogs.save(Tr.get("cinema.ui.group.export.dialog"),
+                    GroupTransfer.defaultFile(groupId));
+            if (target == null) return;
         }
-        java.nio.file.Path file = net.kztmc.mc.cinema.npc.GroupTransfer.export(groupId, target);
+        Path file = GroupTransfer.export(groupId, target);
         String message = file == null || group == null
                 ? Tr.get("cinema.ui.group.export.fail")
                 : Tr.get("cinema.ui.group.export.done", file.getFileName().toString(),
-                        net.kztmc.mc.cinema.npc.GroupTransfer.countIn(group));
-        if (mc.player != null) mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(message));
+                        GroupTransfer.countIn(group));
+        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(message));
     }
 
     private <T extends AbstractWidget> T add(T widget) {
         return pane.add(widget);
     }
 
-    // --- フィル: 形・間隔(X・Z、ロック)・数・半径・中空・スナップ ---
+    // --- Fill: shape, spacing, count, radius, hollow, snap ---
     private int buildFill(NpcGroups.Group group, int y, int cx, int cw, int gap) {
         UUID groupId = group.id();
         NpcGroups.Fill f = group.fill();
@@ -231,12 +229,11 @@ public final class GroupPanel {
         add(new SectionHeader(x, y, w, "fill", Tr.get("cinema.ui.group.fill")));
         y += lay.th() + Theme.u(3);
 
-        // 配置中の数(毎フレーム描く)
+        // The current count, drawn every frame
         infoX = cx;
         infoY = y;
         y += lay.th() + Theme.u(3);
 
-        // 形
         String[] shapeNames = {Tr.get("cinema.ui.group.fill.line"), Tr.get("cinema.ui.group.fill.rect"),
                 Tr.get("cinema.ui.group.fill.circle")};
         NpcGroups.FillShape[] shapes = NpcGroups.FillShape.values();
@@ -248,9 +245,9 @@ public final class GroupPanel {
                 NpcGroups.updateFill(groupId, fl -> {
                     fl.shape = shape;
                     fl.removed.clear();
-                    fl.chosen.clear();   // 位置の番号の意味が変わるため
+                    fl.chosen.clear();   // The cell numbers mean something else now
                 });
-                host.refresh();   // 欄の構成が変わるため
+                host.refresh();
             }).setSelected(f.shape == shape));
         }
         y += lay.btnH() + gap;
@@ -258,7 +255,7 @@ public final class GroupPanel {
         int sh = lay.sliderH();
         int half = (cw - gap) / 2;
 
-        // 間隔: 線は X だけ。四角は X・Z と、ロック。円は、半径で決まるので出さない
+        // A line only has X. A circle uses its radius instead
         if (!circle) {
             labels.add(new Label(Tr.get("cinema.ui.group.fill.spacing"), cx, y, Theme.TEXT_NOTE));
             if (rect) {
@@ -291,7 +288,7 @@ public final class GroupPanel {
             y += sh + gap;
         }
 
-        // 数: 線は1つ。四角は 横・縦。円は 数・半径
+        // Line: one count. Square: columns and rows. Circle: count and radius
         labels.add(new Label(Tr.get(rect ? "cinema.ui.group.fill.count.rect"
                 : circle ? "cinema.ui.group.fill.count.circle" : "cinema.ui.group.fill.count"),
                 cx, y, Theme.TEXT_NOTE));
@@ -321,7 +318,7 @@ public final class GroupPanel {
         }
         y += sh + gap;
 
-        // ズレ(X・Z): この範囲で、ランダムにずらす
+        // Random offset within this range
         labels.add(new Label(Tr.get("cinema.ui.group.fill.jitter"), cx, y, Theme.TEXT_NOTE));
         y += lay.th() + Theme.u(2);
         add(new ModernNumberField(cx, y, half, sh, "X", 0xFFE5534B, f.jitterX,
@@ -332,7 +329,7 @@ public final class GroupPanel {
                 .framed().range(0, 20).dragSpeed(0.02, 0.1).setDefault(0));
         y += sh + gap;
 
-        if (!line) {   // 線には、中空がない
+        if (!line) {
             add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.hollow"), f.hollow,
                     on -> NpcGroups.updateFill(groupId, fl -> {
                         fl.hollow = on;
@@ -346,13 +343,13 @@ public final class GroupPanel {
         }));
         y += sh + gap;
 
-        // 一点を向く: スロットの mob 全員が、注視点のほうを向く
+        // Everyone faces the look-at point
         add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.fill.look"), f.lookAt, on -> {
             NpcGroups.updateFill(groupId, fl -> fl.lookAt = on);
-            host.refresh();   // 注視点の欄を、出す・隠すため
+            host.refresh();
         }));
         y += sh + (f.lookAt ? 0 : gap);
-        if (f.lookAt) {   // オンのときだけ、注視点の座標と、自分の位置のボタンを出す
+        if (f.lookAt) {
         labels.add(new Label(Tr.get("cinema.ui.group.fill.look.point"), cx, y, Theme.TEXT_NOTE));
         y += lay.th() + Theme.u(2);
         add(new ModernNumberField(cx, y, half, sh, "X", 0xFFE5534B, f.lookX,
@@ -371,7 +368,7 @@ public final class GroupPanel {
                 fl.lookZ = p.getZ();
                 fl.lookAt = true;
             });
-            host.refresh();   // 欄の表示も、新しい値にする
+            host.refresh();
         }));
         y += lay.btnH() + gap;
         }
@@ -379,10 +376,10 @@ public final class GroupPanel {
         add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.fill.shuffle"),
                 ModernButton.Style.DEFAULT,
                 () -> NpcGroups.updateFill(groupId,
-                        fl -> fl.seed = java.util.concurrent.ThreadLocalRandom.current().nextLong())));
+                        fl -> fl.seed = ThreadLocalRandom.current().nextLong())));
         y += lay.btnH() + gap;
 
-        // 削除と復元: 左が削除、右の数字(削除した数)が復元
+        // Delete on the left. The number of deleted ones on the right restores them
         labels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.group.fill.clone.hint"), cw),
                 cx, y, Theme.TEXT_NOTE));
         y += lay.th() + Theme.u(3);
@@ -392,8 +389,8 @@ public final class GroupPanel {
         int deleteW = cw - restoreW - gap;
         add(new ModernButton(cx, y, deleteW, lay.btnH(), Tr.get("cinema.ui.group.fill.clone.delete"),
                 ModernButton.Style.DANGER, () -> {
-            if (NpcFill.deleteSelected()) host.refresh();   // クローンも本物のNPCも、その位置を削除済みにする
-            else UiSounds.deny();                           // 選んでいない
+            if (NpcFill.deleteSelected()) host.refresh();   // Clones and real NPCs alike: the slot counts as deleted
+            else UiSounds.deny();
         }));
         add(new ModernButton(cx + deleteW + gap, y, restoreW, lay.btnH(), String.valueOf(removed),
                 ModernButton.Style.DEFAULT, () -> {
@@ -406,7 +403,7 @@ public final class GroupPanel {
         return y;
     }
 
-    // --- プレイヤーのスキン: 全員ランダム・選び直し・選んだ1人だけ変える ---
+    // --- Player skins: random for all, choose again, or only the selected one ---
     private int buildSkins(NpcGroups.Group group, int y, int cx, int cw, int gap) {
         UUID groupId = group.id();
         boolean random = group.fill().randomSkins;
@@ -424,7 +421,7 @@ public final class GroupPanel {
                 ModernButton.Style.DEFAULT, () -> NpcFill.rerollSkins(groupId)).setDisabled(!random));
         y += lay.btnH() + gap;
 
-        // 選んだ1人のスキン。選んでいないときは、選び方だけ出す
+        // Without a selection, only explain how to select
         String current = NpcFill.selectedSkin(groupId);
         labels.add(new Label(Theme.fit(host.font(), Tr.get(current == null
                 ? "cinema.ui.group.skin.pick" : "cinema.ui.group.skin.selected"), cw), cx, y, Theme.TEXT_NOTE));
@@ -453,7 +450,7 @@ public final class GroupPanel {
         return y;
     }
 
-    // --- mob ごとの設定: 出現確率(メンバー間の比率)としきい値(%)。基準(いちばん下)から上へ ---
+    // --- Weight per mob, from the base upward ---
     private int buildMobs(NpcGroups.Group group, int y, int cx, int cw, int gap) {
         UUID groupId = group.id();
         List<NpcData> members = membersOf(groupId);
@@ -481,7 +478,6 @@ public final class GroupPanel {
             y += sh + gap;
         }
 
-        // いちばん下: mob 全体での、非表示の割合
         labels.add(new Label(Tr.get("cinema.ui.group.fill.mob.hidden"), cx, y, Theme.TEXT_NOTE));
         y += lay.th() + Theme.u(2);
         add(new ModernNumberField(cx, y, cw, sh, "", Theme.TEXT_DIM, group.fill().hidden,
@@ -493,7 +489,7 @@ public final class GroupPanel {
         return y;
     }
 
-    /** グループのメンバー(一覧の上から。いちばん下が基準) */
+    /** From the top of the list. The last one is the base */
     private static List<NpcData> membersOf(UUID groupId) {
         List<NpcData> out = new ArrayList<>();
         for (NpcData d : NpcManager.defs()) {
@@ -507,7 +503,7 @@ public final class GroupPanel {
         return Math.clamp(Math.round(v), 1, Integer.MAX_VALUE);
     }
 
-    /** ロックで、もう一方の欄の値が変わったときの、表示の合わせ(作り直すと、ドラッグが切れるので、しない) */
+    /** Updates the linked field without a rebuild, which would interrupt the drag */
     private static void syncSpacing(ModernNumberField[] fields, UUID groupId) {
         NpcGroups.Group g = NpcGroups.find(groupId);
         if (g == null) return;
@@ -515,19 +511,19 @@ public final class GroupPanel {
         if (fields[1] != null) fields[1].setValueSilently(g.fill().spacingZ);
     }
 
-    /** パネルの背景と、固定の部分(ウィジェットの前に呼ぶ) */
+    /** Background and fixed parts. Call it before the widgets are drawn */
     public void extractBackground(GuiGraphicsExtractor g) {
         Theme.panel(g, lay.rightX(), lay.panelY(), lay.panelW(), lay.panelH());
-        Theme.panel(g, backX, backY, backW, backH);   // 戻るボタンの背景
+        Theme.panel(g, backX, backY, backW, backH);
 
         NpcGroups.Group group = NpcGroups.find(id);
         GroupIcon.paint(g, iconX, iconY, iconSize, Theme.SECTION, group == null || group.isOpen());
-        if (group != null) {   // 入力中の名前が、すぐ変わるように、毎回読む
+        if (group != null) {   // Read the name every time, so typing shows at once
             Theme.text(g, host.font(), Theme.fit(host.font(), group.displayName(), nameMaxW), nameX, nameY, Theme.TEXT);
         }
     }
 
-    // ScrollPane の切り取りの中で、部品より先に呼ばれる(スクロールに合わせて動く背景・ラベル)
+    // Called inside the clip of ScrollPane before the widgets, for everything that scrolls along
     private void paintScrollBackground(GuiGraphicsExtractor g, int scroll) {
         int padV = Theme.u(2);
         int padH = Theme.cardPad();
@@ -551,7 +547,7 @@ public final class GroupPanel {
         if (group != null && group.mode() == NpcGroups.Mode.FILL && !mobRows.isEmpty()) {
             long total = 0;
             for (NpcData m : membersOf(id)) total += group.fill().mobOf(m.id()).weight;
-            double visible = 100 - group.fill().hidden;   // 非表示込み
+            double visible = 100 - group.fill().hidden;   // Includes empty slots
             int icon = lay.btnH();
             for (MobRow r : mobRows) {
                 int ry = r.y() - scroll;
@@ -561,7 +557,7 @@ public final class GroupPanel {
 
                 NpcFaces.paint(g, d, r.x(), ry, icon);
                 String name = NpcNames.of(d) + (r.base() ? Tr.get("cinema.ui.group.fill.mob.base") : "");
-                // 実際に選ばれる割合(重みの比率)
+                // The actual chance
                 String pct = total > 0
                         ? String.format(Locale.ROOT, "%.0f%%",
                         group.fill().mobOf(r.npc()).weight * visible / total)
@@ -575,12 +571,11 @@ public final class GroupPanel {
         }
     }
 
-    // --- 畳めるセクション ---
     private int pendingY;
     private int y0() { return pendingY; }
 
-    /** セクションを組み立てる。畳んでいるときは、見出し以外を隠して、そのぶん詰める */
-    private int collapsible(String key, int y, java.util.function.IntSupplier build) {
+    /** Builds a section. A collapsed one hides everything except its heading and takes no more room than that */
+    private int collapsible(String key, int y, IntSupplier build) {
         int itemsBefore = pane.count();
         int labelsBefore = labels.size(), cardsBefore = cards.size(), mobsBefore = mobRows.size();
         pendingY = y;
@@ -597,7 +592,7 @@ public final class GroupPanel {
         return next;
     }
 
-    // クリックで畳める見出し(▼ 開いている / ▶ 畳んでいる)
+    // A clickable heading with an arrow
     private final class SectionHeader extends AbstractWidget {
         private final String key;
         private final String text;

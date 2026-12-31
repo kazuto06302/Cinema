@@ -14,22 +14,26 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import java.lang.reflect.Method;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.npc.CameraNpc;
 import net.kztmc.mc.cinema.npc.NpcData;
+import net.kztmc.mc.cinema.ui.panel.world.SkyKey;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /**
- * 背景ぼかし(被写界深度、DoF)。定点カメラの映像(プレビュー・撮影)だけにかける。本画面には、かけない。
- * 手を描く前に深度が消されるので、レベルを描き終えた所で深度を控えておき(keepDepth)、
- * 映像ができたあとで、ピントから外れた所をぼかす(apply)。
- * 深度の向きは、シェーダーpackの使用中も、バニラと同じ(手前が 1)。
- * cut のNPCだけの撮影では、NPCの形(型)も同じようにぼかして、縁がなめらかに透けるようにする。
+ * Depth of field for placed cameras, both preview and shots, but not for the main screen.
+ * Vanilla clears the depth before drawing the hand, so keepDepth copies it right after the level and apply blurs the finished
+ * image.
+ * Depth is reversed (1 = near), also with a shader pack.
+ * For one NPC in cut, its mask is blurred the same way to get soft edges.
  */
 public final class DofPass {
     private DofPass() {}
@@ -45,58 +49,56 @@ public final class DofPass {
                             .withUniform("MaskSampler", UniformType.COMBINED_IMAGE_SAMPLER)
                             .withUniform("DofInfo", UniformType.UNIFORM_BUFFER)
                             .build())
-                    .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, 7))   // 合成せず、色だけ書き換える
+                    .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, 7))   // Replace the color without blending
                     .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                     .build());
 
-    private static TextureTarget color;   // ぼかす前の色
-    private static TextureTarget softMask;   // cut: ぼかしたNPCの型(白いほど不透明)
-    private static TextureTarget depth;   // レベルを描き終えた所の深度
+    private static TextureTarget color;
+    private static TextureTarget softMask;   // cut: the blurred NPC mask, white = opaque
+    private static TextureTarget depth;   // Right after the level was drawn
     private static boolean depthReady;
     private static MappableRingBuffer ubo;
-    private static boolean trimEdge;   // cut: 型の縁の1画素を削るか
+    private static boolean trimEdge;   // cut: remove one pixel at the edge of the mask
     private static boolean failed;
-    private static java.lang.reflect.Method depthVersion;   // Iris の、深度バッファの番号を読むメソッド
+    private static Method depthVersion;   // Iris method that returns the version of a depth buffer
 
-    /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
+    /** Loads the class, which registers the pipelines */
     public static void init() {}
 
-    /** 描画先を手放す(次に使うとき、作り直す) */
     static void release() {
         for (TextureTarget t : new TextureTarget[] {color, softMask, depth}) if (t != null) t.destroyBuffers();
         color = softMask = depth = null;
         depthReady = false;
     }
 
-    // このカメラの映像に、かけるか
     private static boolean wanted(NpcData d) {
         return !failed && d != null && CameraNpc.dof(d);
     }
 
     /**
-     * 撮影のレベル描画の前に呼ぶ。シェーダー使用中の Iris は、描画先の「深度バッファの番号」が前回と違うときだけ、
-     * 深度の書き込み先を付け替える。番号は描画先ごとの数え方なので、本画面と同じ番号だと、撮影の深度が本画面の側に書かれてしまう。
-     * 同じときは、target を作り直して番号をずらし、深度が target に書かれるようにする。
+     * Call it before drawing the level for a capture.
+     * Iris only rebinds the depth if its version differs from the last one. Versions count per target, so if they match, the
+     * depth would go to the main screen.
+     * In that case, resize target to get a new version.
      */
     public static void beforeRender(NpcData d, RenderTarget main, RenderTarget target) {
-        // 単色の空(SkyKey)も、撮影の深度を読むので、同じ扱いにする
-        // cut の地形だけの撮影(TerrainMask)も
-        if (!(wanted(d) || CameraPreview.cuttingTerrain() || net.kztmc.mc.cinema.ui.panel.world.SkyKey.active())
-                || !net.kztmc.mc.cinema.compat.ShaderControl.inUse()) return;
+        // Also needed for a solid sky (SkyKey) and for the terrain of cut (TerrainMask)
+        if (!(wanted(d) || CameraPreview.cuttingTerrain() || SkyKey.active())
+                || !ShaderControl.inUse()) return;
         try {
             if (depthVersion == null) {
                 depthVersion = Class.forName("net.irisshaders.iris.targets.Blaze3dRenderTargetExt")
                         .getMethod("iris$getDepthBufferVersion");
             }
             if (depthVersion.invoke(main).equals(depthVersion.invoke(target))) {
-                target.resize(target.width, target.height);   // 作り直すたびに、番号が1つ進む
+                target.resize(target.width, target.height);   // Raises the version by one
             }
         } catch (ReflectiveOperationException e) {
             fail(new IllegalStateException("could not read the Iris depth buffer version", e));
         }
     }
 
-    /** レベルを描き終えた所(深度が残っているうち)で呼ぶ。カメラの撮影中でなければ、何もしない */
+    /** Call it after the level while the depth still exists. Does nothing outside of a capture */
     public static void keepDepth(RenderTarget main) {
         if (!wanted(CameraPreview.capturing()) || main == null || !main.hasDepth()) return;
         try {
@@ -114,8 +116,8 @@ public final class DofPass {
     }
 
     /**
-     * 撮った映像 target を、カメラ d の設定でぼかす。view は、カメラの比率の大きさ { 横, 縦 }。
-     * シェーダー使用中のプレビューは、target に縦横に伸びて入っているので、ぼけの円は view の大きさで測る。
+     * view: {width, height} in the ratio of the camera. With shaders the image is stretched in target, so the blur circle is
+     * measured with view.
      */
     public static void apply(RenderTarget target, NpcData d, int[] view) {
         if (!ready(target, d)) return;
@@ -128,9 +130,10 @@ public final class DofPass {
     }
 
     /**
-     * cut のNPCだけの撮影用。mask は、NPCの形(NPCのある画素が白)。target には「型の中の色だけ」をぼかしたもの
-     * (色に不透明度がかかった状態)を書き、同じようにぼかした型を返す。かけないときは、何も変えずに null。
-     * trim は、型の縁の1画素を削るか(地形では、草や葉のような細い物が消えるので、削らない)
+     * For cut. mask is white where the NPC is. Writes the blurred colors inside the mask, multiplied with the opacity, and
+     * returns the blurred mask.
+     * Returns null and changes nothing if the blur is off.
+     * trim removes one pixel at the edge. Not for terrain, because grass and leaves would vanish
      */
     public static RenderTarget applyCut(RenderTarget target, NpcData d, int[] view, RenderTarget mask, boolean trim) {
         if (!ready(target, d) || mask == null || mask.width != target.width || mask.height != target.height) return null;
@@ -158,7 +161,7 @@ public final class DofPass {
     }
 
     private static void fail(RuntimeException e) {
-        failed = true;   // 毎フレーム出続けないように、止める
+        failed = true;   // Do not log it on every frame
         Cinema.LOGGER.error("[Cinema] the depth of field failed and was turned off", e);
     }
 
@@ -171,19 +174,19 @@ public final class DofPass {
         color.copyColorFrom(target);
     }
 
-    // out に書く。mode: 0 = ふつう、1 = 型の中の色だけ、2 = 型そのもの
+    // mode: 0 = normal, 1 = only colors inside the mask, 2 = the mask itself
     private static void pass(RenderTarget out, RenderTarget target, NpcData d, int[] size, int mode, RenderTarget mask) {
         if (ubo == null) {
             ubo = new MappableRingBuffer(() -> "Cinema DoF", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 48);
         }
         float far = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.depthFar;
-        // ぼけの半径は、映像の高さに対する割合(プレビューと撮影で、同じ見た目になる)。100% で高さの 2.5%
+        // Relative to the image height, so previews and shots look the same. 100 % = 2.5 % of the height
         float radius = CameraNpc.dofBlur(d) / 100f * 0.025f * size[1];
         try (GpuBufferSlice.MappedView view = ubo.currentBuffer().map(false, true)) {
             Std140Builder.intoBuffer(view.data())
                     .putVec4(CameraNpc.dofFocus(d), CameraNpc.dofRange(d), radius, far)
-                    .putVec4(1f / size[0], 1f / size[1], net.minecraft.client.Camera.PROJECTION_Z_NEAR, mode)
-                    .putVec4(CameraPreview.shooting() ? 96f : 40f, trimEdge ? 1f : 0f, 0f, 0f);   // 色を拾う数。プレビューは小さいので、少なくて足りる
+                    .putVec4(1f / size[0], 1f / size[1], Camera.PROJECTION_Z_NEAR, mode)
+                    .putVec4(CameraPreview.shooting() ? 96f : 40f, trimEdge ? 1f : 0f, 0f, 0f);   // Number of samples. The small preview needs fewer
         }
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "Cinema DoF", out.getColorTextureView(), Optional.empty(), null, OptionalDouble.empty())) {

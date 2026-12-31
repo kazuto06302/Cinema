@@ -8,6 +8,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.world.level.MoonPhase;
+import net.minecraft.world.level.dimension.DimensionType;
 import org.joml.Vector3fc;
 import org.joml.Vector4fc;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,27 +17,25 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * ワールドパネルの「空」: 空を、自分の画像に差し替える。
- * バニラの空の描画(空色の円盤・日の出日の入り・太陽・月・星・奈落の面・Endの空とフラッシュ)を、差し替え中はやめて、
- * 空色の円盤(End では End の空)があった所に、画像を出す。パスの作り方・後始末は、バニラのまま。
- * 描画のメソッドが、ほかのMod(シェーダーなど)に差し替えられていても、起動できなくならないよう、require = 0 にしている。
- * シェーダー(Iris)使用中は、バニラの空を止めず(シェーダーの見た目を崩さない)、空の描画の最後に、画像を重ねるだけにする。
+ * Replaces the vanilla sky (disc, sunrise, sun, moon, stars, void, End sky) with an image, inside the vanilla pass.
+ * With a shader pack the vanilla sky is kept, and the image is only drawn on top of it at the end.
+ * require = 0: the game must still start if another mod replaced these methods.
  */
-@Mixin(value = SkyRenderer.class, priority = 1500)   // Iris・Sodium(既定の 1000)の差し込みより、あとに適用する
+@Mixin(value = SkyRenderer.class, priority = 1500)   // Apply after Iris and Sodium, which use the default of 1000
 public abstract class CustomSkySwapMixin {
     /**
-     * ネザーのように、空を描かないディメンション(skybox = NONE)は、バニラが空の描画パスごと飛ばす。
-     * 画像を出すときだけ、空の種類を END にして、パスを動かす(中身は、上の renderEndSky の差し替えで、画像になる)。
-     * RETURN: extractRenderState は、NONE のとき、途中で return するので、すべての return に差し込む。
+     * Vanilla skips the sky pass in dimensions without a sky, such as the Nether.
+     * Switch the type to END only while an image is shown. renderEndSky above then draws the image.
+     * RETURN covers every return, including the early one for NONE.
      */
     @Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
     private void cinema$forceSky(ClientLevel level, float partialTick, Camera camera, SkyRenderState state, CallbackInfo ci) {
-        boolean force = state.skybox == net.minecraft.world.level.dimension.DimensionType.Skybox.NONE && CustomSky.active();
+        boolean force = state.skybox == DimensionType.Skybox.NONE && CustomSky.active();
         CustomSky.setForced(force);
-        if (force) state.skybox = net.minecraft.world.level.dimension.DimensionType.Skybox.END;
+        if (force) state.skybox = DimensionType.Skybox.END;
     }
 
-    /** 描画パスの外で、画像を読んでおく */
+    /** Load the image outside of the render pass */
     @Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
     private void cinema$prepare(ClientLevel level, float partialTick, Camera camera, SkyRenderState state, CallbackInfo ci) {
         CustomSky.prepare();
@@ -51,7 +50,8 @@ public abstract class CustomSkySwapMixin {
 
     @Inject(method = "renderEndSky", at = @At("HEAD"), cancellable = true, require = 0)
     private void cinema$swapEndSky(RenderPass pass, CallbackInfo ci) {
-        // 空のないディメンション(ネザー)で、画像のために呼ばせたとき(forced)は、シェーダー使用中でも、これを画像に差し替える(バニラのエンドの空は出さない)
+        // When the pass was forced for a dimension without a sky, replace it even with a shader pack, so the End sky does not
+        // show
         if (!CustomSky.replacing() && !CustomSky.forced()) return;
         CustomSky.draw(pass);
         ci.cancel();
@@ -78,7 +78,7 @@ public abstract class CustomSkySwapMixin {
         if (CustomSky.replacing()) ci.cancel();
     }
 
-    // ---- シェーダー使用中: バニラ・シェーダーの空は止めず、最後に画像を重ねるだけ ----
+    // ---- With a shader pack: draw on top of its sky ----
     @Inject(method = "renderSunMoonAndStars", at = @At("TAIL"), require = 0)
     private void cinema$overlayCelestials(RenderPass pass, PoseStack poseStack, float sunAngle, float moonAngle, float starAngle,
                                           MoonPhase moonPhase, float rainBrightness, float starBrightness, CallbackInfo ci) {

@@ -17,24 +17,25 @@ import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 
 /**
- * スキンが、Minecraft の標準スキン(スティーブ・アレックスなど9種類)か調べる。
- * アカウントの設定で標準スキンを選んだ人にも、ふつうのスキンと同じ形のURLが付くので、画像の中身で比べる。
- * 比べるのは頭・胴・脚だけ(腕は、太さで位置が変わるため)。少しだけ違う古い版や、描き足しただけのものも、標準とみなす。
+ * Tells whether a skin is one of the default skins, such as Steve or Alex.
+ * Accounts that picked one get a normal skin URL, so the pixels are compared. Older versions and slightly edited copies count as
+ * default too.
+ * Arms are left out, since their layout depends on their width.
  */
 final class DefaultSkins {
     private DefaultSkins() {}
 
     private static final String[] NAMES = {"alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri"};
-    /** 比べる範囲 {x0, y0, x1, y1}: 頭と、脚・胴 */
+    /** {x0, y0, x1, y1}: the head, then the legs and body */
     private static final int[][] AREAS = {{0, 0, 32, 16}, {0, 16, 40, 32}};
-    private static final int TOLERANCE = 24;      // 同じ色とみなす、色ごとの差
-    private static final float SAME = 0.8f;       // この割合より多く同じなら、標準スキン(標準どうしでも 0.25 までしか似ない)
+    private static final int TOLERANCE = 24;      // Largest difference per channel that counts as equal
+    private static final float SAME = 0.8f;       // Above this share it is a default skin. Different default skins only reach 0.25
 
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    private static final Map<String, Boolean> KNOWN = new ConcurrentHashMap<>();   // 調べ終わったURL
+    private static final Map<String, Boolean> KNOWN = new ConcurrentHashMap<>();
     private static List<int[]> samples;
 
-    /** 画像を落とせなければ IOException */
+    /** Throws IOException if the image cannot be downloaded */
     static boolean isDefault(String url) throws IOException {
         Boolean known = KNOWN.get(url);
         if (known != null) return known;
@@ -60,7 +61,7 @@ final class DefaultSkins {
         }
     }
 
-    /** ゲームの中の標準スキン。リソースパックで差し替わっていても、元の画像を使う */
+    /** Uses the original images, even if a resource pack replaces them */
     private static synchronized List<int[]> samples() throws IOException {
         if (samples != null) return samples;
         List<int[]> list = new ArrayList<>();
@@ -88,7 +89,7 @@ final class DefaultSkins {
         return out;
     }
 
-    /** 標準スキンで色がある所のうち、同じ色の割合(0〜1) */
+    /** Share of equal colors (0 to 1) where the default skin has a color */
     private static float similarity(int[] sample, int[] other) {
         int all = 0, same = 0;
         for (int i = 0; i < sample.length; i++) {

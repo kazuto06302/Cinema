@@ -36,11 +36,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
-/** NPC の定義を、AI に見せる形にする。設定できる項目(options)の一覧も、ここで決める */
+/** Turns an NPC into JSON for the AI and defines which options it can set */
 final class NpcJson {
     private NpcJson() {}
 
-    /** 数で決める設定。max が 0xFFFFFF のものは、色 */
+    /** A max of 0xFFFFFF means a color */
     record Option(String key, int min, int max, int def, String about) {
         boolean isColor() {
             return max == 0xFFFFFF;
@@ -155,7 +155,7 @@ final class NpcJson {
         return AnimalSlots.of(d.entityType()) != null ? AnimalSlots.keys(d.entityType()) : EquipmentEdit.SLOTS;
     }
 
-    /** 動かせるパーツ。エンティティがまだ出ていなければ、分かっているもの(プレイヤーの6つ)だけ。分からなければ空 */
+    /** Without an entity yet, only the six parts of a player are known. Empty if unknown */
     static List<String> partPaths(NpcData d) {
         List<String> out = new ArrayList<>();
         Entity e = NpcManager.entityOf(d.id());
@@ -168,7 +168,7 @@ final class NpcJson {
         return out;
     }
 
-    /** そのNPCで変えられる設定。範囲は、右パネルと同じ */
+    /** Same ranges as the right panel */
     static Map<String, Option> options(NpcData d) {
         Map<String, Option> out = new LinkedHashMap<>();
         switch (d.kind()) {

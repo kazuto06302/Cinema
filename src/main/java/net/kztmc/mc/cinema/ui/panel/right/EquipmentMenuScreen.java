@@ -1,7 +1,13 @@
 package net.kztmc.mc.cinema.ui.panel.right;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
 import net.kztmc.mc.cinema.ui.core.Tr;
@@ -12,6 +18,7 @@ import net.kztmc.mc.cinema.ui.widget.ModernCheckbox;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.core.component.DataComponentPatch;
@@ -32,19 +39,18 @@ import net.minecraft.world.item.equipment.trim.ArmorTrim;
 import net.kztmc.mc.cinema.entity.RegistryHolders;
 
 /**
- * 装備の装飾の設定画面(スロットの右クリックで開く)。
- * エンチャント光沢のオン/オフと、防具のトリム(模様と素材)。変更は、すぐNPCに反映される。
+ * Decorations of an equipped item, opened by right-clicking its slot: glint, armor trims, potions and components. Changes apply
+ * at once.
  */
 public class EquipmentMenuScreen extends Screen {
     private static final List<String> PATTERNS = List.of("sentry", "dune", "coast", "wild", "ward", "eye", "vex",
             "tide", "snout", "rib", "spire", "wayfinder", "shaper", "silence", "raiser", "host", "flow", "bolt");
-    /** トリム素材のID、アイコンにするアイテムのID、表示名 */
     private static final List<String> MATERIALS = List.of("quartz", "iron", "netherite", "redstone", "copper", "gold",
             "emerald", "diamond", "lapis", "amethyst", "resin");
     private static final List<String> MATERIAL_ITEMS = List.of("quartz", "iron_ingot", "netherite_ingot", "redstone",
             "copper_ingot", "gold_ingot", "emerald", "diamond", "lapis_lazuli", "amethyst_shard", "resin_brick");
 
-    /** ポーションの種類(延長・強化は、別に選ぶ) */
+    /** Long and strong versions are chosen separately */
     private static final List<String> POTIONS = List.of("water", "mundane", "thick", "awkward", "night_vision",
             "invisibility", "leaping", "fire_resistance", "swiftness", "slowness", "turtle_master", "water_breathing",
             "healing", "harming", "poison", "regeneration", "strength", "weakness", "luck", "slow_falling",
@@ -57,17 +63,17 @@ public class EquipmentMenuScreen extends Screen {
     private final Supplier<ItemStack> getter;
     private final Consumer<ItemStack> setter;
 
-    private String pattern;    // 選択中の模様(なければ null)
-    private String material;   // 選択中の素材(なければ null)
-    private String potionBase;      // 選択中のポーション(なければ null)
-    private String potionVariant = "";   // ""(通常)・"long"(延長)・"strong"(強化)
+    private String pattern;    // Null if none
+    private String material;
+    private String potionBase;
+    private String potionVariant = "";   // "", "long" or "strong"
 
-    /** 入力欄の中身は、スロットごとに覚えておく(画面を閉じても残る) */
-    private static final java.util.Map<String, String> SAVED = new java.util.HashMap<>();
-    private String nbtText = "";    // コンポーネント入力欄の中身
-    private int[] nbtBox;           // 入力欄の枠(x, y, w, h)
-    private String nbtError;        // 直前の適用の失敗理由(なければ null)
-    private int nbtErrorY = -1;     // エラー行の位置
+    /** Input text per slot, kept after closing */
+    private static final Map<String, String> SAVED = new HashMap<>();
+    private String nbtText = "";    // Text of the components field
+    private int[] nbtBox;           // Frame of the input (x, y, w, h)
+    private String nbtError;        // Why the last apply failed, or null
+    private int nbtErrorY = -1;
 
     public EquipmentMenuScreen(Screen parent, String slotLabel, Supplier<ItemStack> getter, Consumer<ItemStack> setter) {
         super(Component.literal(Tr.get("cinema.ui.equip.title")));
@@ -76,9 +82,8 @@ public class EquipmentMenuScreen extends Screen {
         this.getter = getter;
         this.setter = setter;
         this.nbtText = SAVED.getOrDefault(slotLabel, "");
-        UiSounds.tab();   // 開く音
+        UiSounds.tab();
 
-        // いまのポーションを、選択状態にする
         var contents = getter.get().get(DataComponents.POTION_CONTENTS);
         if (contents != null) {
             contents.potion().flatMap(h -> h.unwrapKey()).map(k -> k.identifier().getPath()).ifPresent(path -> {
@@ -94,7 +99,6 @@ public class EquipmentMenuScreen extends Screen {
             });
         }
 
-        // いまのトリムを、選択状態にする
         var trim = getter.get().get(DataComponents.TRIM);
         if (trim != null) {
             pattern = trim.pattern().unwrapKey().map(k -> k.identifier().getPath()).orElse(null);
@@ -125,13 +129,12 @@ public class EquipmentMenuScreen extends Screen {
         int pad = Theme.u(10);
         int w = Theme.u(240);
         int x = (width - w) / 2;
-        int y = 0;   // いったん 0 から並べて、最後に、画面の中央へ寄せる
+        int y = 0;   // Lay it out from 0 and center it at the end
         int btnH = Math.max(Theme.u(22), 22);
         int gap = Math.max(1, Theme.u(3));
         int cell = Math.max(Theme.u(26), 26);
         panelW = w + pad * 2;
 
-        // 見出し(アイテムのアイコンと名前)
         headerY = y;
         y += Theme.u(28) + gap * 2;
 
@@ -193,7 +196,7 @@ public class EquipmentMenuScreen extends Screen {
                     });
         }
 
-        // コンポーネントを、NBTで直接設定する。例: {"custom_model_data":{floats:[1]}}  外すときは "!名前":{}
+        // Sets components directly, for example {"custom_model_data":{floats:[1]}}. "!name":{} removes one
         titles.add(new int[] {x, y, w});
         titleTexts.add(Tr.get("cinema.ui.equip.nbt"));
         y += Theme.textH() + Theme.u(4);
@@ -221,10 +224,10 @@ public class EquipmentMenuScreen extends Screen {
         addRenderableWidget(new ModernButton(x, y, w, btnH, Tr.get("cinema.ui.equip.close"), ModernButton.Style.DEFAULT, this::onClose));
         y += btnH;
 
-        // 画面の中央へ寄せる(高さが足りなければ、上に詰める)
+        // Center it, or start at the top if there is not enough room
         int dy = Math.max(pad, (height - y) / 2);
         for (var child : children()) {
-            if (child instanceof net.minecraft.client.gui.components.AbstractWidget aw) aw.setY(aw.getY() + dy);
+            if (child instanceof AbstractWidget aw) aw.setY(aw.getY() + dy);
         }
         for (int[] t : titles) t[1] += dy;
         headerY += dy;
@@ -239,17 +242,17 @@ public class EquipmentMenuScreen extends Screen {
 
     private int panelX, panelY, panelW, panelH, headerY, contentX, contentW;
 
-    /** 背景: 画面全体を少し暗くして、中央にパネルを敷く */
+    /** Darkens the screen and draws the panel */
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        Theme.fill(g, 0, 0, width, height, 0x66000000);   // 確認ダイアログと同じ暗さ
+        Theme.fill(g, 0, 0, width, height, 0x66000000);
         Theme.panel(g, panelX, panelY, panelW, panelH);
     }
 
-    /** アイコンの格子を、見出しつきで追加して、次の y を返す */
+    /** Adds a grid of icons with a heading and returns the next y */
     private int addGrid(int x, int y, int w, int cell, int gap, String title, int count,
-                        java.util.function.IntFunction<ItemStack> icon, java.util.function.IntFunction<String> name,
-                        java.util.function.IntPredicate selected, java.util.function.IntConsumer onPick) {
+                        IntFunction<ItemStack> icon, IntFunction<String> name,
+                        IntPredicate selected, IntConsumer onPick) {
         titles.add(new int[] {x, y, w});
         titleTexts.add(title);
         y += Theme.textH() + Theme.u(4);
@@ -267,8 +270,8 @@ public class EquipmentMenuScreen extends Screen {
         return y + rows * (cell + gap) + gap * 2;
     }
 
-    private final java.util.List<int[]> titles = new java.util.ArrayList<>();
-    private final java.util.List<String> titleTexts = new java.util.ArrayList<>();
+    private final List<int[]> titles = new ArrayList<>();
+    private final List<String> titleTexts = new ArrayList<>();
 
     @Override
     protected void rebuildWidgets() {
@@ -288,7 +291,7 @@ public class EquipmentMenuScreen extends Screen {
                 .get(ResourceKey.create(Registries.POTION, Identifier.withDefaultNamespace(path))).isPresent();
     }
 
-    /** 一覧のアイコン: 持っているアイテムと同じ種類で、そのポーションが入ったもの */
+    /** The same kind of item, filled with the potion */
     private static ItemStack potionIcon(ItemStack like, String base) {
         ItemStack icon = new ItemStack(like.getItem());
         var holder = RegistryHolders.get(Minecraft.getInstance().level.registryAccess(), Registries.POTION, base);
@@ -296,7 +299,7 @@ public class EquipmentMenuScreen extends Screen {
         return icon;
     }
 
-    /** 選んだ種類と、延長・強化を、アイテムへ入れる(色の指定や追加の効果は、そのまま残す) */
+    /** Keeps custom colors and extra effects */
     private void applyPotion() {
         if (potionBase == null) return;
         var holder = RegistryHolders.get(Minecraft.getInstance().level.registryAccess(), Registries.POTION,
@@ -308,7 +311,7 @@ public class EquipmentMenuScreen extends Screen {
         setter.accept(s);
     }
 
-    /** 入力欄のNBT(コンポーネントのパッチ)を、アイテムへ適用する。失敗したら、理由を出す */
+    /** Applies the component patch from the input, or shows why it failed */
     private void applyNbt() {
         if (nbtText.isBlank()) return;
         try {
@@ -327,7 +330,7 @@ public class EquipmentMenuScreen extends Screen {
         }
     }
 
-    /** 模様と素材が両方あればトリムを付け、どちらかが欠ければ外す */
+    /** Sets the trim if both pattern and material are chosen, otherwise removes it */
     private void applyTrim() {
         ItemStack s = getter.get().copy();
         var access = Minecraft.getInstance().level.registryAccess();
@@ -346,7 +349,6 @@ public class EquipmentMenuScreen extends Screen {
         super.extractRenderState(g, mouseX, mouseY, delta);
         int x = contentX;
 
-        // 見出し: アイテムのアイコン(枠つき)と、名前・スロット名
         ItemStack stack = getter.get();
         int box = Theme.u(28);
         Theme.roundRect(g, x, headerY, box, box, Theme.SLOT);
@@ -357,7 +359,6 @@ public class EquipmentMenuScreen extends Screen {
         Theme.text(g, font, Theme.fit(font, stack.getHoverName().getString(), maxW), tx, headerY + Theme.u(5), Theme.TEXT);
         Theme.text(g, font, slotLabel, tx, headerY + box - Theme.textH() - Theme.u(4), Theme.TEXT_DIM);
 
-        // 区切りの見出し: 文字と、その下の線
         for (int i = 0; i < titles.size(); i++) {
             int[] t = titles.get(i);
             Theme.text(g, font, titleTexts.get(i), t[0], t[1], Theme.SECTION);
@@ -365,7 +366,7 @@ public class EquipmentMenuScreen extends Screen {
             Theme.fill(g, t[0], ly, t[0] + t[2], ly + 1, Theme.SECTION_LINE);
         }
 
-        // NBT 入力欄: 黒い枠、下に、書き方かエラー
+        // A hint or the error below the input
         if (nbtBox != null) Theme.outline(g, nbtBox[0], nbtBox[1], nbtBox[2], nbtBox[3], 0xFF000000);
         if (nbtError != null) {
             Theme.text(g, font, Theme.fit(font, nbtError, contentW), x, nbtErrorY, 0xFFFF6B6B);

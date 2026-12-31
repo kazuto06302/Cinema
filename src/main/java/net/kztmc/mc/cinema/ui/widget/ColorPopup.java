@@ -6,22 +6,22 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 
 /**
- * 色の四角を押すと、手前に重なって開く、カラーパレットの小画面(設定画面と同じ見た目)。
- * 画面(CinemaScreen)が、開いている間の入力と描画を受け持つ。1つだけ開ける。
+ * A palette that opens on top of everything when a color square is clicked. CinemaScreen passes input and drawing. Only one can
+ * be open.
  */
 public final class ColorPopup {
     private ColorPopup() {}
 
     private static ColorPicker picker;
     private static int popX, popY, popW, popH;
-    private static int anchorX, anchorY, anchorW, anchorH;   // 開いた元の四角(押して閉じるときの判定に使う)
+    private static int anchorX, anchorY, anchorW, anchorH;   // The square it was opened from, to detect clicks that close it
     private static Object owner;
 
     public static boolean isOpen() {
         return picker != null;
     }
 
-    /** 同じ owner で開いていれば閉じる(四角を押すたびに、開閉する) */
+    /** Closes it if it is already open for the same owner */
     public static void toggle(Object who, int ax, int ay, int aw, int ah, int screenW, int screenH,
                               int rgb, int[] presets, IntConsumer onChange) {
         if (isOpen() && owner == who) {
@@ -44,7 +44,7 @@ public final class ColorPopup {
         int pickerH = Theme.u(80) + gap + Theme.u(14);
         popW = pickerW + pad * 2;
         popH = pickerH + pad * 2;
-        popX = Math.max(2, Math.min(ax + aw - popW, screenW - popW - 2));   // 四角の右端にそろえる(右パネルなので)
+        popX = Math.max(2, Math.min(ax + aw - popW, screenW - popW - 2));   // Aligned to the right edge of the square
         popY = ay + ah + gap;
         if (popY + popH > screenH - 2) popY = Math.max(2, ay - gap - popH);
         picker = new ColorPicker(popX + pad, popY + pad, pickerW, pickerH, rgb, presets, onChange);
@@ -59,7 +59,7 @@ public final class ColorPopup {
         return isOpen() && mx >= popX && mx < popX + popW && my >= popY && my < popY + popH;
     }
 
-    /** 開いている間のクリック。小画面の中は、パレットへ。外は、閉じる(閉じるだけ。ほかへは渡さない) */
+    /** Clicks outside only close it and reach nothing else */
     public static boolean mouseClicked(MouseButtonEvent event) {
         if (!isOpen()) return false;
         if (contains(event.x(), event.y())) {
@@ -82,7 +82,6 @@ public final class ColorPopup {
         if (isOpen()) picker.release();
     }
 
-    /** 最前面に描く */
     public static void extract(GuiGraphicsExtractor g, int mx, int my, float delta) {
         if (!isOpen()) return;
         g.nextStratum();

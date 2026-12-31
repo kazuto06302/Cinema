@@ -1,11 +1,13 @@
 package net.kztmc.mc.cinema.entity;
 
+import java.util.Arrays;
 import java.util.List;
 import net.kztmc.mc.cinema.npc.NpcData;
 
 /**
- * プレイヤーのポーズのプリセット。パーツの位置と回転(PartEdits)を、まとめて入れる。大きさと表示は、変えない。
- * 回転は、度。腕は rx がマイナスで前へ上がり、rz は右腕がプラス・左腕がマイナスで外へ開く。py はプラスが下。
+ * Player pose presets. They set the position and rotation of parts (PartEdits), not the scale or visibility.
+ * Angles are in degrees. For arms, negative rx raises them forward, and rz opens them outward (positive for right, negative for
+ * left). Positive py is down.
  */
 public final class PosePresets {
     private PosePresets() {}
@@ -13,8 +15,8 @@ public final class PosePresets {
     static final String[] PARTS = {"head", "body", "right_arm", "left_arm", "right_leg", "left_leg"};
 
     /**
-     * offsets は PARTS の順の {px, py, pz}(ピクセル)、angles は {rx, ry, rz}。どちらも、null の所は 0。
-     * name は、自分で保存したポーズの名前(最初から入っているものは null)
+     * offsets {px, py, pz} in pixels and angles {rx, ry, rz}, in the order of PARTS, null = 0.
+     * name: name of a saved pose, null for built-in ones
      */
     public record Preset(String id, String name, float[][] offsets, float[][] angles) {
         public String labelKey() {
@@ -44,11 +46,10 @@ public final class PosePresets {
     private static Preset preset(String id, float drop, float[] head, float[] body,
                                  float[] rightArm, float[] leftArm, float[] rightLeg, float[] leftLeg) {
         float[][] offsets = new float[PARTS.length][];
-        if (drop != 0) java.util.Arrays.setAll(offsets, i -> r(0, drop, 0));   // 体全体を下げる
+        if (drop != 0) Arrays.setAll(offsets, i -> r(0, drop, 0));   // Lower the whole body
         return new Preset(id, null, offsets, new float[][] {head, body, rightArm, leftArm, rightLeg, leftLeg});
     }
 
-    /** いまのポーズ(パーツの位置と回転)から作る */
     public static Preset of(NpcData d, String name) {
         float[][] offsets = new float[PARTS.length][3];
         float[][] angles = new float[PARTS.length][3];
@@ -61,10 +62,10 @@ public final class PosePresets {
         return custom(name, offsets, angles);
     }
 
-    /** 自分で保存したポーズ。id は中身から決める(見本の絵を、中身ごとに覚えておくため) */
+    /** The id comes from the content, since the preview image is cached per id */
     static Preset custom(String name, float[][] offsets, float[][] angles) {
-        String id = "user_" + Integer.toHexString(java.util.Arrays.deepHashCode(offsets))
-                + "_" + Integer.toHexString(java.util.Arrays.deepHashCode(angles));
+        String id = "user_" + Integer.toHexString(Arrays.deepHashCode(offsets))
+                + "_" + Integer.toHexString(Arrays.deepHashCode(angles));
         return new Preset(id, name, offsets, angles);
     }
 

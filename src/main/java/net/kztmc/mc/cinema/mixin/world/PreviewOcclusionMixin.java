@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** カメラのプレビューの撮影中は、見える区画の計算(自分の視点から)をやり直させない。撮る範囲への絞り込みだけを行う。 */
+/** Keeps the visibility graph of the main view during a camera capture and only filters it by the camera frustum */
 @Mixin(SectionOcclusionGraph.class)
 public abstract class PreviewOcclusionMixin {
     @Shadow public abstract void updateLoadedChunks(LongOpenHashSet added, LongOpenHashSet removed);
@@ -32,11 +32,12 @@ public abstract class PreviewOcclusionMixin {
 
     @Shadow private ViewArea viewArea;
 
-    /** 1回の撮影で、まだ形を作っていない区画を、いくつまで頼むか(近い順。作り終えた分だけ、次の撮影で先へ進む) */
+    /** How many sections without a mesh one capture may request, closest first. The next capture continues from there */
     @Unique private static final int CINEMA_COMPILE_AT_ONCE = 256;
 
-    // Sodium がないとき: バニラの一覧は「自分の視点から見える区画」なので、自分から見えない所(壁の裏・山の向こうなど)が、
-    // 定点カメラの映像で抜け落ちる。撮影中は、カメラの向きに入る区画を、全部集める(まだ形がない区画も入れると、作られる)
+    // Without Sodium: the vanilla list only has sections visible from the player, so terrain behind walls or hills would be
+    // missing in the capture.
+    // Collect every section in the frustum instead, including ones without a mesh, so they get compiled.
     @Inject(method = "addSectionsInFrustum", at = @At("HEAD"), cancellable = true)
     private void cinema$allSections(Frustum frustum, List<SectionRenderDispatcher.RenderSection> visible,
                                     List<SectionRenderDispatcher.RenderSection> nearby, CallbackInfo ci) {
@@ -46,7 +47,7 @@ public abstract class PreviewOcclusionMixin {
         for (SectionRenderDispatcher.RenderSection s : ((ViewAreaAccessor) viewArea).cinema$sections()) {
             if (frustum.isVisible(s.getBoundingBox())) found.add(s);
         }
-        // 近い順(半透明の地形は、この逆順に重ねて描かれる)
+        // Closest first. Translucent terrain is drawn in the reverse order
         found.sort(Comparator.comparingDouble(s -> s.getBoundingBox().getCenter().distanceToSqr(eye)));
         int uncompiled = 0;
         for (SectionRenderDispatcher.RenderSection s : found) {
@@ -57,7 +58,7 @@ public abstract class PreviewOcclusionMixin {
         ci.cancel();
     }
 
-    // チャンクの増減の通知は、この回だけのものなので、受け取ってから止める
+    // These notifications are only given once, so apply them before canceling
     @Inject(method = "update", at = @At("HEAD"), cancellable = true)
     private void cinema$keepGraph(CameraRenderState camera, int viewDistance, ChunkLoadingRenderState chunks, CallbackInfo ci) {
         if (CameraPreview.capturing() == null) return;
@@ -66,14 +67,14 @@ public abstract class PreviewOcclusionMixin {
         ci.cancel();
     }
 
-    // 撮影中は、必ず、撮る向きで絞り込む。本来の画面用の「やり直し」の合図は、消費しない
+    // Always filter by the camera, without consuming the pending update of the main view
     @Inject(method = "consumeFrustumUpdate", at = @At("HEAD"), cancellable = true)
     private void cinema$alwaysCull(CallbackInfoReturnable<Boolean> cir) {
         if (CameraPreview.capturing() != null) cir.setReturnValue(true);
     }
 
-    // 全体の計算は、別スレッドで、あとからカメラの状態を読む。同じオブジェクトは撮影で定点カメラの値に
-    // 書き換わるので、そのままだと定点カメラの位置から計算されて、本来の画面の地形が欠ける。始めた時点の値を渡す
+    // The full update reads the camera later on another thread, but a capture changes the same object.
+    // Pass a copy, or the main view would be computed from the placed camera and lose terrain
     @ModifyVariable(method = "scheduleFullUpdate", at = @At("HEAD"), argsOnly = true)
     private CameraRenderState cinema$snapshotCamera(CameraRenderState camera) {
         CameraRenderState copy = new CameraRenderState();

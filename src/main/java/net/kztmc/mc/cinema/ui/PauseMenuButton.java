@@ -9,7 +9,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.network.chat.Component;
 
-/** ESC メニューに、Cinema の画面とギャラリーを開く、標準のボタンを足す */
+/** Adds vanilla buttons to the pause menu that open the editor and the gallery */
 public final class PauseMenuButton {
     private PauseMenuButton() {}
 
@@ -20,7 +20,7 @@ public final class PauseMenuButton {
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (!(screen instanceof PauseScreen) || client.level == null) return;
             List<AbstractWidget> buttons = Screens.getWidgets(screen);
-            if (buttons.isEmpty()) return;   // 「ゲームを一時停止」だけの状態(ボタンなし)
+            if (buttons.isEmpty()) return;   // The bare "Game Paused" screen without buttons
 
             int minX = Integer.MAX_VALUE;
             int maxRight = Integer.MIN_VALUE;
@@ -30,9 +30,9 @@ public final class PauseMenuButton {
                 maxRight = Math.max(maxRight, b.getX() + b.getWidth());
                 maxBottom = Math.max(maxBottom, b.getY() + b.getHeight());
             }
-            int y = Math.min(maxBottom + GAP, scaledHeight - BUTTON_H - GAP);   // 画面の下に、はみ出さない
+            int y = Math.min(maxBottom + GAP, scaledHeight - BUTTON_H - GAP);
 
-            int galleryW = (maxRight - minX - GAP) * 2 / 5;   // 並べて、上のボタンと同じ幅に収める
+            int galleryW = (maxRight - minX - GAP) * 2 / 5;   // Side by side, as wide as the buttons above
             int openW = maxRight - minX - GAP - galleryW;
 
             buttons.add(Button.builder(Component.translatable("cinema.pause.open"),

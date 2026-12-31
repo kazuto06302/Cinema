@@ -1,14 +1,14 @@
 package net.kztmc.mc.cinema.entity;
 
-// 光らせるパーツの選択
+// Which part is outlined and gets the axes
 public final class PartGlow {
     private PartGlow() {}
 
-    // 全体(NPC本体)の軸の、仮のパス
+    // Stands for the whole NPC
     public static final String BODY = "@body";
-    private static volatile boolean bodyActive;   // 基本タブを開いているか
-    private static volatile String path;     // 選んでいるパーツ(null なら、なし)
-    private static volatile boolean active;  // パーツのタブを開いているか
+    private static volatile boolean bodyActive;   // The basic tab is open
+    private static volatile String path;
+    private static volatile boolean active;  // The parts tab is open
 
     public static void select(String p) {
         path = p;
@@ -20,13 +20,13 @@ public final class PartGlow {
         active = value;
     }
 
-    // 光らせる対象(モデルのパーツでも、持っているアイテムでも)。なければ null
+    // Can also be a held item. Null if there is none
     public static String target() {
         String p = path;
         return active ? p : null;
     }
 
-    // モデルのパーツだけ(アイテムは除く)
+    // Model parts only, not held items
     public static String current() {
         String p = path;
         return active && p != null && !p.startsWith("@") ? p : null;
@@ -36,7 +36,7 @@ public final class PartGlow {
         bodyActive = value;
     }
 
-    // 軸を出す対象: パーツ・アイテム。なければ、基本タブでは全体(BODY)。光らせる対象(target)とは、別
+    // The part or item, or the whole body (BODY) while the basic tab is open
     public static String axisTarget() {
         String t = target();
         return t != null ? t : bodyActive ? BODY : null;

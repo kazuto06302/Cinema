@@ -9,7 +9,7 @@ import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 
-/** プレイヤー追加の履歴。config/cinema/players.txt に1行1名で保存する。新しい順。 */
+/** Names of added players, newest first, one per line in config/cinema/players.txt */
 public final class PlayerHistory {
     private PlayerHistory() {}
 
@@ -41,7 +41,7 @@ public final class PlayerHistory {
         return List.copyOf(NAMES);
     }
 
-    /** 先頭に追加する。同じ名前(大文字小文字は区別しない)があれば移動 */
+    /** Moves an existing name to the front, ignoring case */
     public static void add(String name) {
         load();
         NAMES.removeIf(n -> n.equalsIgnoreCase(name));
@@ -50,7 +50,6 @@ public final class PlayerHistory {
         save();
     }
 
-    /** 履歴から消す(大文字小文字は区別しない) */
     public static void remove(String name) {
         load();
         if (NAMES.removeIf(n -> n.equalsIgnoreCase(name))) save();

@@ -4,9 +4,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.kztmc.mc.cinema.compat.ShaderControl;
+import net.kztmc.mc.cinema.npc.CameraNpc;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.ui.core.Favorites;
 import net.kztmc.mc.cinema.ui.core.NpcNames;
@@ -27,13 +30,9 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/**
- * 出力画面(独立した画面)。いまは、スクリーンショットのまとめ撮り:
- * 1 カメラ、2 シェーダー(なし含む)を複数選んで、3 設定を決めると、全通りを自動で撮る。
- * 下に、全部で何枚になるか(撮影中は進み具合)と、開始のボタンを出す。
- */
+/** Captures every combination of the selected cameras and shaders with the chosen settings. */
 public class OutputScreen extends Screen {
-    // 選んだもの(画面を閉じても残す)
+    // Stays selected after closing the screen
     private static final Set<UUID> selectedCameras = new LinkedHashSet<>();
     private static final Set<String> selectedShaders = new LinkedHashSet<>();
     private static boolean initialized;
@@ -42,18 +41,18 @@ public class OutputScreen extends Screen {
     private final Screen parent;
     private int panelX, panelY, panelW, panelH, pad, inset, gap;
     private int titleY, headY, footY, footH, footTextW;
-    private final List<int[]> cards = new ArrayList<>();      // 背景のカード { x, y, w, h }
-    private final List<Heading> headings = new ArrayList<>(); // カードの見出し
-    private final List<Note> notes = new ArrayList<>();       // 設定のカードの中の文字(一緒にスクロールする)
-    private final List<ModernButton> plain = new ArrayList<>();   // 下地を敷くボタン
-    private ScrollPane dragged;      // 押したままの一覧(スライダー・スクロールバー)
+    private final List<int[]> cards = new ArrayList<>();      // {x, y, w, h}
+    private final List<Heading> headings = new ArrayList<>();
+    private final List<Note> notes = new ArrayList<>();       // Text in the settings card that scrolls with it
+    private final List<ModernButton> plain = new ArrayList<>();   // Buttons that need a background
+    private ScrollPane dragged;      // The list being dragged, such as its slider or scroll bar
     private boolean wasRunning;
     private ModernButton startButton;
     private List<NpcData> cameras = List.of();
-    private List<String> shaderNames = List.of();   // 先頭は OFF
+    private List<String> shaderNames = List.of();   // OFF comes first
 
-    /** no: 手順の番号 / right: 見出しに使える右端 */
-    private record Heading(int no, String title, java.util.function.Supplier<String> count, int x, int right) {}
+    /** no: step number, right: right edge for the heading */
+    private record Heading(int no, String title, Supplier<String> count, int x, int right) {}
     private record Note(String text, int x, int y, int color) {}
 
     public OutputScreen(Screen parent) {
@@ -81,7 +80,7 @@ public class OutputScreen extends Screen {
         cameras = CameraPreview.cameraList();
         List<String> names = new ArrayList<>();
         names.add(ShaderControl.OFF);
-        if (ShaderControl.available()) {   // 星を付けたパックを先に並べる
+        if (ShaderControl.available()) {   // Starred packs first
             for (String pack : ShaderControl.packs()) if (FAVORITES.is(pack)) names.add(pack);
             for (String pack : ShaderControl.packs()) if (!FAVORITES.is(pack)) names.add(pack);
         }
@@ -92,7 +91,7 @@ public class OutputScreen extends Screen {
             String now = ShaderControl.current();
             selectedShaders.add(now == null || !names.contains(now) ? ShaderControl.OFF : now);
         }
-        // 消えたカメラ・パックは、選択から外す
+        // Deselect cameras and packs that no longer exist
         Set<UUID> ids = new HashSet<>();
         for (NpcData d : cameras) ids.add(d.id());
         selectedCameras.retainAll(ids);
@@ -113,7 +112,6 @@ public class OutputScreen extends Screen {
         int x = panelX + pad;
         int w = panelW - pad * 2;
 
-        // 上: 題と、右にギャラリーへのボタン
         titleY = panelY + pad;
         int galleryW = Theme.u(84);
         int topH = th * 2 + Theme.u(6);
@@ -122,11 +120,9 @@ public class OutputScreen extends Screen {
                 Tr.get("cinema.dock.gallery"), ModernButton.Style.GHOST,
                 () -> Minecraft.getInstance().gui.setScreen(new GalleryScreen(this)))));
 
-        // 下: 枚数・進み具合と、開始のボタン
         footH = Math.max(btnH, th * 2 + Theme.u(14)) + inset * 2;
         footY = panelY + panelH - pad - footH;
 
-        // 中: 1 カメラ / 2 シェーダー / 3 設定
         int top = titleY + topH + gap;
         int cardH = footY - gap - top;
         int colW = (w - gap * 2) / 3;
@@ -159,9 +155,8 @@ public class OutputScreen extends Screen {
         buildCameras(cameraPane);
         buildShaders(shaderPane);
         buildSettings(settingPane);
-        for (ScrollPane p : List.of(cameraPane, shaderPane, settingPane)) p.setLocked(running);   // 撮影中は変えられない
+        for (ScrollPane p : List.of(cameraPane, shaderPane, settingPane)) p.setLocked(running);   // Locked while capturing
 
-        // 開始・閉じる
         int closeW = Theme.u(60);
         int startW = Math.min(Theme.u(130), w / 4);
         int by = footY + (footH - btnH) / 2;
@@ -181,7 +176,7 @@ public class OutputScreen extends Screen {
         footTextW = startX - gap * 2 - closeW - x - inset;
     }
 
-    /** 見出しの右の「全選択」(全部選んでいるときは「全解除」) */
+    /** Selects all, or none if all are selected */
     private <T> void allButton(int x, int w, int h, Set<T> selected, Set<T> all, boolean running) {
         boolean full = !all.isEmpty() && selected.containsAll(all);
         ModernButton button = addRenderableWidget(new ModernButton(x, headY, w, h,
@@ -198,7 +193,7 @@ public class OutputScreen extends Screen {
         return addRenderableWidget(new ScrollPane(x, y, w, h));
     }
 
-    /** 一覧の中身の幅(右端は、スクロールバーの分を空ける) */
+    /** Leaves room for the scroll bar */
     private static int innerW(ScrollPane p) {
         return p.getWidth() - Theme.u(7);
     }
@@ -212,12 +207,12 @@ public class OutputScreen extends Screen {
         for (int i = 0; i < cameras.size(); i++) {
             NpcData d = cameras.get(i);
             UUID id = d.id();
-            int[] size = net.kztmc.mc.cinema.npc.CameraNpc.size(d);
+            int[] size = CameraNpc.size(d);
             p.add(new SelectRow(p.getX(), y, innerW(p), rowH(), (i + 1) + "  " + NpcNames.of(d), size[0] + "\u00d7" + size[1],
                     selectedCameras.contains(id), on -> {
                 if (on) selectedCameras.add(id);
                 else selectedCameras.remove(id);
-                rebuildWidgets();   // 「全選択」の表示を合わせる
+                rebuildWidgets();
             }));
             y += rowH() + Theme.u(3);
         }
@@ -234,7 +229,7 @@ public class OutputScreen extends Screen {
                 rebuildWidgets();
             }).setFavorite(FAVORITES.is(name), ShaderControl.OFF.equals(name) ? null : () -> {
                 FAVORITES.toggle(name);
-                rebuildWidgets();   // お気に入りが先頭に来るように並べ直す
+                rebuildWidgets();
             }));
             y += rowH() + Theme.u(3);
         }
@@ -243,7 +238,7 @@ public class OutputScreen extends Screen {
         keepScroll(p, 1);
     }
 
-    /** 設定: 画像の分け方(cut・PSD・XCF)と、撮るタイミング */
+    /** How to split the images, and when to capture */
     private void buildSettings(ScrollPane p) {
         int x = p.getX();
         int w = innerW(p);
@@ -267,7 +262,7 @@ public class OutputScreen extends Screen {
                         ScreenshotBatch.cutPart(part), on -> ScreenshotBatch.setCutPart(part, on)));
                 y += rowH() + Theme.u(3);
             }
-            // レイヤーに分けたファイルは、分けて出力するときだけ
+            // Layered files need the images to be split
             y = note(Tr.get("cinema.ui.output.layered"), p, y + Theme.u(3), Theme.TEXT_DIM) + Theme.u(3);
             p.add(new SelectRow(x, y, w, rowH(), "PSD", "Photoshop", ScreenshotBatch.psdOption(), ScreenshotBatch::setPsdOption));
             y += rowH() + Theme.u(3);
@@ -275,7 +270,7 @@ public class OutputScreen extends Screen {
             y += rowH() + Theme.u(3);
         }
 
-        // 撮るタイミング: 自動か、秒数で決めるか(秒数の欄は、決めるときだけ出す)
+        // Automatic or by seconds. The fields for seconds only show when needed
         boolean auto = ScreenshotBatch.autoAdvance();
         y += Theme.u(8);
         y = note(Tr.get("cinema.ui.output.timing"), p, y, Theme.TEXT_LABEL) + Theme.u(3);
@@ -297,7 +292,7 @@ public class OutputScreen extends Screen {
             y = note(Tr.get("cinema.ui.output.wait_camera.note"), p, y + sliderH + Theme.u(2), Theme.TEXT_DIM);
         }
         p.setBackground((g, scroll) -> {
-            // 2つのボタンが、ひと組だと分かるように、下地を敷く
+            // A shared background shows that the two buttons belong together
             Theme.roundRect(g, x, segmentY - scroll, w, rowH(), Theme.SLOT);
             Theme.roundRect(g, x, timingY - scroll, w, rowH(), Theme.SLOT);
             drawNotes(g, p, scroll);
@@ -307,7 +302,7 @@ public class OutputScreen extends Screen {
     }
 
     private static String partLabel(ScreenshotBatch.Part part) {
-        return Tr.get("cinema.ui.output.layer." + part.name().toLowerCase(java.util.Locale.ROOT));
+        return Tr.get("cinema.ui.output.layer." + part.name().toLowerCase(Locale.ROOT));
     }
 
     private void setAuto(boolean on) {
@@ -320,7 +315,7 @@ public class OutputScreen extends Screen {
         rebuildWidgets();
     }
 
-    /** 折り返して、一覧の中に文字を置く。戻り値は、文字の下端 */
+    /** Adds wrapped text to the list and returns its bottom */
     private int note(String text, ScrollPane p, int y, int color) {
         int lineH = Theme.textH() + Theme.u(3);
         for (String line : TextWrap.wrap(font, text, innerW(p))) {
@@ -337,7 +332,7 @@ public class OutputScreen extends Screen {
         }
     }
 
-    private final int[] scrolls = new int[3];   // 作り直しても、スクロールの位置を保つ
+    private final int[] scrolls = new int[3];   // Keeps the scroll positions across rebuilds
 
     private void keepScroll(ScrollPane p, int index) {
         p.setScroll(scrolls[index]);
@@ -346,12 +341,12 @@ public class OutputScreen extends Screen {
 
     private static String shaderLabel(String name) {
         if (ShaderControl.OFF.equals(name)) return Tr.get("cinema.ui.output.shader.off");
-        return name.toLowerCase(java.util.Locale.ROOT).endsWith(".zip") ? name.substring(0, name.length() - 4) : name;
+        return name.toLowerCase(Locale.ROOT).endsWith(".zip") ? name.substring(0, name.length() - 4) : name;
     }
 
     private void startBatch() {
         if (selectedCameras.isEmpty() || selectedShaders.isEmpty()) return;
-        // 画面の並び順で、撮る(カメラ番号順・シェーダー名順)
+        // Capture in the order shown on the screen
         List<UUID> cams = new ArrayList<>();
         for (NpcData d : cameras) if (selectedCameras.contains(d.id())) cams.add(d.id());
         List<String> shs = new ArrayList<>();
@@ -362,7 +357,7 @@ public class OutputScreen extends Screen {
         }
     }
 
-    // ---- 一覧の中のスライダー・スクロールバーのドラッグ ----
+    // ---- Dragging sliders and scroll bars in the lists ----
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         dragged = null;
@@ -395,7 +390,7 @@ public class OutputScreen extends Screen {
         super.extractBackground(g, mouseX, mouseY, delta);
         Theme.panel(g, panelX, panelY, panelW, panelH);
         for (int[] c : cards) Theme.roundRect(g, c[0], c[1], c[2], c[3], Theme.SECTION_CARD);
-        for (ModernButton b : plain) {   // 文字だけだとボタンに見えないので、下地を敷く
+        for (ModernButton b : plain) {   // Text alone does not look like a button, so add a background
             Theme.roundRect(g, b.getX(), b.getY(), b.getWidth(), b.getHeight(), Theme.SECTION_CARD);
         }
     }
@@ -403,7 +398,7 @@ public class OutputScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         boolean running = ScreenshotBatch.running();
-        if (running != wasRunning) {   // 始まった・終わった: 部品を作り直す
+        if (running != wasRunning) {   // Started or finished: rebuild the widgets
             rebuildWidgets();
             wasRunning = running;
         }
@@ -440,7 +435,7 @@ public class OutputScreen extends Screen {
         if (tx + Theme.textWidth(font, count) <= h.right()) Theme.text(g, font, count, tx, ty, Theme.TEXT_DIM);
     }
 
-    /** 下の左: 全部で何枚になるかを大きく、内訳をその右に */
+    /** The total number of images in large text, with the calculation next to it */
     private void drawSummary(GuiGraphicsExtractor g) {
         int total = selectedCameras.size() * selectedShaders.size();
         String detail = Tr.get("cinema.ui.output.detail", selectedCameras.size(), selectedShaders.size());
@@ -474,7 +469,6 @@ public class OutputScreen extends Screen {
         for (int i = 0; i < shown; i++) Theme.text(g, font, lines.get(i), tx, y + lineH * i, smallColor);
     }
 
-    /** 撮影中: 下の左に、枚数・%・バー・いまのシェーダー */
     private void drawProgress(GuiGraphicsExtractor g) {
         int x = panelX + pad + inset;
         int done = ScreenshotBatch.done();

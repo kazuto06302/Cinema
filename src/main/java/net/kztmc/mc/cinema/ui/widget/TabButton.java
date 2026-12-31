@@ -9,14 +9,14 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** 角丸のないタブ。選んでいるタブは、明るい背景と、下の線で示す。 */
+/** A square tab. The selected one has a brighter background and an underline. */
 public class TabButton extends AbstractWidget {
     private final String label;
     private final Runnable onClick;
     private boolean selected;
     private float hover;
 
-    // 下の線(選択の印)。全タブで共有して、選んだタブへ、なめらかに滑って移る
+    // The underline, shared by all tabs so it slides to the selected one
     private static float barX, barW;
     private static long barTime;
     private static boolean barReady;
@@ -42,19 +42,19 @@ public class TabButton extends AbstractWidget {
         Theme.fill(g, getX(), getY(), getX() + getWidth(), getY() + getHeight(), Theme.lerp(base, Theme.SURFACE_HOVER, hover * 0.6f));
         if (selected) {
             long now = System.nanoTime();
-            if (!Theme.animations || !barReady || now - barTime > 400_000_000L) {   // 初回・しばらく描いていなかったあとは、その場に置く
+            if (!Theme.animations || !barReady || now - barTime > 400_000_000L) {   // Placed directly the first time and after not being drawn for a while
                 barX = getX();
                 barW = getWidth();
                 barReady = true;
             } else {
-                float k = 1f - (float) Math.exp(-(now - barTime) / 1e9 * 20.0);   // 約 0.15 秒で追いつく
+                float k = 1f - (float) Math.exp(-(now - barTime) / 1e9 * 20.0);   // Catches up in about 0.15 s
                 barX += (getX() - barX) * k;
                 barW += (getWidth() - barW) * k;
             }
             barTime = now;
         }
         if (barReady && System.nanoTime() - barTime < 400_000_000L) {
-            // 線のうち、このタブの範囲にかかる部分を描く(隣のタブへ滑る途中も、途切れない)
+            // Every tab draws the part of the line inside it, so the line stays complete while sliding
             int x0 = Math.max(getX(), Math.round(barX));
             int x1 = Math.min(getX() + getWidth(), Math.round(barX + barW));
             if (x1 > x0) Theme.fill(g, x0, getY() + getHeight() - 2, x1, getY() + getHeight(), Theme.ACCENT);

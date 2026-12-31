@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** Iris は、レベルを描く前に、前の影を消す。プレビューの影を間引く回は、消さずに残す(IrisPreview)。 */
+/** Iris clears the shadow map before drawing the world. Keep it when the preview reuses its shadows (IrisPreview) */
 @Pseudo
 @Mixin(targets = "net.irisshaders.iris.pipeline.IrisRenderingPipeline", remap = false)
 public abstract class IrisShadowClearMixin {

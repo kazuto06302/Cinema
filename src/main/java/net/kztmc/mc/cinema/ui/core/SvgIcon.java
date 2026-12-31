@@ -14,15 +14,15 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 /**
- * assets/cinema/svg/(名前).svg を、描く大きさちょうどの画像にして出す。
- * 拡大縮小をしないので、どの大きさでも縁がぼやけない。作った画像は大きさごとに残す。
+ * Draws assets/cinema/svg/<name>.svg as an image of exactly the needed size, so the edges stay sharp. Images are kept for each
+ * size.
  */
 public final class SvgIcon {
     private SvgIcon() {}
 
     private static final Map<String, Identifier> CACHE = new HashMap<>();
 
-    /** (x, y) に size×size(いまの座標の単位)で描く。color は塗りの色と濃さ */
+    /** size is in the units of the current pose. color sets the color and opacity */
     public static void draw(GuiGraphicsExtractor g, String name, int x, int y, int size, int color) {
         if (size <= 0) return;
         Identifier id = CACHE.computeIfAbsent(name + "_" + size, key -> create(name, key, size));
@@ -30,7 +30,7 @@ public final class SvgIcon {
         g.blit(RenderPipelines.GUI_TEXTURED, id, x, y, 0f, 0f, size, size, size, size, size, size, color);
     }
 
-    /** 読めなければ null(何も描かない) */
+    /** Null if it cannot be read */
     private static Identifier create(String name, String key, int size) {
         Minecraft mc = Minecraft.getInstance();
         var resource = mc.getResourceManager().getResource(

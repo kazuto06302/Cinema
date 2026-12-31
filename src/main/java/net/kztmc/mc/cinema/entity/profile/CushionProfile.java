@@ -6,9 +6,8 @@ import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.DyeColor;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/** クッション。色(染料の番号0〜15)。メソッド名は推測なので、効かなければ /cinema fields cushion で確認する。 */
+/** The color is the dye number, 0 to 15 */
 public final class CushionProfile extends EntityProfile {
     public CushionProfile() {
         super("minecraft:cushion");

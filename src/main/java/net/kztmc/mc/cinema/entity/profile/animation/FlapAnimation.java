@@ -5,9 +5,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
 /**
- * 羽ばたき(ニワトリ・オウム共通)。
- * バニラの aiStep の「空中にいるとき」の更新式を、n回繰り返した状態を old、もう1回進めた状態を current として書き込む。
- * 描画側は、(sin(flap) + 1) * flapSpeed を羽の角度に使う。
+ * Wings of chickens and parrots. Repeats the airborne part of aiStep, with step n as "old" and the next one as "current".
+ * Rendering uses (sin(flap) + 1) * flapSpeed as the angle.
  */
 public final class FlapAnimation {
     private FlapAnimation() {}
@@ -18,10 +17,10 @@ public final class FlapAnimation {
         float flapping = 1.0f;
 
         void step() {
-            flapSpeed = Mth.clamp(flapSpeed + 4.0f * 0.3f, 0.0f, 1.0f);   // 空中: 羽がすぐ開く
-            if (flapping < 1.0f) flapping = 1.0f;                        // 空中では毎tick 1.0 に戻る
+            flapSpeed = Mth.clamp(flapSpeed + 4.0f * 0.3f, 0.0f, 1.0f);
+            if (flapping < 1.0f) flapping = 1.0f;                        // Reset to 1.0 on every tick in the air
             flapping *= 0.9f;
-            flap += flapping * 2.0f;                                     // 1tickで約1.8rad進む
+            flap += flapping * 2.0f;                                     // About 1.8 rad per tick
         }
     }
 

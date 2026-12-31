@@ -2,23 +2,28 @@ package net.kztmc.mc.cinema.npc;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.ui.core.Tr;
 
 /**
- * NPCのグループ(一覧で、まとめて開閉できる入れ物)。
- * NpcData の保存形式は変えずに、別のファイル(config/cinema/<ワールド名>.groups.json)へ保存する。
- * 一覧の並びは、グループ(作った順)→ グループに入っていないNPC。
+ * Groups of NPCs, shown as folders in the list.
+ * Saved in their own file (config/cinema/<world>.groups.json), so the format of NpcData does not change.
+ * In the list, groups come first in their own order, then the NPCs without a group.
  */
 public final class NpcGroups {
     private NpcGroups() {}
@@ -34,8 +39,8 @@ public final class NpcGroups {
         private String name;
         private boolean open = true;
         private Mode mode = Mode.NORMAL;
-        private boolean fillSuspended;   // 数が多すぎるので、Fill を生成していない
-        private boolean fillApproved;    // 解除した(次からは、止めない)
+        private boolean fillSuspended;   // Not generated because there would be too many
+        private boolean fillApproved;    // The player allowed it, so do not stop it again
         private final Fill fill = new Fill();
         public Fill fill() { return fill; }
 
@@ -49,10 +54,9 @@ public final class NpcGroups {
         public boolean isOpen() { return open; }
         public Mode mode() { return mode; }
 
-        /** Fill の複製を生成していないか(数が上限を超えていて、止めている) */
         public boolean isFillSuspended() { return fillSuspended; }
 
-        /** 一覧・パネルに出す名前(空なら「グループ」) */
+        /** A default name if it is blank */
         public String displayName() { return name.isBlank() ? Tr.get("cinema.ui.npc.group") : name; }
     }
 
@@ -68,18 +72,16 @@ public final class NpcGroups {
 
     private static class FileData {
         List<GroupData> groups = new ArrayList<>();
-        Map<String, String> members = new HashMap<>();   // NPCのID -> グループのID
-        Map<String, String> parents = new HashMap<>();   // 入れ子のグループのID -> 親のグループのID
+        Map<String, String> members = new HashMap<>();   // NPC id to group id
+        Map<String, String> parents = new HashMap<>();   // Nested group id to parent id
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final List<Group> GROUPS = new ArrayList<>();
     private static final Map<UUID, UUID> MEMBER_OF = new HashMap<>();
-    private static final Map<UUID, UUID> PARENT_OF = new HashMap<>();   // グループ → 親のグループ(入れ子)
+    private static final Map<UUID, UUID> PARENT_OF = new HashMap<>();   // Group to its parent
 
     public static final int MAX_DEPTH = 1;
-
-    // ---- 読み取り ----
 
     public static List<Group> groups() {
         return List.copyOf(GROUPS);
@@ -92,19 +94,19 @@ public final class NpcGroups {
         return null;
     }
 
-    /** NPCが入っているグループ。入っていなければ null */
+    /** Null if it is in no group */
     public static Group groupOf(UUID npc) {
         UUID group = MEMBER_OF.get(npc);
         return group == null ? null : find(group);
     }
 
-    /** 親のグループ。入れ子でなければ null */
+    /** Null if it is not nested */
     public static Group parentOf(UUID group) {
         UUID p = PARENT_OF.get(group);
         return p == null ? null : find(p);
     }
 
-    /** 入れ子の深さ(いちばん外 = 0) */
+    /** 0 = outermost */
     public static int depthOf(UUID group) {
         int d = 0;
         UUID cur = PARENT_OF.get(group);
@@ -115,7 +117,6 @@ public final class NpcGroups {
         return d;
     }
 
-    /** 直下の子グループ(並びは、グループの並び) */
     public static List<Group> childrenOf(UUID parent) {
         List<Group> out = new ArrayList<>();
         for (Group g : GROUPS) {
@@ -124,7 +125,7 @@ public final class NpcGroups {
         return out;
     }
 
-    /** 子・孫すべて(浅い順) */
+    /** All nested groups, outermost first */
     public static List<Group> descendantsOf(UUID parent) {
         List<Group> out = new ArrayList<>();
         for (Group c : childrenOf(parent)) {
@@ -134,7 +135,6 @@ public final class NpcGroups {
         return out;
     }
 
-    /** group は、ancestor の子孫か */
     public static boolean isDescendant(UUID group, UUID ancestor) {
         UUID cur = PARENT_OF.get(group);
         int guard = 0;
@@ -145,7 +145,7 @@ public final class NpcGroups {
         return false;
     }
 
-    /** 外側(親・祖先)に、モードが NORMAL 以外(Fill・Ride)のグループがあるか。あれば、このグループのモードは、無視される */
+    /** Inside a Fill or Ride group, the mode of nested groups is ignored */
     public static boolean isIgnored(UUID group) {
         UUID cur = PARENT_OF.get(group);
         int guard = 0;
@@ -163,7 +163,7 @@ public final class NpcGroups {
         return h;
     }
 
-    /** child を parent の中へ入れられるか(null は、いちばん外へ出す = 常に可)。深さの上限・自分や子孫の中への入れ子は不可 */
+    /** Rejects cycles and going over the maximum depth. parent = null always works */
     public static boolean canNest(UUID child, UUID parent) {
         if (find(child) == null) return false;
         if (parent == null) return true;
@@ -171,10 +171,10 @@ public final class NpcGroups {
         return depthOf(parent) + 1 + height(child) <= MAX_DEPTH;
     }
 
-    /** child を、parent の子にする(null で、いちばん外へ)。できなければ false */
+    /** parent = null moves it to the top level. Returns false if not possible */
     public static boolean setParent(UUID child, UUID parent) {
         if (!canNest(child, parent)) return false;
-        if (java.util.Objects.equals(PARENT_OF.get(child), parent)) return true;   // 変わらない
+        if (Objects.equals(PARENT_OF.get(child), parent)) return true;
         NpcManager.recordChange();
         if (parent == null) PARENT_OF.remove(child);
         else PARENT_OF.put(child, parent);
@@ -185,8 +185,6 @@ public final class NpcGroups {
     public static String nextDefaultName() {
         return Tr.get("cinema.ui.npc.group") + " " + (GROUPS.size() + 1);
     }
-
-    // ---- 変更(どれも、保存の対象にする) ----
 
     public static Group add(String name) {
         NpcManager.recordChange();
@@ -201,7 +199,7 @@ public final class NpcGroups {
         if (g == null) return;
         String next = name == null ? "" : name;
         if (next.equals(g.name)) return;
-        NpcManager.recordText(id, "groupname");   // 1文字ごとではなく、同じ欄への入力は、ひとまとまり
+        NpcManager.recordText(id, "groupname");   // Typing in the same field is one undo step
         g.name = next;
         NpcManager.markDirty();
     }
@@ -213,14 +211,14 @@ public final class NpcGroups {
         NpcManager.markDirty();
     }
 
-    /** グループを消す。入っていたNPCは、消さずに、グループの外へ出る */
+    /** The NPCs in it are kept and leave the group */
     public static void remove(UUID id) {
         if (find(id) != null) NpcManager.recordChange();
         UUID grand = PARENT_OF.get(id);
-        for (Map.Entry<UUID, UUID> en : PARENT_OF.entrySet()) {   // 子グループは、ひとつ外へ出る
+        for (Map.Entry<UUID, UUID> en : PARENT_OF.entrySet()) {   // Nested groups move up one level
             if (id.equals(en.getValue())) en.setValue(grand);
         }
-        PARENT_OF.values().removeIf(java.util.Objects::isNull);
+        PARENT_OF.values().removeIf(Objects::isNull);
         PARENT_OF.remove(id);
         GROUPS.removeIf(g -> g.id.equals(id));
         MEMBER_OF.values().removeIf(id::equals);
@@ -228,10 +226,10 @@ public final class NpcGroups {
         NpcManager.markDirty();
     }
 
-    /** NPCを、グループへ入れる。group が null(または存在しない)なら、グループの外へ出す */
+    /** Null or an unknown group takes the NPC out of its group */
     public static void assign(UUID npc, UUID group) {
         UUID next = group == null || find(group) == null ? null : group;
-        if (java.util.Objects.equals(MEMBER_OF.get(npc), next)) return;
+        if (Objects.equals(MEMBER_OF.get(npc), next)) return;
         NpcManager.recordChange();
         if (next == null) MEMBER_OF.remove(npc);
         else MEMBER_OF.put(npc, group);
@@ -243,7 +241,6 @@ public final class NpcGroups {
         if (MEMBER_OF.remove(npc) != null) NpcManager.markDirty();
     }
 
-    /** 複製: 同じグループへ入れる */
     public static void copyMembership(UUID from, UUID to) {
         UUID group = MEMBER_OF.get(from);
         if (group != null) MEMBER_OF.put(to, group);
@@ -256,9 +253,7 @@ public final class NpcGroups {
         selectedGroup = null;
     }
 
-    // ---- 元に戻す用の写し ----
-
-    /** ある時点の、全グループの設定・所属・入れ子 */
+    /** All groups with their members and nesting, for undo */
     record Memento(List<GroupData> groups, Map<UUID, UUID> members, Map<UUID, UUID> parents) {}
 
     static Memento snapshot() {
@@ -267,7 +262,7 @@ public final class NpcGroups {
         return new Memento(groups, Map.copyOf(MEMBER_OF), Map.copyOf(PARENT_OF));
     }
 
-    /** 写しの状態に戻す。一覧での開閉は、編集ではないので、いまのまま */
+    /** Whether folders are open is not an edit, so it stays */
     static void restore(Memento m) {
         Map<UUID, Boolean> open = new HashMap<>();
         for (Group g : GROUPS) open.put(g.id, g.open);
@@ -283,8 +278,6 @@ public final class NpcGroups {
         PARENT_OF.putAll(m.parents());
         if (selectedGroup != null && find(selectedGroup) == null) selectedGroup = null;
     }
-
-    // ---- 保存と読み込み ----
 
     private static Path file(String worldKey) {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema").resolve(worldKey + ".groups.json");
@@ -303,7 +296,7 @@ public final class NpcGroups {
                     Group g = readGroup(gd, UUID.fromString(gd.id), null);
                     GROUPS.add(g);
                 } catch (IllegalArgumentException ignored) {
-                    // 壊れたIDは、飛ばす
+                    // Skip broken ids
                 }
             }
             if (data.parents != null) {
@@ -313,7 +306,7 @@ public final class NpcGroups {
                         UUID p = UUID.fromString(parent);
                         if (find(c) != null && find(p) != null && !c.equals(p)) PARENT_OF.put(c, p);
                     } catch (IllegalArgumentException ignored) {
-                        // 壊れたIDは、飛ばす
+                        // Skip broken ids
                     }
                 });
             }
@@ -321,7 +314,7 @@ public final class NpcGroups {
                 try {
                     MEMBER_OF.put(UUID.fromString(npc), UUID.fromString(group));
                 } catch (IllegalArgumentException ignored) {
-                    // 壊れたIDは、飛ばす
+                    // Skip broken ids
                 }
             });
         } catch (IOException | RuntimeException ex) {
@@ -330,7 +323,7 @@ public final class NpcGroups {
         }
     }
 
-    /** 保存形式(GroupData)から、グループを作る。idMap があれば、NPCのIDを付け替える(読み込み用) */
+    /** idMap replaces NPC ids when importing */
     private static Group readGroup(GroupData gd, UUID id, Map<UUID, UUID> idMap) {
         Group g = new Group(id, gd.name == null ? "" : gd.name);
         g.open = gd.open;
@@ -339,7 +332,7 @@ public final class NpcGroups {
         try {
             if (gd.mode != null) g.mode = Mode.valueOf(gd.mode);
         } catch (IllegalArgumentException ignored) {
-            // 知らないモードは、NORMAL のまま
+            // Unknown modes stay NORMAL
         }
 
         if (gd.fill != null) {
@@ -347,7 +340,7 @@ public final class NpcGroups {
             try {
                 f.shape = FillShape.valueOf(gd.fill.shape);
             } catch (IllegalArgumentException | NullPointerException ignored) {
-                // 知らない形は、線のまま
+                // Unknown shapes stay a line
             }
             f.spacingX = clampSpacing(gd.fill.spacingX);
             f.spacingZ = clampSpacing(gd.fill.spacingZ);
@@ -374,10 +367,10 @@ public final class NpcGroups {
                         MobFill m = new MobFill();
                         m.weight = Math.clamp(md.weight, 0, 1000);
                         UUID npc = UUID.fromString(key);
-                        if (idMap != null) npc = idMap.get(npc);   // 読み込み: 新しいIDへ付け替える
+                        if (idMap != null) npc = idMap.get(npc);
                         if (npc != null) f.mobs.put(npc, m);
                     } catch (IllegalArgumentException ignored) {
-                        // 壊れたIDは、飛ばす
+                        // Skip broken ids
                     }
                 });
             }
@@ -431,14 +424,17 @@ public final class NpcGroups {
         return gd;
     }
 
-    /** 書き出し用: グループの設定(名前・モード・複製の設定)。メンバーは含まない */
-    public static com.google.gson.JsonElement toJson(UUID groupId) {
+    /** The settings of a group without its members */
+    public static JsonElement toJson(UUID groupId) {
         Group g = find(groupId);
         return g == null ? null : GSON.toJsonTree(toData(g));
     }
 
-    /** 読み込み・複製用: 新しいグループを足す。trusted でなければ(ほかの人のファイルなど)、上限の「解除済み」の印は引き継がない。idMap(元のNPCのID → 新しいID)で、複製の設定のNPCを付け替える。メンバーは、呼び出し側が assign する */
-    public static Group importJson(com.google.gson.JsonElement json, Map<UUID, UUID> idMap, boolean trusted) {
+    /**
+     * Adds a group from an import or a copy. Files from others are not trusted, so their approval for large Fills is dropped.
+     * idMap: old NPC id to new id. The caller assigns the members.
+     */
+    public static Group importJson(JsonElement json, Map<UUID, UUID> idMap, boolean trusted) {
         GroupData gd = GSON.fromJson(json, GroupData.class);
         if (gd == null) return null;
         NpcManager.recordChange();
@@ -456,7 +452,7 @@ public final class NpcGroups {
     public static void save(String worldKey) {
         Path path = file(worldKey);
         if (NpcStorage.isProtected(path)) return;
-        if (GROUPS.isEmpty() && !Files.exists(path)) return;   // グループを使っていないワールドには、ファイルを作らない
+        if (GROUPS.isEmpty() && !Files.exists(path)) return;   // No file for worlds that never used groups
         try {
             FileData data = new FileData();
             for (Group g : GROUPS) {
@@ -471,7 +467,6 @@ public final class NpcGroups {
     }
 
 
-    /** 選択中のグループ。なければ null */
     public static Group selected() {
         Group g = selectedGroup == null ? null : find(selectedGroup);
         if (g == null) selectedGroup = null;
@@ -483,7 +478,7 @@ public final class NpcGroups {
         return g == null ? null : g.id;
     }
 
-    /** グループを選ぶ(null で外す)。NPCの選択は、外れる */
+    /** Null deselects. The selected NPC is deselected */
     public static void select(UUID id) {
         selectedGroup = id;
         if (id != null) NpcManager.select(null);
@@ -497,7 +492,7 @@ public final class NpcGroups {
         NpcManager.markDirty();
     }
 
-    /** グループの並び順を変える。target の前(before = true)または後ろへ。target が null なら、いちばん後ろ */
+    /** target = null moves it to the end */
     public static void move(UUID id, UUID target, boolean before) {
         Group moving = find(id);
         if (moving == null) return;
@@ -517,12 +512,12 @@ public final class NpcGroups {
     }
 
 
-    /** Fill の複製の数の上限。これを超える Fill は、ワールドに入るとき・読み込むときに、生成しない */
+    /** Fills with more clones than this are not generated when entering a world or importing */
     public static final int FILL_LIMIT = 500;
 
-    private static int notice;   // 止めたグループの数(チャットで知らせるまで)
+    private static int notice;   // Stopped groups that were not announced yet
 
-    /** 上限を超える Fill のグループを、生成しない状態にする(まだ解除していないものだけ) */
+    /** Stops a Fill over the limit, unless it was approved */
     private static void checkOversized(Group g) {
         if (g.mode == Mode.FILL && !g.fillApproved && !g.fillSuspended && g.fill.estimate() > FILL_LIMIT) {
             g.fillSuspended = true;
@@ -530,7 +525,6 @@ public final class NpcGroups {
         }
     }
 
-    /** ワールドに入るとき: 全グループを調べる */
     public static void suspendOversized() {
         for (Group g : GROUPS) checkOversized(g);
     }
@@ -539,14 +533,14 @@ public final class NpcGroups {
         notice += n;
     }
 
-    /** 止めたことを知らせる数を取り出す(取り出すと 0 に戻る) */
+    /** Resets the counter */
     public static int takeNotice() {
         int n = notice;
         notice = 0;
         return n;
     }
 
-    /** Fill の生成を、止める・解除する。解除したものは、次からは止めない */
+    /** Allowing it also approves it for the future */
     public static void setFillSuspended(UUID id, boolean suspended) {
         Group g = find(id);
         if (g == null) return;
@@ -556,9 +550,8 @@ public final class NpcGroups {
         NpcManager.markDirty();
     }
 
-    /** Fill モードの設定 */
     public static final class Fill {
-        /** 生成される複製の数のおおよそ(生成せずに、数だけ求める) */
+        /** Number of clones, without generating them */
         public long estimate() {
             long nx = Math.max(1, count);
             long nz = Math.max(1, countZ);
@@ -586,35 +579,35 @@ public final class NpcGroups {
         public FillShape shape = FillShape.LINE;
         public double spacingX = 2.0;
         public double spacingZ = 2.0;
-        public boolean linked = true;   // 間隔 X・Z のロック
-        public int count = 5;           // 線・円: 数 / 四角: 横
-        public int countZ = 5;          // 四角: 縦
-        public double radius = 3.0;     // 円: 半径
+        public boolean linked = true;   // X and Z spacing change together
+        public int count = 5;           // Line and circle: count, square: columns
+        public int countZ = 5;          // Square: rows
+        public double radius = 3.0;     // Circle
         public boolean hollow;
         public boolean snap;
         public long seed = 1L;
-        public int hidden;   // 非表示の割合(%)。複製のスロットのうち、何も出さない割合
-        public double jitterX;        // ズレ(X)
-        public double jitterZ;        // ズレ(Z)
+        public int hidden;   // Share of empty clone slots in %
+        public double jitterX;
+        public double jitterZ;
         public final Map<UUID, MobFill> mobs = new HashMap<>();
-        /** 設定がなければ、初期値(保存はしない) */
+        /** Default settings if there are none, without saving them */
         public MobFill mobOf(UUID npc) {
             MobFill m = mobs.get(npc);
             return m != null ? m : new MobFill();
         }
-        public final java.util.Set<Long> removed = new java.util.HashSet<>();   // 個別に削除したクローンの位置(cell)
-        public boolean randomSkins;   // プレイヤーの複製を、一人ずつ違うスキンにする
-        public final Map<Long, String> skins = new HashMap<>();    // 位置(cell)→ 自動で割り当てたスキンのユーザー名
-        public final Map<Long, String> chosen = new HashMap<>();   // 位置(cell)→ 個別に選んだスキン(自動より優先)
+        public final Set<Long> removed = new HashSet<>();   // Cells of clones deleted by hand
+        public boolean randomSkins;   // A different skin for every player clone
+        public final Map<Long, String> skins = new HashMap<>();    // Cell to the assigned skin
+        public final Map<Long, String> chosen = new HashMap<>();   // Cell to a skin chosen by hand, which wins
 
-        /** この位置のプレイヤーのスキン。null なら、元のNPCと同じ */
+        /** Null = same as the original NPC */
         public String skinAt(long cell) {
             String name = chosen.get(cell);
             return name != null || !randomSkins ? name : skins.get(cell);
         }
 
-        public boolean lookAt;      // 一点を向く
-        public double lookX;        // 注視点
+        public boolean lookAt;
+        public double lookX;
         public double lookZ;
     }
 
@@ -642,16 +635,15 @@ public final class NpcGroups {
         double lookZ;
     }
 
-    /** フィルでの、mob(メンバー)ごとの設定 */
     public static final class MobFill {
-        public int weight = 100;      // 出現確率(メンバー間の比率
+        public int weight = 100;      // Weight relative to the other members
     }
 
     private static class MobData {
         int weight = 100;
     }
 
-    public static void updateMob(UUID groupId, UUID npc, java.util.function.Consumer<MobFill> change) {
+    public static void updateMob(UUID groupId, UUID npc, Consumer<MobFill> change) {
         Group g = find(groupId);
         if (g == null) return;
         NpcManager.recordChange();
@@ -659,7 +651,7 @@ public final class NpcGroups {
         NpcManager.markDirty();
     }
 
-    public static void updateFill(UUID id, java.util.function.Consumer<Fill> change) {
+    public static void updateFill(UUID id, Consumer<Fill> change) {
         Group g = find(id);
         if (g == null) return;
         NpcManager.recordChange();
@@ -671,7 +663,7 @@ public final class NpcGroups {
         return Math.clamp(v, -100, 100);
     }
 
-    /** 間隔の変更(axis: 0=X, 1=Z)。ロック中は、変えた軸の変化の割合を、もう一方にもかける */
+    /** axis: 0 = X, 1 = Z. While linked, the other axis is scaled by the same ratio */
     public static void setSpacing(UUID id, int axis, double value) {
         updateFill(id, f -> {
             double v = clampSpacing(value);
@@ -681,7 +673,7 @@ public final class NpcGroups {
                 f.spacingX = clampSpacing(f.spacingX * ratio);
                 f.spacingZ = clampSpacing(f.spacingZ * ratio);
             } else {
-                f.linked = false;   // 割合が決まらない(0・符号の反転): ロックを外して、その軸だけ変える
+                f.linked = false;   // There is no ratio with 0 or a changed sign, so unlink them
                 if (axis == 0) f.spacingX = v;
                 else f.spacingZ = v;
             }

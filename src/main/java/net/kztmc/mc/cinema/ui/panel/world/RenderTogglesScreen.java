@@ -10,15 +10,10 @@ import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/**
- * 「選択した項目を描画する」: 鍛冶型のボタンと同じ見た目(ItemButton)の格子。4列×3行で、アイコンの下に文字を添える。
- * 押すたびに、描画のオン/オフが切り替わる(オンは高い音、オフは低い音)。
- */
+/** Chooses what to draw, as a grid of 4 x 3 item buttons with names. Clicking toggles one. */
 public class RenderTogglesScreen extends Screen {
     private static final int COLS = 4;
 
@@ -114,7 +109,7 @@ public class RenderTogglesScreen extends Screen {
             int cy = y + (i / COLS) * rowH();
             addRenderableWidget(new ItemButton(cx, cy, cw, cellH(), iconOf(item), ItemStack.EMPTY, b -> {
                 item.set(!item.on());
-                UiSounds.click();  // オン=高い、オフ=低い
+                UiSounds.click();
                 WorldSettings.save();
                 rebuildWidgets();
             }).setSelected(item.on()).tip(Tr.get(item.on() ? "cinema.ui.toggles.tip.on" : "cinema.ui.toggles.tip.off", item.label())));

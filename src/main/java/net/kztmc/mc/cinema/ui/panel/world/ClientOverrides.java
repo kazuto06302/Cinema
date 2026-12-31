@@ -1,30 +1,30 @@
 package net.kztmc.mc.cinema.ui.panel.world;
 
-/** 時間・天候のクライアント側上書き。サーバーやゲームルールには触れない */
+/** Time and weather on the client only. The server and game rules are not touched */
 public final class ClientOverrides {
     private ClientOverrides() {}
 
     public static boolean timeOn;
-    public static int timeTicks;       // 1日の中の時刻 0〜23999(0 = 6:00)
+    public static int timeTicks;       // Time of day from 0 to 23999, 0 = 6:00
     public static boolean weatherOn;
-    public static int weather;         // 0 晴れ / 1 雨 / 2 雷雨
+    public static int weather;         // 0 = clear, 1 = rain, 2 = thunder
     public static boolean moonOn;
-    public static int moonPhase;       // 0 満月 / 1〜3 欠けていく / 4 新月 / 5〜7 満ちていく
+    public static int moonPhase;       // 0 = full, 1 to 3 = waning, 4 = new, 5 to 7 = waxing
 
-    // 空を、自分の画像に差し替える(CustomSky)
+    // Replaces the sky with an image (CustomSky)
     public static boolean skyOn;
-    public static boolean skySolid;            // 空を、1色で塗る(グリーンバック用)。画像の差し替えとは、どちらか一方
-    public static int skyColor = 0x00FF00;     // そのときの色(0xRRGGBB)
-    public static String skyFile = "";   // config/cinema/images/ の中のファイル名
-    public static float skyYaw;           // 左右の位置 -100〜100(画面の幅に対する%)
-    public static float skyPitch;          // 上下の位置 -90〜90(画面の高さに対する%。プラスが上)
-    public static boolean skyBright = true;   // true なら、画像の明るさを、ワールドの明るさ(昼夜・天気)に合わせる
+    public static boolean skySolid;            // One solid color, for example as a green screen. Cannot be combined with an image
+    public static int skyColor = 0x00FF00;     // 0xRRGGBB
+    public static String skyFile = "";   // File name in config/cinema/images/
+    public static float skyYaw;           // Horizontal position from -100 to 100, in % of the screen width
+    public static float skyPitch;          // Vertical position from -90 to 90, in % of the screen height, + = up
+    public static boolean skyBright = true;   // Darkens the image with the time and weather of the world
     public static boolean biomeOn;
-    public static boolean biomeParticles = true;   // false なら、バイオームの環境パーティクル(灰・胞子など)を出さない
-    public static String biomeId = "minecraft:plains";   // 見た目(色・空・霧・環境音・パーティクル)を借りるバイオーム
-    public static int skySize = 100;      // 大きさ(画面の幅に対する%) CustomSky.MIN_SIZE〜MAX_SIZE
+    public static boolean biomeParticles = true;   // Biome particles such as ash and spores
+    public static String biomeId = "minecraft:plains";   // The biome whose look is used
+    public static int skySize = 100;      // In % of the screen width, from CustomSky.MIN_SIZE to MAX_SIZE
 
-    /** 上書き前の、実際の時刻(Mixin が毎回更新する。表示用) */
+    /** The real time, updated by the mixin for display */
     public static long realTime;
 
     public static float rain() {

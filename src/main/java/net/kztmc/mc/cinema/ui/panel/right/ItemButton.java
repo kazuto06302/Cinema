@@ -5,19 +5,18 @@ import net.kztmc.mc.cinema.ui.widget.Tooltips;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * アイテムのアイコンを表示するボタン。空のときは、見本のアイテム(ghost)を、薄く表示する。
- * 左クリックで onClick(0)、右クリックで onClick(1) を呼ぶ。
+ * A button with an item icon. Empty ones show a faded sample item (ghost).
+ * Left-click calls onClick(0), right-click onClick(1).
  */
 public class ItemButton extends AbstractWidget {
     public interface Click {
-        /** @param button 0 = 左クリック、1 = 右クリック */
+        /** button: 0 = left, 1 = right */
         void on(int button);
     }
 
@@ -51,7 +50,6 @@ public class ItemButton extends AbstractWidget {
         if (hov && tip != null) Tooltips.request(this, tip);
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
 
-        // 背景と枠(選択中は、アクセント色の枠)
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), Theme.lerp(Theme.SLOT, Theme.SURFACE_HOVER, hover));
         Theme.outline(g, getX(), getY(), getWidth(), getHeight(), selected ? Theme.ACCENT : Theme.lerp(Theme.BORDER, Theme.TEXT_DIM, hover));
 
@@ -62,7 +60,7 @@ public class ItemButton extends AbstractWidget {
             g.itemDecorations(Minecraft.getInstance().font, stack, ix, iy);
         } else if (!ghost.isEmpty()) {
             g.item(ghost, ix, iy);
-            Theme.fill(g, ix, iy, ix + 16, iy + 16, 0xB8191D26);   // 空のスロットの見本は、薄暗くする
+            Theme.fill(g, ix, iy, ix + 16, iy + 16, 0xB8191D26);   // Darken the sample item
         }
     }
 

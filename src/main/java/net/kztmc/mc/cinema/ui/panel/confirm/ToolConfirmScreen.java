@@ -8,7 +8,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** 道具(削除ツールなど)から出す、確認だけの画面。Cinema の画面と同じ見た目の確認ダイアログを、ワールドの上に出す */
+/** Only the confirmation dialog on top of the world, for tools such as the delete tool */
 public final class ToolConfirmScreen extends Screen {
     private final ConfirmDialog dialog = new ConfirmDialog();
     private final String message;
@@ -41,12 +41,12 @@ public final class ToolConfirmScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        // 背景は、ダイアログが暗くする
+        // The dialog darkens the background itself
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        if (!dialog.isOpen()) {   // 実行・キャンセルのあと
+        if (!dialog.isOpen()) {
             onClose();
             return;
         }

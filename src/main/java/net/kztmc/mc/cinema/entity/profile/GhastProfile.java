@@ -6,14 +6,10 @@ import net.kztmc.mc.cinema.entity.EntityMotion;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/**
- * ガストとハッピーガスト。触手は ageInTicks で動くので、描画状態の ageInTicks を歩行スライダーの値で置き換える。
- * ガストには、攻撃モード(口を開けて火球を溜める)もある。
- */
+/** The tentacles follow ageInTicks, which is replaced with the walk slider */
 public final class GhastProfile extends EntityProfile {
-    /** 触手が1周する時間(tick)。触手は sin(ageInTicks * 0.3) で動くので、2π / 0.3 */
+    /** The tentacles use sin(ageInTicks * 0.3), so one cycle is 2 * pi / 0.3 */
     private static final float CYCLE_TICKS = 21f;
 
     private final boolean hasAttack;

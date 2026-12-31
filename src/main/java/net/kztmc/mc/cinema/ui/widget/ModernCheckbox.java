@@ -11,13 +11,13 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** チェックボックス。左にラベル(先頭の絵文字は、別に描く)、右に四角。オンのときは、四角の中に、塗りつぶした小さい四角が入る。 */
+/** Label on the left (a leading emoji is drawn separately) and a box on the right that is filled while on. */
 public class ModernCheckbox extends AbstractWidget {
     private final String label;
     private final Consumer<Boolean> onChange;
     private boolean checked;
     private float hover;
-    private float checkAnim;   // チェックの度合い 0..1(なめらかに移る)
+    private float checkAnim;   // 0 to 1
     private boolean checkInit;
 
     public ModernCheckbox(int x, int y, int w, int h, String label, boolean checked, Consumer<Boolean> onChange) {
@@ -33,12 +33,12 @@ public class ModernCheckbox extends AbstractWidget {
         boolean hov = active && mx >= getX() && mx < getX() + getWidth() && my >= getY() && my < getY() + getHeight();
         hover += ((hov ? 1f : 0f) - hover) * 0.35f;
 
-        // チェックの出入りは、なめらかに(作り直されたときは、その状態から始める)
+        // Fades in and out. A rebuilt one starts from its current state
         float target = checked ? 1f : 0f;
         String memKey = AnimMemory.key(this, label);
         if (!checkInit) {
             AnimMemory.State prev = Theme.animations ? AnimMemory.recall(memKey) : null;
-            checkAnim = prev != null ? prev.value : target;   // 作り直されても、動きの途中から続ける
+            checkAnim = prev != null ? prev.value : target;   // Continue the running animation after a rebuild
             checkInit = true;
         }
         if (!Theme.animations) {
@@ -57,17 +57,17 @@ public class ModernCheckbox extends AbstractWidget {
         int pad = Theme.u(7);
         int size = Math.max(6, Math.min(getHeight() - Theme.u(6), Theme.u(12)));
 
-        // ラベル: 四角と重ならない幅まで(絵文字は別に描くので、文字の位置が、そろう)
+        // Up to the box. The emoji is drawn separately, so all texts line up
         int labelRoom = getWidth() - pad * 3 - size;
         Theme.labelWithIcon(g, font, label, getX() + pad, getY() + (getHeight() - Theme.textH()) / 2,
                 Theme.TEXT_LABEL, labelRoom);
 
-        // 右の四角: 外側の枠は、そのまま。動くのは、中の塗りつぶしだけ(中心から広がる・縮む)
+        // Only the fill moves, growing from the center
         int bx = getX() + getWidth() - pad - size;
         int by = getY() + (getHeight() - size) / 2;
         Theme.outline(g, bx, by, size, size, checked ? Theme.ACCENT : Theme.lerp(Theme.TEXT_DIM, Theme.TEXT, hover));
-        int full = Math.max(2, size / 4);                 // 塗りつぶしが完全なときの、内側の余白
-        int inset = Math.round(size / 2f - (size / 2f - full) * checkAnim);   // 0 のとき、中心の点
+        int full = Math.max(2, size / 4);                 // Inner margin when fully filled
+        int inset = Math.round(size / 2f - (size / 2f - full) * checkAnim);
         if (checkAnim > 0.02f && size - inset * 2 >= 1) {
             Theme.fill(g, bx + inset, by + inset, bx + size - inset, by + size - inset, Theme.ACCENT);
         }
@@ -85,7 +85,7 @@ public class ModernCheckbox extends AbstractWidget {
     @Override
     protected void updateWidgetNarration(NarrationElementOutput output) {}
 
-    /** 外から状態を合わせる(コールバックは呼ばない) */
+    /** Does not call the callback */
     public ModernCheckbox setChecked(boolean checked) {
         this.checked = checked;
         return this;

@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** プレビューの影を間引く回は、Iris に影を描かせない(前に描いたものを使う。IrisPreview)。 */
+/** Skips the shadow pass when the preview reuses its shadows (IrisPreview) */
 @Pseudo
 @Mixin(targets = "net.irisshaders.iris.shadows.ShadowRenderer", remap = false)
 public abstract class IrisShadowDrawMixin {

@@ -1,8 +1,8 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// アイテム(core/item)の頂点の向き(Normal)も、エンティティと同じく、カメラの回転がかかる前の、ワールドと同じ軸のもの。
-// 入力の場所は、バニラの item.vsh と同じ(Normal が 6)。フラグメントシェーダーは、エンティティのものと共用する。
+// Normals of items (core/item) use the world axes, before the camera rotation, like those of entities.
+// Same inputs as the vanilla item.vsh (Normal is 6). Shares the fragment shader with entities.
 
 #include <minecraft:dynamictransforms.glsl>
 #include <minecraft:projection.glsl>

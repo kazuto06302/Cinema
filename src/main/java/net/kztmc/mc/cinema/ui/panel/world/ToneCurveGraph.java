@@ -21,17 +21,17 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /**
- * トーンカーブのグラフ(RGB / R / G / B の切り替え付き)。
- * 何もないところを左クリック=点を足す(そのままドラッグ)、点をドラッグ=動かす、点を右クリック=消す。
+ * The graph of the tone curve with tabs for the channels.
+ * Click an empty spot to add a point, drag to move it, right-click to remove it.
  */
 final class ToneCurveGraph extends AbstractWidget implements Draggable {
     private static final String[] NAMES = {"RGB", "R", "G", "B"};
     private static final int[] COLORS = {0xFFE6E6E6, 0xFFE05555, 0xFF55C855, 0xFF5588F0};
 
-    /** 選んでいるチャンネル(パネルを作り直しても、そのまま) */
+    /** Kept across rebuilds */
     private static int channel;
 
-    /** 「このチャンネルをリセット」のボタン(選んだチャンネルが変わっていないときは、押せなくする) */
+    /** The reset button, disabled while the channel is unchanged */
     ModernButton resetButton;
 
     static int channel() {
@@ -48,7 +48,6 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
         this.onChange = onChange;
     }
 
-    /** グラフ全体の高さ(幅 w のとき) */
     static int heightFor(int w) {
         return tabH() + pad() + (w - pad() * 2) + pad();
     }
@@ -121,13 +120,12 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
         return (a << 24) | (color & 0xFFFFFF);
     }
 
-    /** 画面の実際の1画素あたりの、GUI の1マスの数(GUI の倍率) */
+    /** Real pixels per GUI pixel */
     private static int scale() {
         return Math.max(1, Minecraft.getInstance().getWindow().getGuiScale());
     }
 
-    // ---- カーブの絵: 画面の実際の画素の細かさで、縁をなめらかにして、1枚の画像に描く ----
-    // 毎フレーム描き直すと重いので、カーブ・チャンネル・大きさが変わったときだけ描き直し、ふだんは1枚を貼るだけにする
+    // ---- The curves are drawn into one image in real pixels with smooth edges, only when something changed ----
 
     private static final Identifier TEX_ID = Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "dynamic/tone_curve");
     private static DynamicTexture tex;
@@ -166,9 +164,9 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
 
     private void raster(NativeImage img, int w, int h, int k) {
         img.fillRect(0, 0, w, h, 0);
-        // 何も変えない線(斜め)
+        // The diagonal, which changes nothing
         aaLine(img, 0.5f * k, h - 0.5f * k, w - 0.5f * k, 0.5f * k, Math.max(1.2f, 0.6f * k), alpha(0xFFFFFF, 0x50));
-        for (int c = 0; c < ToneCurve.CHANNELS; c++) {   // 選んでいないチャンネルは、薄く
+        for (int c = 0; c < ToneCurve.CHANNELS; c++) {
             if (c != channel && !ToneCurve.isDefault(c)) polyline(img, c, k, alpha(COLORS[c], 0x66), 0.8f);
         }
         polyline(img, channel, k, COLORS[channel], 1.1f);
@@ -185,7 +183,7 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
         }
     }
 
-    /** 画素の座標(x0, y0)-(x1, y1)の、太さ t の線。縁の画素は、かかった割合だけ薄く */
+    /** A line in pixel coordinates with thickness t. Edge pixels are blended by their coverage */
     private static void aaLine(NativeImage img, float x0, float y0, float x1, float y1, float t, int color) {
         float len = (float) Math.hypot(x1 - x0, y1 - y0);
         if (len < 1e-4f) return;
@@ -198,9 +196,9 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
         float span = p1 - p0;
         if (span < 1e-4f) return;
         float slope = (s1 - s0) / span;
-        float th = t * len / span;   // 長い方の向きに沿った、線の幅
+        float th = t * len / span;   // Width of the line across the longer direction
         for (int p = (int) Math.floor(p0); p < (int) Math.ceil(p1); p++) {
-            float cp = Math.min(p + 1f, p1) - Math.max(p, p0);   // この画素の列のうち、線がある割合
+            float cp = Math.min(p + 1f, p1) - Math.max(p, p0);   // How much of this column the line covers
             if (cp <= 0f) continue;
             float pc = Math.max(p0, Math.min(p1, p + 0.5f));
             float sc = s0 + slope * (pc - p0);
@@ -241,7 +239,6 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
         Theme.roundRect(g, getX(), getY(), getWidth(), getHeight(), Theme.SURFACE);
         hoverIndex = isMouseOver(mx, my) && inPlot(mx, my) ? pointAt(mx, my) : -1;
 
-        // チャンネルの切り替え
         int cellW = (getWidth() - pad() * 2) / NAMES.length;
         for (int c = 0; c < NAMES.length; c++) {
             int cx = getX() + pad() + c * cellW;
@@ -249,7 +246,7 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
             if (sel) Theme.fill(g, cx, getY() + Theme.u(2), cx + cellW, getY() + tabH(), Theme.SELECTED);
             Theme.textCentered(g, font, NAMES[c], cx + cellW / 2, getY() + Theme.u(2) + Theme.u(1) + 1,
                     sel ? COLORS[c] : alpha(COLORS[c], 0x99));
-            if (!ToneCurve.isDefault(c)) {   // 変えているチャンネルの印
+            if (!ToneCurve.isDefault(c)) {
                 int d = Math.max(1, Theme.u(1));
                 Theme.fill(g, cx + cellW - d - 2, getY() + Theme.u(2) + 2, cx + cellW - 2, getY() + Theme.u(2) + 2 + d, COLORS[c]);
             }
@@ -257,16 +254,15 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
 
         if (resetButton != null) resetButton.active = resetButton.visible && !ToneCurve.isDefault(channel);
 
-        // グラフ
         int L = plotL(), T = plotT(), W = plotW(), H = plotH();
         Theme.fill(g, L, T, L + W, T + H, 0xFF101010);
-        for (int k = 1; k < 4; k++) {   // 4等分の線
+        for (int k = 1; k < 4; k++) {
             int gx = L + (W - 1) * k / 4, gy = T + (H - 1) * k / 4;
             Theme.fill(g, gx, T, gx + 1, T + H, Theme.BORDER);
             Theme.fill(g, L, gy, L + W, gy + 1, Theme.BORDER);
         }
         Theme.outline(g, L - 1, T - 1, W + 2, H + 2, Theme.PANEL_BORDER);
-        drawCurves(g);   // 斜めの線と、カーブ(1枚の絵)
+        drawCurves(g);
 
         List<float[]> l = ToneCurve.points(channel);
         int hs = Math.max(2, Theme.u(2));
@@ -277,7 +273,7 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
             Theme.fill(g, px - hs, py - hs, px + hs + 1, py + hs + 1, on ? 0xFFFFFFFF : COLORS[channel]);
         }
 
-        // 触っている点の、入力 → 出力(0..255)
+        // Input and output (0 to 255) of the active point
         int shown = dragIndex >= 0 ? dragIndex : hoverIndex;
         if (shown >= 0 && shown < l.size()) {
             String t = Math.round(l.get(shown)[0] * 255) + " \u2192 " + Math.round(l.get(shown)[1] * 255);
@@ -289,7 +285,7 @@ final class ToneCurveGraph extends AbstractWidget implements Draggable {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!active || !visible || !isMouseOver(event.x(), event.y())) return false;
         double mx = event.x(), my = event.y();
-        if (my < getY() + tabH()) {   // チャンネルの切り替え
+        if (my < getY() + tabH()) {
             if (!Theme.isClick(event.button())) return false;
             int cellW = (getWidth() - pad() * 2) / NAMES.length;
             int c = (int) Math.floor((mx - (getX() + pad())) / cellW);

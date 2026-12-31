@@ -5,9 +5,8 @@ import java.util.Map;
 import net.kztmc.mc.cinema.entity.EntityProfile;
 import net.kztmc.mc.cinema.entity.EntityReflect;
 import net.minecraft.world.entity.Entity;
-import net.kztmc.mc.cinema.ui.core.Tr;
 
-/** シロクマ。四つ足・立ち上がる(時間0〜6で進む)・立っている。立ち上がりの進み具合は 0〜6。 */
+/** Standing up goes from 0 to 6 */
 public final class PolarBearProfile extends EntityProfile {
     private static final int STAND_TICKS = 6;
 

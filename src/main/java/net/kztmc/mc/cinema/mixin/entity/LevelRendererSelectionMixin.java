@@ -15,20 +15,28 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 
 import java.util.*;
 
+import net.kztmc.mc.cinema.CinemaTools;
 import net.kztmc.mc.cinema.entity.ModelPartTree;
 import net.kztmc.mc.cinema.entity.PartAxes;
 import net.kztmc.mc.cinema.entity.PartEdits;
 import net.kztmc.mc.cinema.entity.PartGlow;
+import net.kztmc.mc.cinema.entity.RimPass;
 import net.kztmc.mc.cinema.npc.BlockProps;
 import net.kztmc.mc.cinema.npc.CameraNpc;
+import net.kztmc.mc.cinema.npc.CrackNpc;
 import net.kztmc.mc.cinema.npc.GuiNpc;
 import net.kztmc.mc.cinema.npc.ImageNpc;
 import net.kztmc.mc.cinema.npc.ModelNpc;
 import net.kztmc.mc.cinema.npc.ParticleNpc;
+import net.kztmc.mc.cinema.ui.core.CinemaState;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.npc.SelectionOutline;
+import net.kztmc.mc.cinema.ui.panel.DofPass;
+import net.kztmc.mc.cinema.ui.panel.TerrainMask;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.right.ViewProjection;
+import net.kztmc.mc.cinema.ui.panel.world.FaceOverlay;
+import net.kztmc.mc.cinema.ui.panel.world.SkyKey;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -68,9 +76,9 @@ public abstract class LevelRendererSelectionMixin {
 
     @Inject(method = "submitEntities", at = @At("TAIL"))
     private void cinema$submitSelected(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector output, CallbackInfo ci) {
-        net.kztmc.mc.cinema.ui.panel.world.FaceOverlay.capture(levelRenderState.cameraRenderState);   // 面ごとの黒(本画面にも、プレビューにも使う)
-        boolean preview = CameraPreview.capturing() != null;   // カメラのプレビューの撮影中は、編集用の表示を出さない
-        if (!preview) net.kztmc.mc.cinema.CinemaTools.frame();   // 向きツールの追従(フレームごと)
+        FaceOverlay.capture(levelRenderState.cameraRenderState);
+        boolean preview = CameraPreview.capturing() != null;   // No editor visuals in camera captures
+        if (!preview) CinemaTools.frame();
         if (!preview) ViewProjection.capture(levelRenderState.cameraRenderState);
         BlockProps.submit((LevelRenderer) (Object) this, poseStack, levelRenderState, output);
         ImageNpc.submit(poseStack, levelRenderState, output);
@@ -78,10 +86,10 @@ public abstract class LevelRendererSelectionMixin {
         GuiNpc.submit(poseStack, levelRenderState, output);
         cinema$storage = null;
         List<SelectionOutline.Collected> selected = SelectionOutline.take();
-        net.kztmc.mc.cinema.entity.RimPass.submit((LevelRenderer) (Object) this, entityRenderDispatcher, levelRenderState, poseStack, gameRenderer.useImprovedTransparency());   // リムライト(縁を白く。プレビュー・撮影にも出す)
+        RimPass.submit((LevelRenderer) (Object) this, entityRenderDispatcher, levelRenderState, poseStack, gameRenderer.useImprovedTransparency());
         if (preview) return;
-        boolean outlines = net.kztmc.mc.cinema.ui.core.CinemaState.outlines;
-        // 選んだパーツの方向軸と、定点カメラの線(Gizmos に、この1フレームぶんを足す)
+        boolean outlines = CinemaState.outlines;
+        // Arrows of the selected part and camera frames, added to Gizmos for this frame
         try (var scope = ((LevelRenderer) (Object) this).collectPerFrameRenderThreadGizmos()) {
             PartAxes.emit();
             if (outlines) {
@@ -90,22 +98,22 @@ public abstract class LevelRendererSelectionMixin {
                 ImageNpc.emitGizmos();
                 ModelNpc.emitGizmos();
                 GuiNpc.emitGizmos();
-                net.kztmc.mc.cinema.npc.CrackNpc.emitGizmos();
+                CrackNpc.emitGizmos();
             }
         }
-        UUID blockSelected = BlockProps.selectedBlock();   // 選んでいるのがブロックなら、その輪郭も出す
+        UUID blockSelected = BlockProps.selectedBlock();
         if (!outlines || selected.isEmpty() && blockSelected == null) return;
 
         cinema$storage = new SubmitNodeStorage();
         cinema$storage.setUseImprovedTransparency(gameRenderer.useImprovedTransparency());
         Vec3 cam = levelRenderState.cameraRenderState.pos;
-        String glow = PartGlow.target();   // 光らせるパーツ(なければ null)
+        String glow = PartGlow.target();
 
         for (SelectionOutline.Collected c : selected) {
             EntityRenderState outline = c.state();
             int color = c.color();
 
-            // パーツを選んでいて、このモデルにそのパーツがあれば、パーツだけの描画の情報を作る(選択中のNPCだけ)
+            // For a selected part, make a state that draws only this part, if the model has it
             if (glow != null && color == SelectionOutline.COLOR && glowExists(c.entity(), glow)) {
                 EntityRenderState fresh = SelectionOutline.extractFresh(entityRenderDispatcher, c.entity(), levelRenderState.worldPartialTicks);
                 if (fresh != null) {
@@ -125,19 +133,16 @@ public abstract class LevelRendererSelectionMixin {
         }
     }
 
-    /**
-     * バニラのフレーム(featureFrame)が閉じた後に、専用の小さなフレームグラフを実行する。
-     * この時点なら、PreparedFrame も、共有の頂点バッファも、空いている。
-     */
+    /** Runs its own small frame graph after the vanilla frame is closed, when PreparedFrame and the shared buffers are free */
     @Inject(method = "render", at = @At("TAIL"))
     private void cinema$drawOutline(GraphicsResourceAllocator allocator, boolean renderOutline,
                                     CameraRenderState cameraState, GpuBufferSlice terrainFog, Vector4f fogColor,
                                     boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
         cinema$active = false;
-        net.kztmc.mc.cinema.ui.panel.DofPass.keepDepth(gameRenderer.mainRenderTarget());   // 背景ぼかし用(カメラの撮影中だけ)
-        net.kztmc.mc.cinema.ui.panel.world.SkyKey.keepDepth(gameRenderer.mainRenderTarget());   // 単色の空(シェーダー使用中)
-        net.kztmc.mc.cinema.ui.panel.TerrainMask.capture(gameRenderer.mainRenderTarget());   // cut の地形だけの撮影
-        net.kztmc.mc.cinema.entity.RimPass.draw(allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher, shaderManager);
+        DofPass.keepDepth(gameRenderer.mainRenderTarget());   // For the camera blur
+        SkyKey.keepDepth(gameRenderer.mainRenderTarget());   // For the custom sky with a shader pack
+        TerrainMask.capture(gameRenderer.mainRenderTarget());   // For the terrain image of cut
+        RimPass.draw(allocator, cameraState, terrainFog, gameRenderer, featureRenderDispatcher, shaderManager);
         SubmitNodeStorage storage = cinema$storage;
         cinema$storage = null;
         if (storage == null) return;
@@ -153,7 +158,7 @@ public abstract class LevelRendererSelectionMixin {
         PostChain chain = shaderManager.getPostChain(SelectionOutline.CHAIN_ID, Set.of(SelectionOutline.TARGET_ID));
         if (chain == null) return;
 
-        // バニラの render は、終わるときに、カメラの行列を戻している。描くあいだだけ、もう一度かける
+        // Vanilla restored the view matrix at the end of render, so apply it again while drawing
         Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
         modelViewStack.pushMatrix();
         modelViewStack.mul(cameraState.viewRotationMatrix);
@@ -192,10 +197,10 @@ public abstract class LevelRendererSelectionMixin {
         }
     }
 
-    /** バニラの発光の合成の後ろで、メイン画面へ合成する */
+    /** Blend after the vanilla glow outlines */
     @Inject(method = "blitEntityOutline", at = @At("TAIL"))
     private void cinema$blit(CallbackInfo ci) {
-        net.kztmc.mc.cinema.entity.RimPass.blit(gameRenderer);   // ふつうは、FaceOverlayMixin で重ね終わっている
+        RimPass.blit(gameRenderer);   // Usually already done by FaceOverlayMixin
         if (cinema$active && cinema$target != null) {
             cinema$target.blitAndBlendToTexture(
                     gameRenderer.mainRenderTarget().getColorTextureView(),
@@ -207,12 +212,12 @@ public abstract class LevelRendererSelectionMixin {
     @Inject(method = "resize", at = @At("TAIL"))
     private void cinema$resize(int width, int height, CallbackInfo ci) {
         if (cinema$target != null) cinema$target.resize(width, height);
-        net.kztmc.mc.cinema.entity.RimPass.resize(width, height);
+        RimPass.resize(width, height);
     }
 
     @Inject(method = "close", at = @At("TAIL"))
     private void cinema$close(CallbackInfo ci) {
-        net.kztmc.mc.cinema.entity.RimPass.close();
+        RimPass.close();
         if (cinema$target != null) {
             cinema$target.destroyBuffers();
             cinema$target = null;

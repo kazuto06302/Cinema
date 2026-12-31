@@ -9,14 +9,13 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
 /**
- * 「状態」を選ぶと、対応する AnimationState だけが再生され、時間スライダーでその動きを進められるプロフィールの共通部分。
- * 動作が長いもの(ラクダの立ち上がり、ウォーデンの出現など)は、動作の長さ(秒)を渡すと、
- * 時間スライダーの0〜40が、動作の全体(最後は元の姿勢)に対応するように伸縮する。
- * 0または省略の状態(アイドルなどのループ)は、実際の速さのまま。
- * 経過時間は、描画状態の ageInTicks を書き換えて決める(開始tickは整数で、誤差が出るため)。
+ * Base for profiles where a mode plays exactly one AnimationState, moved by the time slider.
+ * If a length in seconds is given, 0 to 40 on the slider covers the whole motion. Without one (loops such as idle) it plays at
+ * its real speed.
+ * The elapsed time is set through ageInTicks of the render state, since the start tick is an integer and would lose precision.
  */
 public abstract class AnimationModeProfile extends EntityProfile {
-    /** 時間スライダーの上限(tick)。EntityProfile の animTickMax の既定と同じ */
+    /** Upper end of the time slider, same as the default animTickMax */
     private static final float FIT_TICKS = 40f;
 
     private final String optionKey;
@@ -28,9 +27,8 @@ public abstract class AnimationModeProfile extends EntityProfile {
     }
 
     /**
-     * @param names   状態の名前(スライダーに出る)
-     * @param fields  状態ごとの AnimationState のフィールド名。null は「何も再生しない」
-     * @param seconds 状態ごとの動作の長さ(秒)。null や0は、実際の速さのまま
+     * fields: AnimationState field per mode, null = plays nothing
+     * seconds: length per mode, null or 0 = real speed
      */
     protected AnimationModeProfile(String optionKey, String label, String[] names, String[] fields,
                                    float[] seconds, String... ids) {
@@ -63,7 +61,6 @@ public abstract class AnimationModeProfile extends EntityProfile {
         onMode(e, mode, time);
     }
 
-    /** 再生中の動作の経過時間を、描画状態の ageInTicks として書き込む(伸縮込み) */
     @Override
     public void adjustRenderState(Entity e, Object state, float time, Map<String, Integer> options) {
         int mode = modeOf(options);
@@ -72,10 +69,8 @@ public abstract class AnimationModeProfile extends EntityProfile {
         }
     }
 
-    /** 状態に合わせた、AnimationState 以外の設定(フラグなど) */
+    /** Settings of a mode other than the AnimationState, such as flags */
     protected void onMode(Entity e, int mode, float time) {}
-
-    // ---- devモードの調整用 ----
 
     public String optionKey() {
         return optionKey;
@@ -93,7 +88,6 @@ public abstract class AnimationModeProfile extends EntityProfile {
         seconds[mode] = value;
     }
 
-    /** コードに貼れる「動作の長さ」の配列 */
     public String secondsLine() {
         StringBuilder sb = new StringBuilder("new float[] {");
         for (int i = 0; i < seconds.length; i++) {

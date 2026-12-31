@@ -20,18 +20,18 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 
-/** HUDの調整。Cinemaの画面を開いている間は、クロスヘアを描かない。Cinemaのワンド・道具を持っている間は、使い方を、画面の中央に出す。 */
+/** Hides the crosshair while the editor is open, and shows how to use the wand or tool in the hand. */
 public final class CinemaHud {
     private CinemaHud() {}
 
-    /** ワンド・道具の使い方の文字の大きさ(1 が標準) */
+    /** 1 = normal */
     private static final float USAGE_SCALE = 0.80f;
 
     public static void init() {
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original ->
                 (HudElement) Proxy.newProxyInstance(HudElement.class.getClassLoader(), new Class<?>[] {HudElement.class},
                         (proxy, method, args) -> {
-                            // 戻り値のないメソッドは、描画の呼び出し。Cinemaの画面を開いている間は、描かない
+                            // Methods without a return value draw something, so skip them while the editor is open
                             if (method.getReturnType() == void.class && cinemaScreenOpen()) return null;
                             try {
                                 return method.invoke(original, args);
@@ -39,7 +39,7 @@ public final class CinemaHud {
                                 throw ex.getCause();
                             }
                         }));
-        // ワンド・道具の使い方(アイテムの説明と同じ)。クロスヘアのあと(攻撃ゲージの下)に描く
+        // After the crosshair, so it is below the attack indicator
         HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
                 Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "tool_usage"),
                 (HudElement) Proxy.newProxyInstance(HudElement.class.getClassLoader(), new Class<?>[] {HudElement.class},
@@ -58,7 +58,6 @@ public final class CinemaHud {
                         }));
     }
 
-    /** 持っているワンド・道具の説明(ロア)を、画面の中央の、攻撃ゲージの下に出す */
     private static void drawUsage(GuiGraphicsExtractor graphics) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.gui.screen() != null || !CinemaWand.available()) return;
@@ -67,7 +66,7 @@ public final class CinemaHud {
         ItemLore lore = stack.get(DataComponents.LORE);
         if (lore == null) return;
         var pose = graphics.pose();
-        int y = graphics.guiHeight() / 2 + 24;   // クロスヘアの攻撃ゲージ(中央の下、約17px)より、下
+        int y = graphics.guiHeight() / 2 + 24;   // Below the attack indicator, which ends about 17 px under the center
         for (Component line : lore.lines()) {
             int lineW = Math.round(mc.font.width(line) * USAGE_SCALE);
             pose.pushMatrix();

@@ -11,7 +11,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** 色を選ぶ行。見た目は ModernCheckbox と同じで、左にラベル、右にいまの色の四角。行を押すと、onPress が呼ばれる(パレットの開閉に使う) */
+/** A row for choosing a color. Looks like ModernCheckbox, with the current color in the square. Clicking calls onPress. */
 public class ColorRow extends AbstractWidget {
     private final String label;
     private final IntSupplier rgb;
@@ -25,7 +25,7 @@ public class ColorRow extends AbstractWidget {
         this.onPress = onPress;
     }
 
-    /** 四角の大きさ・位置(チェックボックスの四角と同じ)。パレットを開く位置にも使う */
+    /** Same square as in the checkbox. The palette opens next to it */
     public int swatchSize() {
         return Math.max(6, Math.min(getHeight() - Theme.u(6), Theme.u(12)));
     }

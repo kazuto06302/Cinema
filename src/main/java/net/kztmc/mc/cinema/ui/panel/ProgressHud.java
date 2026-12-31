@@ -3,7 +3,7 @@ package net.kztmc.mc.cinema.ui.panel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/** 右下に出す、進み具合の小さなパネル(見出しと%、2行の説明、バー)。スクリーンショットとスキンの取得で使う */
+/** Small progress panel at the bottom right for exports and skins: title with %, two lines and a bar */
 public final class ProgressHud {
     private ProgressHud() {}
 
@@ -27,7 +27,7 @@ public final class ProgressHud {
         return Math.max(3, Theme.u(4));
     }
 
-    /** right・bottom は、パネルの右端と下端 */
+    /** right, bottom: edges of the panel */
     public static void draw(GuiGraphicsExtractor g, int right, int bottom, String title, String line,
                             String note, int noteColor, int done, int total) {
         var font = Minecraft.getInstance().font;

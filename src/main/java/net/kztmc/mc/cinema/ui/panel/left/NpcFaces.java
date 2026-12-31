@@ -10,7 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
-/** NPCリストの行に出す、アイコン(プレイヤー / モブ)。 */
+/** Icons for the rows of the NPC list. */
 public final class NpcFaces {
     private NpcFaces() {}
 
@@ -36,7 +36,6 @@ public final class NpcFaces {
         }
     }
 
-    // ひび割れ: 石の色の四角に、折れ線(図形で描く)
     private static void paintCrack(GuiGraphicsExtractor g, int x, int y, int size) {
         g.fill(x + 2 * size / 16, y + 2 * size / 16, x + 14 * size / 16, y + 14 * size / 16, 0xFF8A8A8A);
         int[][] cells = {{7, 2}, {7, 3}, {8, 4}, {8, 5}, {7, 6}, {6, 7}, {7, 8}, {8, 9}, {9, 10}, {9, 11}, {8, 12}, {8, 13},
@@ -46,7 +45,6 @@ public final class NpcFaces {
         }
     }
 
-    // GUI画面: 枠と、3x3のスロット(図形で描く)
     private static void paintGui(GuiGraphicsExtractor g, int x, int y, int size) {
         int u = Math.max(1, size / 16);
         int l = x + 2 * size / 16, r = x + 14 * size / 16, t = y + 2 * size / 16, b = y + 14 * size / 16;
@@ -62,11 +60,10 @@ public final class NpcFaces {
         }
     }
 
-    // JSONモデル: 立方体の枠(図形で描く)
     private static void paintModel(GuiGraphicsExtractor g, int x, int y, int size) {
         int u = Math.max(1, size / 16);
         int l = x + 3 * size / 16, r = x + 12 * size / 16, t = y + 5 * size / 16, b = y + 14 * size / 16;
-        int o = 2 * size / 16;   // 奥行きのずれ
+        int o = 2 * size / 16;
         Theme.fill(g, l, t, r - o, t + u, Theme.TEXT);
         Theme.fill(g, l, b - u, r - o, b, Theme.TEXT);
         Theme.fill(g, l, t, l + u, b, Theme.TEXT);
@@ -80,7 +77,6 @@ public final class NpcFaces {
         }
     }
 
-    // 画像: 額と、山と太陽(図形で描く)
     private static void paintImage(GuiGraphicsExtractor g, int x, int y, int size) {
         int u = Math.max(1, size / 16);
         int l = x + 2 * size / 16, r = x + 14 * size / 16, t = y + 3 * size / 16, b = y + 13 * size / 16;
@@ -88,13 +84,13 @@ public final class NpcFaces {
         Theme.fill(g, l, b - u, r, b, Theme.TEXT);
         Theme.fill(g, l, t, l + u, b, Theme.TEXT);
         Theme.fill(g, r - u, t, r, b, Theme.TEXT);
-        Theme.fill(g, r - 5 * size / 16, t + 2 * size / 16, r - 3 * size / 16, t + 4 * size / 16, Theme.TEXT);   // 太陽
-        for (int i = 0; i < 4 * size / 16 + 1; i++) {   // 山
+        Theme.fill(g, r - 5 * size / 16, t + 2 * size / 16, r - 3 * size / 16, t + 4 * size / 16, Theme.TEXT);
+        for (int i = 0; i < 4 * size / 16 + 1; i++) {
             Theme.fill(g, l + u + i, b - u - i - 1, l + u + 2 + i * 2, b - u - i, Theme.TEXT);
         }
     }
 
-    // パーティクルの画像(assets/cinema/textures/gui/npc/particle.png、16x16)。文字の色を掛けて描く。無ければ、図形で描く
+    // 16x16, tinted with the text color. Drawn as a shape if it is missing
     private static final Identifier PARTICLE_IMAGE =
             Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/npc/particle.png");
     private static long particleCheckedAt;
@@ -113,9 +109,9 @@ public final class NpcFaces {
         }
     }
 
-    // 画像が無いときの、散らばった、大小の点
+    // Used if the image is missing
     private static void paintParticleShape(GuiGraphicsExtractor g, int x, int y, int size) {
-        int[][] dots = {{3, 4, 2}, {10, 2, 1}, {7, 7, 3}, {13, 9, 2}, {4, 12, 1}, {11, 13, 2}};   // x, y, 大きさ(16 のマス目)
+        int[][] dots = {{3, 4, 2}, {10, 2, 1}, {7, 7, 3}, {13, 9, 2}, {4, 12, 1}, {11, 13, 2}};   // x, y, size on a grid of 16
         for (int[] dot : dots) {
             int s = Math.max(1, dot[2] * size / 16);
             int px = x + dot[0] * size / 16;
@@ -124,7 +120,7 @@ public final class NpcFaces {
         }
     }
 
-    // カメラの画像(assets/cinema/textures/gui/npc/camera.png、16x16)。文字の色を掛けて描く。無ければ、図形で描く
+    // 16x16, tinted with the text color. Drawn as a shape if it is missing
     private static final Identifier CAMERA_IMAGE =
             Identifier.fromNamespaceAndPath(Cinema.MOD_ID, "textures/gui/npc/camera.png");
     private static long cameraCheckedAt;
@@ -132,7 +128,7 @@ public final class NpcFaces {
 
     private static void paintCamera(GuiGraphicsExtractor g, int x, int y, int size) {
         long now = System.currentTimeMillis();
-        if (now - cameraCheckedAt > 1000) {   // リソースパックの入れ替えにも、すぐ追従する
+        if (now - cameraCheckedAt > 1000) {   // Notices resource pack changes quickly
             cameraCheckedAt = now;
             cameraImage = Minecraft.getInstance().getResourceManager().getResource(CAMERA_IMAGE).isPresent();
         }
@@ -143,7 +139,7 @@ public final class NpcFaces {
         }
     }
 
-    // 画像が無いときの、箱と、右へ広がるレンズ
+    // Used if the image is missing: a box with a lens to the right
     private static void paintCameraShape(GuiGraphicsExtractor g, int x, int y, int size) {
         int bodyW = size * 5 / 8;
         Theme.fill(g, x + size / 16, y + size / 4, x + size / 16 + bodyW, y + size * 3 / 4, Theme.TEXT);

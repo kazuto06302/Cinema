@@ -7,49 +7,52 @@ import net.kztmc.mc.cinema.entity.PartGlow;
 import net.kztmc.mc.cinema.ui.core.Modifiers;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.kztmc.mc.cinema.ui.widget.AaLine;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
-// 本体のパーツを、軸の矢印のドラッグで動かす(移動・回転・拡大)
+// Moves, rotates and scales parts of the NPC by dragging axis arrows
 public final class PartGizmo {
     private PartGizmo() {}
 
     public enum Mode { MOVE, ROTATE, SCALE }
 
-    // 値を読み書きする相手(右パネルが実装する)
+    // Reads and writes the values. Implemented for the right panel
     public interface Target {
         double get(Channel channel);
         void set(Channel channel, double value);
 
-        /** 大きさの変更。リンクなら、3軸の割合を保つ(数値入力と同じ計算) */
+        /** Linked keeps the ratio of all three axes, as in the number fields */
         void setScale(int axis, double value, boolean linked);
     }
 
     public static Mode mode = Mode.MOVE;
-    public static boolean scaleLinked = true;   // 大きさのリンク(右パネルのボタンと共有)
+    public static boolean scaleLinked = true;   // Shared with the link button in the right panel
 
     private static final String[] AXES = {"X", "Y", "Z"};
-    private static final double ROTATE_PER_PIXEL = 0.6;   // 回転: 1ドットあたりの度
-    private static final double SCALE_PER_PIXEL = 0.5;    // 拡大: 1ドットあたりの%
-    // 全体の回転の向き(矢印と直角にドラッグしたときの、回る向き)。逆に回るときは、その軸を -1 にする
+    private static final double ROTATE_PER_PIXEL = 0.6;   // Degrees per pixel
+    private static final double SCALE_PER_PIXEL = 0.5;    // % per pixel
+    // Direction of rotation for the whole body when dragging across the arrow. Use -1 for an axis that turns the wrong way
     private static final double[] BODY_ROTATE_SIGN = {1, 1, 1};
 
-    // 回転のモードは、軸ごとに、その軸まわりの円(輪)を出す。輪の上の点を、輪に沿ってドラッグして回す
+    // In rotate mode, each axis has a ring around it. Dragging along the ring rotates
     private static final int RING_SEGMENTS = 64;
-    // 輪に沿ってドラッグしたときの、値が増える向き。パーツは、モデルの軸(右手系)の回転と同じ。
-    // 全体は、世界の軸の回転で、Y(向き)だけ、マイクラの向き(上から見て時計回り)なので逆。逆に回る軸があれば、-1 にする
+    // Direction along the ring in which the value grows. Parts follow the right-handed model axes.
+    // For the whole body only Y is reversed, because yaw in Minecraft is clockwise from above
     private static final double[] BODY_RING_SIGN = {1, -1, 1};
-    private static double pickedAngle;     // 輪を掴んだ場所の角度
+    private static double pickedAngle;     // Where the ring was grabbed
 
-    private static int axis = -1;          // ドラッグ中の軸
-    private static double dirX, dirY;      // その軸の、画面上の向き(単位ベクトル)
-    private static double pxPerUnit = 1;   // モデルの1ピクセルあたり、画面の何ドットか
+    private static int axis = -1;          // The dragged axis, -1 = none
+    private static double dirX, dirY;      // Direction of the axis on the screen, length 1
+    private static double pxPerUnit = 1;   // Screen pixels per model pixel
     private static String label = "";
 
     public interface BodyTarget {
-        double position(int axis);                    // ブロック
+        double position(int axis);                    // In blocks
         void setPosition(int axis, double blocks);
-        double rotation(int axis);                    // 度(X・Zは全体の回転、Yは体の向き)
+        double rotation(int axis);                    // In degrees. Y is the body yaw
         void setRotation(int axis, double degrees);
     }
 
@@ -57,7 +60,7 @@ public final class PartGizmo {
         return axis >= 0;
     }
 
-    /** Draw the editor axes as stable GUI lines, outside the shader pack's world composite. */
+    /** Drawn as GUI lines, so shader packs do not affect the axes */
     public static void drawAxes(GuiGraphicsExtractor g, String path, int clipRight, int screenHeight) {
         if (!PartAxes.hasData(path)) return;
 
@@ -66,9 +69,9 @@ public final class PartGizmo {
             int color = PartAxes.hovered == i ? Theme.lerp(PartAxes.color(i), 0xFFFFFFFF, 0.6f) : PartAxes.color(i);
             int width = Math.max(1, Theme.u(PartAxes.hovered == i ? 2 : 1));
             if (mode == Mode.ROTATE) {
-                net.minecraft.world.phys.Vec3 prev = ringPoint(i, 0);
+                Vec3 prev = ringPoint(i, 0);
                 for (int k = 1; k <= RING_SEGMENTS; k++) {
-                    net.minecraft.world.phys.Vec3 cur = ringPoint(i, Math.PI * 2 * k / RING_SEGMENTS);
+                    Vec3 cur = ringPoint(i, Math.PI * 2 * k / RING_SEGMENTS);
                     double[] s = ViewProjection.segment(prev, cur);
                     if (s != null) drawLine(g, s[0], s[1], s[2], s[3], color, width);
                     prev = cur;
@@ -79,11 +82,11 @@ public final class PartGizmo {
             if (s == null) continue;
             drawLine(g, s[0], s[1], s[2], s[3], color, width);
         }
-        drawCenterDot(g);   // 軸の交点。見た目だけで、役割はない。いちばん上に描く
+        drawCenterDot(g);   // Only for looks
         g.disableScissor();
     }
 
-    /** 軸が交わる中心の、オレンジの点。線と同じ太さの、小さな四角(縁なし) */
+    /** A small orange square where the axes meet, as thick as the lines */
     private static void drawCenterDot(GuiGraphicsExtractor g) {
         double[] c = ViewProjection.toScreen(PartAxes.origin());
         if (c == null) return;
@@ -93,16 +96,16 @@ public final class PartGizmo {
         Theme.fill(g, x, y, x + side, y + side, 0xFFFF9A1F);
     }
 
-    // axis まわりの輪の、角度 t の点。輪の半径は、矢印の長さと同じ(他の2軸が、輪の面を張る)
-    private static net.minecraft.world.phys.Vec3 ringPoint(int a, double t) {
-        net.minecraft.world.phys.Vec3 o = PartAxes.origin();
-        net.minecraft.world.phys.Vec3 u = PartAxes.tip((a + 1) % 3).subtract(o);
-        net.minecraft.world.phys.Vec3 v = PartAxes.tip((a + 2) % 3).subtract(o);
+    // Point at angle t on the ring around an axis. Its radius is the length of the arrows
+    private static Vec3 ringPoint(int a, double t) {
+        Vec3 o = PartAxes.origin();
+        Vec3 u = PartAxes.tip((a + 1) % 3).subtract(o);
+        Vec3 v = PartAxes.tip((a + 2) % 3).subtract(o);
         return o.add(u.scale(Math.cos(t))).add(v.scale(Math.sin(t)));
     }
 
-    /** AABB の12本の辺を、GUI の線で描く(ブロックの選択の輪郭) */
-    public static void drawBox(GuiGraphicsExtractor g, net.minecraft.world.phys.AABB b, int color, int clipRight, int screenHeight) {
+    /** Draws the 12 edges of a box as GUI lines, for the outline of selected blocks */
+    public static void drawBox(GuiGraphicsExtractor g, AABB b, int color, int clipRight, int screenHeight) {
         double[][] c = new double[8][];
         for (int i = 0; i < 8; i++) {
             c[i] = new double[] {(i & 1) == 0 ? b.minX : b.maxX, (i & 2) == 0 ? b.minY : b.maxY, (i & 4) == 0 ? b.minZ : b.maxZ};
@@ -114,8 +117,8 @@ public final class PartGizmo {
                 if ((i & bit) != 0) continue;
                 int j = i | bit;
                 double[] s = ViewProjection.segment(
-                        new net.minecraft.world.phys.Vec3(c[i][0], c[i][1], c[i][2]),
-                        new net.minecraft.world.phys.Vec3(c[j][0], c[j][1], c[j][2]));
+                        new Vec3(c[i][0], c[i][1], c[i][2]),
+                        new Vec3(c[j][0], c[j][1], c[j][2]));
                 if (s != null) drawLine(g, s[0], s[1], s[2], s[3], color, width);
             }
         }
@@ -123,19 +126,19 @@ public final class PartGizmo {
     }
 
     private static void drawLine(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1, int color, int width) {
-        net.kztmc.mc.cinema.ui.widget.AaLine.draw(g, x0, y0, x1, y1, color, width);   // 縁をなめらかにした線
+        AaLine.draw(g, x0, y0, x1, y1, color, width);
     }
 
-    // マウスの位置に、いちばん近い軸(掴める距離にあるもの)。なければ -1
+    // The closest axis within reach, or -1
     public static int pick(String path, double mx, double my) {
         if (!PartAxes.hasData(path)) return -1;
         double best = Theme.u(9);
         int found = -1;
-        if (mode == Mode.ROTATE) {   // 輪(折れ線)との、いちばん近い距離
+        if (mode == Mode.ROTATE) {
             for (int i = 0; i < 3; i++) {
-                net.minecraft.world.phys.Vec3 prev = ringPoint(i, 0);
+                Vec3 prev = ringPoint(i, 0);
                 for (int k = 1; k <= RING_SEGMENTS; k++) {
-                    net.minecraft.world.phys.Vec3 cur = ringPoint(i, Math.PI * 2 * k / RING_SEGMENTS);
+                    Vec3 cur = ringPoint(i, Math.PI * 2 * k / RING_SEGMENTS);
                     double[] s = ViewProjection.segment(prev, cur);
                     prev = cur;
                     if (s == null || Math.hypot(s[2] - s[0], s[3] - s[1]) < 1e-3) continue;
@@ -151,7 +154,7 @@ public final class PartGizmo {
         }
         for (int i = 0; i < 3; i++) {
             double[] s = ViewProjection.segment(PartAxes.origin(), PartAxes.tip(i));
-            if (s == null || Math.hypot(s[2] - s[0], s[3] - s[1]) < 6) continue;   // 手前を向いて、短すぎる軸は、掴めない
+            if (s == null || Math.hypot(s[2] - s[0], s[3] - s[1]) < 6) continue;   // An axis pointing at the viewer is too short to grab
             double dist = segmentDistance(mx, my, s[0], s[1], s[2], s[3]);
             if (dist < best) {
                 best = dist;
@@ -161,7 +164,7 @@ public final class PartGizmo {
         return found;
     }
 
-    // カーソルが世界の上にあるとき、毎フレーム呼ぶ(矢印を光らせる)
+    // Highlights the axis below the cursor. Called every frame
     public static void hover(String path, double mx, double my, boolean overWorld) {
         if (dragging()) {
             PartAxes.hovered = axis;
@@ -170,12 +173,12 @@ public final class PartGizmo {
         }
     }
 
-    // 押した: 軸を掴めたら true
+    // Returns true if an axis was grabbed
     public static boolean press(String path, double mx, double my) {
         int picked = pick(path, mx, my);
         if (picked < 0) return false;
         if (mode == Mode.ROTATE) {
-            // 掴んだ場所の、輪の接線(画面上)。drag の「軸に垂直なぶん」が、接線に沿ったぶんになるように向きを決める
+            // Direction of the ring at that point on the screen. Set up so that "across the axis" in drag means "along the ring"
             double e = Math.PI / RING_SEGMENTS;
             double[] t = ViewProjection.segment(ringPoint(picked, pickedAngle - e), ringPoint(picked, pickedAngle + e));
             if (t == null) return false;
@@ -194,7 +197,7 @@ public final class PartGizmo {
             dirY = (s[3] - s[1]) / len;
         }
 
-        // モデルの8ピクセルぶん動くと、画面で何ドット動くか(移動の換算に使う)
+        // Screen pixels for 8 model pixels, used to convert movement
         double[] o = ViewProjection.toScreen(PartAxes.origin());
         double[] e8 = ViewProjection.toScreen(PartAxes.origin().add(PartAxes.perPixel(picked).scale(8)));
         pxPerUnit = (o == null || e8 == null) ? 1 : Math.max(0.01, Math.hypot(e8[0] - o[0], e8[1] - o[1]) / 8.0);
@@ -202,15 +205,15 @@ public final class PartGizmo {
         axis = picked;
         label = "";
         PartAxes.hovered = picked;
-        UiSounds.click();   // スライダーと同じ: 掴んだとき
+        UiSounds.click();   // Same sounds as a slider
         return true;
     }
 
     public static void drag(double dx, double dy, Target target) {
         if (axis < 0) return;
-        UiSounds.drag();   // スライダーと同じ: 動かしている間(間引いて鳴る)
-        double along = dx * dirX + dy * dirY;       // 軸の向きに動いたぶん
-        double across = -dx * dirY + dy * dirX;     // 軸に垂直に動いたぶん
+        UiSounds.drag();   // Limited in rate
+        double along = dx * dirX + dy * dirY;       // Movement along the axis
+        double across = -dx * dirY + dy * dirX;     // Movement across the axis
 
         switch (mode) {
             case MOVE -> {
@@ -227,19 +230,19 @@ public final class PartGizmo {
             }
             case SCALE -> {
                 double v = target.get(Channel.scale(axis)) + along * SCALE_PER_PIXEL;
-                target.setScale(axis, v, scaleLinked != Modifiers.shift());   // Shift で、リンクを逆にする
+                target.setScale(axis, v, scaleLinked != Modifiers.shift());   // Shift inverts the link
                 label = AXES[axis] + "  " + format(target.get(Channel.scale(axis))) + " %";
             }
         }
     }
 
     public static void release() {
-        if (axis >= 0) UiSounds.click();   // スライダーと同じ: 離したとき
+        if (axis >= 0) UiSounds.click();
         axis = -1;
         PartAxes.hovered = -1;
     }
 
-    // ドラッグ中、カーソルの近くに、いまの値を出す
+    // Shows the current value next to the cursor while dragging
     public static void drawOverlay(GuiGraphicsExtractor g, Font font, int mx, int my) {
         if (axis < 0 || label.isEmpty()) return;
         int pad = Theme.u(4);
@@ -257,7 +260,7 @@ public final class PartGizmo {
         return String.format(Locale.ROOT, "%.2f", v);
     }
 
-    // 点 (px, py) と、線分 (ax, ay)-(bx, by) の距離
+    // Distance from the point to the segment
     private static double segmentDistance(double px, double py, double ax, double ay, double bx, double by) {
         double dx = bx - ax;
         double dy = by - ay;
@@ -268,12 +271,12 @@ public final class PartGizmo {
     public static void dragBody(double dx, double dy, BodyTarget target) {
         if (axis < 0) return;
         UiSounds.drag();
-        double along = dx * dirX + dy * dirY;       // 軸の向きに動いたぶん
-        double across = -dx * dirY + dy * dirX;     // 軸に垂直に動いたぶん
+        double along = dx * dirX + dy * dirY;
+        double across = -dx * dirY + dy * dirX;
 
         switch (mode) {
             case MOVE -> {
-                // pxPerUnit は、モデルの1ピクセル(1/16ブロック)あたりのドット数
+                // pxPerUnit is for one model pixel, which is 1/16 block
                 double v = target.position(axis) + along / (pxPerUnit * 16.0);
                 target.setPosition(axis, v);
                 label = AXES[axis] + "  " + format(v) + " m";
@@ -283,7 +286,7 @@ public final class PartGizmo {
                 target.setRotation(axis, v);
                 label = AXES[axis] + "  " + format(v) + " °";
             }
-            default -> { }   // 全体には、軸ごとの拡大がない
+            default -> { }   // The whole body cannot be scaled per axis
         }
     }
 }

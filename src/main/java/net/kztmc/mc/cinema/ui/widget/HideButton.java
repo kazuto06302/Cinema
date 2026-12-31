@@ -14,7 +14,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
-/** 目のボタン(非表示中は、目に斜線が入って、黄色になる)。押すたびに、onToggle が呼ばれる */
+/** The eye button. Crossed out and yellow while hidden. */
 public class HideButton extends AbstractWidget {
     private final BooleanSupplier hidden;
     private final Runnable onToggle;
@@ -33,7 +33,7 @@ public class HideButton extends AbstractWidget {
         this.onToggle = onToggle;
     }
 
-    /** 説明の文(翻訳のキー)を変える。show: 非表示のときに出す / hide: 表示中に出す */
+    /** Translation keys. show: tooltip while hidden, hide: tooltip while visible */
     public HideButton tooltips(String show, String hide) {
         this.showTip = show;
         this.hideTip = hide;
@@ -67,7 +67,7 @@ public class HideButton extends AbstractWidget {
                     size, size, 16, 16, 16, 16, Theme.faded(color));
             return;
         }
-        // 画像が無いとき: 四角の目(非表示のときは、斜線)
+        // Drawn if the image is missing
         int ew = Math.max(6, s * 12 / 20);
         int eh = Math.max(4, s * 7 / 20);
         int ex = getX() + (getWidth() - ew) / 2;

@@ -14,9 +14,11 @@ import java.util.Locale;
 import java.util.Map;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
+import net.kztmc.mc.cinema.npc.NpcData;
+import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.npc.NpcPose;
 
-/** entities.csv(エンティティごとのフラグの表)を読んで、プロフィールに反映する */
+/** Applies entities.csv, the table of flags per entity type */
 public final class EntityTable {
     private EntityTable() {}
 
@@ -26,7 +28,7 @@ public final class EntityTable {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema/entities.csv");
     }
 
-    /** EntityProfiles の初期化から、1回だけ呼ばれる */
+    /** Called once, while EntityProfiles is initialized */
     static void applyAll() {
         List<Map<String, String>> rows = read();
         if (rows.isEmpty()) {
@@ -42,7 +44,7 @@ public final class EntityTable {
             if ((v = flag(r, "listed")) != null) p.listed(v);
             if ((v = flag(r, "icon")) != null) p.rendersIcon(v);
             if ((v = flag(r, "walks")) != null) p.walking(v);
-            if ((v = flag(r, "humanoid")) != null) p.humanoid(v);     // 人型は、姿勢の既定も決めるので、姿勢より先に
+            if ((v = flag(r, "humanoid")) != null) p.humanoid(v);     // Humanoid also sets the default poses, so it comes before them
             if ((v = flag(r, "scalable")) != null) p.scalable(v);
             if ((v = flag(r, "hitbox")) != null) p.hitbox(v);
 
@@ -82,8 +84,6 @@ public final class EntityTable {
         };
     }
 
-    // ---- CSV の読み込み ----
-
     private static List<Map<String, String>> read() {
         try {
             Path file = configFile();
@@ -109,7 +109,7 @@ public final class EntityTable {
         List<String> header = null;
         String line;
         while ((line = in.readLine()) != null) {
-            if (line.startsWith("\uFEFF")) line = line.substring(1);   // Excel の BOM
+            if (line.startsWith("\uFEFF")) line = line.substring(1);   // BOM written by Excel
             if (line.isBlank() || line.startsWith("#")) continue;
             List<String> cells = splitCsv(line);
             if (header == null) {
@@ -124,7 +124,7 @@ public final class EntityTable {
         return rows;
     }
 
-    /** 引用符("...")と、その中の "" に対応した、1行の分割 */
+    /** Supports quotes and "" inside them */
     static List<String> splitCsv(String line) {
         List<String> out = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
@@ -157,8 +157,8 @@ public final class EntityTable {
 
     public static void reload() {
         applyAll();
-        for (net.kztmc.mc.cinema.npc.NpcData d : net.kztmc.mc.cinema.npc.NpcManager.defs()) {
-            net.kztmc.mc.cinema.npc.NpcManager.replace(d);   // 当たり判定・サイズなどを、新しい設定で作り直す
+        for (NpcData d : NpcManager.defs()) {
+            NpcManager.replace(d);   // Rebuild with the new settings, such as the hitbox
         }
     }
 }

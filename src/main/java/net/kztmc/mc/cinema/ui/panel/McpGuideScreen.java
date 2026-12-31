@@ -14,24 +14,24 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
- * AI連携(MCP)の導入方法。上にオン/オフ、左にAIアプリの一覧、右に選んだアプリの手順(1つずつカードにする)。
- * 本文は assets/cinema/mcp_guide/(言語).txt。書き方:
- *   "@ 名前|補足"        … 左の一覧の1項目。次の "@" までが、その中身
- *   "1. 文"              … 番号つきのカード(手順)
- *   "# 文"               … 番号なしのカード(見出し)
- *   "= 項目名|値"        … 値と、コピーのボタン
- *   "+ ボタンの名前|値"  … コピーのボタンだけ(値は見せない)
- *   "& 値"               … 値を、枠の中に全部見せる(JSON用。"cinema" の部分は色を変える)
- *   そのほか             … 補足の文
- * 値の {path} {json} {entry} {command} {codex} は、その場で置き換わる
+ * How to connect AI apps through MCP: a switch at the top, the apps on the left and the steps of the selected app on the right.
+ * The text is in assets/cinema/mcp_guide/<language>.txt:
+ * "@ name|note" = an app, up to the next "@"
+ * "1. text" = a numbered card
+ * "# text" = a card without a number
+ * "= label|value" = a value with a copy button
+ * "+ label|value" = only a copy button
+ * "& value" = the whole value in a box, for json. The "cinema" part is highlighted
+ * anything else = a note
+ * {path} {json} {entry} {command} {codex} are replaced with their values
  */
 public class McpGuideScreen extends Screen {
     private static final long COPIED_MS = 1500;
-    private static int selected;   // 最後に見ていたアプリ
+    private static int selected;   // The app shown last
 
     private record Page(String name, String sub, List<String> body) {}
 
-    /** カードの中の1行分。y は、中身の先頭からの位置 */
+    /** One line in a card. y is relative to the top of the content */
     private record TextLine(String text, int x, int y, int color) {}
     private record Field(String label, String value, int y) {}
     private record Code(int x, int y, int w, int h) {}
@@ -85,7 +85,7 @@ public class McpGuideScreen extends Screen {
         bodyX = panelX + pad + sideW + gap * 2;
         bodyW = panelX + panelW - pad - bodyX;
 
-        // 上: オン/オフ(オンの間だけ、接続設定をコピーできる)
+        // The settings can only be copied while it is on
         addRenderableWidget(new ModernCheckbox(panelX + pad, headY, sideW, btnH,
                 Tr.get("cinema.ui.settings.mcp"), Mcp.enabled(), on -> {
             Mcp.setEnabled(on);
@@ -93,7 +93,7 @@ public class McpGuideScreen extends Screen {
             rebuildWidgets();
         }));
 
-        // 左: AIアプリの一覧。文字は2行なので、ボタンの上に自分で描く
+        // The labels have two lines, so they are drawn on top of the buttons
         loadPages();
         selected = Math.clamp(selected, 0, pages.size() - 1);
         int n = pages.size();
@@ -128,7 +128,7 @@ public class McpGuideScreen extends Screen {
         if (pages.isEmpty()) pages.add(new Page("(text not found)", "", List.of()));
     }
 
-    /** "@ 名前|補足" のような行を、2つに分ける */
+    /** Splits "@ name|note" into two */
     private static String[] split(String raw) {
         String body = raw.substring(2);
         int bar = body.indexOf('|');
@@ -146,7 +146,6 @@ public class McpGuideScreen extends Screen {
         };
     }
 
-    /** 右側: 手順のカードを上から並べる */
     private void layoutBody(List<String> body) {
         cards.clear();
         texts.clear();
@@ -159,7 +158,7 @@ public class McpGuideScreen extends Screen {
         labelW = Theme.u(56);
         copyW = Theme.u(62);
         int badge = lineH + Theme.u(4);
-        int cardW = bodyW - Theme.u(8);   // 右端は、スクロールの目印の分を空ける
+        int cardW = bodyW - Theme.u(8);
         int textX = cardX + cardIn + badge + gap;
         int textW = Math.max(Theme.u(40), cardX + cardW - cardIn - textX);
 
@@ -178,7 +177,7 @@ public class McpGuideScreen extends Screen {
                 y += cardIn;
                 number = step ? raw.charAt(0) - '0' : 0;
             }
-            // 番号のないカードは、文字を左端から始める
+            // Without a number, the text starts at the left edge
             int x = number > 0 ? textX : cardX + cardIn;
             int w = number > 0 ? textW : cardW - cardIn * 2;
             if (raw.startsWith("= ")) {
@@ -215,7 +214,7 @@ public class McpGuideScreen extends Screen {
         scroll = Math.clamp(scroll, 0, maxScroll);
     }
 
-    /** 枠の中に、字下げを保って並べる。長い行(パス)は折り返す。戻り値は枠の高さ */
+    /** Keeps the indentation and breaks long lines. Returns the height of the box */
     private int addCode(String code, int x, int y, int w) {
         int in = Math.max(2, Theme.u(5));
         int ty = y + in;
@@ -223,7 +222,7 @@ public class McpGuideScreen extends Screen {
             String body = line.stripLeading();
             int depth = line.length() - body.length();
             int tx = x + in + Theme.u(4) * depth;
-            // 字下げ4つ以上が "cinema" の部分(すでに mcpServers があるときに足す所)
+            // Indented by 4 or more is the "cinema" part, which is what to add if mcpServers already exists
             int color = depth >= 4 ? Theme.ACCENT : Theme.TEXT;
             while (!body.isEmpty()) {
                 int end = body.length();
@@ -236,7 +235,7 @@ public class McpGuideScreen extends Screen {
         return ty + in - y;
     }
 
-    /** コピーのボタン。合言葉や中継ができるのはオンにしたときなので、{ } の値は、オンの間だけ押せる */
+    /** Values in { } only exist while it is on, so the button is disabled otherwise */
     private void copyButton(int x, int y, int w, String label, String raw) {
         Copy[] self = new Copy[1];
         ModernButton button = new ModernButton(x, top + y, w, rowH, label, ModernButton.Style.PRIMARY, () -> {
@@ -289,7 +288,6 @@ public class McpGuideScreen extends Screen {
         drawScrollMark(g);
     }
 
-    /** オン/オフの右に、いまの状態を1行で出す */
     private void drawStatus(GuiGraphicsExtractor g) {
         boolean running = Mcp.running();
         String key = running ? "cinema.ui.mcp.state.on" : Mcp.enabled() ? "cinema.ui.mcp.state.busy" : "cinema.ui.mcp.state.off";
@@ -362,7 +360,7 @@ public class McpGuideScreen extends Screen {
         }
     }
 
-    /** 長いパスは、ファイル名が見えるように、前を省く */
+    /** Cuts long paths at the start, so the file name stays visible */
     private String fitTail(String s, int maxWidth) {
         if (Theme.textWidth(font, s) <= maxWidth) return s;
         int start = 0;

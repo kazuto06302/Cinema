@@ -6,59 +6,58 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.Optional;
+import com.google.common.collect.ImmutableList;
 import net.kztmc.mc.cinema.Cinema;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 
 /**
- * シェーダー(Iris)を使っているとき、カメラのプレビュー専用に、シェーダーの処理一式(描画先・影・前のフレームの記憶)を持つ。
- * Iris の処理一式は、描画先の大きさに合わせて作られ、大きさが変わるたびに作り直される。本来の画面と同じものを使うと、
- * 小さなプレビューも、本来の画面と同じ大きさで描くしかない。別に持てば、プレビューの大きさで描ける。
- * Iris は、ディメンションごとに処理一式を分けて持つので、撮影中だけ、別のディメンションのふりをさせる。
- * Iris の内部に触れるので、リフレクションで行う。できないときは、今までの方式(本来の画面と同じ大きさで描く)に戻る。
+ * Gives the camera preview its own Iris pipeline (render targets, shadows, history).
+ * Iris rebuilds a pipeline whenever its size changes, so sharing the main one would force the preview to render at full size.
+ * Iris keeps one pipeline per dimension, so the preview pretends to be another dimension while capturing.
+ * Uses reflection on Iris internals. If that fails, the preview renders at the size of the main screen.
  */
 public final class IrisPreview {
     private IrisPreview() {}
 
-    /** 専用の処理一式を使うか(設定画面で変える。UiSettings に保存される) */
     public static boolean enabled = true;
-    /** 影を間引くか(設定画面で変える。UiSettings に保存される) */
     public static boolean thinShadows;
-    private static final int SHADOW_EVERY = 3;   // 間引くとき、何回の撮影に1回、影を描き直すか
+    private static final int SHADOW_EVERY = 3;   // When thinning, shadows are redrawn once every this many captures
 
     private static boolean failed;
     private static boolean resolved;
-    private static boolean hooked;     // Mixin が効いているか(今までの方式の撮影中に、呼ばれるかで確かめる)
-    private static boolean active;     // 専用の処理一式で、撮影している
-    private static boolean entering;   // 専用のものを、Iris に用意させている最中
-    private static Object manager;     // 撮影中の、Iris の PipelineManager と、本来の画面の処理一式
+    private static boolean hooked;     // Set once the mixin is seen to run
+    private static boolean active;
+    private static boolean entering;   // Iris is preparing our pipeline right now
+    private static Object manager;     // Iris PipelineManager during a capture
     private static Object mainPipeline;
 
-    // 影の間引き。影の絵は、専用の処理一式の中に残るので、カメラが同じ間は、前のものを使える
-    private static boolean clearHook, drawHook;   // Mixin が効いているか(影を描き直す撮影中に、呼ばれるかで確かめる)
-    private static boolean keepShadows;           // いまの撮影では、影を描き直さない
-    private static Object shadowOwner;            // 影を描いてある処理一式
-    private static int sinceShadows;              // 影を描き直してからの、撮影の回数
-    private static final org.joml.Matrix4f shadowRotation = new org.joml.Matrix4f();
-    private static final org.joml.Matrix4f shadowProjection = new org.joml.Matrix4f();
-    private static net.minecraft.world.phys.Vec3 shadowPos;
-    private static Object clearPasses;            // 影の色を消す処理の控え(間引く回は、空にしておく)
+    // Shadow maps stay in our own pipeline, so they can be reused while the camera does not move
+    private static boolean clearHook, drawHook;   // Set once the mixins are seen to run
+    private static boolean keepShadows;
+    private static Object shadowOwner;            // Pipeline that holds the drawn shadows
+    private static int sinceShadows;
+    private static final Matrix4f shadowRotation = new Matrix4f();
+    private static final Matrix4f shadowProjection = new Matrix4f();
+    private static Vec3 shadowPos;
+    private static Object clearPasses;            // Shadow clear passes, taken out while shadows are reused
     private static Field clearPassesField;
 
     private static Method prepare, currentPack, dimensionMap, bufferObjects, idNamespace, idName;
     private static Constructor<?> newId;
     private static Field pipelineField, pipelinesField, blockIdsField, fallbackField;
 
-    /** 撮影の前に呼ぶ。シェーダーを使っていて、専用の処理一式で撮れるなら true(プレビューの大きさで描いてよい) */
+    /** Returns true if the capture can use its own pipeline, and so render at the preview size */
     public static boolean start(boolean shot) {
         active = enabled && !shot && !failed && resolved && hooked && ShaderControl.inUse() && packAllows();
         return active;
     }
 
-    /** いまの撮影が、専用の処理一式か */
     public static boolean active() {
         return active;
     }
 
-    /** 撮影のあとに呼ぶ。本来の画面の処理一式に戻す */
     public static void end() {
         active = false;
         entering = false;
@@ -81,10 +80,7 @@ public final class IrisPreview {
         mainPipeline = null;
     }
 
-    /**
-     * Iris が、レベルを描く前に、ディメンションの処理一式を用意する所(IrisPipelineMixin)。撮影中なら、専用のものを返す。
-     * null なら、Iris に任せる。
-     */
+    /** Called where Iris prepares the pipeline of a dimension (IrisPipelineMixin). Returns null to leave it to Iris. */
     public static Object pipelineFor(Object pipelineManager, Object dimension) {
         if (entering) return null;
         hooked = true;
@@ -100,13 +96,13 @@ public final class IrisPreview {
             mainPipeline = main;
             Object own = prepare.invoke(pipelineManager, id);
             if (own == null || main == null || own.getClass() != main.getClass()) {
-                // 専用のものを作れなかった。Iris は、作れないとシェーダーを切るので、その印も戻す
+                // Iris turns shaders off when it cannot create a pipeline, so undo that as well
                 ((Map<?, ?>) pipelinesField.get(pipelineManager)).remove(id);
                 if (fallbackField != null) fallbackField.setBoolean(null, false);
                 throw new IllegalStateException("Iris could not create the preview pipeline");
             }
             if (created) {
-                // ブロックの番号の表は、本来の画面のものと同じ。もう一度入れると、地形が全部作り直しになる
+                // The block id table is the same as the main one. Setting it again would rebuild all terrain
                 blockIdsField.setBoolean(own, true);
                 Cinema.LOGGER.info("[Cinema][Preview] created an own shader pipeline for the preview");
             }
@@ -121,28 +117,25 @@ public final class IrisPreview {
         }
     }
 
-    /** 撮影の影の深度を、消さずに残すか(IrisShadowMixin) */
     public static boolean keepShadowDepth() {
         if (active) clearHook = true;
         return active && keepShadows;
     }
 
-    /** 影を描かずに、前のものを使うか(IrisShadowMixin) */
     public static boolean skipShadows() {
         if (active) drawHook = true;
         return active && keepShadows;
     }
 
-    // 今回の撮影で、影を描き直すかを決める。カメラの位置・向き・画角が変わったときは、必ず描き直す
-    // (影に入れる範囲は、カメラから見える所に合わせて決まるため)
+    // Redraw whenever the camera changed, since the shadow range depends on what it sees
     private static void planShadows(Object own) throws IllegalAccessException {
-        var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+        var camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
         boolean same = own == shadowOwner && camera.pos.equals(shadowPos)
                 && shadowRotation.equals(camera.viewRotationMatrix, 1.0e-6f)
                 && shadowProjection.equals(camera.projectionMatrix, 1.0e-6f);
         if (thinShadows && same && clearHook && drawHook && clearPassesField != null && ++sinceShadows < SHADOW_EVERY) {
             clearPasses = clearPassesField.get(own);
-            clearPassesField.set(own, com.google.common.collect.ImmutableList.of());
+            clearPassesField.set(own, ImmutableList.of());
             keepShadows = true;
             return;
         }
@@ -153,7 +146,7 @@ public final class IrisPreview {
         sinceShadows = 0;
     }
 
-    // シェーダーパックは、ディメンションごとに中身が違うことがある。ふりをするディメンションにも、同じ中身を割り当てる
+    // Packs can differ per dimension, so give the fake dimension the same programs
     @SuppressWarnings("unchecked")
     private static void useSamePrograms(Object dimension, Object id) throws ReflectiveOperationException {
         Object pack = ((Optional<?>) currentPack.invoke(null)).orElse(null);
@@ -163,7 +156,7 @@ public final class IrisPreview {
         if (folder != null) map.put(id, folder);
     }
 
-    // 全体で1つの記憶領域(SSBO)を使うパックは、2つ目を作ると、本来の画面の側が壊れるので、使わない
+    // A second pipeline would break the main one for packs with SSBOs, which are shared globally
     private static boolean packAllows() {
         try {
             Object pack = ((Optional<?>) currentPack.invoke(null)).orElse(null);
@@ -199,9 +192,9 @@ public final class IrisPreview {
             }
             try {
                 Field f = field(pipeline, "shadowClearPasses");
-                clearPassesField = f.getType() == com.google.common.collect.ImmutableList.class ? f : null;
+                clearPassesField = f.getType() == ImmutableList.class ? f : null;
             } catch (NoSuchFieldException e) {
-                clearPassesField = null;   // 影の間引きだけ、使わない
+                clearPassesField = null;   // Only shadow thinning is unavailable
             }
             resolved = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {

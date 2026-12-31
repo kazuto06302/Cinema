@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.function.IntUnaryOperator;
 
 import net.kztmc.mc.cinema.compat.ShaderControl;
+import net.kztmc.mc.cinema.npc.ImageNpc;
 import net.kztmc.mc.cinema.ui.core.*;
 import net.kztmc.mc.cinema.ui.panel.confirm.ConfirmDialog;
 import net.kztmc.mc.cinema.ui.panel.Theme;
@@ -18,14 +19,14 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 
 /**
- * ドックの「描画」で開く右パネル(ワールド / 色 / 明るさ のタブ)。NPCが選択されていないときに出る。
- * 畳める見出しつきのセクションを縦に並べる。上のタイトルは固定で、セクションの部分は、表示範囲で切り取って、スクロールする。
- * セクションを増やすときは、buildContent に section(...) を足す。部品は scroll.add、文字は scrollLabels に足す。
+ * The render panel on the right, opened from the dock, with the tabs world, color and brightness.
+ * The title is fixed and the sections below scroll. To add a section, add section(...) in buildContent. Widgets go into
+ * scroll.add and texts into scrollLabels.
  */
 public final class WorldPanel {
     private record Label(String text, int x, int y, int color) {}
 
-    /** 畳んでいるセクション(画面を開き直しても保持する) */
+    /** Kept after closing the screen */
     private static final Set<String> collapsed = new HashSet<>();
 
     private static final String[] MOON_NAMES = {
@@ -34,7 +35,6 @@ public final class WorldPanel {
             "cinema.ui.world.moon.phase.4", "cinema.ui.world.moon.phase.5",
             "cinema.ui.world.moon.phase.6", "cinema.ui.world.moon.phase.7"};
 
-    /** パネルのタブ */
     private enum RenderTab {
         WORLD("cinema.ui.render.tab.world"), COLOR("cinema.ui.render.tab.color"), BRIGHTNESS("cinema.ui.render.tab.brightness");
 
@@ -45,27 +45,27 @@ public final class WorldPanel {
         }
     }
 
-    private static RenderTab renderTab = RenderTab.WORLD;   // 画面を開き直しても保持する
+    private static RenderTab renderTab = RenderTab.WORLD;   // Kept after closing the screen
 
-    /** 面の選択・線を引く操作のあるタブ(明るさ)を開いているか */
+    /** The tab for selecting faces and drawing lines */
     public static boolean brightnessTabOpen() {
         return renderTab == RenderTab.BRIGHTNESS;
     }
 
     private final ScrollArea scroll = new ScrollArea();
-    // 単色の空の見本: 緑・青(クロマキー用)・マゼンタ・白・黒
+    // Green and blue for chroma keys, then magenta, white and black
     private static final int[] SKY_PRESETS = {0x00FF00, 0x00B140, 0x0000FF, 0x0047BB, 0xFF00FF, 0xFFFFFF, 0x000000};
-    private final List<Label> labels = new ArrayList<>();         // 固定(タイトルと説明)
-    private final List<Label> scrollLabels = new ArrayList<>();   // スクロールする
-    private final List<int[]> spans = new ArrayList<>();          // 各セクションの上と下(スクロール前の座標)
+    private final List<Label> labels = new ArrayList<>();         // Fixed (title and notes)
+    private final List<Label> scrollLabels = new ArrayList<>();
+    private final List<int[]> spans = new ArrayList<>();          // Top and bottom of each section, unscrolled
     private Layout lay;
     private PanelHost host;
     private boolean building;
-    private int baseX, baseW;      // 見出しとカードの位置(インデントなし)
-    private int x, w;              // 中身の位置(インデントあり。各セクションは、これを使う)
+    private int baseX, baseW;      // Position of headings and cards, not indented
+    private int x, w;              // Position of the content, indented
     private int clockX, clockY = -1;
 
-    /** 画面が、スクロールの処理を任せる相手 */
+    /** CinemaScreen passes scrolling to it */
     public ScrollPanel scroll() {
         return scroll;
     }
@@ -98,21 +98,20 @@ public final class WorldPanel {
         labels.add(new Label(Tr.get("cinema.ui.render.title"), fullX, y, Theme.ACCENT));
         y += lay.th() + Theme.u(8);
 
-        // シェーダー使用中の注意(タイトルとタブの間)
+        // Notes for shader packs, between the title and the tabs
         if (ShaderControl.inUse()) {
             for (String line : ConfirmDialog.wrap(host.font(), Tr.get("cinema.ui.render.shader.note"), fullW)) {
-                labels.add(new Label(line, fullX, y, 0xFFFF5555));   // §c と同じ赤
+                labels.add(new Label(line, fullX, y, 0xFFFF5555));
                 y += lay.th() + Theme.u(1);
             }
             y += Theme.u(5);
         }
 
-        // 右上: 閉じる(ドックのボタンでも閉じられる)
         int ms = Theme.u(16);
         host.add(new DockButton(lay.rightX() + lay.panelW() - ms - Theme.u(4), lay.panelY() + Theme.u(4), ms,
                 DockButton.MINIMIZE, Tr.get("cinema.dock.minimize"), host::closeWorldPanel));
 
-        // タブ(スクロールしない)
+        // The dock button closes it too
         RenderTab[] tabs = RenderTab.values();
         int tabW = fullW / tabs.length;
         for (int i = 0; i < tabs.length; i++) {
@@ -122,13 +121,12 @@ public final class WorldPanel {
                 if (renderTab == t) return;
                 renderTab = t;
                 UiSounds.tab();
-                scroll.reset();   // タブを替えたら、上から
+                scroll.reset();   // Another tab starts at the top
                 host.refresh();
             }).setSelected(renderTab == t));
         }
         y += lay.btnH() + lay.gap();
 
-        // ここから下が、スクロールする部分
         int bandTop = y;
         int bandBottom = lay.panelY() + lay.panelH() - lay.pad();
         scroll.setBand(bandTop, bandBottom);
@@ -141,7 +139,7 @@ public final class WorldPanel {
         w = baseW;
         y += Theme.u(3);
 
-        // セクション(増やすときは、ここに1行足して、sectionXxx メソッドを書く)
+        // Add new sections here
         switch (renderTab) {
             case WORLD -> {
                 y = section("weather", Tr.get("cinema.ui.world.section.weather"), this::sectionWeather, y);
@@ -151,7 +149,7 @@ public final class WorldPanel {
                 y = section("biome", Tr.get("cinema.ui.world.section.biome"), this::sectionBiome, y);
                 y = section("texture", Tr.get("cinema.ui.world.section.texture"), this::sectionTexture, y);
                 y = section("render", Tr.get("cinema.ui.world.section.render"), this::sectionRender, y);
-                // 描画する項目の選択(セクションの外。畳んでいても押せる)
+                // Outside of the sections, so it is always available
                 scroll.add(new ModernButton(baseX, y, baseW, lay.btnH(), Tr.get("cinema.ui.world.render.select"),
                         ModernButton.Style.DEFAULT, () -> Minecraft.getInstance().gui.setScreen(new RenderTogglesScreen(host.screen()))));
                 y += lay.btnH();
@@ -170,8 +168,8 @@ public final class WorldPanel {
     }
 
     /**
-     * 見出しと中身を組み立てて、カードの範囲を記録する。畳んでいるときは、見出しだけ。
-     * body は、中身の先頭の y を受け取り、中身の下端の y を返す(下の余白は、ここで足す)。
+     * Builds the heading and the content, and records the area of the card. Collapsed sections only have the heading.
+     * body gets the y of the content and returns its bottom.
      */
     private int section(String key, String title, IntUnaryOperator body, int y) {
         int top = y;
@@ -194,8 +192,6 @@ public final class WorldPanel {
         return y + Theme.u(9);
     }
 
-    // ================= セクション =================
-
     private int sectionWeather(int y) {
         int sh = lay.sliderH();
         int gap = Theme.rowGap(3);
@@ -207,7 +203,7 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
-        if (!ClientOverrides.weatherOn) return y;   // 上書きがオフなら、下の設定は出さない
+        if (!ClientOverrides.weatherOn) return y;
 
         String[] names = {Tr.get("cinema.ui.world.weather.clear"), Tr.get("cinema.ui.world.weather.rain"), Tr.get("cinema.ui.world.weather.thunder")};
         int bw = (w - gap * 2) / 3;
@@ -230,21 +226,21 @@ public final class WorldPanel {
         int gap = Theme.rowGap(3);
 
         clockX = x;
-        clockY = y;   // 実際の時刻は、毎フレーム描く
+        clockY = y;   // The real time is drawn every frame
         y += lay.th() + Theme.u(4);
 
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.time.override"), ClientOverrides.timeOn, on -> {
             if (building) return;
-            ClientOverrides.timeOn = on;   // 設定値(timeTicks)には触れない
+            ClientOverrides.timeOn = on;   // Keeps timeTicks
             WorldSettings.save();
             host.refresh();
         }));
         y += sh;
-        if (!ClientOverrides.timeOn) return y;   // 上書きがオフなら、下の設定は出さない
+        if (!ClientOverrides.timeOn) return y;
 
         scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.time.label"), "tick", 0, 24000, 10, ClientOverrides.timeTicks, v -> {
             if (building) return;
-            ClientOverrides.timeTicks = (int) v;   // チェックに関係なく、設定値を変える
+            ClientOverrides.timeTicks = (int) v;
             WorldSettings.markDirty();
         }));
         y += sh;
@@ -256,7 +252,7 @@ public final class WorldPanel {
             int ticks = presetTicks[i];
             scroll.add(new ModernButton(x + i * (pw + gap), y, pw, lay.btnH(), presetNames[i],
                     ModernButton.Style.DEFAULT, () -> {
-                ClientOverrides.timeTicks = ticks;   // こちらも、チェックに関係なく押せる
+                ClientOverrides.timeTicks = ticks;
                 WorldSettings.save();
                 host.refresh();
             }));
@@ -274,21 +270,20 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
-        if (!ClientOverrides.moonOn) return y;   // 上書きがオフなら、下の設定は出さない
+        if (!ClientOverrides.moonOn) return y;
 
         scroll.add(new ModernSlider(x, y, w, sh, Tr.get("cinema.ui.world.moon.label"), "", 0, 7, ClientOverrides.moonPhase, v -> {
             if (building) return;
-            ClientOverrides.moonPhase = (int) v;   // チェックに関係なく、設定値を変える
+            ClientOverrides.moonPhase = (int) v;
             WorldSettings.markDirty();
         }).setValueFormatter(v -> Tr.get(MOON_NAMES[Math.clamp(Math.round(v), 0, 7)])).setDefault(0));
         return y + sh;
     }
 
-    // ---- 空(自分の画像に差し替える) ----
     private int sectionSky(int y) {
         int sh = lay.sliderH();
 
-        // 単色(グリーンバック用)。画像の差し替えとは、どちらか一方
+        // One solid color, for a green screen. Cannot be combined with an image
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.sky.solid"), ClientOverrides.skySolid, on -> {
             if (building) return;
             ClientOverrides.skySolid = on;
@@ -298,10 +293,10 @@ public final class WorldPanel {
         }));
         y += sh;
         if (ClientOverrides.skySolid) {
-            // 色の行。見た目は、上下のチェックの行と同じ。押すと、パレットが開く
+            // A color row that looks like the checkboxes and opens the palette
             final ColorRow[] row = new ColorRow[1];
             row[0] = scroll.add(new ColorRow(x, y, w, sh, Tr.get("cinema.ui.world.sky.color"), () -> ClientOverrides.skyColor,
-                    () -> ColorPopup.toggle(this, row[0].swatchX(), row[0].swatchY(), row[0].swatchSize(), row[0].swatchSize(),   // スクロール後の、いまの位置
+                    () -> ColorPopup.toggle(this, row[0].swatchX(), row[0].swatchY(), row[0].swatchSize(), row[0].swatchSize(),
                             host.screen().width, host.screen().height, ClientOverrides.skyColor, SKY_PRESETS, rgb -> {
                                 ClientOverrides.skyColor = rgb;
                                 WorldSettings.markDirty();
@@ -317,14 +312,14 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
-        if (!ClientOverrides.skyOn) return y;   // 差し替えがオフなら、下の設定は出さない
+        if (!ClientOverrides.skyOn) return y;
 
         String file = ClientOverrides.skyFile;
         String label = file == null || file.isBlank() ? Tr.get("cinema.ui.world.sky.pick")
-                : Tr.get("cinema.ui.world.sky.picked", net.kztmc.mc.cinema.npc.ImageNpc.shortName(file));
+                : Tr.get("cinema.ui.world.sky.picked", ImageNpc.shortName(file));
         scroll.add(new ModernButton(x, y, w, lay.btnH(), Theme.fit(host.font(), label, w - Theme.u(8)),
                 ModernButton.Style.DEFAULT, () -> {
-            String picked = net.kztmc.mc.cinema.npc.ImageNpc.choose();   // OSの画面で選ぶ。キャンセルなら null
+            String picked = ImageNpc.choose();
             if (picked == null) return;
             ClientOverrides.skyFile = picked;
             WorldSettings.save();
@@ -372,7 +367,7 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
-        if (!ClientOverrides.biomeOn) return y;   // 上書きがオフなら、下の設定は出さない
+        if (!ClientOverrides.biomeOn) return y;
 
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.biome.particles"), ClientOverrides.biomeParticles, on -> {
             if (building) return;
@@ -388,7 +383,7 @@ public final class WorldPanel {
             return y + lay.th() + Theme.u(4);
         }
 
-        // 種類(オーバーワールド・ネザー・エンド・その他)で分けて、その中から選ぶ
+        // Choose the kind first, then a biome of that kind
         BiomeOverride.Kind current = BiomeOverride.categoryOf(ClientOverrides.biomeId);
         if (!kinds.contains(current)) current = kinds.get(0);
         List<String> kindNames = new ArrayList<>();
@@ -397,7 +392,7 @@ public final class WorldPanel {
             if (building) return;
             List<String> inKind = BiomeOverride.ids(kinds.get(i));
             if (inKind.isEmpty()) return;
-            ClientOverrides.biomeId = inKind.get(0);   // 種類を変えたら、その種類の先頭に
+            ClientOverrides.biomeId = inKind.get(0);
             WorldSettings.save();
             BiomeOverride.apply();
             host.refresh();
@@ -451,14 +446,13 @@ public final class WorldPanel {
         int sh = lay.sliderH();
         int gap = Theme.rowGap(3);
 
-        // エンティティの影
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.render.shadows"), RenderSync.shadows(), on -> {
             if (building) return;
             RenderSync.setShadows(on);
         }));
         y += sh + gap;
 
-        // 雲(処理優先 = FAST、描画優先 = FANCY)
+        // Performance = FAST, quality = FANCY
         boolean cloudsOn = RenderSync.cloudsOn();
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.render.clouds"), cloudsOn, on -> {
             if (building) return;
@@ -466,7 +460,7 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh;
-        if (cloudsOn) {   // 雲を描くときだけ、種類を選べる
+        if (cloudsOn) {
             CloudStatus[] qualities = {CloudStatus.FAST, CloudStatus.FANCY};
             String[] qualityNames = {Tr.get("cinema.ui.world.render.clouds.fast"), Tr.get("cinema.ui.world.render.clouds.fancy")};
             int bw = (w - gap) / 2;
@@ -483,7 +477,7 @@ public final class WorldPanel {
         }
         y += gap;
 
-        // フォグ(オンに戻すと、Sodium Extra で決めてあった距離に戻る)
+        // Turning it on restores the distance that was set in Sodium Extra
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.world.render.fog"), RenderSync.fogOn(), on -> {
             if (building) return;
             RenderSync.setFogOn(on);
@@ -491,7 +485,6 @@ public final class WorldPanel {
         return y + sh;
     }
 
-    /** 面の黒: NMS が描く6色の向きごとに、画面の上から黒を重ねる濃さ */
     private int sectionColor(int y) {
         int sh = lay.sliderH();
         int gap = Theme.rowGap(3);
@@ -532,7 +525,6 @@ public final class WorldPanel {
         return y + lay.btnH();
     }
 
-    /** トーンカーブ(折れ線。RGB / R / G / B) */
     private int sectionCurve(int y) {
         scrollLabels.add(new Label(Theme.fit(host.font(), Tr.get("cinema.ui.render.curve.hint"), w), x, y, Theme.TEXT_DIM));
         y += lay.th() + Theme.u(3);
@@ -542,7 +534,7 @@ public final class WorldPanel {
         }));
         y += gh + Theme.u(3);
         ModernButton curveReset = scroll.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.render.curve.reset"), ModernButton.Style.DEFAULT, () -> {
-            ToneCurve.reset(ToneCurveGraph.channel());   // 開いているチャンネルだけ
+            ToneCurve.reset(ToneCurveGraph.channel());
             WorldSettings.save();
         }));
         graph.resetButton = curveReset;
@@ -550,7 +542,7 @@ public final class WorldPanel {
         return y + lay.btnH();
     }
 
-    /** 面の明るさ: 選んだ面と同じ向きの面を、まとめて暗く・明るくする */
+    /** Darkens or brightens all faces with the same direction as the selected ones */
     private int sectionFace(int y) {
         int sh = lay.sliderH();
         int gap = Theme.rowGap(3);
@@ -558,7 +550,7 @@ public final class WorldPanel {
         List<FaceRules.Rule> rules = FaceRules.all();
 
         y = note("cinema.ui.render.face.description", y);
-        // 「面を選ぶ」と「線を引く」は、どちらか一方だけ(右クリックの働きが、どちらか分かるように)
+        // Only one of the two modes at a time, so it is clear what a right-click does
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.select.mode"), picking, on -> {
             if (building) return;
             FaceLines.setDrawMode(false);
@@ -566,7 +558,7 @@ public final class WorldPanel {
             host.refresh();
         }));
         y += sh + gap;
-        if (picking) {   // カーソルの下の面を見せる
+        if (picking) {
             scroll.add(new FaceHoverRow(x, y, w, sh));
             y += sh + gap;
         }
@@ -601,7 +593,7 @@ public final class WorldPanel {
         return y + lay.btnH();
     }
 
-    /** 線の明るさ: 面の上に引いた線に沿って、薄れていく影・光を付ける */
+    /** Adds a fading shadow or light along lines on faces */
     private int sectionLine(int y) {
         int sh = lay.sliderH();
         int gap = Theme.rowGap(3);
@@ -611,7 +603,7 @@ public final class WorldPanel {
         scroll.add(new ModernCheckbox(x, y, w, sh, Tr.get("cinema.ui.render.line.mode"), FaceLines.drawMode, on -> {
             if (building) return;
             FaceLines.setDrawMode(on);
-            FaceSelect.active = on;   // 線を引くときは、面の判定も使う
+            FaceSelect.active = on;   // Drawing lines needs face selection too
             host.refresh();
         }));
         y += sh + gap + Theme.u(3);
@@ -624,7 +616,7 @@ public final class WorldPanel {
             final int index = i;
             FaceLines.Line l = lines.get(i);
             FaceRules.Rule facing = new FaceRules.Rule(l.nx, l.ny, l.nz, 0f);
-            int blockH = sh * 2 + gap;   // 明るさとぼかしの2段で、1本分。帯と×は、2段にまたがる
+            int blockH = sh * 2 + gap;   // Each line has two rows, for level and blur. The strip and the remove button span both
             scroll.add(new FaceSwatch(x, y, swatchW, blockH, facing.color(), -1));
             scroll.add(new FaceLevelSlider(sliderX, y, sliderW, sh, levelLabel(i, facing, sliderW),
                     Math.round(l.level * 100), v -> {
@@ -653,12 +645,12 @@ public final class WorldPanel {
         return y + lay.btnH();
     }
 
-    /** 見出しに、いまの数を付ける(畳んでいても、設定が残っているか分かる) */
+    /** Adds the count to the heading, so it is visible while collapsed */
     private static String counted(String key, int count) {
         return count == 0 ? Tr.get(key) : Tr.get(key) + " (" + count + ")";
     }
 
-    /** 説明の文。幅に収まらないときは、折り返す。次の y を返す */
+    /** Wrapped text. Returns the next y */
     private int note(String key, int y) {
         for (String line : ConfirmDialog.wrap(host.font(), Tr.get(key), w)) {
             scrollLabels.add(new Label(line, x, y, Theme.TEXT_DIM));
@@ -679,7 +671,7 @@ public final class WorldPanel {
         return Math.max(lay.sliderH(), Theme.u(10));
     }
 
-    /** 「1. 上」のような名前。値の文字(黒 100% など)に、かからないように、残りの幅に収める */
+    /** A name such as "1. Up", cut to leave room for the value */
     private String levelLabel(int i, FaceRules.Rule r, int sliderW) {
         String dir = FaceRules.directionKey(r);
         String name = dir != null ? Tr.get("cinema.ui.render.face.name." + dir)
@@ -688,19 +680,16 @@ public final class WorldPanel {
         return Theme.fit(host.font(), (i + 1) + ". " + name, labelW);
     }
 
-    /** ワンドで何もない所を右クリックしたときは、ワールドのタブを出す */
+    /** Right-clicking into the air with the wand opens the world tab */
     public static void showWorld() {
         renderTab = RenderTab.WORLD;
     }
 
-    /** dock の「描画」から開くとき、「面の黒」を開いた状態にする */
+    /** Opens the brightness section when it is opened from the dock */
     public static void showFace() {
         collapsed.remove("face");
     }
 
-    // ================= 描画 =================
-
-    /** 毎フレーム呼ばれる */
     public void tick() {
         WorldSettings.flush();
         RenderSync.flush(false);
@@ -712,7 +701,7 @@ public final class WorldPanel {
             Theme.text(g, host.font(), l.text(), l.x(), l.y(), l.color());
         }
 
-        // スクロールする部分(カード・文字・時計)は、表示範囲で切り取って、スクロール量だけずらして描く
+        // Cards, texts and the clock scroll, so clip and shift them
         int off = scroll.offset();
         int padV = Theme.u(2);
         int padH = Theme.cardPad();
@@ -726,13 +715,13 @@ public final class WorldPanel {
             Theme.text(g, host.font(), l.text(), l.x(), l.y() - off, l.color());
         }
 
-        // 実際の(上書き前の)時刻。0 tick = 6:00。時間のセクションを開いているときだけ
+        // The real time without the override. Tick 0 is 6:00. Only while the time section is open
         if (clockY >= 0) {
             int ticks = (int) Math.floorMod(ClientOverrides.realTime, 24000L);
             int hour = (ticks / 1000 + 6) % 24;
             int minute = (ticks % 1000) * 60 / 1000;
             Theme.text(g, host.font(),
-                    // 言語ファイルの %02d は、マイクラが %s に変えてしまい、桁そろえが効かない。ここで、そろえて渡す
+                    // Minecraft turns %02d in language files into %s, so format the numbers here
                     Tr.get("cinema.ui.world.time.actual", String.format("%02d", hour), String.format("%02d", minute), ticks),
                     clockX, clockY - off, Theme.TEXT);
         }

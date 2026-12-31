@@ -43,14 +43,12 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * JSONモデルのNPC。ブロックモデル形式(elements / parent / textures)のJSONを、自前で読んで描く。
- *   entityType : モデルの参照。
- *                「minecraft:block/furnace」のようなIDなら、バニラ・リソースパックの models/ から読む。
- *                「file:名前.json」なら、config/cinema/models/ の中のファイル(Blockbenchの出力など)
- *   options    : SCALE(大きさ。%)、rotx / rotz(傾き)
- * 位置はモデルの下の中心(x・zはモデルの中央、yは底)。向きは体の向き(bodyYRot)。
- * 対応: elements(from/to・rotation・faces の uv・rotation・texture)、parent、textures の # 参照。
- * 非対応: display、ambient occlusion、tintindex(色は付かない)、アニメーションのテクスチャ(最初のコマが出る)。
+ * A JSON block model (elements, parent, textures), read and drawn without the vanilla baker.
+ * entityType: "minecraft:block/furnace" for models of the game or resource packs, "file:name.json" for files in
+ * config/cinema/models/
+ * options: SCALE in %, rotx / rotz
+ * The position is the bottom center.
+ * Not supported: display, ambient occlusion, tintindex and animated textures (the first frame is shown).
  */
 public final class ModelNpc {
     private ModelNpc() {}
@@ -101,12 +99,11 @@ public final class ModelNpc {
         return Math.max(0.01, d.option(EntityFlags.SCALE, 100) / 100.0);
     }
 
-    /** そのモデルが読めないか(まだなら、ここで読む) */
     public static boolean isFailed(String ref) {
         return model(ref) == null;
     }
 
-    /** ワールドを出入りしたとき・リソースを読み直したとき(読み直す) */
+    /** On changing worlds or reloading resources */
     public static void reset() {
         CACHE.clear();
         CHECKED.clear();
@@ -115,11 +112,9 @@ public final class ModelNpc {
         FILE_TEXTURE_TIME.clear();
     }
 
-    // ---- ファイルを選ぶ ----
-
     /**
-     * OSの画面でJSONを選び、config/cinema/models/ に入れて、モデルの参照(file:...)を返す。キャンセル・失敗なら null。
-     * 外のファイルは、同じフォルダの png と一緒に、models/<名前>/ にコピーする。
+     * Copies the chosen model to config/cinema/models/ and returns its reference (file:...). Null if it was canceled or failed.
+     * PNG files in the same folder are copied along to models/<name>/.
      */
     public static String choose() {
         Path dir = directory();
@@ -141,7 +136,7 @@ public final class ModelNpc {
             Path folder = root.resolve(stem);
             for (int i = 1; Files.exists(folder); i++) {
                 Path same = folder.resolve(name);
-                if (Files.isRegularFile(same) && Files.mismatch(abs, same) == -1L) break;   // 同じ中身が、すでにある
+                if (Files.isRegularFile(same) && Files.mismatch(abs, same) == -1L) break;
                 folder = root.resolve(stem + "_" + i);
             }
             Files.createDirectories(folder);
@@ -156,8 +151,6 @@ public final class ModelNpc {
         }
     }
 
-    // ---- 読み込み ----
-
     private static Model model(String ref) {
         if (ref == null || ref.isBlank()) return null;
         long now = System.currentTimeMillis();
@@ -165,7 +158,7 @@ public final class ModelNpc {
         Long checked = CHECKED.get(ref);
         boolean file = ref.startsWith(FILE_PREFIX);
         if (checked != null && now - checked < RECHECK_MS) return cached;
-        if (checked != null && !file) return cached;   // リソースのモデルは、読み直さない(reset まで)
+        if (checked != null && !file) return cached;   // Models from resources are kept until reset
         CHECKED.put(ref, now);
 
         long modified = 0;
@@ -198,7 +191,7 @@ public final class ModelNpc {
         }
     }
 
-    /** models/ の中の、安全なパス(外に出る指定は null) */
+    /** Null if the path leaves models/ */
     private static Path filePath(String rel) {
         if (rel.contains("..") || rel.contains(":")) return null;
         Path root = directory().toAbsolutePath().normalize();
@@ -266,7 +259,7 @@ public final class ModelNpc {
         return model;
     }
 
-    /** 子 → 親の順にたどる。textures は子が優先、elements は最初に見つかったもの */
+    /** Walks from child to parent. Textures of the child win, and the first elements found are used */
     private static void collect(Src s, Path ctx, Map<String, String> textures, JsonArray[] elements, int depth) {
         if (s.json().has("textures") && s.json().get("textures").isJsonObject()) {
             for (Map.Entry<String, JsonElement> en : s.json().getAsJsonObject("textures").entrySet()) {
@@ -332,8 +325,6 @@ public final class ModelNpc {
         }
     }
 
-    // ---- 面の組み立て ----
-
     private static final String[] FACES = {"down", "up", "north", "south", "west", "east"};
 
     private static void addElement(Model model, JsonObject el, Map<String, String> textures, Path dir) {
@@ -379,7 +370,7 @@ public final class ModelNpc {
             if (uv == null) uv = defaultUv(dirName, x1, y1, z1, x2, y2, z2);
             int turn = f.has("rotation") ? Math.floorMod(f.get("rotation").getAsInt() / 90, 4) : 0;
 
-            float[][] corners = corners(dirName, x1, y1, z1, x2, y2, z2);   // 左上・左下・右下・右上
+            float[][] corners = corners(dirName, x1, y1, z1, x2, y2, z2);   // Top left, bottom left, bottom right, top right
             float[][] uvs = {{uv[0], uv[1]}, {uv[0], uv[3]}, {uv[2], uv[3]}, {uv[2], uv[1]}};
             float[] pos = new float[12];
             float[] puv = new float[8];
@@ -426,11 +417,11 @@ public final class ModelNpc {
             case "north" -> new float[] {16 - x2, 16 - y2, 16 - x1, 16 - y1};
             case "south" -> new float[] {x1, 16 - y2, x2, 16 - y1};
             case "west" -> new float[] {z1, 16 - y2, z2, 16 - y1};
-            default -> new float[] {16 - z2, 16 - y2, 16 - z1, 16 - y1};   // east
+            default -> new float[] {16 - z2, 16 - y2, 16 - z1, 16 - y1};
         };
     }
 
-    /** 外から見て、左上・左下・右下・右上 */
+    /** Top left, bottom left, bottom right, top right, seen from outside */
     private static float[][] corners(String face, float x1, float y1, float z1, float x2, float y2, float z2) {
         return switch (face) {
             case "down" -> new float[][] {{x1, y1, z2}, {x1, y1, z1}, {x2, y1, z1}, {x2, y1, z2}};
@@ -438,7 +429,7 @@ public final class ModelNpc {
             case "north" -> new float[][] {{x2, y2, z1}, {x2, y1, z1}, {x1, y1, z1}, {x1, y2, z1}};
             case "south" -> new float[][] {{x1, y2, z2}, {x1, y1, z2}, {x2, y1, z2}, {x2, y2, z2}};
             case "west" -> new float[][] {{x1, y2, z1}, {x1, y1, z1}, {x1, y1, z2}, {x1, y2, z2}};
-            default -> new float[][] {{x2, y2, z2}, {x2, y1, z2}, {x2, y1, z1}, {x2, y2, z1}};   // east
+            default -> new float[][] {{x2, y2, z2}, {x2, y1, z2}, {x2, y1, z1}, {x2, y2, z1}};
         };
     }
 
@@ -452,8 +443,6 @@ public final class ModelNpc {
             default -> new Vector3f(1, 0, 0);
         };
     }
-
-    // ---- 向き・範囲 ----
 
     private static Quaternionf rotationOf(NpcData d) {
         float rx = (float) Math.toRadians(d.option(EntityRotation.X, 0) / 100.0);
@@ -478,7 +467,6 @@ public final class ModelNpc {
         return out;
     }
 
-    /** ワンドの判定と、ギズモの位置に使う範囲 */
     static AABB bounds(NpcData d) {
         double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, minZ = Double.MAX_VALUE;
         double maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
@@ -492,8 +480,6 @@ public final class ModelNpc {
         }
         return new AABB(minX, minY, minZ, maxX, maxY, maxZ).inflate(0.02);
     }
-
-    // ---- 描画 ----
 
     public static void submit(PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out) {
         Minecraft mc = Minecraft.getInstance();
@@ -529,7 +515,7 @@ public final class ModelNpc {
         }
     }
 
-    /** リムライト用に、このモデルの形を、設定の色(tint)で塗る描画に出す(縁取りの描画の種類。光や色は付かない) */
+    /** Paints the shape in the tint color for the rim light, using the outline render type */
     public static void submitRim(PoseStack ps, LevelRenderState levelState, SubmitNodeCollector out, NpcData d, int tint) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !is(d) || !d.dimension().equals(mc.level.dimension().identifier().toString())) return;
@@ -568,7 +554,7 @@ public final class ModelNpc {
 
     private static final int[][] EDGES = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
 
-    /** 毎フレーム、Gizmos の収集中に呼ぶ。範囲の箱を線で出す。HUDを隠している(F1)間は、出さない */
+    /** Draws the bounds. Not shown while the HUD is hidden */
     public static void emitGizmos() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.gui.hud.isHidden()) return;

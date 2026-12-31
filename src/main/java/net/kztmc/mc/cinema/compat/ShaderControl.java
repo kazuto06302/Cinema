@@ -12,23 +12,19 @@ import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 
-/**
- * Iris のシェーダーパックを、切り替える。Iris に依存しないよう、すべてリフレクションで呼ぶ
- * (公開 API(IrisApi)にはパックを選ぶ機能がないので、内部の Iris / IrisConfig も使う)。
- * 呼べなかったときは、false を返して、何も変えない。
- */
+/** Switches Iris shader packs. IrisApi cannot select a pack, so this also uses Iris internals, all through reflection. */
 public final class ShaderControl {
     private ShaderControl() {}
 
-    /** 「シェーダーなし」を表す名前 */
+    /** Stands for "no shader pack" */
     public static final String OFF = "\u0000off";
 
     private static boolean checked;
     private static boolean loaded;
-    private static Object api;               // IrisApi
-    private static Method apiInUse;          // isShaderPackInUse()
-    private static Method apiConfig;         // getConfig()
-    private static Class<?> irisClass;       // net.irisshaders.iris.Iris
+    private static Object api;
+    private static Method apiInUse;
+    private static Method apiConfig;
+    private static Class<?> irisClass;
 
     private static void init() {
         if (checked) return;
@@ -47,13 +43,11 @@ public final class ShaderControl {
         }
     }
 
-    /** Iris があり、切り替えられるか */
     public static boolean available() {
         init();
         return loaded;
     }
 
-    /** いま、シェーダーパックを使っているか */
     public static boolean inUse() {
         init();
         if (!loaded) return false;
@@ -64,7 +58,7 @@ public final class ShaderControl {
         }
     }
 
-    /** いま使っているパックの名前。使っていなければ OFF、分からなければ null */
+    /** OFF without a pack, null if unknown */
     public static String current() {
         init();
         if (!loaded) return OFF;
@@ -73,7 +67,7 @@ public final class ShaderControl {
             Object name = irisClass.getMethod("getCurrentPackName").invoke(null);
             if (name instanceof String s && !s.isBlank()) return s;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            // 次の方法へ
+            // Try the next way
         }
         try {
             Object config = irisClass.getMethod("getIrisConfig").invoke(null);
@@ -81,19 +75,17 @@ public final class ShaderControl {
             if (name instanceof Optional<?> o && o.isPresent()) return String.valueOf(o.get());
             if (name instanceof String s) return s;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            // 分からない
+            // Unknown
         }
         return null;
     }
 
-    /** name(OFF なら、シェーダーなし)に、いまなっているか */
     public static boolean matches(String name) {
         if (!available()) return OFF.equals(name);
         if (OFF.equals(name)) return !inUse();
         return inUse() && name.equals(current());
     }
 
-    /** shaderpacks フォルダにある、パックの名前(zip とフォルダ)。名前順 */
     public static List<String> packs() {
         List<String> list = new ArrayList<>();
         Path dir = packsDir();
@@ -117,21 +109,18 @@ public final class ShaderControl {
                 Object dir = irisClass.getMethod("getShaderpacksDirectory").invoke(null);
                 if (dir instanceof Path p) return p;
             } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // 既定の場所へ
+                // Use the default folder
             }
         }
         return FabricLoader.getInstance().getGameDir().resolve("shaderpacks");
     }
 
-    /**
-     * name のパックに切り替える(OFF なら、シェーダーを切る)。呼べたら true。
-     * 切り替えの完了(再コンパイル)は、すぐには終わらない。完了は matches() で見る。
-     */
+    /** Returns whether the call succeeded. The pack is recompiled later, so check matches() for completion. */
     public static boolean apply(String name) {
         init();
         if (!loaded) return OFF.equals(name);
         try {
-            Object config = apiConfig.invoke(api);   // IrisApiConfig
+            Object config = apiConfig.invoke(api);
             Method setEnabled = config.getClass().getMethod("setShadersEnabledAndApply", boolean.class);
             if (OFF.equals(name)) {
                 if (inUse()) setEnabled.invoke(config, false);
@@ -140,7 +129,7 @@ public final class ShaderControl {
             Object irisConfig = irisClass.getMethod("getIrisConfig").invoke(null);
             irisConfig.getClass().getMethod("setShaderPackName", String.class).invoke(irisConfig, name);
             if (inUse()) {
-                irisClass.getMethod("reload").invoke(null);   // 使用中は、再読み込みで、新しいパックに替わる
+                irisClass.getMethod("reload").invoke(null);   // Reloading switches to the new pack
             } else {
                 setEnabled.invoke(config, true);
             }
