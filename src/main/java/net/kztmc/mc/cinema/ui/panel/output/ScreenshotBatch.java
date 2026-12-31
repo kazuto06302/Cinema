@@ -40,7 +40,14 @@ public final class ScreenshotBatch {
     private static float shaderWaitSec = 5f;   // シェーダーを替えたあと、最低限待つ(再コンパイル)
     private static float cameraWaitSec = 2f;   // カメラごとに、最低限描き続ける(地形の読み込み)
 
-    private static boolean autoAdvance;   // 地形が揃ったら、待ち時間の残りを待たずに、次へ進む
+    /** 自動: 地形が揃ったら、すぐ撮る。上の秒数は使わない */
+    private static boolean autoAdvance = true;
+    // 自動のとき、地形が揃わなくても先へ進む時間
+    private static final float AUTO_SHADER_SEC = 10f;
+    private static final float AUTO_CAMERA_SEC = 2f;
+
+    private static float shaderWait() { return autoAdvance ? AUTO_SHADER_SEC : shaderWaitSec; }
+    private static float cameraWait() { return autoAdvance ? AUTO_CAMERA_SEC : cameraWaitSec; }
 
     private static boolean cutOption;   // 出力画面の cut: NPCごとに分けて、地形だけの画像も別に出す
 
@@ -237,7 +244,7 @@ public final class ScreenshotBatch {
                         shaderIndex++;
                         return;
                     }
-                    wait = Math.max(1, Math.round(shaderWaitSec * 20));
+                    wait = Math.max(1, Math.round(shaderWait() * 20));
                     waited = 0;
                     phase = Phase.WAIT_SHADER;
                 }
@@ -299,7 +306,7 @@ public final class ScreenshotBatch {
                 }
                 dropShot();
                 int token = shotToken;
-                wait = SHOT_TIMEOUT_TICKS + Math.round(cameraWaitSec * 20);
+                wait = SHOT_TIMEOUT_TICKS + Math.round(cameraWait() * 20);
                 pendingNumber = number;
                 currentCamera = cameraName(cameras.get(cameraIndex));
                 // cut: 0番 = 地形だけ、1番〜 = NPCだけ(NPCの形も一緒に読み出して、背景を透明にする)。
@@ -321,7 +328,7 @@ public final class ScreenshotBatch {
                         maskArrived = true;
                     });
                 }
-                CameraPreview.requestShot(camera, first ? Math.round(cameraWaitSec * 1000) : 0, first ? autoAdvance : true, image -> {
+                CameraPreview.requestShot(camera, first ? Math.round(cameraWait() * 1000) : 0, first ? autoAdvance : true, image -> {
                     if (token != shotToken) {   // もう待っていない: 使わずに、メモリを手放す
                         if (image != null) image.close();
                         return;

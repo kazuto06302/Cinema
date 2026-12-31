@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.npc.NpcData;
+import net.kztmc.mc.cinema.ui.core.Favorites;
 import net.kztmc.mc.cinema.ui.core.NpcNames;
 import net.kztmc.mc.cinema.ui.core.TextWrap;
 import net.kztmc.mc.cinema.ui.core.Tr;
@@ -36,6 +37,7 @@ public class OutputScreen extends Screen {
     private static final Set<UUID> selectedCameras = new LinkedHashSet<>();
     private static final Set<String> selectedShaders = new LinkedHashSet<>();
     private static boolean initialized;
+    private static final Favorites FAVORITES = new Favorites("shader_favorites.json");
 
     private final Screen parent;
     private int panelX, panelY, panelW, panelH, pad, inset, gap;
@@ -79,7 +81,10 @@ public class OutputScreen extends Screen {
         cameras = CameraPreview.cameraList();
         List<String> names = new ArrayList<>();
         names.add(ShaderControl.OFF);
-        if (ShaderControl.available()) names.addAll(ShaderControl.packs());
+        if (ShaderControl.available()) {   // 星を付けたパックを先に並べる
+            for (String pack : ShaderControl.packs()) if (FAVORITES.is(pack)) names.add(pack);
+            for (String pack : ShaderControl.packs()) if (!FAVORITES.is(pack)) names.add(pack);
+        }
         shaderNames = names;
         if (!initialized) {
             initialized = true;
@@ -227,6 +232,9 @@ public class OutputScreen extends Screen {
                 if (on) selectedShaders.add(name);
                 else selectedShaders.remove(name);
                 rebuildWidgets();
+            }).setFavorite(FAVORITES.is(name), ShaderControl.OFF.equals(name) ? null : () -> {
+                FAVORITES.toggle(name);
+                rebuildWidgets();   // お気に入りが先頭に来るように並べ直す
             }));
             y += rowH() + Theme.u(3);
         }
@@ -235,7 +243,7 @@ public class OutputScreen extends Screen {
         keepScroll(p, 1);
     }
 
-    /** 設定: 画像の分け方(cut・PSD・XCF)と、待ち時間 */
+    /** 設定: 画像の分け方(cut・PSD・XCF)と、撮るタイミング */
     private void buildSettings(ScrollPane p) {
         int x = p.getX();
         int w = innerW(p);
@@ -259,24 +267,40 @@ public class OutputScreen extends Screen {
             y += rowH() + Theme.u(3);
         }
 
-        y += Theme.u(6);
-        y = note(Tr.get("cinema.ui.output.wait"), p, y, Theme.TEXT_LABEL) + Theme.u(3);
-        int sliderH = Theme.textH() + Theme.u(12);
-        p.add(new ModernSlider(x, y, w, sliderH, Tr.get("cinema.ui.output.wait_shader"), Tr.get("cinema.ui.output.sec"),
-                0, 60, 1, ScreenshotBatch.shaderWaitSec(), v -> ScreenshotBatch.setShaderWaitSec((float) v))).setDefault(5);
-        y += sliderH + Theme.u(3);
-        p.add(new ModernSlider(x, y, w, sliderH, Tr.get("cinema.ui.output.wait_camera"), Tr.get("cinema.ui.output.sec"),
-                0, 30, 0.5, ScreenshotBatch.cameraWaitSec(), v -> ScreenshotBatch.setCameraWaitSec((float) v))).setDefault(2);
-        y += sliderH + Theme.u(5);
-        p.add(new SelectRow(x, y, w, rowH(), Tr.get("cinema.ui.output.auto_advance"), "", ScreenshotBatch.autoAdvance(),
-                ScreenshotBatch::setAutoAdvance));
-        y += rowH();
+        // 撮るタイミング: 自動か、秒数で決めるか(秒数の欄は、決めるときだけ出す)
+        boolean auto = ScreenshotBatch.autoAdvance();
+        y += Theme.u(8);
+        y = note(Tr.get("cinema.ui.output.timing"), p, y, Theme.TEXT_LABEL) + Theme.u(3);
+        int timingY = y;
+        p.add(new ModernButton(x, y, half, rowH(), Tr.get("cinema.ui.output.timing.auto"), ModernButton.Style.DEFAULT,
+                () -> setAuto(true)).setSelected(auto));
+        p.add(new ModernButton(x + half, y, w - half, rowH(), Tr.get("cinema.ui.output.timing.manual"),
+                ModernButton.Style.DEFAULT, () -> setAuto(false)).setSelected(!auto));
+        y += rowH() + Theme.u(5);
+        if (auto) {
+            y = note(Tr.get("cinema.ui.output.timing.auto.note"), p, y, Theme.TEXT_DIM);
+        } else {
+            int sliderH = Theme.textH() + Theme.u(12);
+            p.add(new ModernSlider(x, y, w, sliderH, Tr.get("cinema.ui.output.wait_shader"), Tr.get("cinema.ui.output.sec"),
+                    0, 60, 1, ScreenshotBatch.shaderWaitSec(), v -> ScreenshotBatch.setShaderWaitSec((float) v))).setDefault(5);
+            y = note(Tr.get("cinema.ui.output.wait_shader.note"), p, y + sliderH + Theme.u(2), Theme.TEXT_DIM) + Theme.u(5);
+            p.add(new ModernSlider(x, y, w, sliderH, Tr.get("cinema.ui.output.wait_camera"), Tr.get("cinema.ui.output.sec"),
+                    0, 30, 0.5, ScreenshotBatch.cameraWaitSec(), v -> ScreenshotBatch.setCameraWaitSec((float) v))).setDefault(2);
+            y = note(Tr.get("cinema.ui.output.wait_camera.note"), p, y + sliderH + Theme.u(2), Theme.TEXT_DIM);
+        }
         p.setBackground((g, scroll) -> {
-            Theme.roundRect(g, x, segmentY - scroll, w, rowH(), Theme.SLOT);   // 2つのボタンが、ひと組だと分かるように
+            // 2つのボタンが、ひと組だと分かるように、下地を敷く
+            Theme.roundRect(g, x, segmentY - scroll, w, rowH(), Theme.SLOT);
+            Theme.roundRect(g, x, timingY - scroll, w, rowH(), Theme.SLOT);
             drawNotes(g, p, scroll);
         });
         p.setContentEnd(y);
         keepScroll(p, 2);
+    }
+
+    private void setAuto(boolean on) {
+        ScreenshotBatch.setAutoAdvance(on);
+        rebuildWidgets();
     }
 
     private void setCut(boolean on) {

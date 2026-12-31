@@ -1222,3 +1222,7 @@
 - [=] show the camera, part and shader under each picture in the gallery, and group pictures by date
 - [+] add copy, folder, delete and a picture strip to the enlarged view in the gallery
 - [+] add a button to select all pictures of one session, and a button to open the gallery from the output screen
+
+## 25-10
+- [+] add favorites (stars) to the shader list in the output screen; starred shaders come first
+- [=] replace the waiting time settings with "Automatic" (default) and "Set seconds", and explain what each time is for

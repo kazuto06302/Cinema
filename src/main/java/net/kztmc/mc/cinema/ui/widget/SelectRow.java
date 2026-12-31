@@ -11,13 +11,16 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** 選ぶ一覧の1行。左にチェック、その右に名前、右端に補足。選んでいる行は、行ごと色を付ける。どこを押しても切り替わる */
+/** 選ぶ一覧の1行。左にチェック、その右に(付けるときは)お気に入りの星、名前、右端に補足。選んでいる行は、行ごと色を付ける。どこを押しても切り替わる */
 public class SelectRow extends AbstractWidget {
     private final String label;
     private final String info;
     private final Consumer<Boolean> onChange;
     private boolean checked;
     private float hover;
+    private boolean starColumn;   // 星の分の場所を空ける
+    private boolean favorite;
+    private Runnable onFavorite;
 
     public SelectRow(int x, int y, int w, int h, String label, String info, boolean checked, Consumer<Boolean> onChange) {
         super(x, y, w, h, Component.literal(label));
@@ -25,6 +28,30 @@ public class SelectRow extends AbstractWidget {
         this.info = info;
         this.checked = checked;
         this.onChange = onChange;
+    }
+
+    /** チェックの右に星を出す。押すと toggle を呼ぶ(行の選択は変わらない)。toggle が null なら、星は出さずに場所だけ空ける */
+    public SelectRow setFavorite(boolean favorite, Runnable toggle) {
+        this.starColumn = true;
+        this.favorite = favorite;
+        this.onFavorite = toggle;
+        return this;
+    }
+
+    private int boxSize() {
+        return Math.max(6, Math.min(getHeight() - Theme.u(6), Theme.u(10)));
+    }
+
+    private int starX() {
+        return getX() + Theme.u(6) + boxSize() + Theme.u(3);
+    }
+
+    private int starW() {
+        return Theme.u(14);
+    }
+
+    private boolean overStar(double mx, double my) {
+        return onFavorite != null && isMouseOver(mx, my) && mx >= starX() && mx < starX() + starW();
     }
 
     @Override
@@ -37,7 +64,7 @@ public class SelectRow extends AbstractWidget {
         Theme.roundRect(g, x, y, w, h, Theme.lerp(checked ? on : 0x0CFFFFFF, checked ? on + 0x20000000 : 0x24FFFFFF, hover));
 
         int pad = Theme.u(6);
-        int box = Math.max(6, Math.min(h - Theme.u(6), Theme.u(10)));
+        int box = boxSize();
         int by = y + (h - box) / 2;
         if (checked) {
             Theme.fill(g, x + pad, by, x + pad + box, by + box, Theme.ACCENT);
@@ -50,6 +77,14 @@ public class SelectRow extends AbstractWidget {
         int ty = y + (h - Theme.textH()) / 2;
         int right = x + w - pad;
         int tx = x + pad + box + pad;
+        if (starColumn) {
+            tx = starX() + starW() + Theme.u(3);
+            if (onFavorite != null) {
+                boolean starHover = overStar(mx, my);
+                Theme.textCentered(g, font, favorite ? "★" : "☆", starX() + starW() / 2, ty,
+                        favorite ? 0xFFFFD34D : starHover ? Theme.TEXT_TITLE : Theme.TEXT_DIM);
+            }
+        }
         int infoW = Theme.textWidth(font, info);
         // 狭いときは、補足より名前を優先する
         if (infoW > 0 && right - infoW - pad - tx >= Math.min(Theme.textWidth(font, label), Theme.u(70))) {
@@ -64,6 +99,13 @@ public class SelectRow extends AbstractWidget {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!active || !visible || !Theme.isClick(event.button()) || !isMouseOver(event.x(), event.y())) return false;
+        if (overStar(event.x(), event.y())) {
+            favorite = !favorite;
+            if (favorite) UiSounds.star();
+            UiSounds.tab();
+            onFavorite.run();
+            return true;
+        }
         checked = !checked;
         UiSounds.click();
         onChange.accept(checked);
