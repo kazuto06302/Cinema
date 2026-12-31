@@ -18,6 +18,7 @@ import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.panel.MissingModsScreen;
 import net.kztmc.mc.cinema.ui.panel.world.FaceLines;
 import net.kztmc.mc.cinema.ui.panel.world.RenderToggles;
+import net.kztmc.mc.cinema.ui.panel.world.WorldColors;
 import net.kztmc.mc.cinema.ui.panel.world.WorldSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -87,10 +88,12 @@ public final class NpcManager {
             worldKey = NpcStorage.worldKey(client);
             SkinResolver.retryAll();   // Try skins again that were given up on
             DEFS.clear();
+            boolean known = NpcStorage.fileOf(worldKey).toFile().exists();
             DEFS.addAll(NpcStorage.load(worldKey, registries));
             NpcTexts.load(worldKey);
             NpcGroups.load(worldKey);
             RenderToggles.loadWorld(worldKey);
+            WorldColors.loadWorld(worldKey, known);
             FaceLines.loadWorld(worldKey);
             WorldSettings.resetHistory();
             clearHistory();
@@ -142,6 +145,7 @@ public final class NpcManager {
         NpcTexts.clear();
         NpcGroups.clear();
         RenderToggles.leaveWorld();
+        WorldColors.leaveWorld();
         FaceLines.leaveWorld();
         liveLevel = null;
         worldKey = null;

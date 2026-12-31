@@ -1310,3 +1310,6 @@
 - [+] let AI apps set rim lights for several NPCs at once
 - [+] let AI apps change the tone curve, face brightness, sky image, clouds, entity shadows, frozen textures and what is drawn
 - [+] tell AI apps how to compose, light and grade a shot
+
+## 25-24
+- [=] save color grading and tone curves per world

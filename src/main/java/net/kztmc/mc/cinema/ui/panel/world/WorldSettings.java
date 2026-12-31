@@ -49,7 +49,7 @@ public final class WorldSettings {
         boolean fogOn = true;   // Used without Sodium Extra
         Map<String, Integer> extraFog = new HashMap<>();   // Fog distance of Sodium Extra before it was turned off, by dimension
         List<FaceRules.Rule> faceRules = new ArrayList<>();   // Directions and levels
-        float colorBrightness, colorSaturation, colorLuminance, colorHue;   // Color grading
+        float colorBrightness, colorSaturation, colorLuminance, colorHue;   // Saved per world now (WorldColors). These are the old shared values
         float[] curveRgb, curveR, curveG, curveB;   // Tone curves (x, y, x, y, ...). Missing = unchanged
     }
 
@@ -66,11 +66,25 @@ public final class WorldSettings {
             Data d = GSON.fromJson(Files.readString(FILE), Data.class);
             if (d == null) return;
             apply(d);
+            WorldColors.setSeed(oldColors(d));
             RenderToggles.setSeed(d.render);   // Saved per world now. This is the start value for worlds without their own file
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read world_panel.json", e);
             NpcStorage.keepBroken(FILE);   // Saving later must not lose the content
         }
+    }
+
+    private static WorldColors.Values oldColors(Data d) {
+        WorldColors.Values v = new WorldColors.Values();
+        v.brightness = d.colorBrightness;
+        v.saturation = d.colorSaturation;
+        v.luminance = d.colorLuminance;
+        v.hue = d.colorHue;
+        v.curveRgb = d.curveRgb;
+        v.curveR = d.curveR;
+        v.curveG = d.curveG;
+        v.curveB = d.curveB;
+        return v;
     }
 
     private static void apply(Data d) {
@@ -94,14 +108,6 @@ public final class WorldSettings {
         ClientOverrides.skyPitch = Math.max(-90f, Math.min(90f, d.skyPitch));
         ClientOverrides.skySize = Math.max(CustomSky.MIN_SIZE, Math.min(CustomSky.MAX_SIZE, d.skySize));
         FaceRules.setAll(d.faceRules);
-        ColorGrade.brightness = Math.max(-1f, Math.min(1f, d.colorBrightness));
-        ColorGrade.saturation = Math.max(-1f, Math.min(1f, d.colorSaturation));
-        ColorGrade.luminance = Math.max(-1f, Math.min(1f, d.colorLuminance));
-        ColorGrade.hue = Math.max(-180f, Math.min(180f, d.colorHue));
-        ToneCurve.setFlat(0, d.curveRgb);
-        ToneCurve.setFlat(1, d.curveR);
-        ToneCurve.setFlat(2, d.curveG);
-        ToneCurve.setFlat(3, d.curveB);
         RenderSync.ownFogOn = d.fogOn;
         RenderSync.extraFog.clear();
         if (d.extraFog != null) RenderSync.extraFog.putAll(d.extraFog);
@@ -130,14 +136,15 @@ public final class WorldSettings {
         d.biomeParticles = ClientOverrides.biomeParticles;
         d.biomeId = ClientOverrides.biomeId;
         d.faceRules = new ArrayList<>(FaceRules.all());
-        d.colorBrightness = ColorGrade.brightness;
-        d.colorSaturation = ColorGrade.saturation;
-        d.colorLuminance = ColorGrade.luminance;
-        d.colorHue = ColorGrade.hue;
-        if (!ToneCurve.isDefault(0)) d.curveRgb = ToneCurve.flat(0);
-        if (!ToneCurve.isDefault(1)) d.curveR = ToneCurve.flat(1);
-        if (!ToneCurve.isDefault(2)) d.curveG = ToneCurve.flat(2);
-        if (!ToneCurve.isDefault(3)) d.curveB = ToneCurve.flat(3);
+        WorldColors.Values old = WorldColors.seed();   // Keep the shared values. The current ones go into the file of the world
+        d.colorBrightness = old.brightness;
+        d.colorSaturation = old.saturation;
+        d.colorLuminance = old.luminance;
+        d.colorHue = old.hue;
+        d.curveRgb = old.curveRgb;
+        d.curveR = old.curveR;
+        d.curveG = old.curveG;
+        d.curveB = old.curveB;
         d.fogOn = RenderSync.ownFogOn;
         d.extraFog.putAll(RenderSync.extraFog);
         d.render.putAll(RenderToggles.seed());   // Keep the shared values. The current ones go into the file of the world
@@ -148,6 +155,7 @@ public final class WorldSettings {
         changed();
         try {
             RenderToggles.saveWorld();
+            WorldColors.saveWorld();
             if (!NpcStorage.isProtected(FILE)) NpcStorage.write(FILE, GSON.toJson(current()));
             dirty = false;
             lastWrite = System.currentTimeMillis();
@@ -172,14 +180,14 @@ public final class WorldSettings {
         }
     }
 
-    /** Everything in the render panel, including the toggles and the lines on faces */
-    public record State(String settings, Map<String, Boolean> toggles, String lines, Shared shared) {}
+    /** Everything in the render panel, including the toggles, the colors and the lines on faces */
+    public record State(String settings, Map<String, Boolean> toggles, String colors, String lines, Shared shared) {}
 
     private static State known;   // The last known state, which goes into the history when something changes
     private static boolean restoring;
 
     private static State capture(Shared shared) {
-        return new State(GSON.toJson(current()), RenderToggles.values(), FaceLines.toJson(), shared);
+        return new State(GSON.toJson(current()), RenderToggles.values(), WorldColors.toJson(), FaceLines.toJson(), shared);
     }
 
     public static State state() {
@@ -207,7 +215,7 @@ public final class WorldSettings {
      */
     static void beforeShared() {
         if (known == null || restoring) return;
-        known = new State(known.settings(), known.toggles(), known.lines(), Shared.now());
+        known = new State(known.settings(), known.toggles(), known.colors(), known.lines(), Shared.now());
     }
 
     static void afterShared() {
@@ -215,7 +223,7 @@ public final class WorldSettings {
         Shared now = Shared.now();
         if (now.equals(known.shared())) return;
         NpcManager.recordOperation();
-        known = new State(known.settings(), known.toggles(), known.lines(), now);
+        known = new State(known.settings(), known.toggles(), known.colors(), known.lines(), now);
     }
 
     public static void restore(State s) {
@@ -231,6 +239,7 @@ public final class WorldSettings {
                 else if (TextureAnimations.isFixed()) TextureAnimations.release();
             }
             RenderToggles.setValues(s.toggles());
+            if (!s.colors().equals(known.colors())) WorldColors.fromJson(s.colors());
             if (!s.lines().equals(known.lines())) FaceLines.fromJson(s.lines());
             if (!s.shared().equals(known.shared())) {
                 RenderSync.setShadows(s.shared().shadows());
