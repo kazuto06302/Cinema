@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.kztmc.mc.cinema.Cinema;
 import net.kztmc.mc.cinema.mixin.ui.GuiBlitInvoker;
@@ -51,7 +53,8 @@ import net.minecraft.util.Util;
 /**
  * 書き出した画像の一覧(画面全体)。screenshots/cinema/ の画像を、撮った時間ごとに、新しい順に並べる。
  * 名前・日時で絞り込める。画像を押すと、大きく表示する(左右キーで前後、Esc で戻る)。
- * Ctrl+クリックか「選択」ボタンで複数を選んで、まとめてコピー・削除できる。
+ * 画像の下に、カメラの番号・cut の中身と、シェーダーの名前を出す(ファイル名から読む)。
+ * Ctrl+クリックか「選択」ボタンで複数を選んで、まとめてコピー・削除できる。撮影ごとの見出しから、その回を全部選べる。
  * 画像は、見えている分だけを、裏で読み込み、表示する大きさ(画面の画素数)まで縮めてから使う(ざらつきを抑える)。
  */
 public class GalleryScreen extends Screen {
@@ -62,9 +65,25 @@ public class GalleryScreen extends Screen {
     private static final int KEEP = 96;           // 持っておく一覧用の画像の数
     private static final int LOADS = 2;           // 同時に読み込む数
 
-    private record Shot(Path file, String name, String when) {}
+    // ScreenshotBatch が付ける名前: camera番号_シェーダー(_terrain / _full / _npc番号_名前).png
+    private static final Pattern NAME = Pattern.compile("camera(\\d+)_(.+?)(?:_(terrain|full|npc\\d+_.+))?\\.png");
+
+    /** title・sub: 画像の下に出す2行 / clear: 背景が透明な画像(NPC だけの cut) */
+    private record Shot(Path file, String name, String when, String title, String sub, boolean clear) {
+        static Shot of(Path file, String when) {
+            String name = file.getFileName().toString();
+            Matcher m = NAME.matcher(name);
+            if (!m.matches()) return new Shot(file, name, when, name, "", false);
+            String title = Tr.get("cinema.ui.npc.camera") + " " + m.group(1);
+            String part = m.group(3);
+            boolean npc = part != null && part.startsWith("npc");
+            if (npc) title += "  " + part.substring(part.indexOf('_') + 1);
+            else if (part != null) title += "  " + Tr.get("cinema.ui.output.layer." + part);
+            return new Shot(file, name, when, title, m.group(2), npc);
+        }
+    }
     private record Session(LocalDateTime time, String label, List<Shot> shots) {}
-    /** 一覧の1行: 見出し(header != null)か、画像の並び(from から count 枚) */
+    /** 一覧の1行: 見出し(header != null。from から count 枚が、その回の画像)か、画像の並び(from から count 枚) */
     private record Row(int y, int h, String header, int from, int count) {}
 
     private static final class Picture {
@@ -84,6 +103,7 @@ public class GalleryScreen extends Screen {
     private ModernTextField search;
     private ModernButton close;
     private ModernButton viewClose;   // 大きな表示の右上の×
+    private ModernButton viewCopy, viewFolder, viewDelete;   // 大きな表示の、画像の操作
     private ModernSlider size;
     private ModernButton folder;   // screenshots フォルダを開く
     private final ContextMenu menu = new ContextMenu();   // 画像の右クリックメニュー
@@ -95,7 +115,7 @@ public class GalleryScreen extends Screen {
     private String status = "";    // コピー・削除の結果(少しの間だけ出す)
     private long statusUntil;
     private String query = "";
-    private int bodyX, bodyY, bodyW, bodyH, cellW, cellH, imageH, gap, contentH;
+    private int barH, bodyX, bodyY, bodyW, bodyH, cellW, cellH, imageH, gap, contentH;
     private double scroll;
     private boolean draggingBar;
     private int viewing = -1;   // 大きく表示している画像(shown の番号)。-1 = 一覧
@@ -161,7 +181,7 @@ public class GalleryScreen extends Screen {
                 LocalDateTime time = timeOf(root, file);
                 String label = time.format(SHOWN);
                 found.computeIfAbsent(label, k -> new Session(time, k, new ArrayList<>()))
-                        .shots().add(new Shot(file, file.getFileName().toString(), label));
+                        .shots().add(Shot.of(file, label));
             }
         } catch (IOException | RuntimeException ex) {
             Cinema.LOGGER.warn("[Cinema] could not list {}", root, ex);
@@ -193,21 +213,36 @@ public class GalleryScreen extends Screen {
     // ---- 並べる ----
     @Override
     protected void init() {
-        int pad = Math.max(6, Theme.u(12));
-        int barH = Math.max(Theme.u(26), 24);
-        int closeW = Math.max(Theme.u(70), 50);
-        int sizeW = Math.max(Theme.u(100), 70);
-        int folderW = Math.max(16, barH * 3 / 4);   // フォルダのボタンは、ほかより小さく
-        int selectW = Math.max(Theme.u(60), 40);
-        int searchW = Math.min(Theme.u(220), width - pad * 7 - closeW - folderW - selectW - sizeW - Theme.u(120));
-        int folderX = width - pad * 2 - closeW - folderW;
-        int selectX = folderX - pad - selectW;
+        int pad = pad();
+        int small = Math.max(2, Theme.u(6));
+        barH = Math.max(Theme.u(24), 18);
         lay = Layout.of(width, height);
         menu.close();
         confirm.reposition(font, lay, width, height);
-        close = addRenderableWidget(new ModernButton(width - pad - closeW, pad, closeW, barH,
+
+        // 上: 題と枚数(左)、大きさ・検索・選択・フォルダ・閉じる(右)
+        int right = width - pad;
+        int closeW = buttonW("cinema.ui.settings.close");
+        close = addRenderableWidget(new ModernButton(right - closeW, small, closeW, barH,
                 Tr.get("cinema.ui.settings.close"), ModernButton.Style.GHOST, this::onClose));
-        search = new ModernTextField(selectX - pad - searchW, pad, searchW, barH);
+        right -= closeW + small;
+        int folderW = barH;
+        folder = addRenderableWidget(new ModernButton(right - folderW, small, folderW, barH,
+                "", ModernButton.Style.GHOST, this::openScreenshots));
+        right -= folderW + small;
+        int selectW = buttonW("cinema.ui.gallery.select");
+        select = addRenderableWidget(new ModernButton(right - selectW, small, selectW, barH,
+                Tr.get("cinema.ui.gallery.select"), ModernButton.Style.DEFAULT, () -> {
+                    selectMode = !selectMode;
+                    if (!selectMode) selected.clear();
+                    selectionChanged();
+                }));
+        select.setSelected(selectMode);
+        right -= selectW + small;
+        int sizeW = Theme.u(96);
+        int room = right - pad - Theme.u(120) - sizeW - small;   // 題と枚数の分を残す
+        int searchW = Math.clamp(room, Theme.u(60), Theme.u(200));
+        search = new ModernTextField(right - searchW, small, searchW, barH);
         search.setMaxLength(60);
         search.setHint(Tr.get("cinema.ui.gallery.search"));
         search.setValue(query);
@@ -217,40 +252,67 @@ public class GalleryScreen extends Screen {
             layout();
         });
         addRenderableWidget(search);
-        size = addRenderableWidget(new ModernSlider(selectX - pad * 2 - searchW - sizeW, pad, sizeW, barH,
+        right -= searchW + small;
+        size = addRenderableWidget(new ModernSlider(right - sizeW, small, sizeW, barH,
                 Tr.get("cinema.ui.gallery.size"), "%", SIZE_MIN, SIZE_MAX, 10, thumbSize, v -> {
                     thumbSize = (int) v;
                     layout();
                 }));
         size.setDefault(100);
-        folder = addRenderableWidget(new ModernButton(folderX, pad + (barH - folderW) / 2, folderW, folderW,
-                "", ModernButton.Style.GHOST, this::openScreenshots));
-        select = addRenderableWidget(new ModernButton(selectX, pad, selectW, barH,
-                Tr.get("cinema.ui.gallery.select"), ModernButton.Style.GHOST, () -> {
-                    selectMode = !selectMode;
-                    if (!selectMode) selected.clear();
-                    selectionChanged();
-                }));
-        select.setSelected(selectMode);
+
         // 選んでいる間だけ、下に出すボタン
-        int actionW = Math.max(Theme.u(70), 50);
-        int actionY = height - pad - barH;
-        clearSelected = addRenderableWidget(new ModernButton(width - pad - actionW, actionY, actionW, barH,
+        int actionY = height - small - barH;
+        right = width - pad;
+        int clearW = buttonW("cinema.ui.gallery.deselect");
+        clearSelected = addRenderableWidget(new ModernButton(right - clearW, actionY, clearW, barH,
                 Tr.get("cinema.ui.gallery.deselect"), ModernButton.Style.GHOST, () -> {
                     selected.clear();
                     selectionChanged();
                 }));
-        deleteSelected = addRenderableWidget(new ModernButton(width - pad * 2 - actionW * 2, actionY, actionW, barH,
+        right -= clearW + small;
+        int deleteW = buttonW("cinema.ui.delete");
+        deleteSelected = addRenderableWidget(new ModernButton(right - deleteW, actionY, deleteW, barH,
                 Tr.get("cinema.ui.delete"), ModernButton.Style.DANGER, this::confirmDeleteSelected));
-        copySelected = addRenderableWidget(new ModernButton(width - pad * 3 - actionW * 3, actionY, actionW, barH,
-                Tr.get("cinema.ui.gallery.copy"), ModernButton.Style.DEFAULT, this::copySelected));
-        viewClose = addRenderableWidget(new ModernButton(width - pad - barH, pad, barH, barH,
+        right -= deleteW + small;
+        int copyW = buttonW("cinema.ui.gallery.copy");
+        copySelected = addRenderableWidget(new ModernButton(right - copyW, actionY, copyW, barH,
+                Tr.get("cinema.ui.gallery.copy"), ModernButton.Style.PRIMARY, this::copySelected));
+
+        // 大きな表示: コピー・フォルダ・削除・×
+        right = width - pad;
+        viewClose = addRenderableWidget(new ModernButton(right - barH, small, barH, barH,
                 "×", ModernButton.Style.GHOST, () -> view(-1)));
+        right -= barH + small;
+        viewDelete = addRenderableWidget(new ModernButton(right - deleteW, small, deleteW, barH,
+                Tr.get("cinema.ui.delete"), ModernButton.Style.DANGER, () -> confirmDelete(shown.get(viewing))));
+        right -= deleteW + small;
+        int openW = buttonW("cinema.ui.gallery.open_folder");
+        viewFolder = addRenderableWidget(new ModernButton(right - openW, small, openW, barH,
+                Tr.get("cinema.ui.gallery.open_folder"), ModernButton.Style.GHOST,
+                () -> LeftPanel.openFolder(shown.get(viewing).file().getParent())));
+        right -= openW + small;
+        viewCopy = addRenderableWidget(new ModernButton(right - copyW, small, copyW, barH,
+                Tr.get("cinema.ui.gallery.copy"), ModernButton.Style.PRIMARY, () -> copy(shown.get(viewing))));
+
         bodyX = pad;
-        bodyY = pad * 2 + barH;
+        bodyY = barH + small * 2 + Theme.u(4);
         bodyW = width - pad * 2;
         layout();
         showWidgets();
+    }
+
+    private static int pad() {
+        return Math.max(6, Theme.u(12));
+    }
+
+    /** 文字に合わせた、ボタンの幅 */
+    private int buttonW(String key) {
+        return Math.max(Theme.u(48), Theme.textWidth(font, Tr.get(key)) + Theme.u(18));
+    }
+
+    /** 上と下の帯の高さ */
+    private int stripH() {
+        return barH + Math.max(2, Theme.u(6)) * 2;
     }
 
     private void layout() {
@@ -260,8 +322,8 @@ public class GalleryScreen extends Screen {
         int columns = Math.max(1, (room + gap) / (Math.max(Theme.u(150), 96) * thumbSize / 100 + gap));
         cellW = (room - gap * (columns - 1)) / columns;
         imageH = cellW * 9 / 16;
-        cellH = imageH;
-        int headerH = Theme.textH() + Theme.u(8);
+        cellH = imageH + captionH();
+        int headerH = Theme.textH() + Theme.u(16);
 
         String[] words = query.toLowerCase(Locale.ROOT).trim().split("\\s+");
         shown.clear();
@@ -270,14 +332,14 @@ public class GalleryScreen extends Screen {
         for (Session s : sessions) {
             int from = shown.size();
             for (Shot shot : s.shots()) {
-                String text = (shot.when() + " " + shot.name()).toLowerCase(Locale.ROOT);
+                String text = (shot.when() + " " + s.label() + " " + shot.title() + " " + shot.name()).toLowerCase(Locale.ROOT);
                 boolean match = true;
                 for (String w : words) match &= text.contains(w);
                 if (match) shown.add(shot);
             }
             int count = shown.size() - from;
             if (count == 0) continue;
-            rows.add(new Row(y, headerH, s.label() + "  (" + count + ")", 0, 0));
+            rows.add(new Row(y, headerH, dateLabel(s.time()), from, count));
             y += headerH;
             for (int i = 0; i < count; i += columns) {
                 rows.add(new Row(y, cellH, null, from + i, Math.min(columns, count - i)));
@@ -290,11 +352,31 @@ public class GalleryScreen extends Screen {
         Set<Path> visible = new java.util.HashSet<>();
         for (Shot shot : shown) visible.add(shot.file());
         selected.retainAll(visible);
-        int pad = Math.max(6, Theme.u(12));
-        int barH = Math.max(Theme.u(26), 24);
-        bodyH = height - bodyY - pad - (selected.isEmpty() ? 0 : barH + pad);
+        bodyH = height - bodyY - (selected.isEmpty() ? Theme.u(6) : stripH());
         showWidgets();
         scroll = Math.clamp(scroll, 0, maxScroll());
+    }
+
+    /** 画像の下の、名前の高さ(小さく並べるときは、1行だけ) */
+    private int captionH() {
+        return captionLines() * (Theme.textH() + Theme.u(3)) + Theme.u(6);
+    }
+
+    private int captionLines() {
+        return cellW < Theme.u(100) ? 1 : 2;
+    }
+
+    /** 見出しの日時: 今日・昨日は、その言葉で。ほかは、月日と曜日(去年より前は、年も) */
+    private static String dateLabel(LocalDateTime time) {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        java.time.LocalDate day = time.toLocalDate();
+        String clock = time.format(DateTimeFormatter.ofPattern("HH:mm"));
+        if (day.equals(today)) return Tr.get("cinema.ui.gallery.today") + "  " + clock;
+        if (day.equals(today.minusDays(1))) return Tr.get("cinema.ui.gallery.yesterday") + "  " + clock;
+        boolean ja = Minecraft.getInstance().getLanguageManager().getSelected().startsWith("ja");
+        String pattern = ja ? "M月d日(E)" : "EEE, MMM d";
+        if (day.getYear() != today.getYear()) pattern = ja ? "yyyy年" + pattern : pattern + ", yyyy";
+        return day.format(DateTimeFormatter.ofPattern(pattern, ja ? Locale.JAPANESE : Locale.ENGLISH)) + "  " + clock;
     }
 
     private int maxScroll() {
@@ -309,7 +391,7 @@ public class GalleryScreen extends Screen {
         folder.visible = list;
         select.visible = list;
         copySelected.visible = deleteSelected.visible = clearSelected.visible = list && !selected.isEmpty();
-        viewClose.visible = !list;
+        viewClose.visible = viewCopy.visible = viewFolder.visible = viewDelete.visible = !list;
     }
 
     // ---- 読み込み ----
@@ -406,7 +488,20 @@ public class GalleryScreen extends Screen {
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         super.extractBackground(g, mouseX, mouseY, delta);
-        Theme.fill(g, 0, 0, width, height, 0xE6101014);
+        Theme.fill(g, 0, 0, width, height, 0xF0101014);
+        strip(g, 0, true);
+        if (viewing < 0 && !selected.isEmpty()) strip(g, height - stripH(), false);
+        // 文字だけだとボタンに見えないので、下地を敷く
+        for (var b : new net.minecraft.client.gui.components.AbstractWidget[] {close, folder, select, size, clearSelected, viewFolder, viewClose}) {
+            if (b != null && b.visible) Theme.roundRect(g, b.getX(), b.getY(), b.getWidth(), b.getHeight(), Theme.SECTION_CARD);
+        }
+    }
+
+    /** 上・下の帯 */
+    private void strip(GuiGraphicsExtractor g, int y, boolean top) {
+        Theme.fill(g, 0, y, width, y + stripH(), Theme.PANEL);
+        int line = top ? y + stripH() - 1 : y;
+        Theme.fill(g, 0, line, width, line + 1, Theme.PANEL_BORDER);
     }
 
     @Override
@@ -419,33 +514,30 @@ public class GalleryScreen extends Screen {
         int my = modal ? -1 : mouseY;
         super.extractRenderState(g, mx, my, delta);
         if (viewing >= 0 && viewing < shown.size()) {
-            drawViewer(g);
-            viewClose.extractRenderState(g, mouseX, mouseY, delta);   // 画像より手前に、もう一度描く
+            drawViewer(g, mx, my);
         } else {
             drawList(g, mx, my);
             if (!selected.isEmpty()) {
                 Theme.text(g, font, Tr.get("cinema.ui.gallery.selected", selected.size()),
-                        bodyX, copySelected.getY() + (copySelected.getHeight() - Theme.textH()) / 2, Theme.TEXT);
+                        bodyX, copySelected.getY() + (copySelected.getHeight() - Theme.textH()) / 2, Theme.TEXT_TITLE);
             }
-            int side = folder.getHeight() * 3 / 4;
+            int side = folder.getHeight() / 2;
             int inset = (folder.getHeight() - side) / 2;
             GroupIcon.paint(g, folder.getX() + inset, folder.getY() + inset, side, Theme.TEXT, false);
             if (folder.isMouseOver(mx, my)) Tooltips.request(folder, Tr.get("cinema.ui.gallery.screenshots"));
         }
+        drawStatus(g);
         if (!modal) Tooltips.draw(g, font, mouseX, mouseY, width, height);
         menu.extract(g, font, mouseX, mouseY);
         confirm.extract(g, width, height, mouseX, mouseY, delta);
     }
 
     private void drawList(GuiGraphicsExtractor g, int mx, int my) {
-        int pad = bodyX;
-        Theme.text(g, font, Tr.get("cinema.ui.gallery.title"), pad, pad + (search.getHeight() - Theme.textH()) / 2, Theme.ACCENT);
+        int titleY = search.getY() + (barH - Theme.textH()) / 2;
+        String title = Tr.get("cinema.ui.gallery.title");
+        Theme.text(g, font, title, bodyX, titleY, Theme.TEXT_TITLE);
         Theme.text(g, font, Tr.get("cinema.ui.gallery.count", shown.size()),
-                pad + Theme.textWidth(font, Tr.get("cinema.ui.gallery.title")) + Theme.u(8),
-                pad + (search.getHeight() - Theme.textH()) / 2, Theme.TEXT_DIM);
-        if (System.currentTimeMillis() < statusUntil) {   // タイトルの下の余白に出す
-            Theme.text(g, font, status, pad, bodyY - Theme.textH() - 1, Theme.TEXT);
-        }
+                bodyX + Theme.textWidth(font, title) + Theme.u(8), titleY, Theme.TEXT_DIM);
         if (shown.isEmpty()) {
             Theme.textCentered(g, font, Tr.get(query.isBlank() ? "cinema.ui.gallery.empty" : "cinema.ui.gallery.nomatch"),
                     width / 2, bodyY + bodyH / 3, Theme.TEXT_DIM);
@@ -458,17 +550,28 @@ public class GalleryScreen extends Screen {
             int y = bodyY + row.y() - off;
             if (y + row.h() < bodyY || y > bodyY + bodyH) continue;   // 見えていない行は、描かない(読み込まない)
             if (row.header() != null) {
-                Theme.text(g, font, row.header(), bodyX, y + Theme.u(3), Theme.TEXT);
+                drawHeader(g, row, y, mx, my);
                 continue;
             }
             for (int i = 0; i < row.count(); i++) {
                 int index = row.from() + i;
                 Shot shot = shown.get(index);
                 int x = bodyX + i * (cellW + gap);
-                Theme.roundRect(g, x, y, cellW, cellH, index == hover ? Theme.SURFACE_HOVER : Theme.SURFACE);
-                drawPicture(g, picture(thumbs, shot.file(), cellW - 4, imageH - 2), x + 2, y + 2, cellW - 4, imageH - 2, false);
-                if (selectMode || selected.contains(shot.file())) drawMark(g, x, y, selected.contains(shot.file()));
-                if (index == hover) Tooltips.request(shot, shot.name());   // ファイル名は、乗せたときだけ出す
+                boolean on = selected.contains(shot.file());
+                Theme.roundRect(g, x, y, cellW, cellH, index == hover ? 0x38FFFFFF : 0x18FFFFFF);
+                Theme.fill(g, x + 2, y + 2, x + cellW - 2, y + imageH, 0xFF08090B);   // 比率の違う画像の余白
+                drawPicture(g, picture(thumbs, shot.file(), cellW - 4, imageH - 2), x + 2, y + 2, cellW - 4, imageH - 2, shot.clear());
+                int tx = x + Theme.u(5);
+                int tw = cellW - Theme.u(10);
+                int ty = y + imageH + Theme.u(5);
+                Theme.text(g, font, Theme.fit(font, shot.title(), tw), tx, ty, index == hover || on ? Theme.TEXT_TITLE : Theme.TEXT);
+                if (captionLines() > 1) {
+                    Theme.text(g, font, Theme.fit(font, shot.sub(), tw), tx, ty + Theme.textH() + Theme.u(3), Theme.TEXT_DIM);
+                }
+                if (on) frame(g, x, y, cellW, cellH, Math.max(1, Theme.u(2)), Theme.ACCENT);
+                else if (index == hover) frame(g, x, y, cellW, cellH, 1, Theme.ACCENT);
+                if (selectMode || on) drawMark(g, x, y, on);
+                if (index == hover) Tooltips.request(shot, shot.name());
             }
         }
         g.disableScissor();
@@ -479,37 +582,159 @@ public class GalleryScreen extends Screen {
         }
     }
 
-    // 選択の印: 左上のチェック欄と、選んでいる画像の枠
-    private void drawMark(GuiGraphicsExtractor g, int x, int y, boolean on) {
-        int t = Math.max(1, Theme.u(2));
-        if (on) {
-            Theme.fill(g, x, y, x + cellW, y + t, Theme.ACCENT);
-            Theme.fill(g, x, y + cellH - t, x + cellW, y + cellH, Theme.ACCENT);
-            Theme.fill(g, x, y + t, x + t, y + cellH - t, Theme.ACCENT);
-            Theme.fill(g, x + cellW - t, y + t, x + cellW, y + cellH - t, Theme.ACCENT);
-        }
-        int size = Theme.textH() + Theme.u(6);
-        int bx = x + Theme.u(5);
-        int by = y + Theme.u(5);
-        Theme.roundRect(g, bx, by, size, size, on ? Theme.ACCENT : 0xB0000000);
-        if (on) Theme.textCentered(g, font, "✔", bx + size / 2, by + (size - Theme.textH()) / 2, 0xFF000000);
+    /** 撮影ごとの見出し: 日時・枚数・線と、右に「この回を選択」 */
+    private void drawHeader(GuiGraphicsExtractor g, Row row, int y, int mx, int my) {
+        int ty = y + row.h() - Theme.textH() - Theme.u(6);
+        Theme.text(g, font, row.header(), bodyX, ty, Theme.TEXT_TITLE);
+        int x = bodyX + Theme.textWidth(font, row.header()) + Theme.u(8);
+        String count = Tr.get("cinema.ui.gallery.count", row.count());
+        Theme.text(g, font, count, x, ty, Theme.TEXT_DIM);
+        x += Theme.textWidth(font, count) + Theme.u(8);
+        int left = headerButtonX(row);
+        boolean hover = overHeaderButton(row, mx, my);
+        Theme.text(g, font, headerButton(row), left, ty, hover ? Theme.ACCENT : Theme.TEXT_LABEL);
+        int line = ty + Theme.textH() / 2;
+        if (left - Theme.u(8) > x) Theme.fill(g, x, line, left - Theme.u(8), line + 1, Theme.PANEL_BORDER);
     }
 
-    private void drawViewer(GuiGraphicsExtractor g) {
+    private boolean allSelected(Row row) {
+        for (int i = 0; i < row.count(); i++) {
+            if (!selected.contains(shown.get(row.from() + i).file())) return false;
+        }
+        return true;
+    }
+
+    private String headerButton(Row row) {
+        return Tr.get(allSelected(row) ? "cinema.ui.gallery.deselect" : "cinema.ui.gallery.select.session");
+    }
+
+    private int headerButtonX(Row row) {
+        return bodyX + bodyW - Math.max(3, Theme.u(5)) - gap - Theme.textWidth(font, headerButton(row));
+    }
+
+    private boolean overHeaderButton(Row row, double mx, double my) {
+        int y = bodyY + row.y() - (int) scroll;
+        return my >= bodyY && my < bodyY + bodyH && my >= y && my < y + row.h()
+                && mx >= headerButtonX(row) - Theme.u(4) && mx < bodyX + bodyW - Math.max(3, Theme.u(5)) - gap / 2;
+    }
+
+    private static void frame(GuiGraphicsExtractor g, int x, int y, int w, int h, int t, int color) {
+        Theme.fill(g, x, y, x + w, y + t, color);
+        Theme.fill(g, x, y + h - t, x + w, y + h, color);
+        Theme.fill(g, x, y + t, x + t, y + h - t, color);
+        Theme.fill(g, x + w - t, y + t, x + w, y + h - t, color);
+    }
+
+    // 選択の印: 左上のチェック欄
+    private void drawMark(GuiGraphicsExtractor g, int x, int y, boolean on) {
+        int size = Theme.textH() + Theme.u(6);
+        int bx = x + Theme.u(6);
+        int by = y + Theme.u(6);
+        Theme.roundRect(g, bx, by, size, size, on ? Theme.ACCENT : 0xB0000000);
+        if (on) Theme.textCentered(g, font, "✔", bx + size / 2, by + (size - Theme.textH()) / 2, 0xFFFFFFFF);
+        else frame(g, bx, by, size, size, 1, 0xC0FFFFFF);
+    }
+
+    /** コピー・削除の結果: 下の中央に、少しの間だけ */
+    private void drawStatus(GuiGraphicsExtractor g) {
+        if (System.currentTimeMillis() >= statusUntil) return;
+        int w = Theme.textWidth(font, status) + Theme.u(24);
+        int h = Theme.textH() + Theme.u(14);
+        int x = (width - w) / 2;
+        int y = height - stripH() - h - Theme.u(8);
+        Theme.panel(g, x, y, w, h);
+        Theme.textCentered(g, font, status, width / 2, y + (h - Theme.textH()) / 2, Theme.TEXT_TITLE);
+    }
+
+    // ---- 大きな表示 ----
+    private int filmH() {
+        return Math.max(Theme.u(44), 24);
+    }
+
+    private int filmW() {
+        return filmH() * 16 / 9;
+    }
+
+    /** 下に並べる画像の、左端の番号と枚数 { from, count, x } */
+    private int[] film() {
+        int step = filmW() + Theme.u(4);
+        int count = Math.min(shown.size(), Math.max(1, (width - pad() * 2 + Theme.u(4)) / step));
+        int from = Math.clamp(viewing - count / 2, 0, shown.size() - count);
+        return new int[] {from, count, (width - count * step + Theme.u(4)) / 2};
+    }
+
+    private int filmY() {
+        return height - Theme.u(8) - filmH();
+    }
+
+    /** 下に並べた画像の、押した番号。なければ -1 */
+    private int filmAt(double mx, double my) {
+        if (my < filmY() || my >= filmY() + filmH()) return -1;
+        int[] f = film();
+        int step = filmW() + Theme.u(4);
+        int i = (int) Math.floor((mx - f[2]) / step);
+        return i >= 0 && i < f[1] && mx - f[2] - i * step < filmW() ? f[0] + i : -1;
+    }
+
+    private void drawViewer(GuiGraphicsExtractor g, int mx, int my) {
         Shot shot = shown.get(viewing);
-        int pad = Math.max(6, Theme.u(12));
-        int foot = Theme.textH() * 2 + Theme.u(10);
-        int top = pad + viewClose.getHeight() + Theme.u(4);   // ×ボタンの下から
-        Picture full = picture(fulls, shot.file(), width - pad * 2, height - top - pad - foot);
+        int pad = pad();
+        // 上の帯の左: 何の画像か・何枚目か
+        int room = viewCopy.getX() - pad * 2;
+        int ty = viewClose.getY() + (barH - Theme.textH() * 2 - Theme.u(3)) / 2;
+        String place = (viewing + 1) + " / " + shown.size();
+        String title = Theme.fit(font, shot.title(), room - Theme.textWidth(font, place) - Theme.u(8));
+        Theme.text(g, font, title, pad, ty, Theme.TEXT_TITLE);
+        Theme.text(g, font, place, pad + Theme.textWidth(font, title) + Theme.u(8), ty, Theme.TEXT_DIM);
+        Theme.text(g, font, Theme.fit(font, shot.when() + (shot.sub().isEmpty() ? "" : "   " + shot.sub()), room), pad,
+                ty + Theme.textH() + Theme.u(3), Theme.TEXT_DIM);
+
+        int top = stripH() + Theme.u(8);
+        int side = arrowW() + Theme.u(8);
+        int h = filmY() - Theme.u(8) - top;
+        Picture full = picture(fulls, shot.file(), width - side * 2, h);
         // 読み込みが終わるまでは、一覧用の画像を出しておく
         Picture small = thumbs.get(shot.file());
         if (full.texture == null && small != null) small.used = frame;
         Picture use = full.texture == null && small != null && small.texture != null ? small : full;
-        drawPicture(g, use, pad, top, width - pad * 2, height - top - pad - foot, true);
-        int y = height - pad - foot + Theme.u(6);
-        Theme.textCentered(g, font, Theme.fit(font, shot.name(), width - pad * 2), width / 2, y, Theme.TEXT);
-        Theme.textCentered(g, font, shot.when() + "   " + (viewing + 1) + " / " + shown.size() + "   "
-                + Tr.get("cinema.ui.gallery.keys"), width / 2, y + Theme.textH() + Theme.u(2), Theme.TEXT_DIM);
+        drawPicture(g, use, side, top, width - side * 2, h, true);
+
+        if (shown.size() > 1) {   // 左右の矢印(画像の左半分・右半分を押しても、同じ)
+            boolean over = my >= top && my < filmY() - Theme.u(4);
+            drawArrow(g, 0, top, h, true, over && mx >= 0 && mx < width / 2);
+            drawArrow(g, width - arrowW(), top, h, false, over && mx >= width / 2);
+        }
+
+        int[] f = film();
+        int hover = filmAt(mx, my);
+        for (int i = 0; i < f[1]; i++) {
+            int index = f[0] + i;
+            int x = f[2] + i * (filmW() + Theme.u(4));
+            Theme.fill(g, x, filmY(), x + filmW(), filmY() + filmH(), 0xFF08090B);
+            Picture p = picture(thumbs, shown.get(index).file(), cellW - 4, imageH - 2);   // 一覧と同じ大きさで読む(読み直さないため)
+            drawPicture(g, p, x, filmY(), filmW(), filmH(), false);
+            if (index == viewing) frame(g, x, filmY(), filmW(), filmH(), Math.max(1, Theme.u(2)), Theme.ACCENT);
+            else if (index != hover) Theme.fill(g, x, filmY(), x + filmW(), filmY() + filmH(), 0x80000000);
+        }
+    }
+
+    private int arrowW() {
+        return Math.max(Theme.u(26), 14);
+    }
+
+    private void drawArrow(GuiGraphicsExtractor g, int x, int y, int h, boolean left, boolean hover) {
+        int w = arrowW();
+        if (hover) Theme.roundRect(g, x + Theme.u(3), y, w - Theme.u(6), h, 0x18FFFFFF);
+        int n = Math.max(3, Theme.u(6));
+        int cx = x + w / 2 - n / 2;
+        int cy = y + h / 2;
+        int t = Math.max(1, Theme.u(2));
+        for (int i = 0; i < n; i++) {   // 「<」「>」の形
+            int px = cx + (left ? i : n - 1 - i);
+            int color = hover ? Theme.TEXT_TITLE : Theme.TEXT_DIM;
+            Theme.fill(g, px, cy - i - t / 2, px + t, cy - i + t - t / 2, color);
+            Theme.fill(g, px, cy + i - t / 2, px + t, cy + i + t - t / 2, color);
+        }
     }
 
     // スクロールバーのつまみ { x, y, w, h }
@@ -536,10 +761,17 @@ public class GalleryScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (confirm.isOpen()) return confirm.mouseClicked(event);
         if (menu.isOpen() && menu.mouseClicked(event)) return true;
-        if (viewing >= 0) {   // 大きな表示: ×か右クリックで戻る。左クリックは、左半分で前、右半分で次
-            if (viewClose.mouseClicked(event, doubleClick)) return true;
-            if (Theme.isRightClick(event.button())) view(-1);
-            else if (Theme.isClick(event.button())) step(event.x() < width / 2.0 ? -1 : 1);
+        if (viewing >= 0) {   // 大きな表示: ×か右クリックで戻る。左クリックは、左半分で前、右半分で次。下の画像は、その画像へ
+            for (ModernButton b : List.of(viewClose, viewCopy, viewFolder, viewDelete)) {
+                if (b.mouseClicked(event, doubleClick)) return true;
+            }
+            if (Theme.isRightClick(event.button())) {
+                view(-1);
+            } else if (Theme.isClick(event.button())) {
+                int picked = filmAt(event.x(), event.y());
+                if (picked >= 0) viewing = picked;
+                else if (event.y() >= stripH() && event.y() < filmY()) step(event.x() < width / 2.0 ? -1 : 1);
+            }
             return true;
         }
         if (Theme.isRightClick(event.button())) {
@@ -554,6 +786,19 @@ public class GalleryScreen extends Screen {
                     && event.y() >= bodyY && event.y() < bodyY + bodyH) {
                 draggingBar = true;
                 scrollToBar(event.y());
+                return true;
+            }
+            for (Row row : rows) {   // 見出しの「この回を選択」
+                if (row.header() == null || !overHeaderButton(row, event.x(), event.y())) continue;
+                UiSounds.click();
+                setFocused(null);
+                boolean all = allSelected(row);
+                for (int i = 0; i < row.count(); i++) {
+                    Path file = shown.get(row.from() + i).file();
+                    if (all) selected.remove(file);
+                    else selected.add(file);
+                }
+                selectionChanged();
                 return true;
             }
             int index = indexAt(event.x(), event.y());
@@ -592,11 +837,13 @@ public class GalleryScreen extends Screen {
                         () -> LeftPanel.openFolder(shot.file().getParent()), false),
                 new ContextMenu.Entry(Tr.get("cinema.ui.gallery.copy"), () -> copy(shot), false),
                 ContextMenu.Entry.separator(),
-                new ContextMenu.Entry(Tr.get("cinema.ui.delete"), () -> {
-                    setFocused(null);
-                    confirm.open(font, lay, width, height, Tr.get("cinema.ui.gallery.delete.confirm", shot.name()),
-                            Tr.get("cinema.ui.delete"), () -> delete(List.of(shot)));
-                }, true)));
+                new ContextMenu.Entry(Tr.get("cinema.ui.delete"), () -> confirmDelete(shot), true)));
+    }
+
+    private void confirmDelete(Shot shot) {
+        setFocused(null);
+        confirm.open(font, lay, width, height, Tr.get("cinema.ui.gallery.delete.confirm", shot.name()),
+                Tr.get("cinema.ui.delete"), () -> delete(List.of(shot)));
     }
 
     private void showStatus(String text) {
@@ -746,6 +993,8 @@ public class GalleryScreen extends Screen {
             if (event.isEscape()) view(-1);
             else if (event.isLeft()) step(-1);
             else if (event.isRight()) step(1);
+            else if (event.isCopy()) copy(shown.get(viewing));
+            else if (event.input() == InputConstants.KEY_DELETE) confirmDelete(shown.get(viewing));
             return true;
         }
         if (event.isEscape() && (selectMode || !selected.isEmpty())) {   // まず選択をやめる

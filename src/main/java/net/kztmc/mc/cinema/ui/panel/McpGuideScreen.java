@@ -3,6 +3,7 @@ package net.kztmc.mc.cinema.ui.panel;
 import java.util.ArrayList;
 import java.util.List;
 import net.kztmc.mc.cinema.mcp.Mcp;
+import net.kztmc.mc.cinema.ui.core.TextWrap;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
 import net.kztmc.mc.cinema.ui.widget.ModernCheckbox;
@@ -200,7 +201,7 @@ public class McpGuideScreen extends Screen {
             } else {
                 String text = step ? raw.substring(3) : heading ? raw.substring(2) : raw;
                 int color = heading ? Theme.ACCENT : step ? Theme.TEXT : Theme.TEXT_DIM;
-                for (String line : wrap(text, w)) {
+                for (String line : TextWrap.wrap(font, text, w)) {
                     texts.add(new TextLine(line, x, y + (lineH - Theme.textH()) / 2, color));
                     y += lineH;
                 }
@@ -233,26 +234,6 @@ public class McpGuideScreen extends Screen {
             }
         }
         return ty + in - y;
-    }
-
-    /** 幅に収まるように折り返す。英単語は空白で切り、句読点や閉じ括弧は行の先頭に、開き括弧は行の終わりに置かない */
-    private List<String> wrap(String text, int width) {
-        List<String> out = new ArrayList<>();
-        String rest = text;
-        while (!rest.isEmpty()) {
-            int end = 0;
-            while (end < rest.length() && Theme.textWidth(font, rest.substring(0, end + 1)) <= width) end++;
-            if (end == 0) end = 1;
-            if (end < rest.length()) {
-                int space = rest.lastIndexOf(' ', end);
-                if (space > 0 && rest.charAt(end) < 128 && rest.charAt(end - 1) < 128) end = space;
-                else if (end > 1 && "、。」』)）".indexOf(rest.charAt(end)) >= 0) end--;
-                if (end > 1 && "「『(（".indexOf(rest.charAt(end - 1)) >= 0) end--;
-            }
-            out.add(rest.substring(0, end).stripTrailing());
-            rest = rest.substring(end).stripLeading();
-        }
-        return out;
     }
 
     /** コピーのボタン。合言葉や中継ができるのはオンにしたときなので、{ } の値は、オンの間だけ押せる */
@@ -316,7 +297,7 @@ public class McpGuideScreen extends Screen {
         int h = top - gap * 2 - headY;
         int dot = Math.max(2, Theme.u(5));
         Theme.fill(g, bodyX, headY + (h - dot) / 2, bodyX + dot, headY + (h - dot) / 2 + dot, color);
-        List<String> lines = wrap(Tr.get(key), bodyW - dot - gap);
+        List<String> lines = TextWrap.wrap(font, Tr.get(key), bodyW - dot - gap);
         int shown = Math.min(lines.size(), 2);
         int step = Theme.textH() + 1;
         int y = headY + (h - shown * step) / 2;

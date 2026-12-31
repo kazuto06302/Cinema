@@ -1216,3 +1216,9 @@
 ## 25-8
 - [+] show the progress of finding and loading skins in the bottom right corner
 - [=] leave out the default skins (Steve, Alex and the others) when picking random skins
+
+## 25-9
+- [=] rework the output screen into three steps (cameras, shaders, settings) with the number of images shown next to the start button
+- [=] show the camera, part and shader under each picture in the gallery, and group pictures by date
+- [+] add copy, folder, delete and a picture strip to the enlarged view in the gallery
+- [+] add a button to select all pictures of one session, and a button to open the gallery from the output screen

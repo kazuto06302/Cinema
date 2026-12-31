@@ -9,23 +9,27 @@ import java.util.UUID;
 import net.kztmc.mc.cinema.compat.ShaderControl;
 import net.kztmc.mc.cinema.npc.NpcData;
 import net.kztmc.mc.cinema.ui.core.NpcNames;
+import net.kztmc.mc.cinema.ui.core.TextWrap;
 import net.kztmc.mc.cinema.ui.core.Tr;
 import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.kztmc.mc.cinema.ui.panel.Theme;
 import net.kztmc.mc.cinema.ui.panel.UiSounds;
+import net.kztmc.mc.cinema.ui.panel.gallery.GalleryScreen;
 import net.kztmc.mc.cinema.ui.widget.ModernButton;
-import net.kztmc.mc.cinema.ui.widget.ModernCheckbox;
 import net.kztmc.mc.cinema.ui.widget.ModernSlider;
 import net.kztmc.mc.cinema.ui.widget.ScrollPane;
+import net.kztmc.mc.cinema.ui.widget.SelectRow;
 import net.kztmc.mc.cinema.ui.widget.Tooltips;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
  * 出力画面(独立した画面)。いまは、スクリーンショットのまとめ撮り:
- * 定点カメラとシェーダー(なし含む)を、それぞれ複数選んで、全通りを自動で撮る。
+ * 1 カメラ、2 シェーダー(なし含む)を複数選んで、3 設定を決めると、全通りを自動で撮る。
+ * 下に、全部で何枚になるか(撮影中は進み具合)と、開始のボタンを出す。
  */
 public class OutputScreen extends Screen {
     // 選んだもの(画面を閉じても残す)
@@ -34,15 +38,21 @@ public class OutputScreen extends Screen {
     private static boolean initialized;
 
     private final Screen parent;
-    private int panelX, panelY, panelW, panelH, pad;
-    private int layeredX, layeredY, layeredW, layeredH;   // PSD・XCF の欄(説明を出す範囲)
-    private int titleY, summaryY, progressY, headY, colW, barX, barY, barW, barH;
-    private final List<int[]> cards = new ArrayList<>();   // 背景のカード { x, y, w, h }
-    private int leftX, rightX;
+    private int panelX, panelY, panelW, panelH, pad, inset, gap;
+    private int titleY, headY, footY, footH, footTextW;
+    private final List<int[]> cards = new ArrayList<>();      // 背景のカード { x, y, w, h }
+    private final List<Heading> headings = new ArrayList<>(); // カードの見出し
+    private final List<Note> notes = new ArrayList<>();       // 設定のカードの中の文字(一緒にスクロールする)
+    private final List<ModernButton> plain = new ArrayList<>();   // 下地を敷くボタン
+    private ScrollPane dragged;      // 押したままの一覧(スライダー・スクロールバー)
     private boolean wasRunning;
     private ModernButton startButton;
     private List<NpcData> cameras = List.of();
     private List<String> shaderNames = List.of();   // 先頭は OFF
+
+    /** no: 手順の番号 / right: 見出しに使える右端 */
+    private record Heading(int no, String title, java.util.function.Supplier<String> count, int x, int right) {}
+    private record Note(String text, int x, int y, int color) {}
 
     public OutputScreen(Screen parent) {
         super(Component.literal(Tr.get("cinema.ui.output.title")));
@@ -85,115 +95,76 @@ public class OutputScreen extends Screen {
 
         wasRunning = ScreenshotBatch.running();
         boolean running = wasRunning;
-        pad = Math.max(4, Theme.u(10));
-        int ci = Math.max(3, Theme.u(6));               // カードの内側の余白
+        pad = Math.max(4, Theme.u(12));
+        inset = Math.max(3, Theme.u(8));
+        gap = Math.max(2, Theme.u(6));
         int th = Theme.textH();
-        int btnH = Math.max(Theme.u(24), 24);
-        int gap = Math.max(2, Theme.u(5));
-        int rowH = Math.max(Theme.u(18), 18);
-        int headH = Math.max(Theme.u(16), 16);
-        int sliderH = Math.max(Theme.u(20), 20);
-        barH = Math.max(3, Theme.u(5));
+        int btnH = Math.max(Theme.u(22), 16);
 
-        panelW = Math.min(width - Theme.u(20), Theme.u(640));
-        panelH = Math.min(height - Theme.u(10), Theme.u(330));
+        panelW = Math.min(width - Theme.u(16), Theme.u(720));
+        panelH = Math.min(height - Theme.u(12), Theme.u(360));
         panelX = (width - panelW) / 2;
-        panelY = Math.max(Theme.u(5), (height - panelH) / 2);
-
+        panelY = (height - panelH) / 2;
         int x = panelX + pad;
         int w = panelW - pad * 2;
-        int y = panelY + pad;
-        titleY = y;
-        y += th + gap * 2;
 
-        colW = (w - gap) / 2;
-        leftX = x;
-        rightX = x + colW + gap;
+        // 上: 題と、右にギャラリーへのボタン
+        titleY = panelY + pad;
+        int galleryW = Theme.u(84);
+        int topH = th * 2 + Theme.u(6);
+        plain.clear();
+        plain.add(addRenderableWidget(new ModernButton(x + w - galleryW, titleY + (topH - btnH) / 2, galleryW, btnH,
+                Tr.get("cinema.dock.gallery"), ModernButton.Style.GHOST,
+                () -> Minecraft.getInstance().gui.setScreen(new GalleryScreen(this)))));
 
-        int settingsH = ci * 2 + rowH * 2 + gap * 2 + sliderH;
-        int progH = th + gap + barH;
-        int bottomH = settingsH + gap + progH + gap + btnH;
-        int cardTop = y;
-        int cardH = Math.max(headH + rowH * 2 + ci * 3, panelY + panelH - pad - bottomH - gap - cardTop);
+        // 下: 枚数・進み具合と、開始のボタン
+        footH = Math.max(btnH, th * 2 + Theme.u(14)) + inset * 2;
+        footY = panelY + panelH - pad - footH;
+
+        // 中: 1 カメラ / 2 シェーダー / 3 設定
+        int top = titleY + topH + gap;
+        int cardH = footY - gap - top;
+        int colW = (w - gap * 2) / 3;
+        int[] colX = {x, x + colW + gap, x + (colW + gap) * 2};
+        int[] colWs = {colW, colW, w - (colW + gap) * 2};
         cards.clear();
-        cards.add(new int[] {leftX, cardTop, colW, cardH});
-        cards.add(new int[] {rightX, cardTop, colW, cardH});
-        int settingsTop = cardTop + cardH + gap;
-        cards.add(new int[] {x, settingsTop, w, settingsH});
+        headings.clear();
+        notes.clear();
+        for (int i = 0; i < 3; i++) cards.add(new int[] {colX[i], top, colWs[i], cardH});
+        cards.add(new int[] {x, footY, w, footH});
 
-        // 各列: 見出し(左に題と数、右に全選択) と 一覧
-        headY = cardTop + ci;
-        int tw = Theme.u(72);
-        addRenderableWidget(new ModernButton(leftX + colW - ci - tw, headY, tw, headH,
-                Tr.get("cinema.ui.output.toggle_all"), ModernButton.Style.GHOST, () -> {
-                    toggleAll(selectedCameras, ids);
-                    rebuildWidgets();
-                })).active = !running;
-        addRenderableWidget(new ModernButton(rightX + colW - ci - tw, headY, tw, headH,
-                Tr.get("cinema.ui.output.toggle_all"), ModernButton.Style.GHOST, () -> {
-                    toggleAll(selectedShaders, new HashSet<>(shaderNames));
-                    rebuildWidgets();
-                })).active = !running;
+        int headH = Math.max(Theme.u(16), 12);
+        headY = top + inset;
+        int allW = Math.max(Theme.textWidth(font, Tr.get("cinema.ui.output.all")),
+                Theme.textWidth(font, Tr.get("cinema.ui.output.none"))) + Theme.u(12);
+        headings.add(new Heading(1, Tr.get("cinema.ui.output.cameras.title"),
+                () -> selectedCameras.size() + "/" + cameras.size(), colX[0] + inset, colX[0] + colWs[0] - inset - allW));
+        headings.add(new Heading(2, Tr.get("cinema.ui.output.shaders.title"),
+                () -> selectedShaders.size() + "/" + shaderNames.size(), colX[1] + inset, colX[1] + colWs[1] - inset - allW));
+        headings.add(new Heading(3, Tr.get("cinema.ui.output.settings.title"), () -> "",
+                colX[2] + inset, colX[2] + colWs[2] - inset));
+        allButton(colX[0] + colWs[0] - inset - allW, allW, headH, selectedCameras, ids, running);
+        allButton(colX[1] + colWs[1] - inset - allW, allW, headH, selectedShaders, new HashSet<>(names), running);
+
         int listY = headY + headH + gap;
-        int listH = cardTop + cardH - ci - listY;
-        buildCameraList(leftX + ci, listY, colW - ci * 2, listH, rowH, gap, running);
-        buildShaderList(rightX + ci, listY, colW - ci * 2, listH, rowH, gap, running);
+        int listH = top + cardH - inset - listY;
+        ScrollPane cameraPane = pane(colX[0] + inset, listY, colWs[0] - inset * 2, listH);
+        ScrollPane shaderPane = pane(colX[1] + inset, listY, colWs[1] - inset * 2, listH);
+        ScrollPane settingPane = pane(colX[2] + inset, listY, colWs[2] - inset * 2, listH);
+        buildCameras(cameraPane);
+        buildShaders(shaderPane);
+        buildSettings(settingPane);
+        for (ScrollPane p : List.of(cameraPane, shaderPane, settingPane)) p.setLocked(running);   // 撮影中は変えられない
 
-        // 設定: 自動で進む・待ち時間
-        int sy = settingsTop + ci;
-        int sw = w - ci * 2;
-        ModernCheckbox auto = new ModernCheckbox(x + ci, sy, sw, rowH, Tr.get("cinema.ui.output.auto_advance"),
-                ScreenshotBatch.autoAdvance(), ScreenshotBatch::setAutoAdvance);
-        auto.active = !running;
-        addRenderableWidget(auto);
-        sy += rowH + gap;
-        // cut の右に、PSD・XCF(cut のときだけ選べる)
-        int formatW = Theme.u(56);
-        ModernCheckbox psdBox = new ModernCheckbox(x + ci + sw - formatW * 2 - gap, sy, formatW, rowH, "PSD",
-                ScreenshotBatch.psdOption(), ScreenshotBatch::setPsdOption);
-        ModernCheckbox xcfBox = new ModernCheckbox(x + ci + sw - formatW, sy, formatW, rowH, "XCF",
-                ScreenshotBatch.xcfOption(), ScreenshotBatch::setXcfOption);
-        psdBox.active = xcfBox.active = !running && ScreenshotBatch.cutOption();
-        layeredX = x + ci + sw - formatW * 2 - gap;
-        layeredY = sy;
-        layeredW = formatW * 2 + gap;
-        layeredH = rowH;
-        addRenderableWidget(psdBox);
-        addRenderableWidget(xcfBox);
-        ModernCheckbox cutBox = new ModernCheckbox(x + ci, sy, sw - formatW * 2 - gap * 2, rowH, Tr.get("cinema.ui.output.cut"),
-                ScreenshotBatch.cutOption(), on -> {
-                    ScreenshotBatch.setCutOption(on);
-                    rebuildWidgets();   // PSD・XCF を選べるようにする
-                });
-        cutBox.active = !running;
-        addRenderableWidget(cutBox);
-        sy += rowH + gap;
-        int sliderW = (sw - gap) / 2;
-        ModernSlider shaderWait = new ModernSlider(x + ci, sy, sliderW, sliderH, Tr.get("cinema.ui.output.wait_shader"),
-                Tr.get("cinema.ui.output.sec"), 0, 60, 1, ScreenshotBatch.shaderWaitSec(),
-                v -> ScreenshotBatch.setShaderWaitSec((float) v));
-        shaderWait.setDefault(5);
-        shaderWait.active = !running;
-        addRenderableWidget(shaderWait);
-        ModernSlider cameraWait = new ModernSlider(x + ci + sliderW + gap, sy, sw - sliderW - gap, sliderH,
-                Tr.get("cinema.ui.output.wait_camera"), Tr.get("cinema.ui.output.sec"), 0, 30, 0.5,
-                ScreenshotBatch.cameraWaitSec(), v -> ScreenshotBatch.setCameraWaitSec((float) v));
-        cameraWait.setDefault(2);
-        cameraWait.active = !running;
-        addRenderableWidget(cameraWait);
-
-        // 集計・進み具合(撮影中は、バーも)
-        int y2 = settingsTop + settingsH + gap;
-        summaryY = y2;
-        barX = x;
-        barW = w;
-        barY = y2 + th + gap;
-        progressY = barY;
-        y2 += progH + gap;
-
-        int startW = Math.round((w - gap) * 0.65f);
-        String startLabel = Tr.get(running ? "cinema.ui.output.cancel" : "cinema.ui.output.start");
-        startButton = addRenderableWidget(new ModernButton(x, y2, startW, btnH, startLabel,
+        // 開始・閉じる
+        int closeW = Theme.u(60);
+        int startW = Math.min(Theme.u(130), w / 4);
+        int by = footY + (footH - btnH) / 2;
+        int startX = x + w - inset - startW;
+        plain.add(addRenderableWidget(new ModernButton(startX - gap - closeW, by, closeW, btnH,
+                Tr.get("cinema.ui.settings.close"), ModernButton.Style.GHOST, this::onClose)));
+        startButton = addRenderableWidget(new ModernButton(startX, by, startW, btnH,
+                Tr.get(running ? "cinema.ui.output.cancel" : "cinema.ui.output.start"),
                 running ? ModernButton.Style.DANGER : ModernButton.Style.PRIMARY, () -> {
                     if (ScreenshotBatch.running()) {
                         ScreenshotBatch.cancel();
@@ -202,52 +173,139 @@ public class OutputScreen extends Screen {
                         startBatch();
                     }
                 }));
-        addRenderableWidget(new ModernButton(x + startW + gap, y2, w - startW - gap, btnH,
-                Tr.get("cinema.ui.settings.close"), ModernButton.Style.GHOST, this::onClose));
+        footTextW = startX - gap * 2 - closeW - x - inset;
     }
 
-    private static <T> void toggleAll(Set<T> selected, Set<T> all) {
-        if (selected.containsAll(all)) selected.clear();
-        else selected.addAll(all);
+    /** 見出しの右の「全選択」(全部選んでいるときは「全解除」) */
+    private <T> void allButton(int x, int w, int h, Set<T> selected, Set<T> all, boolean running) {
+        boolean full = !all.isEmpty() && selected.containsAll(all);
+        ModernButton button = addRenderableWidget(new ModernButton(x, headY, w, h,
+                Tr.get(full ? "cinema.ui.output.none" : "cinema.ui.output.all"), ModernButton.Style.GHOST, () -> {
+                    if (selected.containsAll(all)) selected.clear();
+                    else selected.addAll(all);
+                    rebuildWidgets();
+                }));
+        button.setDisabled(running || all.isEmpty());
+        plain.add(button);
     }
 
-    private void buildCameraList(int x, int y, int w, int h, int rowH, int gap, boolean running) {
-        ScrollPane pane = new ScrollPane(x, y, w, h);
-        int bar = Theme.u(5);
-        int rw = w - bar - Math.max(1, Theme.u(2));
-        int ry = y;
+    private ScrollPane pane(int x, int y, int w, int h) {
+        return addRenderableWidget(new ScrollPane(x, y, w, h));
+    }
+
+    /** 一覧の中身の幅(右端は、スクロールバーの分を空ける) */
+    private static int innerW(ScrollPane p) {
+        return p.getWidth() - Theme.u(7);
+    }
+
+    private static int rowH() {
+        return Math.max(Theme.u(18), 12);
+    }
+
+    private void buildCameras(ScrollPane p) {
+        int y = p.getY();
         for (int i = 0; i < cameras.size(); i++) {
             NpcData d = cameras.get(i);
             UUID id = d.id();
             int[] size = net.kztmc.mc.cinema.npc.CameraNpc.size(d);
-            String label = (i + 1) + "  " + NpcNames.of(d) + "  (" + size[0] + "\u00d7" + size[1] + ")";
-            ModernCheckbox box = pane.add(new ModernCheckbox(x, ry, rw, rowH, label, selectedCameras.contains(id), on -> {
+            p.add(new SelectRow(p.getX(), y, innerW(p), rowH(), (i + 1) + "  " + NpcNames.of(d), size[0] + "\u00d7" + size[1],
+                    selectedCameras.contains(id), on -> {
                 if (on) selectedCameras.add(id);
                 else selectedCameras.remove(id);
+                rebuildWidgets();   // 「全選択」の表示を合わせる
             }));
-            box.active = !running;
-            ry += rowH + Math.max(1, gap / 2);
+            y += rowH() + Theme.u(3);
         }
-        pane.setContentEnd(ry);
-        addRenderableWidget(pane);
+        p.setContentEnd(y);
+        keepScroll(p, 0);
     }
 
-    private void buildShaderList(int x, int y, int w, int h, int rowH, int gap, boolean running) {
-        ScrollPane pane = new ScrollPane(x, y, w, h);
-        int bar = Theme.u(5);
-        int rw = w - bar - Math.max(1, Theme.u(2));
-        int ry = y;
+    private void buildShaders(ScrollPane p) {
+        int y = p.getY();
         for (String name : shaderNames) {
-            String label = shaderLabel(name);
-            ModernCheckbox box = pane.add(new ModernCheckbox(x, ry, rw, rowH, label, selectedShaders.contains(name), on -> {
+            p.add(new SelectRow(p.getX(), y, innerW(p), rowH(), shaderLabel(name), "", selectedShaders.contains(name), on -> {
                 if (on) selectedShaders.add(name);
                 else selectedShaders.remove(name);
+                rebuildWidgets();
             }));
-            box.active = !running;
-            ry += rowH + Math.max(1, gap / 2);
+            y += rowH() + Theme.u(3);
         }
-        pane.setContentEnd(ry);
-        addRenderableWidget(pane);
+        if (!ShaderControl.available()) y = note(Tr.get("cinema.ui.output.no_iris"), p, y + Theme.u(3), Theme.CHANGED);
+        p.setContentEnd(y);
+        keepScroll(p, 1);
+    }
+
+    /** 設定: 画像の分け方(cut・PSD・XCF)と、待ち時間 */
+    private void buildSettings(ScrollPane p) {
+        int x = p.getX();
+        int w = innerW(p);
+        int y = p.getY();
+        boolean cut = ScreenshotBatch.cutOption();
+
+        y = note(Tr.get("cinema.ui.output.split"), p, y, Theme.TEXT_LABEL) + Theme.u(3);
+        int half = w / 2;
+        p.add(new ModernButton(x, y, half, rowH(), Tr.get("cinema.ui.output.split.whole"), ModernButton.Style.DEFAULT,
+                () -> setCut(false)).setSelected(!cut));
+        p.add(new ModernButton(x + half, y, w - half, rowH(), Tr.get("cinema.ui.output.split.cut"),
+                ModernButton.Style.DEFAULT, () -> setCut(true)).setSelected(cut));
+        int segmentY = y;
+        y += rowH() + Theme.u(5);
+        y = note(Tr.get(cut ? "cinema.ui.output.split.cut.note" : "cinema.ui.output.split.whole.note"), p, y, Theme.TEXT_DIM)
+                + Theme.u(3);
+        if (cut) {   // レイヤーに分けたファイルは、分けて出力するときだけ
+            p.add(new SelectRow(x, y, w, rowH(), "PSD", "Photoshop", ScreenshotBatch.psdOption(), ScreenshotBatch::setPsdOption));
+            y += rowH() + Theme.u(3);
+            p.add(new SelectRow(x, y, w, rowH(), "XCF", "GIMP", ScreenshotBatch.xcfOption(), ScreenshotBatch::setXcfOption));
+            y += rowH() + Theme.u(3);
+        }
+
+        y += Theme.u(6);
+        y = note(Tr.get("cinema.ui.output.wait"), p, y, Theme.TEXT_LABEL) + Theme.u(3);
+        int sliderH = Theme.textH() + Theme.u(12);
+        p.add(new ModernSlider(x, y, w, sliderH, Tr.get("cinema.ui.output.wait_shader"), Tr.get("cinema.ui.output.sec"),
+                0, 60, 1, ScreenshotBatch.shaderWaitSec(), v -> ScreenshotBatch.setShaderWaitSec((float) v))).setDefault(5);
+        y += sliderH + Theme.u(3);
+        p.add(new ModernSlider(x, y, w, sliderH, Tr.get("cinema.ui.output.wait_camera"), Tr.get("cinema.ui.output.sec"),
+                0, 30, 0.5, ScreenshotBatch.cameraWaitSec(), v -> ScreenshotBatch.setCameraWaitSec((float) v))).setDefault(2);
+        y += sliderH + Theme.u(5);
+        p.add(new SelectRow(x, y, w, rowH(), Tr.get("cinema.ui.output.auto_advance"), "", ScreenshotBatch.autoAdvance(),
+                ScreenshotBatch::setAutoAdvance));
+        y += rowH();
+        p.setBackground((g, scroll) -> {
+            Theme.roundRect(g, x, segmentY - scroll, w, rowH(), Theme.SLOT);   // 2つのボタンが、ひと組だと分かるように
+            drawNotes(g, p, scroll);
+        });
+        p.setContentEnd(y);
+        keepScroll(p, 2);
+    }
+
+    private void setCut(boolean on) {
+        ScreenshotBatch.setCutOption(on);
+        rebuildWidgets();
+    }
+
+    /** 折り返して、一覧の中に文字を置く。戻り値は、文字の下端 */
+    private int note(String text, ScrollPane p, int y, int color) {
+        int lineH = Theme.textH() + Theme.u(3);
+        for (String line : TextWrap.wrap(font, text, innerW(p))) {
+            notes.add(new Note(line, p.getX(), y, color));
+            y += lineH;
+        }
+        p.setBackground((g, scroll) -> drawNotes(g, p, scroll));
+        return y;
+    }
+
+    private void drawNotes(GuiGraphicsExtractor g, ScrollPane p, int scroll) {
+        for (Note n : notes) {
+            if (n.x() == p.getX()) Theme.text(g, font, n.text(), n.x(), n.y() - scroll, n.color());
+        }
+    }
+
+    private final int[] scrolls = new int[3];   // 作り直しても、スクロールの位置を保つ
+
+    private void keepScroll(ScrollPane p, int index) {
+        p.setScroll(scrolls[index]);
+        p.setOnScroll(v -> scrolls[index] = v);
     }
 
     private static String shaderLabel(String name) {
@@ -268,11 +326,42 @@ public class OutputScreen extends Screen {
         }
     }
 
+    // ---- 一覧の中のスライダー・スクロールバーのドラッグ ----
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        dragged = null;
+        for (var child : List.copyOf(children())) {
+            if (child instanceof ScrollPane p && p.mouseClicked(event, doubleClick)) {
+                dragged = p;
+                return true;
+            }
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (dragged == null) return super.mouseDragged(event, dx, dy);
+        dragged.dragBy(dx, dy);
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (dragged == null) return super.mouseReleased(event);
+        dragged.dragEnd(event.x(), event.y());
+        dragged = null;
+        return true;
+    }
+
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         super.extractBackground(g, mouseX, mouseY, delta);
         Theme.panel(g, panelX, panelY, panelW, panelH);
         for (int[] c : cards) Theme.roundRect(g, c[0], c[1], c[2], c[3], Theme.SECTION_CARD);
+        for (ModernButton b : plain) {   // 文字だけだとボタンに見えないので、下地を敷く
+            Theme.roundRect(g, b.getX(), b.getY(), b.getWidth(), b.getHeight(), Theme.SECTION_CARD);
+        }
     }
 
     @Override
@@ -286,63 +375,79 @@ public class OutputScreen extends Screen {
             startButton.setDisabled(selectedCameras.isEmpty() || selectedShaders.isEmpty());
         }
         super.extractRenderState(g, mouseX, mouseY, delta);
-        if (mouseX >= layeredX && mouseX < layeredX + layeredW && mouseY >= layeredY && mouseY < layeredY + layeredH) {
-            Tooltips.request(this, Tr.get("cinema.ui.output.layered.tip"));
-        }
-        int ci = Math.max(3, Theme.u(6));
-        int inner = panelW - pad * 2;
-        int tw = Theme.u(72);
-        Theme.text(g, font, Tr.get("cinema.ui.output.title"), panelX + pad, titleY, Theme.ACCENT);
+        int x = panelX + pad;
+        Theme.text(g, font, Tr.get("cinema.ui.output.title"), x, titleY, Theme.TEXT_TITLE);
+        Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.output.note"), panelW - pad * 2 - Theme.u(94)), x,
+                titleY + Theme.textH() + Theme.u(5), Theme.TEXT_DIM);
 
-        // 各列の見出し: 題(明るく)と、選んだ数(うす)
-        int hy = headY + Theme.u(4);
-        columnTitle(g, leftX + ci, hy, colW - ci * 2 - tw - Theme.u(4), Tr.get("cinema.ui.output.cameras.title"),
-                selectedCameras.size() + "/" + cameras.size());
-        columnTitle(g, rightX + ci, hy, colW - ci * 2 - tw - Theme.u(4), Tr.get("cinema.ui.output.shaders.title"),
-                selectedShaders.size() + "/" + shaderNames.size());
+        for (Heading h : headings) drawHeading(g, h);
         if (cameras.isEmpty()) {
-            Theme.textCentered(g, font, Theme.fit(font, Tr.get("cinema.ui.camera.none"), colW - ci * 2),
-                    leftX + colW / 2, headY + Theme.u(48), Theme.TEXT_DIM);
+            int[] c = cards.getFirst();
+            Theme.textCentered(g, font, Theme.fit(font, Tr.get("cinema.ui.camera.none"), c[2] - inset * 2),
+                    c[0] + c[2] / 2, c[1] + c[3] / 2, Theme.TEXT_DIM);
         }
-
-        // 集計: 「3 × 2 = 6枚」を、目立たせる
-        int total = selectedCameras.size() * selectedShaders.size();
-        String summary;
-        if (ScreenshotBatch.cutOption() && !running) {
-            int npcs = ScreenshotBatch.cutTargets().size();
-            int layered = ScreenshotBatch.layeredOption();
-            total *= 2 + npcs + layered;   // 地形 + NPC + 完成見本 + PSD・XCF
-            summary = layered == 0
-                    ? Tr.get("cinema.ui.output.summary.cut", selectedCameras.size(), selectedShaders.size(), npcs, total)
-                    : Tr.get("cinema.ui.output.summary.layered", selectedCameras.size(), selectedShaders.size(), npcs, layered, total);
-        } else {
-            summary = Tr.get("cinema.ui.output.summary", selectedCameras.size(), selectedShaders.size(), total);
-        }
-        Theme.text(g, font, Theme.fit(font, summary, inner / 2), panelX + pad, summaryY,
-                total == 0 ? Theme.TEXT_DIM : Theme.TEXT);
-        if (!ShaderControl.available()) {
-            Theme.textRight(g, font, Theme.fit(font, Tr.get("cinema.ui.output.no_iris"), inner / 2),
-                    panelX + panelW - pad, summaryY, Theme.CHANGED);
-        }
-        if (running) {
-            int done = ScreenshotBatch.done();
-            int all = Math.max(1, ScreenshotBatch.total());
-            Theme.textRight(g, font, Math.round(done * 100f / all) + "%", panelX + panelW - pad, summaryY, Theme.ACCENT);
-            Theme.roundRect(g, barX, barY, barW, barH, Theme.SURFACE);
-            int fill = Math.round(barW * Math.min(1f, done / (float) all));
-            if (fill > 0) Theme.roundRect(g, barX, barY, Math.max(fill, barH), barH, Theme.ACCENT);
-            Theme.text(g, font, Theme.fit(font, ScreenshotBatch.progress(), inner), panelX + pad, barY + barH + Theme.u(2),
-                    Theme.ACCENT);
-        } else {
-            Theme.text(g, font, Theme.fit(font, Tr.get("cinema.ui.output.note"), inner), panelX + pad, barY,
-                    Theme.TEXT_DIM);
-        }
+        if (running) drawProgress(g);
+        else drawSummary(g);
         Tooltips.draw(g, font, mouseX, mouseY, width, height);
     }
 
-    private void columnTitle(GuiGraphicsExtractor g, int x, int y, int maxW, String title, String count) {
-        Theme.text(g, font, Theme.fit(font, title, maxW), x, y, Theme.TEXT);
-        int tx = x + Theme.textWidth(font, title) + Theme.u(5);
-        if (tx + Theme.textWidth(font, count) <= x + maxW) Theme.text(g, font, count, tx, y, Theme.TEXT_DIM);
+    private void drawHeading(GuiGraphicsExtractor g, Heading h) {
+        int badge = Theme.textH() + Theme.u(6);
+        Theme.roundRect(g, h.x(), headY, badge, badge, Theme.ACCENT_DIM);
+        int ty = headY + (badge - Theme.textH()) / 2;
+        Theme.textCentered(g, font, String.valueOf(h.no()), h.x() + badge / 2, ty, 0xFFFFFFFF);
+        int tx = h.x() + badge + Theme.u(5);
+        String title = Theme.fit(font, h.title(), h.right() - tx);
+        Theme.text(g, font, title, tx, ty, Theme.TEXT);
+        tx += Theme.textWidth(font, title) + Theme.u(5);
+        String count = h.count().get();
+        if (tx + Theme.textWidth(font, count) <= h.right()) Theme.text(g, font, count, tx, ty, Theme.TEXT_DIM);
+    }
+
+    /** 下の左: 全部で何枚になるかを大きく、内訳をその右に */
+    private void drawSummary(GuiGraphicsExtractor g) {
+        int total = selectedCameras.size() * selectedShaders.size();
+        String detail = Tr.get("cinema.ui.output.detail", selectedCameras.size(), selectedShaders.size());
+        if (ScreenshotBatch.cutOption()) {
+            int npcs = ScreenshotBatch.cutTargets().size();
+            int layered = ScreenshotBatch.layeredOption();
+            total *= 2 + npcs + layered;   // 地形 + NPC + 完成見本 + PSD・XCF
+            detail += layered == 0 ? Tr.get("cinema.ui.output.detail.cut", npcs)
+                    : Tr.get("cinema.ui.output.detail.layered", npcs, layered);
+        }
+        String big = Tr.get("cinema.ui.output.total", total);
+        String hint = selectedCameras.isEmpty() || selectedShaders.isEmpty() ? Tr.get("cinema.ui.output.pick") : detail;
+        drawFoot(g, big, total == 0 ? Theme.TEXT_DIM : Theme.TEXT_TITLE, hint, total == 0 ? Theme.CHANGED : Theme.TEXT_DIM);
+    }
+
+    private void drawFoot(GuiGraphicsExtractor g, String big, int bigColor, String small, int smallColor) {
+        int x = panelX + pad + inset;
+        float scale = Theme.fontScale() * 1.6f;
+        int bigH = Math.round(8 * scale);
+        Theme.text(g, font, big, x, footY + (footH - bigH) / 2, bigColor, scale);
+        int tx = x + Theme.textWidth(font, big, scale) + Theme.u(12);
+        List<String> lines = TextWrap.wrap(font, small, Math.max(Theme.u(20), x + footTextW - tx));
+        int shown = Math.min(3, lines.size());
+        int lineH = Theme.textH() + Theme.u(3);
+        int y = footY + (footH - lineH * shown + Theme.u(3)) / 2;
+        for (int i = 0; i < shown; i++) Theme.text(g, font, lines.get(i), tx, y + lineH * i, smallColor);
+    }
+
+    /** 撮影中: 下の左に、枚数・%・バー・いまのシェーダー */
+    private void drawProgress(GuiGraphicsExtractor g) {
+        int x = panelX + pad + inset;
+        int done = ScreenshotBatch.done();
+        int all = Math.max(1, ScreenshotBatch.total());
+        float part = Math.min(1f, done / (float) all);
+        int th = Theme.textH();
+        int barH = Math.max(3, Theme.u(5));
+        int y = footY + (footH - th - Theme.u(5) - barH) / 2;
+        String percent = Math.round(part * 100f) + "%";
+        Theme.text(g, font, Theme.fit(font, ScreenshotBatch.progress(), footTextW - Theme.textWidth(font, percent) - gap), x, y, Theme.TEXT);
+        Theme.textRight(g, font, percent, x + footTextW, y, Theme.ACCENT);
+        y += th + Theme.u(5);
+        Theme.roundRect(g, x, y, footTextW, barH, Theme.SLOT);
+        int fill = Math.round(footTextW * part);
+        if (fill > 0) Theme.roundRect(g, x, y, Math.max(fill, barH), barH, Theme.ACCENT);
     }
 }
