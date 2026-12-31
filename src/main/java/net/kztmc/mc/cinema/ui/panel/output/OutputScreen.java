@@ -260,7 +260,15 @@ public class OutputScreen extends Screen {
         y += rowH() + Theme.u(5);
         y = note(Tr.get(cut ? "cinema.ui.output.split.cut.note" : "cinema.ui.output.split.whole.note"), p, y, Theme.TEXT_DIM)
                 + Theme.u(3);
-        if (cut) {   // レイヤーに分けたファイルは、分けて出力するときだけ
+        if (cut) {
+            for (ScreenshotBatch.Part part : ScreenshotBatch.Part.values()) {
+                p.add(new SelectRow(x, y, w, rowH(), partLabel(part),
+                        part == ScreenshotBatch.Part.NPCS ? Tr.get("cinema.ui.output.npcs", ScreenshotBatch.cutTargets().size()) : "",
+                        ScreenshotBatch.cutPart(part), on -> ScreenshotBatch.setCutPart(part, on)));
+                y += rowH() + Theme.u(3);
+            }
+            // レイヤーに分けたファイルは、分けて出力するときだけ
+            y = note(Tr.get("cinema.ui.output.layered"), p, y + Theme.u(3), Theme.TEXT_DIM) + Theme.u(3);
             p.add(new SelectRow(x, y, w, rowH(), "PSD", "Photoshop", ScreenshotBatch.psdOption(), ScreenshotBatch::setPsdOption));
             y += rowH() + Theme.u(3);
             p.add(new SelectRow(x, y, w, rowH(), "XCF", "GIMP", ScreenshotBatch.xcfOption(), ScreenshotBatch::setXcfOption));
@@ -296,6 +304,10 @@ public class OutputScreen extends Screen {
         });
         p.setContentEnd(y);
         keepScroll(p, 2);
+    }
+
+    private static String partLabel(ScreenshotBatch.Part part) {
+        return Tr.get("cinema.ui.output.layer." + part.name().toLowerCase(java.util.Locale.ROOT));
     }
 
     private void setAuto(boolean on) {
@@ -396,7 +408,7 @@ public class OutputScreen extends Screen {
             wasRunning = running;
         }
         if (startButton != null && !running) {
-            startButton.setDisabled(selectedCameras.isEmpty() || selectedShaders.isEmpty());
+            startButton.setDisabled(selectedCameras.isEmpty() || selectedShaders.isEmpty() || ScreenshotBatch.plannedPerCamera() == 0);
         }
         super.extractRenderState(g, mouseX, mouseY, delta);
         int x = panelX + pad;
@@ -433,14 +445,19 @@ public class OutputScreen extends Screen {
         int total = selectedCameras.size() * selectedShaders.size();
         String detail = Tr.get("cinema.ui.output.detail", selectedCameras.size(), selectedShaders.size());
         if (ScreenshotBatch.cutOption()) {
-            int npcs = ScreenshotBatch.cutTargets().size();
+            total *= ScreenshotBatch.plannedPerCamera();
+            List<String> parts = new ArrayList<>();
+            for (ScreenshotBatch.Part part : ScreenshotBatch.cutParts()) {
+                parts.add(part == ScreenshotBatch.Part.NPCS
+                        ? Tr.get("cinema.ui.output.detail.npcs", ScreenshotBatch.cutTargets().size()) : partLabel(part));
+            }
             int layered = ScreenshotBatch.layeredOption();
-            total *= ScreenshotBatch.CUT_EXTRA + npcs + layered;   // 地形 + 空 + NPC + 完成見本 + PSD・XCF
-            detail += layered == 0 ? Tr.get("cinema.ui.output.detail.cut", npcs)
-                    : Tr.get("cinema.ui.output.detail.layered", npcs, layered);
+            if (layered > 0) parts.add(Tr.get("cinema.ui.output.detail.files", layered));
+            detail += Tr.get("cinema.ui.output.detail.parts", String.join(" + ", parts));
         }
         String big = Tr.get("cinema.ui.output.total", total);
-        String hint = selectedCameras.isEmpty() || selectedShaders.isEmpty() ? Tr.get("cinema.ui.output.pick") : detail;
+        String hint = selectedCameras.isEmpty() || selectedShaders.isEmpty() ? Tr.get("cinema.ui.output.pick")
+                : total == 0 ? Tr.get("cinema.ui.output.pick.part") : detail;
         drawFoot(g, big, total == 0 ? Theme.TEXT_DIM : Theme.TEXT_TITLE, hint, total == 0 ? Theme.CHANGED : Theme.TEXT_DIM);
     }
 

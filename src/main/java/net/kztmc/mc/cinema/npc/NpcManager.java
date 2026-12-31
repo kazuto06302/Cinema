@@ -326,6 +326,16 @@ public final class NpcManager {
         record(null);
     }
 
+    /** 遅れて届いた結果(ランダムなスキンなど)での変更。待っている間の操作とは別に、元に戻せるようにする */
+    public static void separately(Runnable change) {
+        beginOperation();
+        try {
+            change.run();
+        } finally {
+            beginOperation();
+        }
+    }
+
     private static int heldButtons;   // いま押されているマウスのボタン(ビットの集まり)
     private static long presses;   // マウスを押した回数
 

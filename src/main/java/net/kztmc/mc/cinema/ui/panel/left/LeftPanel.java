@@ -381,10 +381,9 @@ public final class LeftPanel {
                 overlay(Tr.get("cinema.ui.skin.random.fail"));
                 return;
             }
-            NpcManager.spawnAtPlayer(NpcData.PLAYER, "minecraft:player", name);
+            NpcManager.separately(() -> NpcManager.spawnAtPlayer(NpcData.PLAYER, "minecraft:player", name));
             overlay(Tr.get("cinema.ui.skin.random.found", name));
-            if (tab == Tab.PLAYERS) tab = Tab.NPCS;
-            host.refresh();
+            host.refreshWhenIdle();   // タブは変えない(待っている間に、名前を打っていることがある)
         });
     }
 

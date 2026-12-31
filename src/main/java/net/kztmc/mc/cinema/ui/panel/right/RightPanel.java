@@ -1125,7 +1125,7 @@ public final class RightPanel{
             add(new ModernButton(x + w - randomW, y, randomW, lay.btnH(), Tr.get("cinema.ui.skin.random"),
                     ModernButton.Style.DEFAULT, () -> net.kztmc.mc.cinema.npc.RandomSkins.find(name -> {
                 if (name == null) tell(Tr.get("cinema.ui.skin.random.fail"));
-                else NpcManager.setSkin(npcId, name);
+                else NpcManager.separately(() -> NpcManager.setSkin(npcId, name));
                 host.refreshWhenIdle();
             })).setTooltip(Tr.get("cinema.ui.skin.random.tip")));
             y += lay.btnH() + lay.gap();

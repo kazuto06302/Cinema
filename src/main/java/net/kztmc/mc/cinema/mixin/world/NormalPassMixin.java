@@ -71,15 +71,27 @@ public abstract class NormalPassMixin {
         net.kztmc.mc.cinema.ui.panel.world.GlassLayer.draw(
                 // 「透明度の改善」では、スキンなどが別の段で描かれて、ガラスの手前にいるか分からないので、描かない(撮影では、オフにしてある)
                 gameRenderer.useImprovedTransparency() ? null : gameRenderer.mainRenderTarget(), pass -> {
-            executeSolid(chunks, prepared, pass);
+            if (cinema$blocksOn()) cinema$terrain(chunks, net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup.OPAQUE, pass);
+        }, pass -> {
+            prepared.executeSolid(pass);
             prepared.executeTranslucent(pass);   // スキンなど。手前にあるNPCの上に、後ろのガラスを出さないため
             prepared.executeTranslucentAfterTerrain(pass);
+            prepared.executeAlwaysOnTop(pass);   // 編集用の線など
         }, pass -> {
-            if (!net.kztmc.mc.cinema.ui.panel.world.RenderToggles.isOn(net.kztmc.mc.cinema.ui.panel.world.RenderToggles.Item.BLOCKS)) return;
             // executeClassicTransparency は呼ばない(天気や雲も描かれ、Iris の処理も動いてしまう)
-            chunks.renderGroup(net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup.TRANSLUCENT, pass, chunkLayerSampler,
-                    textureManager.getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS).getTextureView(), false);
+            if (cinema$blocksOn()) cinema$terrain(chunks, net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup.TRANSLUCENT, pass);
         });
+    }
+
+    @Unique
+    private static boolean cinema$blocksOn() {
+        return net.kztmc.mc.cinema.ui.panel.world.RenderToggles.isOn(net.kztmc.mc.cinema.ui.panel.world.RenderToggles.Item.BLOCKS);
+    }
+
+    @Unique
+    private void cinema$terrain(ChunkSectionsToRender chunks, net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup group, RenderPass pass) {
+        chunks.renderGroup(group, pass, chunkLayerSampler,
+                textureManager.getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS).getTextureView(), false);
     }
 
     @Unique

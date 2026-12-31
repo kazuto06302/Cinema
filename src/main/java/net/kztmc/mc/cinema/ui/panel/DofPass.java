@@ -61,6 +61,13 @@ public final class DofPass {
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
     public static void init() {}
 
+    /** 描画先を手放す(次に使うとき、作り直す) */
+    static void release() {
+        for (TextureTarget t : new TextureTarget[] {color, softMask, depth}) if (t != null) t.destroyBuffers();
+        color = softMask = depth = null;
+        depthReady = false;
+    }
+
     // このカメラの映像に、かけるか
     private static boolean wanted(NpcData d) {
         return !failed && d != null && CameraNpc.dof(d);

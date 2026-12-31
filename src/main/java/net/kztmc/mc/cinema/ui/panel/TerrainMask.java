@@ -118,6 +118,14 @@ public final class TerrainMask {
         Cinema.LOGGER.error("[Cinema] could not make the terrain mask", e);
     }
 
+    /** 描画先を手放す(次に使うとき、作り直す) */
+    static void release() {
+        if (raw != null) raw.destroyBuffers();
+        if (mask != null) mask.destroyBuffers();
+        raw = mask = null;
+        captured = ready = false;
+    }
+
     /** いまの撮影の型(色はアルファを掛けた値)。作れなかったときは null */
     public static RenderTarget target() {
         return ready ? mask : null;

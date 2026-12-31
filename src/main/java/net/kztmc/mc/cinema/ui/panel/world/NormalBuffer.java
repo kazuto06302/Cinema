@@ -71,6 +71,14 @@ public final class NormalBuffer {
         return ready && target != null && target.width == width && target.height == height;
     }
 
+    /** 描画先を手放す(次に使うとき、作り直す) */
+    public static void release() {
+        for (TextureTarget t : TARGETS.values()) t.destroyBuffers();
+        TARGETS.clear();
+        target = null;
+        ready = false;
+    }
+
     static TextureTarget target() {
         return target;
     }

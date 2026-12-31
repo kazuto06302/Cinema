@@ -104,6 +104,7 @@ public final class CameraPreview {
         shotStart = 0;
         shotWarmMs = Math.max(0, warmMs);
         shotSkipMin = skipMinWait;
+        releaseIn = RELEASE_TICKS;
     }
 
     /** 頼んだ1枚撮りを、取り消す(まだ撮っていなければ、撮らない。sink は呼ばない) */
@@ -257,8 +258,30 @@ public final class CameraPreview {
         }
     }
 
+    private static final int RELEASE_TICKS = 100;
+    private static int releaseIn;   // 撮影が終わってから、描画先を手放すまでの tick 数(0 = 手放すものがない)
+
+    // 書き出しの大きさ(4K など)の描画先を、持ち続けない。手放したものは、次に使うときに、そのときの大きさで作り直される
+    private static void releaseAfterShot() {
+        if (releaseIn == 0 || shotCamera != null || net.kztmc.mc.cinema.ui.panel.output.ScreenshotBatch.running()) return;
+        if (--releaseIn > 0) return;
+        if (!open && target != null) {   // 開いている間は、次の描画で、表示の大きさに戻る
+            target.destroyBuffers();
+            target = null;
+            captured = null;
+        }
+        DofPass.release();
+        TerrainMask.release();
+        net.kztmc.mc.cinema.ui.panel.world.GlassLayer.release();
+        net.kztmc.mc.cinema.ui.panel.world.NormalBuffer.release();
+        net.kztmc.mc.cinema.ui.panel.world.SkyKey.release();
+        net.kztmc.mc.cinema.ui.panel.world.ColorGrade.release();
+        net.kztmc.mc.cinema.entity.RimPass.close();
+    }
+
     // 毎tick、選択に合わせる。撮影そのものは、フレームの中(captureInFrame)で行う
     public static void tick(Minecraft mc) {
+        releaseAfterShot();
         followSelection();
         if (activeCamera(mc) == null) {
             captured = null;

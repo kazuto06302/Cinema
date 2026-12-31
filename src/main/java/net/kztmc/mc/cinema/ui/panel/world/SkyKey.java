@@ -61,6 +61,14 @@ public final class SkyKey {
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
     public static void init() {}
 
+    /** 描画先を手放す(次に使うとき、作り直す) */
+    public static void release() {
+        for (TextureTarget t : DEPTHS.values()) t.destroyBuffers();
+        DEPTHS.clear();
+        depth = null;
+        depthReady = false;
+    }
+
     /** いま、描き直すか(単色か画像の空がオンで、シェーダーパックを使っている) */
     public static boolean active() {
         return !failed && CustomSky.active() && ShaderControl.inUse();

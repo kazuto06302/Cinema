@@ -48,6 +48,8 @@ public final class RandomSkins {
     private static final int PARALLEL = 4;             // スキンを同時に調べる人数
     /** 続けてこの回数、通信に失敗したら、待っているものも全部やめる */
     private static final int MAX_FAILS = 5;
+    /** 同じ人でこの回数失敗したら、その人をあきらめる(スキンの画像が消えている人などを、ずっと調べ直さないように) */
+    private static final int MAX_TRIES = 3;
 
     /** 探している1人分。いらなくなったら cancel する */
     public static final class Search {
@@ -76,7 +78,8 @@ public final class RandomSkins {
         return p == null || p.ended() && System.currentTimeMillis() - endedAt > LINGER_MS ? null : p;
     }
 
-    private record Candidate(String name, UUID id) {}
+    /** tries: スキンを調べて、失敗した回数 */
+    private record Candidate(String name, UUID id, int tries) {}
 
     private enum Result { OK, NO_SKIN, FAILED }
 
@@ -199,7 +202,7 @@ public final class RandomSkins {
                 JsonObject o = e.getAsJsonObject();
                 String id = o.get("id").getAsString().replace("-", "");
                 found.add(new Candidate(o.get("name").getAsString(),
-                        new UUID(Long.parseUnsignedLong(id.substring(0, 16), 16), Long.parseUnsignedLong(id.substring(16), 16))));
+                        new UUID(Long.parseUnsignedLong(id.substring(0, 16), 16), Long.parseUnsignedLong(id.substring(16), 16)), 0));
             }
             Collections.shuffle(found);   // 返ってくる順に、かたよりがあるかもしれないので混ぜる
             STOCK.addAll(found);
@@ -234,7 +237,8 @@ public final class RandomSkins {
     private static void checked(Candidate c, Result result) {
         active--;
         if (result == Result.FAILED) {
-            STOCK.addLast(c);   // 混んでいるだけかもしれないので、あとでもう一度
+            // 混んでいるだけかもしれないので、あとでもう一度
+            if (c.tries() + 1 < MAX_TRIES) STOCK.addLast(new Candidate(c.name(), c.id(), c.tries() + 1));
             // 同時に調べていた分がまとめて失敗しても、1回と数える
             if (fails == 0 || System.nanoTime() >= waitUntil) failed("could not read the skin of " + c.name());
         } else {

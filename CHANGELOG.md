@@ -1244,8 +1244,17 @@
 ## 25-14
 - [+] save the sky (with clouds) as its own image in cut, and make the sky transparent in the terrain image
 - [-] remove the "created by" line under the logo
-
-## 25-15
 - [=] fix the custom sky image turning black behind glass while a shader pack is in use
 - [=] make glass see-through in the terrain image of cut instead of keeping the sky color
 - [=] fix streaks of light and broken face brightness after turning a shader pack on or off while playing
+
+## 25-15
+- [+] choose what cut saves: NPCs, the terrain, the sky and the full shot
+- [=] do not save images of NPCs that are out of view
+- [=] fix lines, texts and particles in front of glass being hidden by the sky
+- [=] fix random skins never being found again after one that cannot be read
+- [=] undo a random skin separately from what you did while it was being searched for
+- [=] stay on the player tab when a random player is added
+- [=] keep a broken favorites file instead of overwriting it, and ignore case in player favorites
+- [=] fix images opened in the gallery while they are being saved staying unreadable
+- [=] free the graphics memory used for large screenshots

@@ -73,6 +73,12 @@ public final class ColorGrade {
     /** 起動時に呼ぶ(クラスを読み込んで、パイプラインを登録する) */
     public static void init() {}
 
+    /** 描画先を手放す(次に使うとき、作り直す) */
+    public static void release() {
+        for (TextureTarget t : COPIES.values()) t.destroyBuffers();
+        COPIES.clear();
+    }
+
     /** target に描かれたレベルの色を、調整する */
     public static void apply(RenderTarget target) {
         if (failed || (isDefault() && ToneCurve.isDefault()) || target == null || target.width <= 0 || target.height <= 0) return;

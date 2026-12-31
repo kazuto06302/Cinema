@@ -81,18 +81,23 @@ public final class GlassLayer {
         return cover.getDepthTextureView();
     }
 
-    /** レベルを描くたびに呼ぶ。solid は不透明な物とエンティティ、glass は半透明のブロックを、渡したパスに描く */
-    public static void draw(RenderTarget main, java.util.function.Consumer<RenderPass> solid, java.util.function.Consumer<RenderPass> glass) {
+    /**
+     * レベルを描くたびに呼ぶ。terrain は不透明な地形、others は地形ではない物(エンティティ・線・文字・パーティクルなど)、
+     * glass は半透明のブロックを、渡したパスに描く
+     */
+    public static void draw(RenderTarget main, java.util.function.Consumer<RenderPass> terrain,
+                            java.util.function.Consumer<RenderPass> others, java.util.function.Consumer<RenderPass> glass) {
         ready = false;
         if (!wanted() || main == null || !main.hasDepth()) return;
         try {
             use(main);
-            // 面の明るさ(NormalBuffer)を使っていれば、同じ物の深度がもうあるので、それを使って、描き直しを省く(撮影では、正確さを優先して描く)
+            // 面の明るさ(NormalBuffer)を使っていれば、地形の深度がもうあるので、それを使って、描き直しを省く(撮影では、正確さを優先して描く)
             boolean reuse = !CameraPreview.shooting() && NormalBuffer.available(main.width, main.height);
             if (reuse) target.copyDepthFrom(NormalBuffer.target());
             try (RenderPass pass = open(target, !reuse)) {
                 phase = Phase.DEPTH;
-                if (!reuse) solid.accept(pass);
+                if (!reuse) terrain.accept(pass);
+                others.accept(pass);   // NormalBuffer は、線や文字の深度を書かないので、いつも描く。ないと、ガラスの手前の線などが、空で塗りつぶされる
                 phase = Phase.COLOR;
                 glass.accept(pass);
             }
@@ -134,6 +139,15 @@ public final class GlassLayer {
                 to.getDepthTextureView(), clearDepth ? OptionalDouble.of(NormalBuffer.clearDepth()) : OptionalDouble.empty());
         RenderSystem.bindDefaultUniforms(pass);
         return pass;
+    }
+
+    /** 描画先を手放す(次に使うとき、作り直す) */
+    public static void release() {
+        for (TextureTarget[] pair : TARGETS.values()) for (TextureTarget t : pair) t.destroyBuffers();
+        TARGETS.clear();
+        target = null;
+        cover = null;
+        ready = false;
     }
 
     /** 描いているあいだか(パイプラインを差し替えるか) */

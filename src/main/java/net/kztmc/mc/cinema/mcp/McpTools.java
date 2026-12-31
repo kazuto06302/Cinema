@@ -146,7 +146,8 @@ final class McpTools implements McpServer.Tools {
                     "action":{"type":"string","enum":["start","status","cancel"]},
                     "cameras":{"type":"array","items":{"type":"string"},"description":"Camera ids. Default: all in this dimension"},
                     "shaders":{"type":"array","items":{"type":"string"},"description":"Shader pack names from search_catalog kind=shader, or \\"off\\". Default: the current one"},
-                    "cut":{"type":"boolean","description":"Also save each NPC and the terrain alone on a transparent background, and the sky alone"}""", "\"action\"", false, false),
+                    "cut":{"type":"boolean","description":"Also save each NPC and the terrain alone on a transparent background, and the sky alone. NPCs out of view are skipped"},
+                    "cut_parts":{"type":"array","items":{"type":"string","enum":["npcs","terrain","sky","full"]},"description":"With cut: which images to save. Default: all. full = the ordinary picture"}""", "\"action\"", false, false),
             new Tool("undo", "Undo the last change to NPCs, groups or the world look (also ones the player made), or redo it.",
                     "\"redo\":{\"type\":\"boolean\"}", "", false, false));
 
@@ -650,12 +651,26 @@ final class McpTools implements McpServer.Tools {
                     shaders.add(now == null ? ShaderControl.OFF : now);
                 }
                 boolean before = ScreenshotBatch.cutOption();   // 出力画面の設定は、変えずに残す
+                java.util.Set<ScreenshotBatch.Part> partsBefore = ScreenshotBatch.cutParts();
+                java.util.Set<ScreenshotBatch.Part> parts = java.util.EnumSet.allOf(ScreenshotBatch.Part.class);
+                if (a.has("cut_parts")) {
+                    parts.clear();
+                    for (String s : strings(a, "cut_parts")) {
+                        try {
+                            parts.add(ScreenshotBatch.Part.valueOf(s.toUpperCase(Locale.ROOT)));
+                        } catch (IllegalArgumentException e) {
+                            throw new Problem("Unknown part: " + s);
+                        }
+                    }
+                }
                 ScreenshotBatch.setCutOption(a.has("cut") && bool(a, "cut"));
+                ScreenshotBatch.setCutParts(parts);
                 boolean started;
                 try {
                     started = ScreenshotBatch.start(shaders, ids);
                 } finally {
                     ScreenshotBatch.setCutOption(before);
+                    ScreenshotBatch.setCutParts(partsBefore);
                 }
                 if (!started) throw new Problem("The export could not be started");
             }
@@ -665,6 +680,7 @@ final class McpTools implements McpServer.Tools {
         o.addProperty("running", ScreenshotBatch.running());
         o.addProperty("done", ScreenshotBatch.done());
         o.addProperty("total", ScreenshotBatch.total());
+        if (ScreenshotBatch.skipped() > 0) o.addProperty("skipped_out_of_view", ScreenshotBatch.skipped());
         if (ScreenshotBatch.directory() != null) o.addProperty("folder", ScreenshotBatch.directory().toString());
         JsonArray failures = new JsonArray();
         for (ScreenshotBatch.Failure f : ScreenshotBatch.failures()) failures.add("[" + f.shader() + "] " + f.camera() + ": " + f.reason());

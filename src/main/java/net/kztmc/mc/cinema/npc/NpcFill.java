@@ -349,8 +349,10 @@ public final class NpcFill {
         UUID member = selectedMember;
         Long cell = selectedCell;
         RandomSkins.find(name -> {
-            if (name != null && member != null) NpcManager.setSkin(member, name);
-            else if (name != null) setChosen(groupId, cell, name);
+            if (name != null) NpcManager.separately(() -> {
+                if (member != null) NpcManager.setSkin(member, name);
+                else setChosen(groupId, cell, name);
+            });
             after.accept(name);
         });
     }

@@ -9,7 +9,7 @@ import net.kztmc.mc.cinema.ui.core.Favorites;
 public final class PlayerFavorites {
     private PlayerFavorites() {}
 
-    private static final Favorites STORE = new Favorites("player_favorites.json");
+    private static final Favorites STORE = new Favorites("player_favorites.json", true);
 
     public static boolean is(String name) {
         return STORE.is(name);

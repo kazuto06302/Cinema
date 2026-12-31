@@ -54,6 +54,22 @@ public final class ScreenshotBatch {
     public static boolean cutOption() { return cutOption; }
     public static void setCutOption(boolean v) { cutOption = v; }
 
+    /** cut で出すもの */
+    public enum Part { TERRAIN, NPCS, SKY, FULL }
+
+    private static final java.util.EnumSet<Part> cutParts = java.util.EnumSet.allOf(Part.class);
+
+    public static java.util.Set<Part> cutParts() { return java.util.EnumSet.copyOf(cutParts); }
+    public static void setCutParts(java.util.Set<Part> parts) {
+        cutParts.clear();
+        cutParts.addAll(parts);
+    }
+    public static boolean cutPart(Part part) { return cutParts.contains(part); }
+    public static void setCutPart(Part part, boolean on) {
+        if (on) cutParts.add(part);
+        else cutParts.remove(part);
+    }
+
     // cut の画像を、レイヤーに重ねた1つのファイルにもする(cut のときだけ)
     private static boolean psdOption;
     private static boolean xcfOption;
@@ -63,8 +79,29 @@ public final class ScreenshotBatch {
     public static boolean xcfOption() { return xcfOption; }
     public static void setXcfOption(boolean v) { xcfOption = v; }
 
-    /** cut で、NPCのほかに撮る枚数(地形・空・完成見本) */
-    static final int CUT_EXTRA = 3;
+    /** 1回の撮影。part が null なら、分けない(ふつうの画像)。npc と number(1〜)は、NPCだけの撮影のとき */
+    private record Job(Part part, NpcData npc, int number) {}
+
+    /** カメラ1つあたりの撮影。地形の読み込みを待つのは、最初の1回だけ */
+    private static List<Job> plan(boolean cut) {
+        if (!cut) return List.of(new Job(null, null, 0));
+        List<Job> out = new ArrayList<>();
+        for (Part part : cutParts) {
+            if (part != Part.NPCS) {
+                out.add(new Job(part, null, 0));
+                continue;
+            }
+            List<NpcData> npcs = cutTargets();
+            for (int i = 0; i < npcs.size(); i++) out.add(new Job(part, npcs.get(i), i + 1));
+        }
+        return out;
+    }
+
+    /** いまの設定で始めたときの、カメラ1つあたりのファイルの数。0 なら、撮るものがない */
+    static int plannedPerCamera() {
+        int shots = plan(cutOption).size();
+        return shots == 0 || !cutOption ? shots : shots + layeredOption();
+    }
 
     /** cut で、カメラ1つにつき足される、レイヤーつきのファイルの数 */
     public static int layeredOption() { return (psdOption ? 1 : 0) + (xcfOption ? 1 : 0); }
@@ -105,6 +142,7 @@ public final class ScreenshotBatch {
     private static Path dir;
     private static final AtomicInteger savedCount = new AtomicInteger();
     private static final AtomicInteger failedCount = new AtomicInteger();
+    private static final AtomicInteger skippedCount = new AtomicInteger();   // NPCが写っていないので、保存しなかった枚数
     private static volatile NativeImage result;
     private static volatile boolean arrived;
     private static volatile int shotToken;   // いま待っている撮影の番号。番号の違う(あきらめた・取り消した)画像は、受け取らない
@@ -174,7 +212,11 @@ public final class ScreenshotBatch {
     }
 
     public static int done() {
-        return savedCount.get() + failedCount.get();
+        return savedCount.get() + failedCount.get() + skippedCount.get();
+    }
+
+    public static int skipped() {
+        return skippedCount.get();
     }
 
     public static String currentLabel() {
@@ -190,8 +232,10 @@ public final class ScreenshotBatch {
         if (running() || shaderList.isEmpty() || cameraList.isEmpty()) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;
+        List<Job> planned = plan(cutOption);
+        if (planned.isEmpty()) return false;
         cut = cutOption;
-        cutNpcs = cut ? cutTargets() : List.of();
+        jobs = planned;
         psd = cut && psdOption;
         xcf = cut && xcfOption;
         stack = null;
@@ -203,6 +247,7 @@ public final class ScreenshotBatch {
         cameraIndex = 0;
         savedCount.set(0);
         failedCount.set(0);
+        skippedCount.set(0);
         failures.clear();
         currentCamera = "";
         original = ShaderControl.current();
@@ -301,7 +346,7 @@ public final class ScreenshotBatch {
                 }
                 if (camera == null) {   // 消された・別のディメンション
                     fail(shaders.get(shaderIndex), cameraName(cameras.get(cameraIndex)),
-                            Tr.get("cinema.ui.output.fail.no_camera"), outputsPerCamera());
+                            Tr.get("cinema.ui.output.fail.no_camera"), outputsPerCamera() - jobIndex);
                     jobIndex = 0;
                     freeMatte();
                     cameraIndex++;
@@ -312,15 +357,18 @@ public final class ScreenshotBatch {
                 wait = SHOT_TIMEOUT_TICKS + Math.round(cameraWait() * 20);
                 pendingNumber = number;
                 currentCamera = cameraName(cameras.get(cameraIndex));
-                // cut: 0番 = 地形だけ、1番〜 = NPCだけ(どちらも、形を一緒に読み出して、背景を透明にする)、そのあとに、空だけ。
+                // cut: 地形だけ・NPCだけは、形も一緒に読み出して、背景を透明にする。
                 // 地形はもう読み込み済みなので、2枚目以降は、待たずに撮る
                 boolean first = jobIndex == 0;
                 if (first) stack = psd || xcf ? new Stack(camera, number, shaders.get(shaderIndex), jobsPerCamera()) : null;
-                // 最後の番号 = 完成見本(全部そろった、ふつうの画像)
-                if (cut && jobIndex == 0) CameraPreview.setCut(2, null);
-                else if (npcJob()) CameraPreview.setCut(1, cutNpcs.get(jobIndex - 1).id());
-                else if (skyJob()) CameraPreview.setCut(4, null);
-                else CameraPreview.setCut(0, null);
+                Job job = jobs.get(jobIndex);
+                switch (job.part()) {
+                    case TERRAIN -> CameraPreview.setCut(2, null);
+                    case NPCS -> CameraPreview.setCut(1, job.npc().id());
+                    case SKY -> CameraPreview.setCut(4, null);
+                    case FULL -> CameraPreview.setCut(0, null);   // 全部そろった、ふつうの画像
+                    case null -> CameraPreview.setCut(0, null);
+                }
                 freeMatte();
                 if (maskJob()) {
                     CameraPreview.setMaskSink(mask -> {
@@ -344,6 +392,7 @@ public final class ScreenshotBatch {
             }
             case WAIT_SHOT -> {
                 boolean needMask = maskJob();
+                Part part = jobs.get(jobIndex).part();
                 if (arrived && (!needMask || maskArrived || result == null)) {
                     NativeImage image = result;
                     result = null;
@@ -353,28 +402,28 @@ public final class ScreenshotBatch {
                         skipLayer();
                         freeMatte();
                         nextJob();
-                    } else if (!cut) {
-                        write(() -> image, pendingNumber, shaders.get(shaderIndex), "", null, 0);
+                    } else if (part == null) {
+                        write(() -> image, pendingNumber, shaders.get(shaderIndex), "", null, 0, false);
                         nextJob();
-                    } else if (jobIndex == 0) {
+                    } else if (part == Part.TERRAIN) {
                         NativeImage mask = maskResult;
                         maskResult = null;
                         maskArrived = false;
                         boolean soft = CameraPreview.softMask() && mask != null;
                         write(() -> soft ? softCutout(image, mask, 1f) : terrainCutout(image, mask), pendingNumber, shaders.get(shaderIndex), "_terrain",
-                                Tr.get("cinema.ui.output.layer.terrain"), Double.MAX_VALUE);
+                                Tr.get("cinema.ui.output.layer.terrain"), Double.MAX_VALUE, false);
                         nextJob();
-                    } else if (skyJob()) {
+                    } else if (part == Part.SKY) {
                         write(() -> image, pendingNumber, shaders.get(shaderIndex), "_sky",
-                                Tr.get("cinema.ui.output.layer.sky"), Double.POSITIVE_INFINITY);
+                                Tr.get("cinema.ui.output.layer.sky"), Double.POSITIVE_INFINITY, false);
                         nextJob();
-                    } else if (!npcJob()) {
+                    } else if (part == Part.FULL) {
                         write(() -> image, pendingNumber, shaders.get(shaderIndex), "_full",
-                                Tr.get("cinema.ui.output.layer.full"), Double.NEGATIVE_INFINITY);
+                                Tr.get("cinema.ui.output.layer.full"), Double.NEGATIVE_INFINITY, false);
                         nextJob();
                     } else {
-                        NpcData npc = cutNpcs.get(jobIndex - 1);
-                        String suffix = "_npc" + jobIndex + "_" + fileSafe(net.kztmc.mc.cinema.ui.core.NpcNames.of(npc));
+                        NpcData npc = jobs.get(jobIndex).npc();
+                        String suffix = "_npc" + jobs.get(jobIndex).number() + "_" + fileSafe(net.kztmc.mc.cinema.ui.core.NpcNames.of(npc));
                         NativeImage mask = maskResult;
                         maskResult = null;
                         maskArrived = false;
@@ -383,7 +432,7 @@ public final class ScreenshotBatch {
                         boolean flat = particle || NpcData.IMAGE.equals(npc.kind()) || NpcData.GUI.equals(npc.kind());
                         float opacity = particle ? 1f : net.kztmc.mc.cinema.npc.NpcManager.savedOpacity(npc);   // パーティクルは、描くときに透明度が入っている
                         write(() -> soft ? softCutout(image, mask, opacity) : cutout(image, mask, opacity, flat), pendingNumber, shaders.get(shaderIndex), suffix,
-                                net.kztmc.mc.cinema.ui.core.NpcNames.of(npc), stack == null ? 0 : stack.distance(npc));
+                                net.kztmc.mc.cinema.ui.core.NpcNames.of(npc), stack == null ? 0 : stack.distance(npc), true);
                         nextJob();
                     }
                     phase = Phase.CAMERA;
@@ -409,29 +458,20 @@ public final class ScreenshotBatch {
 
     // ---- cut ----
     private static boolean cut;                       // この撮影は cut か
-    private static List<NpcData> cutNpcs = List.of();  // cut で、1体ずつ撮るNPC
-    private static int jobIndex;                      // 通常は 0 のみ。cut: 0 = 地形だけ、1〜 = NPC、その次 = 空だけ、最後 = 完成見本
+    private static List<Job> jobs = List.of();        // カメラ1つあたりの撮影
+    private static int jobIndex;                      // いまの撮影(jobs の番号)
     private static volatile NativeImage maskResult;   // 形(NPCだけ・地形だけの撮影で、本画像と一緒に読み出す)
     private static volatile boolean maskArrived;
 
-    // いまの撮影が、cut の「NPC1体だけ」か
-    private static boolean npcJob() {
-        return cut && jobIndex > 0 && jobIndex <= cutNpcs.size();
-    }
-
-    // いまの撮影が、cut の「空だけ」か
-    private static boolean skyJob() {
-        return cut && jobIndex == cutNpcs.size() + 1;
-    }
-
     // いまの撮影で、形も一緒に読み出すか
     private static boolean maskJob() {
-        return cut && jobIndex == 0 || npcJob();
+        Part part = jobs.get(jobIndex).part();
+        return part == Part.TERRAIN || part == Part.NPCS;
     }
 
-    // 撮影の回数(カメラ1つあたり)。cut: 地形 + NPC + 空 + 完成見本
+    // 撮影の回数(カメラ1つあたり)
     private static int jobsPerCamera() {
-        return cut ? CUT_EXTRA + cutNpcs.size() : 1;
+        return jobs.size();
     }
 
     // 保存される画像の枚数(カメラ1つあたり)
@@ -597,13 +637,13 @@ public final class ScreenshotBatch {
     /** カメラ1つぶんの画像。全部そろったら(失敗した分は飛ばして)、最後の1枚を保存したスレッドが、1つのファイルにまとめる */
     private static final class Stack {
         /** 奥から手前へ並べるため、カメラからの距離も持つ。空はいちばん奥、地形はその手前、完成見本はいちばん手前 */
-        private record Part(String name, Path file, double distance) {}
+        private record Layer(String name, Path file, double distance) {}
 
         private final net.minecraft.world.phys.Vec3 eye;
         private final int number;
         private final String shader;
         private final boolean writePsd = psd, writeXcf = xcf;
-        private final List<Part> parts = new ArrayList<>();
+        private final List<Layer> parts = new ArrayList<>();
         private int remaining;
 
         Stack(NpcData camera, int number, String shader, int jobs) {
@@ -618,24 +658,29 @@ public final class ScreenshotBatch {
         }
 
         /** 1枚終わった(part が null なら、失敗)。最後の1枚なら true */
-        synchronized boolean finished(Part part) {
+        synchronized boolean finished(Layer part) {
             if (part != null) parts.add(part);
             return --remaining == 0;
         }
 
         /** 保存した PNG を読み直して、まとめる */
         void write(Path dir) {
-            parts.sort(java.util.Comparator.comparingDouble(Part::distance).reversed());
+            if (parts.isEmpty()) {   // 写っているものがなかった
+                skippedCount.addAndGet((writePsd ? 1 : 0) + (writeXcf ? 1 : 0));
+                return;
+            }
+            parts.sort(java.util.Comparator.comparingDouble(Layer::distance).reversed());
             List<LayeredImage.Layer> layers = new ArrayList<>();
-            for (Part p : parts) {   // 完成見本は、見比べられるように、非表示のレイヤーとして入れる
+            for (Layer p : parts) {   // 完成見本は、見比べられるように、非表示のレイヤーとして入れる
                 layers.add(new LayeredImage.Layer(p.name(), p.distance() != Double.NEGATIVE_INFINITY, () -> open(p.file())));
             }
             String base = "camera" + number + "_" + fileSafe(shaderLabel(shader));
             if (writePsd) save(dir.resolve(base + ".psd"), file -> {
                 int[] size = size();
-                // 全部重ねた絵 = 完成見本。撮れなかったときは、いちばん奥のもので代わりにする
-                Part whole = parts.getLast().distance() == Double.NEGATIVE_INFINITY ? parts.getLast() : parts.getFirst();
-                LayeredImage.writePsd(file, size[0], size[1], layers, () -> open(whole.file()));
+                // 全部重ねた絵 = 完成見本。なければ(出さない・撮れなかった)、レイヤーを重ねて作る
+                Layer top = parts.getLast();
+                LayeredImage.writePsd(file, size[0], size[1], layers,
+                        () -> top.distance() == Double.NEGATIVE_INFINITY ? open(top.file()) : flatten(size[0], size[1]));
             });
             if (writeXcf) save(dir.resolve(base + ".xcf"), file -> {
                 int[] size = size();
@@ -675,6 +720,39 @@ public final class ScreenshotBatch {
             try (java.io.InputStream in = Files.newInputStream(file)) {
                 image = NativeImage.read(in);
             }
+            return pixels(image);
+        }
+
+        /** 奥から順に、白の上に重ねた絵 */
+        private LayeredImage.Pixels flatten(int width, int height) throws IOException {
+            NativeImage out = new NativeImage(width, height, false);
+            try {
+                for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) out.setPixel(x, y, 0xFFFFFFFF);
+                for (Layer layer : parts) {
+                    try (LayeredImage.Pixels p = open(layer.file())) {
+                        for (int y = 0; y < Math.min(height, p.height()); y++) {
+                            for (int x = 0; x < Math.min(width, p.width()); x++) {
+                                int over = p.at(x, y);
+                                int a = over >>> 24;
+                                if (a == 0) continue;
+                                int under = out.getPixel(x, y);
+                                int mixed = 0xFF000000;
+                                for (int shift = 0; shift <= 16; shift += 8) {
+                                    mixed |= ((over >> shift & 255) * a + (under >> shift & 255) * (255 - a) + 127) / 255 << shift;
+                                }
+                                out.setPixel(x, y, mixed);
+                            }
+                        }
+                    }
+                }
+                return pixels(out);
+            } catch (IOException | RuntimeException ex) {
+                out.close();
+                throw ex;
+            }
+        }
+
+        private static LayeredImage.Pixels pixels(NativeImage image) {
             return new LayeredImage.Pixels() {
                 @Override public int width() { return image.getWidth(); }
                 @Override public int height() { return image.getHeight(); }
@@ -708,28 +786,48 @@ public final class ScreenshotBatch {
 
     /**
      * source の画像を、裏のスレッドで作って、保存する(切り抜きも、ここでする。描画を止めないため)。
-     * layerName と distance は、PSD・XCF にまとめるときの、レイヤーの名前と並び順
+     * layerName と distance は、PSD・XCF にまとめるときの、レイヤーの名前と並び順。skipBlank なら、全部透明の画像(写っていないNPC)は保存しない
      */
     private static void write(java.util.function.Supplier<NativeImage> source, int cameraNumber, String shader, String suffix,
-                              String layerName, double distance) {
+                              String layerName, double distance, boolean skipBlank) {
         String file = "camera" + cameraNumber + "_" + fileSafe(shaderLabel(shader)) + suffix + ".png";
         Path target = dir.resolve(file);
         String cameraLabel = Tr.get("cinema.ui.npc.camera") + " " + cameraNumber;
         Stack layers = stack;
         Path to = dir;
         background(() -> {
-            Stack.Part part = null;
+            Stack.Layer part = null;
+            Path partial = target.resolveSibling(file + ".part");   // 書き終えてから、名前を変える(書きかけを、ギャラリーに読ませないため)
             try (NativeImage image = source.get()) {
-                image.writeToFile(target);
-                savedCount.incrementAndGet();
-                part = new Stack.Part(layerName, target, distance);
+                if (skipBlank && blank(image)) {
+                    skippedCount.incrementAndGet();
+                    Cinema.LOGGER.info("[Cinema] {} is not in view of {}; no image was saved", layerName, cameraLabel);
+                } else {
+                    image.writeToFile(partial);
+                    Files.move(partial, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    savedCount.incrementAndGet();
+                    part = new Stack.Layer(layerName, target, distance);
+                }
             } catch (IOException | RuntimeException ex) {
                 Cinema.LOGGER.warn("[Cinema] could not save {}", target, ex);
+                try {
+                    Files.deleteIfExists(partial);
+                } catch (IOException ignored) {
+                    // 消せなければ、そのまま
+                }
                 fail(shader, cameraLabel, Tr.get("cinema.ui.output.fail.write", target.getFileName().toString(),
                         String.valueOf(ex.getMessage())), 1);
             }
             if (layers != null && layers.finished(part)) layers.write(to);
         });
+    }
+
+    /** 全部透明か */
+    private static boolean blank(NativeImage image) {
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) if (image.getPixel(x, y) >>> 24 != 0) return false;
+        }
+        return true;
     }
 
     private static void finish(boolean cancelled) {
@@ -742,6 +840,7 @@ public final class ScreenshotBatch {
         String message = cancelled
                 ? Tr.get("cinema.ui.output.cancelled", savedCount.get())
                 : Tr.get("cinema.ui.output.done", savedCount.get(), failedCount.get(), dir == null ? "" : dir.toString());
+        if (!cancelled && skippedCount.get() > 0) message += " " + Tr.get("cinema.ui.output.skipped", skippedCount.get());
         if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("[Cinema] " + message));
         if (!failures.isEmpty()) reportFailures(mc);
         if (!cancelled) UiSounds.success();
