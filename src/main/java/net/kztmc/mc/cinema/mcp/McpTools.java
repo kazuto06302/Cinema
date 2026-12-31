@@ -643,6 +643,7 @@ final class McpTools implements McpServer.Tools {
                 if (a.has("shaders")) {
                     List<String> packs = ShaderControl.available() ? ShaderControl.packs() : List.of();
                     for (String s : strings(a, "shaders")) {
+                        if (!s.equals("off") && !ShaderControl.available()) throw new Problem("Iris is not installed, so only \"off\" can be used for shaders.");
                         if (!s.equals("off") && !packs.contains(s)) throw new Problem("Unknown shader pack: " + s + ". Use search_catalog.");
                         shaders.add(s.equals("off") ? ShaderControl.OFF : s);
                     }

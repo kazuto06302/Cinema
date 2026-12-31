@@ -316,7 +316,7 @@ public final class IdleBrand {
     }
 
     /** ブラウザでリンクを開く */
-    private static void open(String url) {
+    static void open(String url) {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return;
         UiSounds.click();
         try {

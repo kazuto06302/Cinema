@@ -2,7 +2,6 @@ package net.kztmc.mc.cinema.ui.panel.world;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
@@ -220,7 +219,7 @@ public final class RenderSync {
         static boolean available() {
             if (!tried) {
                 tried = true;
-                if (FabricLoader.getInstance().isModLoaded("sodium-extra")) init();
+                if (net.kztmc.mc.cinema.compat.LinkedMods.SODIUM_EXTRA) init();
             }
             return ok;
         }

@@ -20,11 +20,10 @@ public final class CaptureRecovery {
         } catch (Exception e) {
             Cinema.LOGGER.warn("[Cinema] could not release the prepared frame", e);
         }
+        if (!LinkedMods.IRIS) return;
         try {
             Class.forName("net.irisshaders.iris.shadows.ShadowRenderer").getField("ACTIVE").setBoolean(null, false);
-        } catch (ClassNotFoundException ignored) {
-            // Iris が入っていない
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Cinema.LOGGER.warn("[Cinema] could not reset the Iris shadow state", e);
         }
     }

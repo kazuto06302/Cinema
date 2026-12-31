@@ -49,6 +49,7 @@ public class Cinema implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(net.kztmc.mc.cinema.ui.panel.world.CustomSky::reset));
         //hud
         ClientTickEvents.END_CLIENT_TICK.register(CinemaScreen::tickOpen);
+        ClientTickEvents.END_CLIENT_TICK.register(net.kztmc.mc.cinema.ui.panel.MissingModsScreen::tick);
         ClientTickEvents.END_CLIENT_TICK.register(CameraPreview::tick);
         ClientTickEvents.END_CLIENT_TICK.register(net.kztmc.mc.cinema.ui.panel.output.ScreenshotBatch::tick);
         CinemaKeys.init();

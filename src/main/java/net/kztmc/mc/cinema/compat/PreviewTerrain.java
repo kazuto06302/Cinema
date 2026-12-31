@@ -6,7 +6,6 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.IdentityHashMap;
 import java.util.Map;
-import net.fabricmc.loader.api.FabricLoader;
 import net.kztmc.mc.cinema.Cinema;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -326,7 +325,7 @@ public final class PreviewTerrain {
             }
             if (!upload) throw new NoSuchMethodException("uploadResults");
 
-            if (FabricLoader.getInstance().isModLoaded("iris")) {
+            if (LinkedMods.IRIS) {
                 shadowActive = Class.forName("net.irisshaders.iris.shadows.ShadowRenderingState", true, loader)
                         .getMethod("areShadowsCurrentlyBeingRendered");
             }

@@ -1270,3 +1270,9 @@
 - [=] highlight only the face where the second point of a line can be placed
 - [=] fix the custom sky image turning black behind translucent NPCs while a shader pack is in use
 - [-] remove the note about Sodium and Sodium Extra from the render section
+
+## 25-18
+- [+] warn when Sodium or Iris is not installed, on joining a world with NPCs or placing the first NPC
+- [=] fix terrain missing from cameras without Sodium when you cannot see it from where you stand
+- [=] fix face and line brightness not working on terrain without Sodium
+- [=] hide the shader settings without Iris

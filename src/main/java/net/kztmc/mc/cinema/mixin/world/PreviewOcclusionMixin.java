@@ -1,15 +1,25 @@
 package net.kztmc.mc.cinema.mixin.world;
 
-import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.kztmc.mc.cinema.compat.LinkedMods;
+import net.kztmc.mc.cinema.ui.panel.CameraPreview;
 import net.minecraft.client.renderer.SectionOcclusionGraph;
+import net.minecraft.client.renderer.ViewArea;
+import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.ChunkLoadingRenderState;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -19,6 +29,33 @@ public abstract class PreviewOcclusionMixin {
     @Shadow public abstract void updateLoadedChunks(LongOpenHashSet added, LongOpenHashSet removed);
 
     @Shadow public abstract void updateEmptySections(LongOpenHashSet added, LongOpenHashSet removed);
+
+    @Shadow private ViewArea viewArea;
+
+    /** 1回の撮影で、まだ形を作っていない区画を、いくつまで頼むか(近い順。作り終えた分だけ、次の撮影で先へ進む) */
+    @Unique private static final int CINEMA_COMPILE_AT_ONCE = 256;
+
+    // Sodium がないとき: バニラの一覧は「自分の視点から見える区画」なので、自分から見えない所(壁の裏・山の向こうなど)が、
+    // 定点カメラの映像で抜け落ちる。撮影中は、カメラの向きに入る区画を、全部集める(まだ形がない区画も入れると、作られる)
+    @Inject(method = "addSectionsInFrustum", at = @At("HEAD"), cancellable = true)
+    private void cinema$allSections(Frustum frustum, List<SectionRenderDispatcher.RenderSection> visible,
+                                    List<SectionRenderDispatcher.RenderSection> nearby, CallbackInfo ci) {
+        if (CameraPreview.capturing() == null || LinkedMods.SODIUM || viewArea == null) return;
+        Vec3 eye = new Vec3(frustum.getCamX(), frustum.getCamY(), frustum.getCamZ());
+        List<SectionRenderDispatcher.RenderSection> found = new ArrayList<>();
+        for (SectionRenderDispatcher.RenderSection s : ((ViewAreaAccessor) viewArea).cinema$sections()) {
+            if (frustum.isVisible(s.getBoundingBox())) found.add(s);
+        }
+        // 近い順(半透明の地形は、この逆順に重ねて描かれる)
+        found.sort(Comparator.comparingDouble(s -> s.getBoundingBox().getCenter().distanceToSqr(eye)));
+        int uncompiled = 0;
+        for (SectionRenderDispatcher.RenderSection s : found) {
+            if (s.getSectionMesh() == CompiledSectionMesh.UNCOMPILED && ++uncompiled > CINEMA_COMPILE_AT_ONCE) continue;
+            visible.add(s);
+            if (s.getBoundingBox().distanceToSqr(eye) < 32.0 * 32.0) nearby.add(s);
+        }
+        ci.cancel();
+    }
 
     // チャンクの増減の通知は、この回だけのものなので、受け取ってから止める
     @Inject(method = "update", at = @At("HEAD"), cancellable = true)

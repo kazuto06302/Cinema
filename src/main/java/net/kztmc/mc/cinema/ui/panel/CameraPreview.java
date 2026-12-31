@@ -393,11 +393,14 @@ public final class CameraPreview {
             // 「透明度の改善」がオンだと、ガラスや水が深度を書かず、空と見分けられないので、ガラス越しの空を扱う撮影ではオフにする
             var options = renderer.gameRenderState().optionsRenderState;
             boolean improved = options.improvedTransparency;
+            double fadeIn = options.chunkSectionFadeInTime;
+            options.chunkSectionFadeInTime = 0;   // 作ったばかりの地形が、薄いまま写らないように(バニラの、だんだん現れる演出)
             if (cuttingTerrain() || net.kztmc.mc.cinema.ui.panel.world.GlassLayer.wanted()) options.improvedTransparency = false;
             try {
                 renderer.renderLevel();
             } finally {
                 options.improvedTransparency = improved;
+                options.chunkSectionFadeInTime = fadeIn;
             }
             long rendered = System.nanoTime();
             level.blitEntityOutline();   // 発光(輪郭)は、描画先(いまは target)へ重ねる

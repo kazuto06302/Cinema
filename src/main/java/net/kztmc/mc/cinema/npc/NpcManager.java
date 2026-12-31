@@ -91,6 +91,7 @@ public final class NpcManager {
             liveLevel = null;
             selected = null;
             Cinema.LOGGER.info("Loaded {} NPC(s) for {}", DEFS.size(), worldKey);
+            net.kztmc.mc.cinema.ui.panel.MissingModsScreen.joined(hasNpc());   // Sodium・Iris がなければ、警告を出す
         });
         // 切断のイベント(DISCONNECT)は、通信のスレッドから呼ばれるので、使わない。片付けは、tick でワールドが無くなったのを見て行う
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {   // ワールドに入ったまま、ゲームを終わるとき
@@ -192,7 +193,14 @@ public final class NpcManager {
         if (id != null) NpcGroups.select(null);
     }
 
+    /** 定点カメラではないNPCが、いるか */
+    private static boolean hasNpc() {
+        for (NpcData d : DEFS) if (!CameraNpc.isCamera(d)) return true;
+        return false;
+    }
+
     public static void add(NpcData data) {
+        if (!CameraNpc.isCamera(data) && !hasNpc()) net.kztmc.mc.cinema.ui.panel.MissingModsScreen.request();   // 1体目
         record(null);
         DEFS.add(data);
         selected = data.id();

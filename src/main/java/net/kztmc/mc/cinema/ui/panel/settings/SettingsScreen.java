@@ -98,17 +98,21 @@ public class SettingsScreen extends Screen {
         int headH = th + Theme.u(5);
         int sectionGap = Theme.u(12);
 
-        // 高さ = 余白 + 題 + 見出し3つ + 11行 + スライダー + ボタン + 分類の中の隙間9つ + 分類の下の隙間3つ
+        boolean iris = net.kztmc.mc.cinema.compat.ShaderControl.available();   // なければ、シェーダー用の2行は出さない
+        int lineCount = iris ? 11 : 9;
+        int gapCount = lineCount - 2;
+
+        // 高さ = 余白 + 題 + 見出し3つ + 行(lineCount) + スライダー + ボタン + 分類の中の隙間(gapCount) + 分類の下の隙間3つ
         panelW = Math.min(width - Theme.u(20), Theme.u(280));
         int others = titleH + headH * 3 + sliderH + btnH + pad * 2;
-        boxH = Math.max(th + 2, Math.min(boxH, (height - 4 - others - 12) / 11));   // 低い画面でも収まるように、行も低くする
-        int rows = others + boxH * 11;
+        boxH = Math.max(th + 2, Math.min(boxH, (height - 4 - others - 12) / lineCount));   // 低い画面でも収まるように、行も低くする
+        int rows = others + boxH * lineCount;
         int room = height - Theme.u(10) - rows;
-        if (gap * 9 + sectionGap * 3 > room) {   // 画面が低いときは、隙間を詰める
+        if (gap * gapCount + sectionGap * 3 > room) {   // 画面が低いときは、隙間を詰める
             gap = Math.max(1, Math.min(gap, room / 18));
             sectionGap = Math.max(1, Math.min(sectionGap, room / 18 * 3));
         }
-        panelH = rows + gap * 9 + sectionGap * 3;
+        panelH = rows + gap * gapCount + sectionGap * 3;
         panelX = (width - panelW) / 2;
         panelY = Math.max(2, (height - panelH) / 2);
 
@@ -163,15 +167,19 @@ public class SettingsScreen extends Screen {
         rateBox = new ModernDropdown(x, y, w, boxH, Tr.get("cinema.ui.settings.camera.fps"), rates,
                 CameraPreview.RATES.indexOf(CameraPreview.rate), i -> CameraPreview.rate = CameraPreview.RATES.get(i), d -> {});
         addWithTip(rateBox, "cinema.ui.settings.camera.fps.tip");
-        y += boxH + gap;
+        y += boxH;
 
-        addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.camera.shaders"), IrisPreview.enabled,
-                on -> IrisPreview.enabled = on), "cinema.ui.settings.camera.shaders.tip");
-        y += boxH + gap;
+        if (iris) {
+            y += gap;
+            addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.camera.shaders"), IrisPreview.enabled,
+                    on -> IrisPreview.enabled = on), "cinema.ui.settings.camera.shaders.tip");
+            y += boxH + gap;
 
-        addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.camera.shadows"), IrisPreview.thinShadows,
-                on -> IrisPreview.thinShadows = on), "cinema.ui.settings.camera.shadows.tip");
-        y += boxH + sectionGap;
+            addWithTip(new ModernCheckbox(x, y, w, boxH, Tr.get("cinema.ui.settings.camera.shadows"), IrisPreview.thinShadows,
+                    on -> IrisPreview.thinShadows = on), "cinema.ui.settings.camera.shadows.tip");
+            y += boxH;
+        }
+        y += sectionGap;
 
         // ---- その他 ----
         y = heading("cinema.ui.settings.section.other", y, headH);

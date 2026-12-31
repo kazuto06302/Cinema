@@ -30,6 +30,7 @@ public final class UiSettings {
         boolean previewThinShadows;
         boolean sounds = true;
         boolean bugfix = true;
+        String hiddenModWarning = "";    // 警告を「今後表示しない」にしたときの、足りなかったMod
     }
 
     public static void load() {
@@ -48,6 +49,7 @@ public final class UiSettings {
             IrisPreview.thinShadows = d.previewThinShadows;
             UiSounds.enabled = d.sounds;
             CinemaState.bugfix = d.bugfix;
+            MissingModsScreen.hiddenFor = d.hiddenModWarning == null ? "" : d.hiddenModWarning;
         } catch (IOException | RuntimeException e) {
             Cinema.LOGGER.warn("[Cinema] could not read ui_settings.json", e);
         }
@@ -67,6 +69,7 @@ public final class UiSettings {
             d.previewThinShadows = IrisPreview.thinShadows;
             d.sounds = UiSounds.enabled;
             d.bugfix = CinemaState.bugfix;
+            d.hiddenModWarning = MissingModsScreen.hiddenFor;
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, GSON.toJson(d));
         } catch (IOException e) {

@@ -36,7 +36,7 @@ public final class SodiumIsolation {
 
     /** 撮影の前に呼ぶ。Sodium が無い・形が違うときは null。shot は、書き出し用の撮影か */
     public static Snapshot begin(Minecraft mc, boolean shot) {
-        if (failed) return null;
+        if (failed || !LinkedMods.SODIUM) return null;   // Sodium がなければ、バニラの地形(PreviewOcclusionMixin)
         try {
             if (getWorldRenderer == null) getWorldRenderer = mc.levelRenderer.getClass().getMethod("sodium$getWorldRenderer");
             Object renderer = getWorldRenderer.invoke(mc.levelRenderer);
@@ -74,7 +74,7 @@ public final class SodiumIsolation {
             failed = true;
             current = null;
             PreviewTerrain.stop();
-            Cinema.LOGGER.debug("[Cinema] Sodium isolation unavailable: {}", t.toString());
+            Cinema.LOGGER.warn("[Cinema] could not work with this version of Sodium; the terrain may flicker while the camera preview is open", t);
             return null;
         }
     }

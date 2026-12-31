@@ -33,7 +33,7 @@ public final class ShaderControl {
     private static void init() {
         if (checked) return;
         checked = true;
-        loaded = FabricLoader.getInstance().isModLoaded("iris");
+        loaded = LinkedMods.IRIS;
         if (!loaded) return;
         try {
             Class<?> apiClass = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
@@ -41,7 +41,7 @@ public final class ShaderControl {
             apiInUse = apiClass.getMethod("isShaderPackInUse");
             apiConfig = apiClass.getMethod("getConfig");
             irisClass = Class.forName("net.irisshaders.iris.Iris");
-        } catch (ReflectiveOperationException | RuntimeException ex) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
             Cinema.LOGGER.warn("[Cinema] could not query Iris; shader switching is unavailable", ex);
             loaded = false;
         }

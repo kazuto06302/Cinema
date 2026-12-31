@@ -103,7 +103,7 @@ public final class CustomSky {
     private static boolean queryShaders() {
         if (!irisChecked) {
             irisChecked = true;
-            irisLoaded = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris");
+            irisLoaded = net.kztmc.mc.cinema.compat.LinkedMods.IRIS;
             if (irisLoaded) {
                 try {
                     Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");

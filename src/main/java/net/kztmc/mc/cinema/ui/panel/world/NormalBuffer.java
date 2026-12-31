@@ -39,6 +39,7 @@ import org.joml.Vector4f;
  * 描く中身は、バニラの executeSolid(地形とエンティティ)をもう一度呼ぶだけ。違うのは、そのあいだ、
  * RenderSystem.getCompiledPipeline が、法線を出す版のパイプラインを返すこと(NormalPipelineMixin)。
  *  - Sodium の地形: こちらの頂点・フラグメントシェーダー(cinema:normal/sodium_terrain)に差し替える
+ *  - バニラの地形(core/terrain。Sodium がないとき): cinema:normal/terrain に差し替える
  *  - エンティティ(core/entity で、Normal を持つ形式): cinema:normal/entity に差し替える
  *  - それ以外(手持ちのアイテム、影、パーティクルなど): 色は書かず、深度だけ元のまま(手前のものが、後ろを隠すようにする)
  * 面の選択を使っているときだけ描く。Iris のシェーダーパックを使っているときは、描かない。
@@ -275,6 +276,11 @@ public final class NormalBuffer {
             return finish(p, "sodium",
                     Identifier.fromNamespaceAndPath("cinema", "normal/sodium_terrain"),
                     Identifier.fromNamespaceAndPath("cinema", "normal/sodium_terrain"), true);
+        }
+        if (ns.equals("minecraft") && path.equals("core/terrain") && hasElements(p, "Position", "UV0")) {   // バニラの地形(Sodium がないとき)
+            return finish(p, "terrain",
+                    Identifier.fromNamespaceAndPath("cinema", "normal/terrain"),
+                    Identifier.fromNamespaceAndPath("cinema", "normal/terrain"), true);
         }
         if (path.equals("core/entity") && hasElements(p, "Position", "UV0", "Normal")) {
             return finish(p, "entity",
