@@ -365,6 +365,9 @@ public final class NpcGroups {
             f.lookX = Math.clamp(gd.fill.lookX, -3.0E7, 3.0E7);
             f.lookZ = Math.clamp(gd.fill.lookZ, -3.0E7, 3.0E7);
             if (gd.fill.removed != null) f.removed.addAll(gd.fill.removed);
+            f.randomSkins = gd.fill.randomSkins;
+            readSkins(gd.fill.skins, f.skins);
+            readSkins(gd.fill.chosen, f.chosen);
             if (gd.fill.mobs != null) {
                 gd.fill.mobs.forEach((key, md) -> {
                     try {
@@ -380,6 +383,13 @@ public final class NpcGroups {
             }
         }
         return g;
+    }
+
+    private static void readSkins(Map<Long, String> from, Map<Long, String> to) {
+        if (from == null) return;
+        from.forEach((cell, name) -> {
+            if (cell != null && name != null && name.matches("[A-Za-z0-9_]{1,16}")) to.put(cell, name);
+        });
     }
 
     private static GroupData toData(Group g) {
@@ -405,6 +415,9 @@ public final class NpcGroups {
         gd.fill.jitterX = g.fill.jitterX;
         gd.fill.jitterZ = g.fill.jitterZ;
         gd.fill.removed = new ArrayList<>(g.fill.removed);
+        gd.fill.randomSkins = g.fill.randomSkins;
+        gd.fill.skins = new HashMap<>(g.fill.skins);
+        gd.fill.chosen = new HashMap<>(g.fill.chosen);
         gd.fill.lookAt = g.fill.lookAt;
         gd.fill.lookX = g.fill.lookX;
         gd.fill.lookZ = g.fill.lookZ;
@@ -590,6 +603,16 @@ public final class NpcGroups {
             return m != null ? m : new MobFill();
         }
         public final java.util.Set<Long> removed = new java.util.HashSet<>();   // 個別に削除したクローンの位置(cell)
+        public boolean randomSkins;   // プレイヤーの複製を、一人ずつ違うスキンにする
+        public final Map<Long, String> skins = new HashMap<>();    // 位置(cell)→ 自動で割り当てたスキンのユーザー名
+        public final Map<Long, String> chosen = new HashMap<>();   // 位置(cell)→ 個別に選んだスキン(自動より優先)
+
+        /** この位置のプレイヤーのスキン。null なら、元のNPCと同じ */
+        public String skinAt(long cell) {
+            String name = chosen.get(cell);
+            return name != null || !randomSkins ? name : skins.get(cell);
+        }
+
         public boolean lookAt;      // 一点を向く
         public double lookX;        // 注視点
         public double lookZ;
@@ -611,6 +634,9 @@ public final class NpcGroups {
         double jitterZ;
         Map<String, MobData> mobs = new HashMap<>();
         List<Long> removed = new ArrayList<>();
+        boolean randomSkins;
+        Map<Long, String> skins = new HashMap<>();
+        Map<Long, String> chosen = new HashMap<>();
         boolean lookAt;
         double lookX;
         double lookZ;

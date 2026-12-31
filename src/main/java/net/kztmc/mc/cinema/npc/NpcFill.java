@@ -56,6 +56,13 @@ public final class NpcFill {
         List<Slot> slots = List.of();
         final Map<UUID, Clone> clones = new LinkedHashMap<>();
         final Set<UUID> blockClones = new HashSet<>();   // ブロックNPCの複製(エンティティではなく、BlockProps が描く)
+        final Map<Long, RandomSkins.Search> searches = new HashMap<>();   // ランダムなスキンを探している位置
+        long searchAfter;   // 見つからなかったとき、次に探してよい時刻(ミリ秒)
+
+        void cancelSearches() {
+            searches.values().forEach(RandomSkins.Search::cancel);
+            searches.clear();
+        }
     }
 
     private static final Map<UUID, State> STATES = new HashMap<>();
@@ -145,6 +152,7 @@ public final class NpcFill {
 
     /** レベルが変わったとき・接続のとき */
     public static void reset() {
+        STATES.values().forEach(State::cancelSearches);
         STATES.clear();
         SOURCE.clear();
         OWNED.clear();
@@ -207,12 +215,14 @@ public final class NpcFill {
                 st.key = key;
                 st.slots = layout(g.id(), f, members, base);
             }
+            searchSkins(g.id(), st, members, f);
             sync(level, st, members, base, dim, arranged, f);
         }
 
         for (Iterator<Map.Entry<UUID, State>> it = STATES.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, State> en = it.next();
             if (alive.contains(en.getKey())) continue;
+            en.getValue().cancelSearches();
             for (Clone c : en.getValue().clones.values()) remove(c);
             for (UUID id : en.getValue().blockClones) {
                 BlockProps.remove(id);
@@ -262,6 +272,96 @@ public final class NpcFill {
         return out;
     }
 
+    // ================= 一人ずつ違うスキン =================
+
+    /** スキンがまだ決まっていないプレイヤーの複製の分を、探し始める。決まったものは、グループの設定に保存する */
+    private static void searchSkins(UUID groupId, State st, List<NpcData> members, NpcGroups.Fill f) {
+        if (!f.randomSkins) {
+            st.cancelSearches();
+            return;
+        }
+        if (System.currentTimeMillis() < st.searchAfter) return;
+        Set<UUID> players = new HashSet<>();
+        for (NpcData m : members) {
+            if (NpcData.PLAYER.equals(m.kind())) players.add(m.id());
+        }
+        for (Slot s : st.slots) {
+            if (s.memberId() != null || !players.contains(s.templateId())) continue;
+            long cell = s.cell();
+            if (f.skinAt(cell) != null || st.searches.containsKey(cell)) continue;
+            st.searches.put(cell, RandomSkins.find(name -> skinFound(groupId, st, cell, name)));
+        }
+    }
+
+    private static void skinFound(UUID groupId, State st, long cell, String name) {
+        st.searches.remove(cell);
+        if (name == null) {   // 通信できない: 少し待ってから、もう一度探す
+            st.searchAfter = System.currentTimeMillis() + 60_000;
+            return;
+        }
+        NpcGroups.Group g = NpcGroups.find(groupId);
+        if (g == null || !g.fill().randomSkins) return;
+        NpcGroups.Fill f = g.fill();
+        if (f.skins.containsValue(name) || f.chosen.containsValue(name)) return;   // かぶった: 次の tick で、探し直す
+        f.skins.put(cell, name);   // 自動の割り当てなので、「元に戻す」の履歴には入れない
+        NpcManager.markDirty();
+    }
+
+    /** スキンを探している残りの人数 */
+    public static int searchingSkins(UUID groupId) {
+        State st = STATES.get(groupId);
+        return st == null ? 0 : st.searches.size();
+    }
+
+    /** 自動で割り当てたスキンを、全員分選び直す(個別に選んだものは、そのまま) */
+    public static void rerollSkins(UUID groupId) {
+        State st = STATES.get(groupId);
+        if (st != null) st.searchAfter = 0;
+        NpcGroups.updateFill(groupId, f -> f.skins.clear());
+    }
+
+    /** 選んでいる1人のスキンのユーザー名(なければ空)。プレイヤーを選んでいなければ null */
+    public static String selectedSkin(UUID groupId) {
+        if (!hasSelection(groupId)) return null;
+        NpcData d = null;
+        if (selectedMember != null) {
+            d = NpcManager.get(selectedMember).orElse(null);
+        } else {
+            State st = STATES.get(groupId);
+            if (st == null) return null;
+            for (Clone c : st.clones.values()) {
+                if (c.slot.cell() == selectedCell) d = c.applied;
+            }
+        }
+        return d == null || !NpcData.PLAYER.equals(d.kind()) ? null : d.skin().orElse("");
+    }
+
+    /** 選んでいる1人のスキンを決める。空なら、個別の指定をやめる */
+    public static void setSelectedSkin(UUID groupId, String name) {
+        if (selectedSkin(groupId) == null) return;
+        if (selectedMember != null) NpcManager.setSkin(selectedMember, name);
+        else setChosen(groupId, selectedCell, name);
+    }
+
+    /** 選んでいる1人だけ、ランダムに選び直す。見つかったら(null なら見つからない)、after を呼ぶ */
+    public static void rerollSelected(UUID groupId, java.util.function.Consumer<String> after) {
+        if (selectedSkin(groupId) == null) return;
+        UUID member = selectedMember;
+        Long cell = selectedCell;
+        RandomSkins.find(name -> {
+            if (name != null && member != null) NpcManager.setSkin(member, name);
+            else if (name != null) setChosen(groupId, cell, name);
+            after.accept(name);
+        });
+    }
+
+    private static void setChosen(UUID groupId, long cell, String name) {
+        NpcGroups.updateFill(groupId, f -> {
+            if (name == null || name.isBlank()) f.chosen.remove(cell);
+            else f.chosen.put(cell, name);
+        });
+    }
+
     // ================= 複製の出し入れ =================
 
     private static void sync(ClientLevel level, State st, List<NpcData> members, NpcData base, String dim,
@@ -290,6 +390,8 @@ public final class NpcFill {
             wanted.add(s.cloneId());
             NpcData tpl = byId.get(s.templateId());
             if (tpl == null) continue;
+            String skin = NpcData.PLAYER.equals(tpl.kind()) ? f.skinAt(s.cell()) : null;
+            if (skin != null) tpl = tpl.withSkin(skin);
             NpcData def = defOf(tpl, base.y(), s, dim, lookYaw(f, s.x(), s.z()));
 
             if (NpcData.BLOCK.equals(tpl.kind())) {   // ブロック: エンティティを作らず、描画だけ(毎tick、位置と元の編集に追従)
@@ -302,8 +404,9 @@ public final class NpcFill {
             }
 
             Clone c = st.clones.get(s.cloneId());
-            if (c != null && (!c.slot.templateId().equals(s.templateId()) || c.entity.isRemoved())) {
-                remove(c);                      // 種類が変わった: 作り直す
+            if (c != null && (!c.slot.templateId().equals(s.templateId()) || c.entity.isRemoved()
+                    || !c.applied.skin().equals(def.skin()))) {
+                remove(c);                      // 種類・スキンが変わった: 作り直す
                 st.clones.remove(s.cloneId());
                 c = null;
             }

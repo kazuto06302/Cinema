@@ -1207,3 +1207,8 @@
 - [=] rework the AI access setup guide: pick an app on the left, follow numbered steps, and turn access on or copy each value on the same screen
 - [=] correct where to open the Claude Desktop config file
 - [+] show the text to add to `claude_desktop_config.json` in the setup guide
+
+## 25-7
+- [+] add random skins for players (picks a numeric username from 100 to 10000)
+- [+] add a random skin for each player in Fill groups, with a reroll button and a skin field for the selected clone
+- [+] allow changing the skin of a placed player

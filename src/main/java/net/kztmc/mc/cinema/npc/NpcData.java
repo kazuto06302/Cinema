@@ -123,6 +123,12 @@ public record NpcData(
         return withStyle(style.withOption(key, value));
     }
 
+    /** スキンのユーザー名を変える(空なら、なし) */
+    public NpcData withSkin(String name) {
+        return new NpcData(id, kind, entityType, Optional.ofNullable(name == null || name.isBlank() ? null : name),
+                dimension, x, y, z, yRot, xRot, headYRot, bodyYRot, equipment, style);
+    }
+
     public NpcData withEntityType(String type) {
         return new NpcData(id, kind, type, skin, dimension, x, y, z, yRot, xRot, headYRot, bodyYRot, equipment, style);
     }

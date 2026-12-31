@@ -341,6 +341,10 @@ public final class LeftPanel {
                 ModernButton.Style.PRIMARY, () -> addPlayer(playerInput)));
         y += lay.btnH() + lay.gap();
 
+        host.add(new ModernButton(x, y, w, lay.btnH(), Tr.get("cinema.ui.skin.random.add"),
+                ModernButton.Style.DEFAULT, this::addRandomPlayer).setTooltip(Tr.get("cinema.ui.skin.random.tip")));
+        y += lay.btnH() + lay.gap();
+
         labels.add(new Label(Tr.get("cinema.ui.left.history"), x, y, Theme.TEXT_DIM));
         y += lay.th() + Theme.u(3);
 
@@ -351,6 +355,28 @@ public final class LeftPanel {
         playerGrid.setItems(PlayerHistory.names());
         playerGrid.setScroll(playerScroll);
         host.add(playerGrid);
+    }
+
+    /** ランダムなスキンのプレイヤーを足す。スキンが見つかってから(ふつうは1秒ほど)置く */
+    private void addRandomPlayer() {
+        overlay(Tr.get("cinema.ui.skin.random.searching"));
+        var level = Minecraft.getInstance().level;
+        net.kztmc.mc.cinema.npc.RandomSkins.find(name -> {
+            if (Minecraft.getInstance().level != level) return;   // 探している間に、ワールドを移った
+            if (name == null) {
+                overlay(Tr.get("cinema.ui.skin.random.fail"));
+                return;
+            }
+            NpcManager.spawnAtPlayer(NpcData.PLAYER, "minecraft:player", name);
+            overlay(Tr.get("cinema.ui.skin.random.found", name));
+            if (tab == Tab.PLAYERS) tab = Tab.NPCS;
+            host.refresh();
+        });
+    }
+
+    private static void overlay(String message) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(message));
     }
 
     private void addPlayer(String raw) {

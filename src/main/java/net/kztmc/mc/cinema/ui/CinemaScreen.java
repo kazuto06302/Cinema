@@ -658,7 +658,10 @@ public class CinemaScreen extends Screen implements PanelHost {
             UUID groupId = NpcGroups.selectedId();
             if (groupId != null) {   // クローンを選ぶ。何もなければ、選択を外す
                 Vec3 from = Minecraft.getInstance().gameRenderer.mainCamera().position();
-                if (NpcFill.pick(groupId, from, ViewProjection.ray(event.x(), event.y()))) return true;
+                boolean had = NpcFill.hasSelection(groupId);
+                boolean hit = NpcFill.pick(groupId, from, ViewProjection.ray(event.x(), event.y()));
+                if (hit || had) refresh();   // 右パネルに、選んだ人のスキンの欄を出す・消す
+                if (hit) return true;
             }
         }
 

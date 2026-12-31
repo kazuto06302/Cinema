@@ -237,6 +237,16 @@ public final class NpcManager {
         }
     }
 
+    /** プレイヤーのスキンを変える(空なら、既定のスキン) */
+    public static void setSkin(UUID id, String name) {
+        NpcData old = get(id).orElse(null);
+        if (old == null || !NpcData.PLAYER.equals(old.kind()) || isLocked(old)) return;
+        NpcData data = old.withSkin(name);
+        if (data.equals(old)) return;
+        replace(data);
+        respawn(id);
+    }
+
     /** エンティティ自体を作り直す(種類やスキンを変えたとき用) */
     public static void respawn(UUID id) {
         despawn(id);

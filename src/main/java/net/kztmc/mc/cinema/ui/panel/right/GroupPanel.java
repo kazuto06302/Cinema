@@ -185,6 +185,10 @@ public final class GroupPanel {
             y += sectionGap;
             y = collapsible("fill", y, () -> buildFill(group, y0(), cx, cw, gap));
             y += sectionGap;
+            if (membersOf(groupId).stream().anyMatch(d -> NpcData.PLAYER.equals(d.kind()))) {
+                y = collapsible("skin", y, () -> buildSkins(group, y0(), cx, cw, gap));   // プレイヤーのスキン
+                y += sectionGap;
+            }
             end = collapsible("mob", y, () -> buildMobs(group, y0(), cx, cw, gap));   // mob ごとの設定
         }
 
@@ -244,6 +248,7 @@ public final class GroupPanel {
                 NpcGroups.updateFill(groupId, fl -> {
                     fl.shape = shape;
                     fl.removed.clear();
+                    fl.chosen.clear();   // 位置の番号の意味が変わるため
                 });
                 host.refresh();   // 欄の構成が変わるため
             }).setSelected(f.shape == shape));
@@ -401,6 +406,53 @@ public final class GroupPanel {
         return y;
     }
 
+    // --- プレイヤーのスキン: 全員ランダム・選び直し・選んだ1人だけ変える ---
+    private int buildSkins(NpcGroups.Group group, int y, int cx, int cw, int gap) {
+        UUID groupId = group.id();
+        boolean random = group.fill().randomSkins;
+        int top = y;
+        add(new SectionHeader(x, y, w, "skin", Tr.get("cinema.ui.group.skin")));
+        y += lay.th() + Theme.u(3);
+
+        int sh = lay.sliderH();
+        add(new ModernCheckbox(cx, y, cw, sh, Tr.get("cinema.ui.group.skin.random"), random, on -> {
+            NpcGroups.updateFill(groupId, fl -> fl.randomSkins = on);
+            host.refresh();
+        }));
+        y += sh + gap;
+        add(new ModernButton(cx, y, cw, lay.btnH(), Tr.get("cinema.ui.group.skin.reroll"),
+                ModernButton.Style.DEFAULT, () -> NpcFill.rerollSkins(groupId)).setDisabled(!random));
+        y += lay.btnH() + gap;
+
+        // 選んだ1人のスキン。選んでいないときは、選び方だけ出す
+        String current = NpcFill.selectedSkin(groupId);
+        labels.add(new Label(Theme.fit(host.font(), Tr.get(current == null
+                ? "cinema.ui.group.skin.pick" : "cinema.ui.group.skin.selected"), cw), cx, y, Theme.TEXT_NOTE));
+        y += lay.th() + Theme.u(3);
+        if (current != null) {
+            int randomW = Math.min(Theme.u(56), cw / 3);
+            ModernTextField field = new ModernTextField(cx, y, cw - randomW - gap, lay.btnH());
+            field.setHint(Tr.get("cinema.ui.left.username"));
+            field.setMaxLength(16);
+            field.setCharFilter(cp -> cp < 128 && (Character.isLetterOrDigit(cp) || cp == '_'));
+            field.setValue(current);
+            field.setOnCommit(s -> {
+                NpcFill.setSelectedSkin(groupId, s);
+                host.refresh();
+            });
+            add(field);
+            add(new ModernButton(cx + cw - randomW, y, randomW, lay.btnH(), Tr.get("cinema.ui.skin.random"),
+                    ModernButton.Style.DEFAULT, () -> NpcFill.rerollSelected(groupId, name -> {
+                LocalPlayer me = Minecraft.getInstance().player;
+                if (name == null && me != null) me.sendOverlayMessage(Component.literal(Tr.get("cinema.ui.skin.random.fail")));
+                host.refreshWhenIdle();
+            })).setTooltip(Tr.get("cinema.ui.skin.random.tip")));
+            y += lay.btnH();
+        }
+        cards.add(new int[] {top, y});
+        return y;
+    }
+
     // --- mob ごとの設定: 出現確率(メンバー間の比率)としきい値(%)。基準(いちばん下)から上へ ---
     private int buildMobs(NpcGroups.Group group, int y, int cx, int cw, int gap) {
         UUID groupId = group.id();
@@ -491,6 +543,8 @@ public final class GroupPanel {
         NpcGroups.Group group = NpcGroups.find(id);
         if (infoY >= 0 && group != null && group.mode() == NpcGroups.Mode.FILL) {
             String info = Tr.get("cinema.ui.group.fill.info", NpcFill.count(id));
+            int searching = NpcFill.searchingSkins(id);
+            if (searching > 0) info += " / " + Tr.get("cinema.ui.group.skin.searching", searching);
             if (NpcFill.hasSelection(id)) info += " / " + Tr.get("cinema.ui.group.fill.clone.selected");
             Theme.text(g, host.font(), Theme.fit(host.font(), info, w), infoX, infoY - scroll, Theme.TEXT_DIM);
         }

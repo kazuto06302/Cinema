@@ -1105,9 +1105,31 @@ public final class RightPanel{
             y += lay.btnH() + lay.gap();
         }
 
-        // モデル(腕の太さ): プレイヤーのみ
+        // スキンとモデル(腕の太さ): プレイヤーのみ
         if (NpcData.PLAYER.equals(d.kind())) {
             y += Theme.u(2);
+            note(Tr.get("cinema.ui.skin.label"), x, y);
+            y += lay.th();
+            UUID npcId = id;
+            int randomW = Theme.u(56);
+            ModernTextField skinField = new ModernTextField(x, y, w - randomW - pgap, lay.btnH());
+            skinField.setHint(Tr.get("cinema.ui.left.username"));
+            skinField.setMaxLength(16);
+            skinField.setCharFilter(cp -> cp < 128 && (Character.isLetterOrDigit(cp) || cp == '_'));
+            skinField.setValue(d.skin().orElse(""));
+            skinField.setOnCommit(s -> {
+                NpcManager.setSkin(npcId, s);
+                host.refresh();
+            });
+            add(skinField);
+            add(new ModernButton(x + w - randomW, y, randomW, lay.btnH(), Tr.get("cinema.ui.skin.random"),
+                    ModernButton.Style.DEFAULT, () -> net.kztmc.mc.cinema.npc.RandomSkins.find(name -> {
+                if (name == null) tell(Tr.get("cinema.ui.skin.random.fail"));
+                else NpcManager.setSkin(npcId, name);
+                host.refreshWhenIdle();
+            })).setTooltip(Tr.get("cinema.ui.skin.random.tip")));
+            y += lay.btnH() + lay.gap();
+
             note(Tr.get("cinema.ui.right.skinmodel"), x, y);
             y += lay.th();
             String[] modelLabels = {
