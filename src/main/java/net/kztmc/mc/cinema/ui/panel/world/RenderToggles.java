@@ -84,10 +84,6 @@ public final class RenderToggles {
         // Everything is on outside of a world
     }
 
-    public static Map<String, Boolean> seed() {
-        return seed;
-    }
-
     /** Worlds without a file start with the old shared settings */
     public static void loadWorld(String worldKey) {
         world = worldKey;

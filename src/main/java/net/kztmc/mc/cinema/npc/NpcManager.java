@@ -88,14 +88,16 @@ public final class NpcManager {
             worldKey = NpcStorage.worldKey(client);
             SkinResolver.retryAll();   // Try skins again that were given up on
             DEFS.clear();
-            boolean known = NpcStorage.fileOf(worldKey).toFile().exists();
+            boolean known = NpcStorage.visited(worldKey);
             DEFS.addAll(NpcStorage.load(worldKey, registries));
             NpcTexts.load(worldKey);
             NpcGroups.load(worldKey);
             RenderToggles.loadWorld(worldKey);
+            WorldSettings.loadWorld(worldKey, known);
             WorldColors.loadWorld(worldKey, known);
             FaceLines.loadWorld(worldKey);
             WorldSettings.resetHistory();
+            client.execute(WorldSettings::applyOnJoin);
             clearHistory();
             NpcGroups.suspendOversized();
             LIVE.clear();
@@ -145,6 +147,7 @@ public final class NpcManager {
         NpcTexts.clear();
         NpcGroups.clear();
         RenderToggles.leaveWorld();
+        WorldSettings.leaveWorld();
         WorldColors.leaveWorld();
         FaceLines.leaveWorld();
         liveLevel = null;

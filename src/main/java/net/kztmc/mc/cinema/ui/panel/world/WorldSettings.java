@@ -17,7 +17,10 @@ import net.kztmc.mc.cinema.npc.NpcManager;
 import net.kztmc.mc.cinema.npc.NpcStorage;
 import net.minecraft.client.CloudStatus;
 
-/** Saves the settings of the render panel */
+/**
+ * Saves the settings of the render panel per world. The toggles, colors and lines on faces have their own files.
+ * Shadows, clouds and the fog of Sodium Extra belong to the game and are the same everywhere.
+ */
 public final class WorldSettings {
     private WorldSettings() {}
 
@@ -25,6 +28,7 @@ public final class WorldSettings {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("cinema/world_panel.json");
     private static final long FLUSH_INTERVAL_MS = 500;
 
+    /** The settings of one world */
     private static class Data {
         boolean textureFixed;
         int textureTick;
@@ -32,7 +36,6 @@ public final class WorldSettings {
         int timeTicks;
         boolean weatherOn;
         int weather;
-        Map<String, Boolean> render = new HashMap<>();
         boolean moonOn;
         int moonPhase;
         boolean skyOn;
@@ -47,11 +50,19 @@ public final class WorldSettings {
         boolean biomeParticles = true;
         String biomeId = "minecraft:plains";
         boolean fogOn = true;   // Used without Sodium Extra
-        Map<String, Integer> extraFog = new HashMap<>();   // Fog distance of Sodium Extra before it was turned off, by dimension
+        Map<String, Integer> extraFog = new HashMap<>();   // Fog distance of Sodium Extra before it was turned off, by dimension. Only in the shared file
         List<FaceRules.Rule> faceRules = new ArrayList<>();   // Directions and levels
-        float colorBrightness, colorSaturation, colorLuminance, colorHue;   // Saved per world now (WorldColors). These are the old shared values
+    }
+
+    /** world_panel.json. Except for extraFog, these are the old values from when all worlds shared them */
+    private static final class SharedFile extends Data {
+        Map<String, Boolean> render = new HashMap<>();
+        float colorBrightness, colorSaturation, colorLuminance, colorHue;
         float[] curveRgb, curveR, curveG, curveB;   // Tone curves (x, y, x, y, ...). Missing = unchanged
     }
+
+    private static SharedFile shared = new SharedFile();
+    private static String world;   // Null outside of a world
 
     public static boolean textureFixed;
     public static int textureTick;
@@ -63,9 +74,10 @@ public final class WorldSettings {
         NpcStorage.unprotect(FILE);
         try {
             if (!Files.exists(FILE)) return;
-            Data d = GSON.fromJson(Files.readString(FILE), Data.class);
+            SharedFile d = GSON.fromJson(Files.readString(FILE), SharedFile.class);
             if (d == null) return;
-            apply(d);
+            shared = d;
+            if (d.extraFog != null) RenderSync.extraFog.putAll(d.extraFog);
             WorldColors.setSeed(oldColors(d));
             RenderToggles.setSeed(d.render);   // Saved per world now. This is the start value for worlds without their own file
         } catch (IOException | RuntimeException e) {
@@ -74,7 +86,7 @@ public final class WorldSettings {
         }
     }
 
-    private static WorldColors.Values oldColors(Data d) {
+    private static WorldColors.Values oldColors(SharedFile d) {
         WorldColors.Values v = new WorldColors.Values();
         v.brightness = d.colorBrightness;
         v.saturation = d.colorSaturation;
@@ -136,19 +148,63 @@ public final class WorldSettings {
         d.biomeParticles = ClientOverrides.biomeParticles;
         d.biomeId = ClientOverrides.biomeId;
         d.faceRules = new ArrayList<>(FaceRules.all());
-        WorldColors.Values old = WorldColors.seed();   // Keep the shared values. The current ones go into the file of the world
-        d.colorBrightness = old.brightness;
-        d.colorSaturation = old.saturation;
-        d.colorLuminance = old.luminance;
-        d.colorHue = old.hue;
-        d.curveRgb = old.curveRgb;
-        d.curveR = old.curveR;
-        d.curveG = old.curveG;
-        d.curveB = old.curveB;
         d.fogOn = RenderSync.ownFogOn;
         d.extraFog.putAll(RenderSync.extraFog);
-        d.render.putAll(RenderToggles.seed());   // Keep the shared values. The current ones go into the file of the world
         return d;
+    }
+
+    private static Path file(String worldKey) {
+        return FabricLoader.getInstance().getConfigDir().resolve("cinema").resolve(worldKey + ".look.json");
+    }
+
+    /** known: whether Cinema was used in this world before. It then starts with the old shared values, new worlds with the defaults */
+    public static void loadWorld(String worldKey, boolean known) {
+        world = worldKey;
+        Path path = file(worldKey);
+        Data d = null;
+        NpcStorage.unprotect(path);
+        try {
+            if (Files.exists(path)) {
+                d = GSON.fromJson(Files.readString(path), Data.class);
+                if (d == null) d = new Data();
+            }
+        } catch (IOException | RuntimeException e) {
+            Cinema.LOGGER.warn("[Cinema] could not read {}", path, e);
+            NpcStorage.keepBroken(path);
+            d = new Data();
+        }
+        boolean first = d == null;
+        applyWorld(!first ? d : known ? shared : new Data());
+        dirty = false;
+        try {
+            if (first) saveWorld();   // Decides only once whether the old values are copied
+        } catch (IOException e) {
+            Cinema.LOGGER.warn("[Cinema] could not write {}", path, e);
+        }
+    }
+
+    private static void saveWorld() throws IOException {
+        if (world == null || NpcStorage.isProtected(file(world))) return;
+        Data d = current();
+        d.extraFog = null;
+        NpcStorage.write(file(world), GSON.toJson(d));
+    }
+
+    /** Resets everything, so nothing carries over to the next world. Save before calling it */
+    public static void leaveWorld() {
+        if (world == null) return;
+        world = null;
+        dirty = false;
+        applyWorld(new Data());
+        TextureAnimations.release();
+    }
+
+    /** Leaves out what belongs to the game */
+    private static void applyWorld(Data d) {
+        Map<String, Integer> extraFog = new HashMap<>(RenderSync.extraFog);
+        apply(d);
+        RenderSync.extraFog.clear();
+        RenderSync.extraFog.putAll(extraFog);
     }
 
     public static void save() {
@@ -156,12 +212,16 @@ public final class WorldSettings {
         try {
             RenderToggles.saveWorld();
             WorldColors.saveWorld();
-            if (!NpcStorage.isProtected(FILE)) NpcStorage.write(FILE, GSON.toJson(current()));
+            saveWorld();
+            if (!RenderSync.extraFog.equals(shared.extraFog)) {
+                shared.extraFog = new HashMap<>(RenderSync.extraFog);
+                if (!NpcStorage.isProtected(FILE)) NpcStorage.write(FILE, GSON.toJson(shared));
+            }
             dirty = false;
             lastWrite = System.currentTimeMillis();
             Dev.log("Save", "world settings");
         } catch (IOException e) {
-            Cinema.LOGGER.warn("[Cinema] could not write world_panel.json", e);
+            Cinema.LOGGER.warn("[Cinema] could not write the settings of the render panel", e);
         }
     }
 
@@ -265,8 +325,9 @@ public final class WorldSettings {
         if (dirty && System.currentTimeMillis() - lastWrite >= FLUSH_INTERVAL_MS) save();
     }
 
-    /** Freezes the textures again after entering a world. Time and weather are read by the mixins every frame */
+    /** After loading a world. The rest, such as time and weather, is read every frame */
     public static void applyOnJoin() {
+        if (ClientOverrides.biomeOn) BiomeOverride.apply();
         if (textureFixed) TextureAnimations.fix(textureTick);
     }
 }

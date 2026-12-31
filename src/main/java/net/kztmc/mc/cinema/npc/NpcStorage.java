@@ -74,6 +74,11 @@ public final class NpcStorage {
         return directory().resolve(key + ".json");
     }
 
+    /** Whether this world was entered with Cinema before. The render file is written on the first visit, even without NPCs */
+    static boolean visited(String key) {
+        return Files.exists(file(key)) || Files.exists(directory().resolve(key + ".render.json"));
+    }
+
     private static Path directory() {
         return FabricLoader.getInstance().getConfigDir().resolve("cinema");
     }

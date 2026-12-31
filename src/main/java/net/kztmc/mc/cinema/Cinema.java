@@ -52,7 +52,6 @@ public class Cinema implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(BlockLights::tick);
         CinemaCommands.register();
         WorldSettings.load();
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(WorldSettings::applyOnJoin));
         // GPU resources, so they must be released on the render thread
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(CustomSky::reset));
         ClientTickEvents.END_CLIENT_TICK.register(CinemaScreen::tickOpen);

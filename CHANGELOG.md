@@ -1313,3 +1313,6 @@
 
 ## 25-24
 - [=] save color grading and tone curves per world
+
+## 25-25
+- [=] save time, weather, moon, sky, biome, fog, frozen textures and face brightness per world

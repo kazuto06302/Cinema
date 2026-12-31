@@ -31,10 +31,6 @@ public final class WorldColors {
         seed = values;
     }
 
-    static Values seed() {
-        return seed;
-    }
-
     private static Values now() {
         Values v = new Values();
         v.brightness = ColorGrade.brightness;
